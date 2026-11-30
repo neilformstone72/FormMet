@@ -1,0 +1,8 @@
+{
+  "name": "FormMetal — Sheet Bending \u0026 Tube Joint Engineering",
+  "description": "Precision fabrication engineering workbench for sheet metal bend allowance, K-factor, stretch deduction, tube bending, and multi-profile 3D pipe joint notching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
