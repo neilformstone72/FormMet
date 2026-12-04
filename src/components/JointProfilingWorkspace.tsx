@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   Download,
   FileCode2,
   FileSpreadsheet,
   RotateCcw,
 } from 'lucide-react';
 import { STANDARD_TUBE_PRESETS } from '../data/materials';
+import { ALL_GUIDE_JOINT_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSamples';
 import {
   CutMode,
   JointProfileInput,
@@ -16,8 +18,8 @@ import {
   UnitSystem,
 } from '../types/engineering';
 import {
+  exportJointCAD,
   exportJointCSV,
-  exportJointDXF,
   exportJointTemplateSVG,
 } from '../utils/exporters';
 import { sampleCrossSection } from '../utils/jointProfileMath';
@@ -54,6 +56,7 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
   } | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [activeWrapView, setActiveWrapView] = useState<'endA' | 'endB' | 'dual'>('dual');
+  const [selectedSampleId, setSelectedSampleId] = useState('');
 
   const dec = unit === 'in' ? 3 : 2;
   const dualActive = Boolean(input.dualEndEnabled && result.dualEndEnabled && result.endBResult);
@@ -138,6 +141,14 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
         cutMode: 'miter',
       });
     }
+    setSelectedSampleId('');
+  };
+
+  const applyEscortSample = (sampleId: string) => {
+    const sample = ALL_GUIDE_JOINT_SAMPLES.find((s) => s.id === sampleId);
+    if (!sample) return;
+    setSelectedSampleId(sample.id);
+    onChange(sample.build(unit));
   };
 
   // Render interactive 3D CAD joint preview on HTML5 Canvas
@@ -358,14 +369,14 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
       const cr = Math.cos(endBRotRad);
       const sr = Math.sin(endBRotRad);
       const uARot = {
-        x: cr * uVec.x + sr * vVec.x,
-        y: cr * uVec.y + sr * vVec.y,
-        z: cr * uVec.z + sr * vVec.z,
+        x: cr * uVec.x - sr * vVec.x,
+        y: cr * uVec.y - sr * vVec.y,
+        z: cr * uVec.z - sr * vVec.z,
       };
       const vARot = {
-        x: -sr * uVec.x + cr * vVec.x,
-        y: -sr * uVec.y + cr * vVec.y,
-        z: -sr * uVec.z + cr * vVec.z,
+        x: sr * uVec.x + cr * vVec.x,
+        y: sr * uVec.y + cr * vVec.y,
+        z: sr * uVec.z + cr * vVec.z,
       };
 
       const alphaBRad = (defaultEndB.intersectionAngleDeg * Math.PI) / 180;
@@ -620,12 +631,13 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
 
     if (dualActive && activeWrapView === 'dual' && result.endBResult) {
       const endB = result.endBResult;
+      const sc = unit === 'in' ? 1 / 25.4 : 1;
       const tipLen = Math.max(
-        result.cutDepthSpan + endB.cutDepthSpan + 20,
-        result.tipToTipLength ?? 200
+        result.cutDepthSpan + endB.cutDepthSpan + 20 * sc,
+        result.tipToTipLength ?? 200 * sc
       );
       const padX = P * 0.08;
-      const padY = tipLen * 0.1 + 8;
+      const padY = tipLen * 0.1 + 8 * sc;
 
       // Bottom edge = Tip A (y = tipLen), Top edge = Tip B (y = 0)
       const outerAPath = result.samples
@@ -691,11 +703,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
     const endData = useEndB ? result.endBResult! : result;
     const activeCutMode = useEndB ? defaultEndB.cutMode : input.cutMode;
 
-    const spanZ = Math.max(5, endData.cutDepthSpan);
-    const collar = spanZ * 0.45 + 10;
+    const sc = unit === 'in' ? 1 / 25.4 : 1;
+    const spanZ = Math.max(5 * sc, endData.cutDepthSpan);
+    const collar = spanZ * 0.45 + 10 * sc;
     const baseZ = endData.minZOuter;
     const padX = P * 0.08;
-    const padY = spanZ * 0.18 + 6;
+    const padY = spanZ * 0.18 + 6 * sc;
     const totalH = spanZ + collar;
 
     const outerPath = endData.samples
@@ -808,6 +821,26 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
             ))}
           </div>
 
+          <select
+            aria-label="Build Guide joint & cope samples"
+            value={selectedSampleId}
+            onChange={(e) => applyEscortSample(e.target.value)}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-blue-50 border border-blue-300 rounded-md text-blue-900 hover:border-blue-500 cursor-pointer"
+          >
+            <option value="">
+              Build Guide Samples ({ALL_GUIDE_JOINT_SAMPLES.length})...
+            </option>
+            {BUILD_GUIDE_PACKS.map((pack) => (
+              <optgroup key={pack.id} label={pack.shortName}>
+                {pack.jointSamples.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label} ({s.sectionRef})
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+
           <div
             role="group"
             aria-label="Unit system"
@@ -836,7 +869,10 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
 
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => {
+              setSelectedSampleId('');
+              onReset();
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-md cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -844,6 +880,28 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
           </button>
         </div>
       </div>
+
+      {selectedSampleId && (() => {
+        const activeSample = ALL_GUIDE_JOINT_SAMPLES.find((s) => s.id === selectedSampleId);
+        if (!activeSample) return null;
+        return (
+          <div className="px-3.5 py-2 rounded-md border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-semibold">
+                {activeSample.guideLabel} · {activeSample.sectionRef}:
+              </span>{' '}
+              <span>{activeSample.description}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSampleId('')}
+              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+            >
+              Dismiss note
+            </button>
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Parameter Column */}
@@ -959,7 +1017,8 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   min={unit === 'in' ? 0.25 : 5}
                   value={input.branch.height}
                   onChange={(e) => {
-                    const v = Math.max(2, Number(e.target.value) || 10);
+                    const minD = unit === 'in' ? 0.125 : 2;
+                    const v = Math.max(minD, Number(e.target.value) || minD);
                     updateBranch({
                       height: v,
                       width:
@@ -980,11 +1039,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   <input
                     type="number"
                     step={unit === 'in' ? 0.05 : 1}
-                    min={unit === 'in' ? 0.25 : 5}
+                    min={unit === 'in' ? 0.125 : 2}
                     value={input.branch.width}
-                    onChange={(e) =>
-                      updateBranch({ width: Math.max(2, Number(e.target.value) || 10) })
-                    }
+                    onChange={(e) => {
+                      const minD = unit === 'in' ? 0.125 : 2;
+                      updateBranch({ width: Math.max(minD, Number(e.target.value) || minD) });
+                    }}
                     className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                   />
                 </div>
@@ -997,11 +1057,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                 <input
                   type="number"
                   step={unit === 'in' ? 0.01 : 0.2}
-                  min={unit === 'in' ? 0.02 : 0.4}
+                  min={unit === 'in' ? 0.01 : 0.2}
                   value={input.branch.wallThickness}
-                  onChange={(e) =>
-                    updateBranch({ wallThickness: Math.max(0.2, Number(e.target.value) || 1.5) })
-                  }
+                  onChange={(e) => {
+                    const minW = unit === 'in' ? 0.01 : 0.2;
+                    updateBranch({ wallThickness: Math.max(minW, Number(e.target.value) || minW) });
+                  }}
                   className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                 />
               </div>
@@ -1014,11 +1075,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   <input
                     type="number"
                     step={unit === 'in' ? 0.02 : 0.5}
-                    min={0.2}
+                    min={unit === 'in' ? 0.01 : 0.2}
                     value={input.branch.cornerRadius}
-                    onChange={(e) =>
-                      updateBranch({ cornerRadius: Math.max(0.2, Number(e.target.value) || 2) })
-                    }
+                    onChange={(e) => {
+                      const minR = unit === 'in' ? 0.01 : 0.2;
+                      updateBranch({ cornerRadius: Math.max(minR, Number(e.target.value) || minR) });
+                    }}
                     className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                   />
                 </div>
@@ -1110,10 +1172,11 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   <input
                     type="number"
                     step={unit === 'in' ? 0.05 : 1}
-                    min={unit === 'in' ? 0.25 : 5}
+                    min={unit === 'in' ? 0.125 : 2}
                     value={input.main.height}
                     onChange={(e) => {
-                      const v = Math.max(2, Number(e.target.value) || 10);
+                      const minD = unit === 'in' ? 0.125 : 2;
+                      const v = Math.max(minD, Number(e.target.value) || minD);
                       updateMain({
                         height: v,
                         width:
@@ -1134,11 +1197,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                     <input
                       type="number"
                       step={unit === 'in' ? 0.05 : 1}
-                      min={unit === 'in' ? 0.25 : 5}
+                      min={unit === 'in' ? 0.125 : 2}
                       value={input.main.width}
-                      onChange={(e) =>
-                        updateMain({ width: Math.max(2, Number(e.target.value) || 10) })
-                      }
+                      onChange={(e) => {
+                        const minD = unit === 'in' ? 0.125 : 2;
+                        updateMain({ width: Math.max(minD, Number(e.target.value) || minD) });
+                      }}
                       className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                     />
                   </div>
@@ -1152,11 +1216,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                     <input
                       type="number"
                       step={unit === 'in' ? 0.02 : 0.5}
-                      min={0.2}
+                      min={unit === 'in' ? 0.01 : 0.2}
                       value={input.main.cornerRadius}
-                      onChange={(e) =>
-                        updateMain({ cornerRadius: Math.max(0.2, Number(e.target.value) || 2) })
-                      }
+                      onChange={(e) => {
+                        const minR = unit === 'in' ? 0.01 : 0.2;
+                        updateMain({ cornerRadius: Math.max(minR, Number(e.target.value) || minR) });
+                      }}
                       className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                     />
                   </div>
@@ -1377,15 +1442,16 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   </label>
                   <input
                     type="number"
-                    min={10}
+                    min={unit === 'in' ? 1 : 10}
                     step={unit === 'in' ? 0.25 : 5}
-                    value={input.overallLength ?? 320}
-                    onChange={(e) =>
+                    value={input.overallLength ?? (unit === 'in' ? 12 : 320)}
+                    onChange={(e) => {
+                      const minL = unit === 'in' ? 1 : 10;
                       onChange({
                         ...input,
-                        overallLength: Math.max(10, Number(e.target.value) || 200),
-                      })
-                    }
+                        overallLength: Math.max(minL, Number(e.target.value) || minL),
+                      });
+                    }}
                     className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                   />
                 </div>
@@ -1459,10 +1525,11 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                     <input
                       type="number"
                       step={unit === 'in' ? 0.05 : 1}
-                      min={unit === 'in' ? 0.25 : 5}
+                      min={unit === 'in' ? 0.125 : 2}
                       value={defaultEndB.main.height}
                       onChange={(e) => {
-                        const v = Math.max(2, Number(e.target.value) || 10);
+                        const minD = unit === 'in' ? 0.125 : 2;
+                        const v = Math.max(minD, Number(e.target.value) || minD);
                         updateEndBMain({
                           height: v,
                           width:
@@ -1655,6 +1722,24 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   >
                     +
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canvasRef.current) return;
+                      const dataUrl = canvasRef.current.toDataURL('image/jpeg', 0.95);
+                      const a = document.createElement('a');
+                      a.href = dataUrl;
+                      a.download = `FormMet-Joint-Model-${input.intersectionAngleDeg}deg.jpg`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-sky-700 bg-sky-50 border border-sky-300 rounded hover:bg-sky-100 cursor-pointer whitespace-nowrap shadow-xs"
+                    title="Export 3D Joint Model image as JPEG (Visual representation only, no text/specs)"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Export JPEG</span>
+                  </button>
                 </div>
               </div>
 
@@ -1723,27 +1808,51 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => exportJointTemplateSVG(input, result, unit)}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3 h-3 text-blue-600" />
                     1:1 SVG
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportJointDXF(input, result)}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    onClick={() => exportJointCAD(input, result, unit, '2d', 'dxf')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-blue-600" />
-                    DXF
+                    2D DXF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportJointCAD(input, result, unit, '2d', 'dwg')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-indigo-600" />
+                    2D DWG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportJointCAD(input, result, unit, '3d', 'dxf')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-emerald-600" />
+                    3D DXF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportJointCAD(input, result, unit, '3d', 'dwg')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-emerald-700" />
+                    3D DWG
                   </button>
                   <button
                     type="button"
                     onClick={() => exportJointCSV(input, result, unit)}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileSpreadsheet className="w-3 h-3 text-blue-600" />
                     CSV

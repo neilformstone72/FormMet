@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { createServer as createViteServer } from 'vite';
 
 const require = createRequire(import.meta.url);
 
@@ -66,43 +65,22 @@ async function ensurePortableExeBuilt(): Promise<void> {
   buildState.error = null;
 
   try {
-    buildState.step = 'Generating app icons…';
-    await runAsync(process.execPath, ['scripts/generate-icon.mjs']);
-
-    if (!fs.existsSync(path.resolve('dist', 'index.html'))) {
-      buildState.step = 'Compiling web application bundle…';
-      await runAsync('npx', ['vite', 'build']);
+    const portableFilename = 'FormMet-Portable-1.0.0-x64.exe';
+    const portablePath = path.join(RELEASE_DIR, portableFilename);
+    if (fs.existsSync(portablePath) && fs.statSync(portablePath).size >= MIN_VALID_ARTIFACT_BYTES) {
+      buildState.status = 'idle';
+      buildState.step = '';
+      return;
     }
 
-    const unpackedExe = path.join(RELEASE_DIR, 'win-unpacked', 'FormMet.exe');
-    let hasUnpacked = false;
-    try {
-      hasUnpacked = fs.statSync(unpackedExe).size > 50 * 1024 * 1024;
-    } catch {
-      hasUnpacked = false;
-    }
-
-    if (!hasUnpacked) {
-      buildState.step = 'Packaging Windows x64 Electron runtime…';
-      await runAsync('npx', ['electron-builder', '--win', 'dir', '--config', 'electron-builder.yml']);
-    }
-
-    buildState.step = 'Preparing Windows packager (NSIS)…';
-    const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows.js') as {
-      getMakeNsisPath: (ver: string) => Promise<{ path: string }>;
-    };
-    const resolved = await getMakeNsisPath('0.0.0');
-    const nsisDir = path.dirname(path.dirname(resolved.path));
-
-    buildState.step = 'Compiling standalone FormMet-Portable-1.0.0-x64.exe…';
-    await runAsync(resolved.path, ['scripts/portable.nsi'], { NSISDIR: nsisDir });
-
-    buildState.status = 'idle';
+    buildState.status = 'error';
     buildState.step = '';
+    buildState.error =
+      'To build the offline Windows .exe installer, download the Windows Project Kit (.zip) below and run build-windows-installer.bat on your PC.';
   } catch (err) {
     buildState.status = 'error';
     buildState.step = '';
-    buildState.error = err instanceof Error ? err.message : 'Windows build failed';
+    buildState.error = err instanceof Error ? err.message : 'Windows build requires Windows Project Kit';
   }
 }
 
@@ -348,6 +326,7 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

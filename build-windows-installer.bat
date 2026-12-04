@@ -31,6 +31,7 @@ if %errorlevel% neq 0 (
 
 echo [1/3] Installing build dependencies...
 call npm install
+call npm install --save-dev electron@^45.3.2 electron-builder@^26.18.0
 if %errorlevel% neq 0 (
   echo [ERROR] npm install failed. Check your internet connection for this build step and try again.
   pause

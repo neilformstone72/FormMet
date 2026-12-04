@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CageAssemblyWorkspace } from './components/CageAssemblyWorkspace';
+import { EscortSamplesModal } from './components/EscortSamplesModal';
 import { ExportModal } from './components/ExportModal';
 import { Header } from './components/Header';
 import { JointProfilingWorkspace } from './components/JointProfilingWorkspace';
 import { MaterialSpecView } from './components/MaterialSpecView';
+import { ProjectsModal, ProjectsModalMode } from './components/ProjectsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
 import { TubeBendingWorkspace } from './components/TubeBendingWorkspace';
 import {
@@ -13,6 +15,7 @@ import {
 } from './data/materials';
 import {
   CageAssemblyInput,
+  CageTemplateId,
   JointProfileInput,
   SheetBendInput,
   TubeBendInput,
@@ -21,12 +24,38 @@ import {
   WorkspaceTab,
 } from './types/engineering';
 import { calculateCageAssembly } from './utils/cageAssemblyMath';
-import { createDefaultCageInput } from './utils/cageTemplates';
+import {
+  buildCageGeometryFromTemplate,
+  createDefaultCageDimensions,
+  createDefaultCageInput,
+  createDefaultEscortDimensions,
+  createDefaultFiaPrimarySpec,
+  createDefaultFiaSecondarySpec,
+  createDefaultHaynesDimensions,
+  createDefaultHaynesKitSpec,
+  createDefaultHaynesSquareSpec,
+  createDefaultLocostDimensions,
+  createDefaultLocostKitSpec,
+  createDefaultLocostSquareSpec,
+  createDefaultMiataDomSpec,
+  createDefaultPeugeot205Dimensions,
+  createDefaultPrimarySpec,
+  createDefaultSecondarySpec,
+  createDefaultSpecMiataDimensions,
+} from './utils/cageTemplates';
 import { calculateJointProfile } from './utils/jointProfileMath';
+import {
+  generateProjectId,
+  loadActiveProjectId,
+  loadProjectLibrary,
+  saveActiveProjectId,
+  saveProjectLibrary,
+  SavedProjectRecord,
+} from './utils/projectStorage';
 import { calculateSheetBend } from './utils/sheetBendMath';
 import { calculateTubeBend } from './utils/tubeBendMath';
 
-const STORAGE_KEY = 'formmet.workspace.v1';
+const STORAGE_KEY = 'formmet.workspace.v4';
 const TUBE_TOOLING_KEY = 'formmet.tubeTooling.v1';
 
 function loadSavedTubeTooling(): TubeToolingProfile[] {
@@ -173,24 +202,228 @@ function createDefaultJointInput(unit: UnitSystem): JointProfileInput {
   };
 }
 
-export default function App() {
-  const [saved] = useState<SavedWorkspaceState>(() => loadSavedWorkspace());
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(saved.activeTab ?? 'sheet');
-  const [unit, setUnit] = useState<UnitSystem>(saved.unit ?? 'mm');
-  const [exportOpen, setExportOpen] = useState(false);
+function normalizeSavedCageInput(
+  cage: CageAssemblyInput | undefined,
+  savedUnit: UnitSystem
+): CageAssemblyInput {
+  if (!cage) return createDefaultCageInput(savedUnit);
+  const H = cage.dimensions?.height ?? (savedUnit === 'in' ? 44.1 : 1120);
+  if (cage.templateId === 'escort-gr4') {
+    const s = savedUnit === 'in' ? 1 / 25.4 : 1;
+    const roundVal = (v: number) => Number(v.toFixed(savedUnit === 'in' ? 2 : 1));
+    const targetZ = roundVal(H * 0.515);
+    const axRef = cage.nodes.find((n) => n.id === 'AXB_L');
+    const axleX = axRef ? axRef.x : roundVal(-(cage.dimensions?.rearLength ?? 1000 * s));
+    const axleZ = axRef ? axRef.z : roundVal(175 * s);
+    const rearClearX = roundVal(axleX - 155 * s);
 
-  const [sheetInput, setSheetInput] = useState<SheetBendInput>(
-    () => saved.sheetInput ?? createDefaultSheetInput(saved.unit ?? 'mm')
+    const needsStrutFix = cage.nodes.some(
+      (n) => (n.id === 'STL' || n.id === 'STR') && n.z > H * 0.58
+    );
+    const needsPanhardFix = cage.nodes.some(
+      (n) =>
+        ((n.id === 'PR_CH' || n.id === 'PR_AX') && n.x > axleX - 130 * s) ||
+        (n.id === 'PR_AX' && (n.y >= 0 || Math.abs(n.y) > 315 * s || Math.abs(n.y) < 220 * s))
+    );
+    const needsWattsFix = cage.nodes.some(
+      (n) =>
+        (n.id === 'WL_CH_L' ||
+          n.id === 'WL_CH_R' ||
+          n.id === 'WL_PIV' ||
+          n.id === 'WL_TOP' ||
+          n.id === 'WL_BOT') &&
+        n.x > axleX - 135 * s
+    );
+
+    const normalizedFront = cage.escortFrontLocate ?? 'compression-strut';
+    const normalizedEngine = cage.escortEnginePreset ?? 'gm-ls-60-t5';
+    if (
+      needsStrutFix ||
+      needsPanhardFix ||
+      needsWattsFix ||
+      cage.escortFrontLocate !== normalizedFront ||
+      cage.escortEnginePreset !== normalizedEngine
+    ) {
+      return {
+        ...cage,
+        escortFrontLocate: normalizedFront,
+        escortEnginePreset: normalizedEngine,
+        nodes: cage.nodes.map((n) => {
+          if (needsStrutFix && (n.id === 'STL' || n.id === 'STR')) {
+            return { ...n, z: targetZ };
+          }
+          if (needsPanhardFix && n.id === 'PR_CH') {
+            return { ...n, x: rearClearX, y: roundVal(450 * s), z: roundVal(axleZ + 12 * s) };
+          }
+          if (needsPanhardFix && n.id === 'PR_AX') {
+            return { ...n, x: rearClearX, y: roundVal(-265 * s), z: roundVal(axleZ + 4 * s) };
+          }
+          if (needsWattsFix) {
+            if (n.id === 'WL_CH_L') return { ...n, x: rearClearX, z: roundVal(axleZ + 68 * s) };
+            if (n.id === 'WL_CH_R') return { ...n, x: rearClearX, z: roundVal(axleZ - 68 * s) };
+            if (n.id === 'WL_PIV' || n.id === 'WL_TOP' || n.id === 'WL_BOT') {
+              return { ...n, x: rearClearX };
+            }
+          }
+          return n;
+        }),
+      };
+    }
+  } else if (cage.templateId === 'peugeot-205-pts') {
+    const targetZ = Number((H * 0.455).toFixed(savedUnit === 'in' ? 2 : 1));
+    const needsFix = cage.nodes.some(
+      (n) => (n.id === 'STL' || n.id === 'STR') && n.z > H * 0.50
+    );
+    if (needsFix) {
+      return {
+        ...cage,
+        nodes: cage.nodes.map((n) =>
+          n.id === 'STL' || n.id === 'STR' ? { ...n, z: targetZ } : n
+        ),
+      };
+    }
+  }
+  return cage;
+}
+
+function createCageInputForTemplate(
+  templateId: CageTemplateId,
+  unit: UnitSystem,
+  projectNameOverride?: string
+): CageAssemblyInput {
+  let dims = createDefaultEscortDimensions(unit);
+  let primarySpec = createDefaultFiaPrimarySpec(unit);
+  let secondarySpec = createDefaultFiaSecondarySpec(unit);
+  let kitSpec: ReturnType<typeof createDefaultHaynesKitSpec> | undefined = undefined;
+  let pClr = 135;
+  let sClr = 120;
+
+  if (templateId === 'peugeot-205-pts') {
+    dims = createDefaultPeugeot205Dimensions(unit);
+  } else if (templateId === 'spec-miata') {
+    dims = createDefaultSpecMiataDimensions(unit);
+    primarySpec = createDefaultMiataDomSpec(unit);
+    secondarySpec = createDefaultMiataDomSpec(unit);
+    pClr = 114.3;
+    sClr = 114.3;
+  } else if (templateId === 'haynes-roadster') {
+    dims = createDefaultHaynesDimensions(unit);
+    secondarySpec = createDefaultHaynesSquareSpec(unit);
+    kitSpec = createDefaultHaynesKitSpec(unit);
+    sClr = 65;
+  } else if (templateId === 'locost-chassis') {
+    dims = createDefaultLocostDimensions(unit);
+    primarySpec = createDefaultPrimarySpec(unit);
+    secondarySpec = createDefaultLocostSquareSpec(unit);
+    kitSpec = createDefaultLocostKitSpec(unit);
+    sClr = 65;
+  } else if (templateId === 'fia-6pt' || templateId === 'street-4pt') {
+    dims = createDefaultCageDimensions(unit);
+  } else if (templateId === 'scca-6pt' || templateId === 'offroad-buggy') {
+    dims = createDefaultCageDimensions(unit);
+    primarySpec = createDefaultPrimarySpec(unit);
+    secondarySpec = createDefaultSecondarySpec(unit);
+    pClr = 139.7;
+    sClr = 114.3;
+  }
+
+  const built = buildCageGeometryFromTemplate(
+    templateId,
+    dims,
+    primarySpec,
+    secondarySpec,
+    unit,
+    pClr,
+    sClr,
+    kitSpec,
+    templateId === 'escort-gr4' ? '5-link-panhard' : '5-link-panhard'
   );
-  const [tubeInput, setTubeInput] = useState<TubeBendInput>(
-    () => saved.tubeInput ?? createDefaultTubeInput(saved.unit ?? 'mm')
-  );
-  const [jointInput, setJointInput] = useState<JointProfileInput>(
-    () => saved.jointInput ?? createDefaultJointInput(saved.unit ?? 'mm')
-  );
-  const [cageInput, setCageInput] = useState<CageAssemblyInput>(
-    () => saved.cageInput ?? createDefaultCageInput(saved.unit ?? 'mm')
-  );
+
+  return {
+    templateId,
+    projectName: projectNameOverride?.trim() || built.projectName,
+    ruleStandard: built.ruleStandard,
+    primarySpec,
+    secondarySpec,
+    stockStickLength: unit === 'in' ? 240 : 6000,
+    sawKerf: unit === 'in' ? 0.094 : 2.4,
+    weldGap: unit === 'in' ? 0.04 : 1.0,
+    dimensions: dims,
+    nodes: built.nodes,
+    members: built.members,
+    kitSpec: built.kitSpec,
+    escortRearLinkage: templateId === 'escort-gr4' ? '5-link-panhard' : undefined,
+    escortFrontLocate: templateId === 'escort-gr4' ? 'compression-strut' : undefined,
+    escortEnginePreset: templateId === 'escort-gr4' ? 'gm-ls-60-t5' : undefined,
+  };
+}
+
+function bootstrapProjectsState(): {
+  projects: SavedProjectRecord[];
+  activeProjectId: string;
+} {
+  const existing = loadProjectLibrary();
+  if (existing.length > 0) {
+    const normalized = existing.map((proj) => ({
+      ...proj,
+      cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
+    }));
+    const savedActiveId = loadActiveProjectId();
+    const validActive =
+      normalized.find((p) => p.id === savedActiveId)?.id ?? normalized[0].id;
+    return { projects: normalized, activeProjectId: validActive };
+  }
+
+  const legacy = loadSavedWorkspace();
+  const initialUnit: UnitSystem = legacy.unit === 'in' ? 'in' : 'mm';
+  const initialCage = normalizeSavedCageInput(legacy.cageInput, initialUnit);
+  const now = new Date().toISOString();
+  const initialProject: SavedProjectRecord = {
+    id: generateProjectId(),
+    name: initialCage.projectName?.trim() || 'Escort Mk1/Mk2 Group 4',
+    createdAt: now,
+    updatedAt: now,
+    activeTab: legacy.activeTab ?? 'sheet',
+    unit: initialUnit,
+    sheetInput: legacy.sheetInput ?? createDefaultSheetInput(initialUnit),
+    tubeInput: legacy.tubeInput ?? createDefaultTubeInput(initialUnit),
+    jointInput: legacy.jointInput ?? createDefaultJointInput(initialUnit),
+    cageInput: initialCage,
+  };
+  saveProjectLibrary([initialProject]);
+  saveActiveProjectId(initialProject.id);
+  return { projects: [initialProject], activeProjectId: initialProject.id };
+}
+
+export default function App() {
+  const [initialBoot] = useState(() => bootstrapProjectsState());
+  const [projects, setProjects] = useState<SavedProjectRecord[]>(initialBoot.projects);
+  const [activeProjectId, setActiveProjectId] = useState<string>(initialBoot.activeProjectId);
+
+  const initialActive =
+    initialBoot.projects.find((p) => p.id === initialBoot.activeProjectId) ??
+    initialBoot.projects[0];
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialActive.activeTab);
+  const [unit, setUnit] = useState<UnitSystem>(initialActive.unit);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [escortSamplesOpen, setEscortSamplesOpen] = useState(false);
+  const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const saveTimerRef = useRef<number | null>(null);
+
+  const [sheetInput, setSheetInput] = useState<SheetBendInput>(initialActive.sheetInput);
+  const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
+  const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
+  const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -201,7 +434,30 @@ export default function App() {
     } catch {
       // Ignore storage quota or private mode restrictions
     }
-  }, [activeTab, unit, sheetInput, tubeInput, jointInput, cageInput]);
+
+    const now = new Date().toISOString();
+    setProjects((prev) => {
+      const idx = prev.findIndex((p) => p.id === activeProjectId);
+      if (idx === -1) return prev;
+      const next = prev.map((p) =>
+        p.id === activeProjectId
+          ? {
+              ...p,
+              updatedAt: now,
+              activeTab,
+              unit,
+              sheetInput,
+              tubeInput,
+              jointInput,
+              cageInput,
+            }
+          : p
+      );
+      saveProjectLibrary(next);
+      return next;
+    });
+    saveActiveProjectId(activeProjectId);
+  }, [activeProjectId, activeTab, unit, sheetInput, tubeInput, jointInput, cageInput]);
 
   const handleUnitChange = (nextUnit: UnitSystem) => {
     if (nextUnit === unit) return;
@@ -365,12 +621,323 @@ export default function App() {
     [cageInput, unit, activeTab]
   );
 
+  const activeProjectRecord =
+    projects.find((p) => p.id === activeProjectId) ?? projects[0];
+
+  const currentProjectSnapshot: SavedProjectRecord = useMemo(
+    () => ({
+      id: activeProjectId,
+      name: activeProjectRecord?.name || cageInput.projectName || 'Current Model',
+      createdAt: activeProjectRecord?.createdAt ?? new Date().toISOString(),
+      updatedAt: activeProjectRecord?.updatedAt ?? new Date().toISOString(),
+      activeTab,
+      unit,
+      sheetInput,
+      tubeInput,
+      jointInput,
+      cageInput,
+    }),
+    [
+      activeProjectId,
+      activeProjectRecord?.name,
+      activeProjectRecord?.createdAt,
+      activeProjectRecord?.updatedAt,
+      activeTab,
+      unit,
+      sheetInput,
+      tubeInput,
+      jointInput,
+      cageInput,
+    ]
+  );
+
+  const triggerSavedFlash = () => {
+    setJustSaved(true);
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      setJustSaved(false);
+    }, 1800);
+  };
+
+  const handleSaveCurrentProject = (newName?: string) => {
+    const trimmedName = newName?.trim();
+    const nextCage =
+      trimmedName && trimmedName !== cageInput.projectName
+        ? { ...cageInput, projectName: trimmedName }
+        : cageInput;
+    if (nextCage !== cageInput) {
+      setCageInput(nextCage);
+    }
+    const now = new Date().toISOString();
+    setProjects((prev) => {
+      const next = prev.map((p) =>
+        p.id === activeProjectId
+          ? {
+              ...p,
+              name: trimmedName || p.name,
+              updatedAt: now,
+              activeTab,
+              unit,
+              sheetInput,
+              tubeInput,
+              jointInput,
+              cageInput: nextCage,
+            }
+          : p
+      );
+      saveProjectLibrary(next);
+      return next;
+    });
+    saveActiveProjectId(activeProjectId);
+    triggerSavedFlash();
+  };
+
+  const handleSaveAsNewProject = (name: string) => {
+    const trimmed = name.trim() || `${currentProjectSnapshot.name} (Copy)`;
+    const now = new Date().toISOString();
+    const clonedCage: CageAssemblyInput = {
+      ...JSON.parse(JSON.stringify(cageInput)),
+      projectName: trimmed,
+    };
+    const newProj: SavedProjectRecord = {
+      id: generateProjectId(),
+      name: trimmed,
+      createdAt: now,
+      updatedAt: now,
+      activeTab,
+      unit,
+      sheetInput: JSON.parse(JSON.stringify(sheetInput)),
+      tubeInput: JSON.parse(JSON.stringify(tubeInput)),
+      jointInput: JSON.parse(JSON.stringify(jointInput)),
+      cageInput: clonedCage,
+    };
+    setProjects((prev) => {
+      const next = [newProj, ...prev];
+      saveProjectLibrary(next);
+      return next;
+    });
+    setCageInput(clonedCage);
+    setActiveProjectId(newProj.id);
+    saveActiveProjectId(newProj.id);
+    triggerSavedFlash();
+  };
+
+  const handleCreateNewProject = (
+    name: string,
+    targetUnit: UnitSystem,
+    templateId: CageTemplateId
+  ) => {
+    const trimmed = name.trim() || `Project ${projects.length + 1}`;
+    const now = new Date().toISOString();
+    const nextSheet = createDefaultSheetInput(targetUnit);
+    const nextTube = createDefaultTubeInput(targetUnit);
+    const nextJoint = createDefaultJointInput(targetUnit);
+    const nextCage = createCageInputForTemplate(templateId, targetUnit, trimmed);
+
+    const newProj: SavedProjectRecord = {
+      id: generateProjectId(),
+      name: trimmed,
+      createdAt: now,
+      updatedAt: now,
+      activeTab: 'cage',
+      unit: targetUnit,
+      sheetInput: nextSheet,
+      tubeInput: nextTube,
+      jointInput: nextJoint,
+      cageInput: nextCage,
+    };
+
+    setProjects((prev) => {
+      const persistedPrev = prev.map((p) =>
+        p.id === activeProjectId
+          ? {
+              ...p,
+              updatedAt: now,
+              activeTab,
+              unit,
+              sheetInput,
+              tubeInput,
+              jointInput,
+              cageInput,
+            }
+          : p
+      );
+      const next = [newProj, ...persistedPrev];
+      saveProjectLibrary(next);
+      return next;
+    });
+    setActiveProjectId(newProj.id);
+    saveActiveProjectId(newProj.id);
+    setUnit(targetUnit);
+    setSheetInput(nextSheet);
+    setTubeInput(nextTube);
+    setJointInput(nextJoint);
+    setCageInput(nextCage);
+    setActiveTab('cage');
+  };
+
+  const handleSwitchProject = (projectId: string) => {
+    if (projectId === activeProjectId) return;
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const now = new Date().toISOString();
+    setProjects((prev) => {
+      const next = prev.map((p) =>
+        p.id === activeProjectId
+          ? {
+              ...p,
+              updatedAt: now,
+              activeTab,
+              unit,
+              sheetInput,
+              tubeInput,
+              jointInput,
+              cageInput,
+            }
+          : p
+      );
+      saveProjectLibrary(next);
+      return next;
+    });
+
+    const normalizedCage = normalizeSavedCageInput(target.cageInput, target.unit);
+    setActiveProjectId(target.id);
+    saveActiveProjectId(target.id);
+    setUnit(target.unit);
+    setSheetInput(target.sheetInput);
+    setTubeInput(target.tubeInput);
+    setJointInput(target.jointInput);
+    setCageInput(normalizedCage);
+    setActiveTab(target.activeTab);
+  };
+
+  const handleDuplicateProject = (projectId: string) => {
+    const source =
+      projectId === activeProjectId
+        ? currentProjectSnapshot
+        : projects.find((p) => p.id === projectId);
+    if (!source) return;
+    const now = new Date().toISOString();
+    const copyName = `${source.name} (Copy)`;
+    const cloned: SavedProjectRecord = {
+      id: generateProjectId(),
+      name: copyName,
+      createdAt: now,
+      updatedAt: now,
+      activeTab: source.activeTab,
+      unit: source.unit,
+      sheetInput: JSON.parse(JSON.stringify(source.sheetInput)),
+      tubeInput: JSON.parse(JSON.stringify(source.tubeInput)),
+      jointInput: JSON.parse(JSON.stringify(source.jointInput)),
+      cageInput: {
+        ...JSON.parse(JSON.stringify(source.cageInput)),
+        projectName: copyName,
+      },
+    };
+    setProjects((prev) => {
+      const next = [cloned, ...prev];
+      saveProjectLibrary(next);
+      return next;
+    });
+  };
+
+  const handleRenameProject = (projectId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const now = new Date().toISOString();
+    if (projectId === activeProjectId) {
+      setCageInput((prev) => ({ ...prev, projectName: trimmed }));
+    }
+    setProjects((prev) => {
+      const next = prev.map((p) =>
+        p.id === projectId
+          ? {
+              ...p,
+              name: trimmed,
+              updatedAt: now,
+              cageInput: { ...p.cageInput, projectName: trimmed },
+            }
+          : p
+      );
+      saveProjectLibrary(next);
+      return next;
+    });
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    if (projects.length <= 1) return;
+    const remaining = projects.filter((p) => p.id !== projectId);
+    if (remaining.length === 0) return;
+    saveProjectLibrary(remaining);
+    setProjects(remaining);
+
+    if (projectId === activeProjectId) {
+      const fallback = remaining[0];
+      const normalizedCage = normalizeSavedCageInput(fallback.cageInput, fallback.unit);
+      setActiveProjectId(fallback.id);
+      saveActiveProjectId(fallback.id);
+      setUnit(fallback.unit);
+      setSheetInput(fallback.sheetInput);
+      setTubeInput(fallback.tubeInput);
+      setJointInput(fallback.jointInput);
+      setCageInput(normalizedCage);
+      setActiveTab(fallback.activeTab);
+    }
+  };
+
+  const handleImportProject = (imported: SavedProjectRecord) => {
+    const normalizedCage = normalizeSavedCageInput(imported.cageInput, imported.unit);
+    const normalizedImported: SavedProjectRecord = {
+      ...imported,
+      cageInput: normalizedCage,
+    };
+    setProjects((prev) => {
+      const next = [normalizedImported, ...prev];
+      saveProjectLibrary(next);
+      return next;
+    });
+    setActiveProjectId(normalizedImported.id);
+    saveActiveProjectId(normalizedImported.id);
+    setUnit(normalizedImported.unit);
+    setSheetInput(normalizedImported.sheetInput);
+    setTubeInput(normalizedImported.tubeInput);
+    setJointInput(normalizedImported.jointInput);
+    setCageInput(normalizedCage);
+    setActiveTab(normalizedImported.activeTab);
+  };
+
+  const handleLoadGuideCage = (templateId: CageTemplateId) => {
+    const builtCage = createCageInputForTemplate(templateId, unit);
+    setCageInput((prev) => ({
+      ...prev,
+      templateId,
+      projectName: builtCage.projectName,
+      ruleStandard: builtCage.ruleStandard,
+      primarySpec: builtCage.primarySpec,
+      secondarySpec: builtCage.secondarySpec,
+      dimensions: builtCage.dimensions,
+      nodes: builtCage.nodes,
+      members: builtCage.members,
+      kitSpec: builtCage.kitSpec,
+    }));
+    setActiveTab('cage');
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenExport={() => setExportOpen(true)}
+        onOpenEscortSamples={() => setEscortSamplesOpen(true)}
+        activeProjectName={currentProjectSnapshot.name}
+        projectCount={projects.length}
+        justSaved={justSaved}
+        onSaveProject={() => handleSaveCurrentProject()}
+        onOpenProjects={() => setProjectsModalMode('library')}
+        onCreateNewProject={() => setProjectsModalMode('new')}
       />
 
       <main className="flex-1 print-full">
@@ -427,6 +994,7 @@ export default function App() {
               setSheetInput(nextSheet);
               setActiveTab('sheet');
             }}
+            onOpenEscortSamples={() => setEscortSamplesOpen(true)}
           />
         )}
 
@@ -513,11 +1081,48 @@ export default function App() {
         unit={unit}
         sheetInput={sheetInput}
         sheetResult={sheetResult}
+        tubeInput={tubeInput}
         tubeResult={tubeResult}
         jointInput={jointInput}
         jointResult={jointResult}
         cageInput={cageInput}
         cageResult={cageResult}
+      />
+
+      <EscortSamplesModal
+        isOpen={escortSamplesOpen}
+        onClose={() => setEscortSamplesOpen(false)}
+        unit={unit}
+        onLoadGuideCage={handleLoadGuideCage}
+        onLoadSheetSample={(nextSheet) => {
+          setSheetInput(nextSheet);
+          setActiveTab('sheet');
+        }}
+        onLoadTubeSample={(nextTube) => {
+          setTubeInput(nextTube);
+          setActiveTab('tube');
+        }}
+        onLoadJointSample={(nextJoint) => {
+          setJointInput(nextJoint);
+          setActiveTab('joint');
+        }}
+      />
+
+      <ProjectsModal
+        isOpen={projectsModalMode !== null}
+        initialMode={projectsModalMode ?? 'library'}
+        onClose={() => setProjectsModalMode(null)}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        currentProjectSnapshot={currentProjectSnapshot}
+        onSaveCurrentProject={handleSaveCurrentProject}
+        onSaveAsNewProject={handleSaveAsNewProject}
+        onCreateNewProject={handleCreateNewProject}
+        onSwitchProject={handleSwitchProject}
+        onDuplicateProject={handleDuplicateProject}
+        onRenameProject={handleRenameProject}
+        onDeleteProject={handleDeleteProject}
+        onImportProject={handleImportProject}
       />
     </div>
   );

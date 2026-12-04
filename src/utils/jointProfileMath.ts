@@ -25,8 +25,11 @@ export function sampleCrossSection(
   profile: ProfileGeometry,
   numSamples = 360
 ): { points: SectionSample[]; perimeter: number } {
-  const H = Math.max(2, profile.height);
-  const W = profile.shape === 'round' || profile.shape === 'square' ? H : Math.max(2, profile.width);
+  const H = Math.max(0.05, profile.height);
+  const W =
+    profile.shape === 'round' || profile.shape === 'square'
+      ? H
+      : Math.max(0.05, profile.width);
   const a = H * 0.5;
   const b = W * 0.5;
 
@@ -99,7 +102,7 @@ export function sampleCrossSection(
 
   // Square or Rectangular (with corner radius r)
   const r = Math.min(
-    Math.max(0.2, profile.cornerRadius),
+    Math.max(Math.min(a, b) * 0.02, profile.cornerRadius),
     Math.min(a, b) * 0.95
   );
   const straightU = Math.max(0, 2 * (a - r)); // vertical sides (at v = +-b)
@@ -215,11 +218,11 @@ function mainProfileSDF(y: number, z: number, main: ProfileGeometry): number {
   if (main.shape === 'flat') {
     return z; // top surface is z = 0
   }
-  const H = Math.max(2, main.height);
+  const H = Math.max(0.05, main.height);
   const W =
     main.shape === 'round' || main.shape === 'square'
       ? H
-      : Math.max(2, main.width);
+      : Math.max(0.05, main.width);
   const a = W * 0.5; // Y half-width
   const b = H * 0.5; // Z half-height
 
@@ -228,7 +231,7 @@ function mainProfileSDF(y: number, z: number, main: ProfileGeometry): number {
   }
 
   if (main.shape === 'oval') {
-    // Exact distance approximation / implicit function scaled to mm
+    // Exact distance approximation / implicit function scaled to active unit
     const f = Math.hypot(y / a, z / b) - 1;
     // Scale by approximate gradient inverse so magnitude behaves smoothly
     const gx = y / (a * a);
@@ -238,7 +241,10 @@ function mainProfileSDF(y: number, z: number, main: ProfileGeometry): number {
   }
 
   // Rounded rectangle SDF
-  const r = Math.min(Math.max(0.2, main.cornerRadius), Math.min(a, b) * 0.95);
+  const r = Math.min(
+    Math.max(Math.min(a, b) * 0.02, main.cornerRadius),
+    Math.min(a, b) * 0.95
+  );
   const qy = Math.abs(y) - (a - r);
   const qz = Math.abs(z) - (b - r);
   return Math.hypot(Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qy, qz), 0) - r;
@@ -267,7 +273,9 @@ function intersectMainSurfaceAtY(
     zl: -yg * sinM + zg * cosM,
   });
 
-  const maxHalfExtent = Math.max(main.height, main.width) * 0.75 + 2;
+  const maxHalfExtent =
+    Math.max(main.height, main.width) * 0.8 + Math.max(0.05, main.height * 0.1);
+  const sdfTol = maxHalfExtent * 1e-5;
 
   // Coarse scan downward from +maxHalfExtent to -maxHalfExtent to bracket highest entry
   const scanSteps = 120;
@@ -282,7 +290,7 @@ function intersectMainSurfaceAtY(
     const zCur = maxHalfExtent - (2 * maxHalfExtent * i) / scanSteps;
     const loc = toLocal(yGlobal, zCur);
     const sdf = mainProfileSDF(loc.yl, loc.zl, main);
-    if (prevSdf > 0 && sdf <= 0) {
+    if (prevSdf > sdfTol && sdf <= sdfTol) {
       bracketTop = prevZ;
       bracketBot = zCur;
       break;
@@ -303,7 +311,7 @@ function intersectMainSurfaceAtY(
     const mid = 0.5 * (lo + hi);
     const loc = toLocal(yGlobal, mid);
     const sdf = mainProfileSDF(loc.yl, loc.zl, main);
-    if (sdf <= 0) {
+    if (sdf <= sdfTol) {
       lo = mid;
     } else {
       hi = mid;
@@ -312,7 +320,10 @@ function intersectMainSurfaceAtY(
   const zHit = 0.5 * (lo + hi);
 
   // Compute outward normal via central finite difference in global (Y, Z)
-  const eps = 0.02;
+  const eps = Math.max(
+    1e-4,
+    Math.min(main.height, main.width || main.height) * 0.002
+  );
   const sdfY1 = (() => {
     const l = toLocal(yGlobal + eps, zHit);
     return mainProfileSDF(l.yl, l.zl, main);
@@ -466,7 +477,8 @@ function solveJointEnd(
   }
 
   const overhangPct = (overhangCount / rawSamples.length) * 100;
-  const innerInterferenceRisk = minBevel < -38;
+  // Planar saw miters cut both walls cleanly; saddle/weld-prep perpendicular cuts foul inner root if bevel < -55 deg
+  const innerInterferenceRisk = endSpec.cutMode !== 'miter' && minBevel < -55;
 
   return {
     samples: rawSamples,
@@ -486,7 +498,7 @@ export function calculateJointProfile(input: JointProfileInput): JointProfileRes
   const alphaDeg = Math.min(90, Math.max(15, input.intersectionAngleDeg));
 
   const branchT = Math.max(
-    0.2,
+    0.005,
     Math.min(
       Math.min(
         input.branch.height,
@@ -506,15 +518,15 @@ export function calculateJointProfile(input: JointProfileInput): JointProfileRes
 
   const innerProfile: ProfileGeometry = {
     ...input.branch,
-    height: Math.max(1, input.branch.height - 2 * branchT),
+    height: Math.max(0.02, input.branch.height - 2 * branchT),
     width: Math.max(
-      1,
+      0.02,
       (input.branch.shape === 'round' || input.branch.shape === 'square'
         ? input.branch.height
         : input.branch.width) -
         2 * branchT
     ),
-    cornerRadius: Math.max(0.2, input.branch.cornerRadius - branchT),
+    cornerRadius: Math.max(0.005, input.branch.cornerRadius - branchT),
   };
   const { perimeter: branchInnerPerimeter } = sampleCrossSection(innerProfile, 60);
 
@@ -572,8 +584,8 @@ export function calculateJointProfile(input: JointProfileInput): JointProfileRes
     endBResult = solveJointEnd(input.branch, outerSamples, branchT, endBSpec, endBRot);
 
     const rawOverall = Math.max(
-      10,
-      input.overallLength ?? Math.max(input.branchLength, 150)
+      input.branch.height * 1.2,
+      input.overallLength ?? Math.max(input.branchLength, input.branch.height * 4)
     );
     const refMode = input.lengthRef ?? 'tip-to-tip';
     if (refMode === 'center-to-center') {

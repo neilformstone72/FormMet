@@ -8,8 +8,26 @@ import {
   TubeBendResult,
   UnitSystem,
 } from '../types/engineering';
+import {
+  exportCageCAD,
+  exportJointCAD,
+  exportSheetCAD,
+  exportTubeCAD,
+} from './cadExporter';
 import { buildStepIsometricSvgString } from './cageStepDiagram';
 import { convertMassFromKg, formatMass, massUnitLabel } from './units';
+
+export { exportCageCAD, exportJointCAD, exportSheetCAD, exportTubeCAD };
+export type { CadDimension, CadFormat } from './cadExporter';
+export {
+  buildSuspensionPartsList,
+  exportSuspensionPartsPDF,
+} from './suspensionPartsList';
+export type {
+  SuspensionHardwareItem,
+  SuspensionPartCategory,
+  SuspensionPartsListSummary,
+} from './suspensionPartsList';
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -173,83 +191,14 @@ export function exportJointTemplateSVG(
 }
 
 /**
- * Export Joint Profile unwrapped curve as AutoCAD DXF (POLYLINE).
+ * Export Joint Profile unwrapped curve as AutoCAD DXF (POLYLINE + INSUNITS + Layers).
  */
 export function exportJointDXF(
   input: JointProfileInput,
-  result: JointProfileResult
+  result: JointProfileResult,
+  unit: UnitSystem = 'mm'
 ) {
-  const baseZ = result.minZOuter;
-  const lines: string[] = [
-    '0', 'SECTION',
-    '2', 'HEADER',
-    '0', 'ENDSEC',
-    '0', 'SECTION',
-    '2', 'ENTITIES',
-  ];
-
-  const addPolyline = (pts: Array<{ x: number; y: number }>, layer: string, closed = false) => {
-    lines.push('0', 'LWPOLYLINE', '8', layer, '90', String(pts.length), '70', closed ? '1' : '0');
-    for (const p of pts) {
-      lines.push('10', p.x.toFixed(4), '20', p.y.toFixed(4));
-    }
-  };
-
-  const outerPts = result.samples.map((s) => ({
-    x: s.perimeterPos,
-    y: s.zOuter - baseZ,
-  }));
-  const innerPts = result.samples.map((s) => ({
-    x: s.perimeterPos,
-    y: s.zInner - baseZ,
-  }));
-
-  addPolyline(outerPts, result.dualEndEnabled ? 'END_A_OUTER_CUT' : 'OUTER_CUT', false);
-  addPolyline(innerPts, result.dualEndEnabled ? 'END_A_INNER_WALL' : 'INNER_WALL', false);
-
-  if (result.dualEndEnabled && result.endBResult) {
-    const tipLen = result.tipToTipLength ?? Math.max(input.branchLength, 150);
-    const endB = result.endBResult;
-    const outerBPts = endB.samples.map((s) => ({
-      x: s.perimeterPos,
-      y: tipLen - (s.zOuter - endB.minZOuter),
-    }));
-    const innerBPts = endB.samples.map((s) => ({
-      x: s.perimeterPos,
-      y: tipLen - (s.zInner - endB.minZOuter),
-    }));
-    addPolyline(outerBPts, 'END_B_OUTER_CUT', false);
-    addPolyline(innerBPts, 'END_B_INNER_WALL', false);
-    addPolyline(
-      [
-        { x: 0, y: result.samples[0].zOuter - baseZ },
-        { x: 0, y: tipLen - (endB.samples[0].zOuter - endB.minZOuter) },
-      ],
-      'SCRIBE_0_DEG',
-      false
-    );
-  } else {
-    const topY = result.cutDepthSpan + 20;
-    addPolyline(
-      [
-        { x: 0, y: result.samples[0].zOuter - baseZ },
-        { x: 0, y: topY },
-        { x: result.branchPerimeter, y: topY },
-        { x: result.branchPerimeter, y: result.samples[result.samples.length - 1].zOuter - baseZ },
-      ],
-      'REFERENCE_WRAP',
-      false
-    );
-  }
-
-  lines.push('0', 'ENDSEC', '0', 'EOF');
-  triggerDownload(
-    result.dualEndEnabled
-      ? `joint-dual-cope-${input.branch.shape}-${input.intersectionAngleDeg}deg.dxf`
-      : `joint-cope-${input.branch.shape}-${input.intersectionAngleDeg}deg.dxf`,
-    lines.join('\n'),
-    'application/dxf'
-  );
+  exportJointCAD(input, result, unit, '2d', 'dxf');
 }
 
 /**
@@ -357,37 +306,14 @@ export function exportSheetFlatSVG(
 }
 
 /**
- * Export Sheet Metal Flat Pattern as AutoCAD DXF.
+ * Export Sheet Metal Flat Pattern as AutoCAD DXF (with $INSUNITS, bend zones & formed profile).
  */
 export function exportSheetFlatDXF(
   input: SheetBendInput,
-  result: SheetBendResult
+  result: SheetBendResult,
+  unit: UnitSystem = 'mm'
 ) {
-  const blankW = result.totalFlatLength;
-  const blankH = input.bendWidth;
-  const lines: string[] = [
-    '0', 'SECTION', '2', 'HEADER', '0', 'ENDSEC',
-    '0', 'SECTION', '2', 'ENTITIES',
-    // Outer blank contour
-    '0', 'LWPOLYLINE', '8', 'OUTER_PROFILE', '90', '4', '70', '1',
-    '10', '0', '20', '0',
-    '10', blankW.toFixed(4), '20', '0',
-    '10', blankW.toFixed(4), '20', blankH.toFixed(4),
-    '10', '0', '20', blankH.toFixed(4),
-  ];
-
-  // Bend centerlines
-  for (const b of result.bends) {
-    lines.push(
-      '0', 'LINE',
-      '8', b.direction === 'up' ? 'BEND_UP' : 'BEND_DOWN',
-      '10', b.bendLineCenter.toFixed(4), '20', '0', '30', '0',
-      '11', b.bendLineCenter.toFixed(4), '21', blankH.toFixed(4), '31', '0'
-    );
-  }
-
-  lines.push('0', 'ENDSEC', '0', 'EOF');
-  triggerDownload('sheet-flat-pattern.dxf', lines.join('\n'), 'application/dxf');
+  exportSheetCAD(input, result, unit, '2d', 'dxf');
 }
 
 /**
@@ -523,10 +449,14 @@ export function exportCageCutListCSV(
         : 'Straight';
     const copeA = m.startCope
       ? `${m.startCope.targetMemberCode} ${m.startCope.intersectionAngleDeg.toFixed(1)}deg (Span ${m.startCope.cutDepthSpan.toFixed(1)}${unit})`
-      : 'Square/Plate';
+      : m.startPlateMiter
+        ? `Plate Miter ${m.startPlateMiter.miterAngleDeg.toFixed(1)}deg (+${m.startPlateMiter.cutAllowance.toFixed(1)}${unit})`
+        : 'Square/Bracket';
     const copeB = m.endCope
       ? `${m.endCope.targetMemberCode} ${m.endCope.intersectionAngleDeg.toFixed(1)}deg (Span ${m.endCope.cutDepthSpan.toFixed(1)}${unit})`
-      : 'Square/Plate';
+      : m.endPlateMiter
+        ? `Plate Miter ${m.endPlateMiter.miterAngleDeg.toFixed(1)}deg (+${m.endPlateMiter.cutAllowance.toFixed(1)}${unit})`
+        : 'Square/Bracket';
 
     lines.push(
       [
@@ -548,6 +478,27 @@ export function exportCageCutListCSV(
         m.endBRotationDeg.toFixed(1),
       ].join(',')
     );
+  }
+
+  if (result.fabricatedPanels && result.fabricatedPanels.length > 0) {
+    const s = unit === 'in' ? 1 / 25.4 : 1;
+    lines.push('');
+    lines.push(
+      `Plate_Panel_Name,Thickness_${unit},Flat_Length_${unit},Flat_Width_${unit},Bends,Weight_${mUnit},Notes`
+    );
+    for (const p of result.fabricatedPanels) {
+      lines.push(
+        [
+          `"${p.name.replace(/"/g, '""')}"`,
+          (p.thicknessMm * s).toFixed(3),
+          (p.flatLengthMm * s).toFixed(2),
+          (p.widthMm * s).toFixed(2),
+          p.bendsCount,
+          convertMassFromKg(p.weightKg, unit).toFixed(2),
+          `"${p.notes.replace(/"/g, '""')}"`,
+        ].join(',')
+      );
+    }
   }
 
   lines.push('');
@@ -632,11 +583,17 @@ export function exportCageWorkbookHTML(
           const copeTxt = [
             m.startCope
               ? `Start: ${m.startCope.targetMemberCode} @ ${m.startCope.intersectionAngleDeg.toFixed(1)}°`
-              : 'Start: Square/Plate',
+              : m.startPlateMiter
+                ? `Start: Plate Miter ${m.startPlateMiter.miterAngleDeg.toFixed(1)}° (+${m.startPlateMiter.cutAllowance.toFixed(1)} ${unit})`
+                : 'Start: Square/Bracket',
             m.endCope
               ? `End: ${m.endCope.targetMemberCode} @ ${m.endCope.intersectionAngleDeg.toFixed(1)}°`
-              : 'End: Square/Plate',
-            m.startCope && m.endCope && m.spec.kind === 'straight'
+              : m.endPlateMiter
+                ? `End: Plate Miter ${m.endPlateMiter.miterAngleDeg.toFixed(1)}° (+${m.endPlateMiter.cutAllowance.toFixed(1)} ${unit})`
+                : 'End: Square/Bracket',
+            (m.startCope || m.startPlateMiter) &&
+            (m.endCope || m.endPlateMiter) &&
+            m.spec.kind === 'straight'
               ? `Twist: ${m.endBRotationDeg.toFixed(1)}°`
               : '',
           ]

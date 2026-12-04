@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
+  Camera,
+  FileCode2,
   FileSpreadsheet,
   Plus,
   RotateCcw,
@@ -17,6 +19,7 @@ import {
   SAW_KERF_PRESETS,
   STANDARD_TUBE_PRESETS,
 } from '../data/materials';
+import { ALL_GUIDE_TUBE_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSamples';
 import {
   FixedStockFitConfig,
   PreformedBendConfig,
@@ -30,7 +33,7 @@ import {
   TubeVec3,
   UnitSystem,
 } from '../types/engineering';
-import { exportTubeCSV } from '../utils/exporters';
+import { exportTubeCAD, exportTubeCSV } from '../utils/exporters';
 import {
   calibrateSpringbackCurve,
   createDefaultPreformedConfig,
@@ -145,6 +148,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   onReset,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const renderCanvasRef = useRef<((omitAnnotations?: boolean) => void) | null>(null);
   const [orbitYaw, setOrbitYaw] = useState(35);
   const [orbitPitch, setOrbitPitch] = useState(25);
   const [zoom, setZoom] = useState(1.0);
@@ -164,6 +168,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const [calMeasuredDeg, setCalMeasuredDeg] = useState(90);
   const [calPulled2Deg, setCalPulled2Deg] = useState(48.5);
   const [calMeasured2Deg, setCalMeasured2Deg] = useState(45);
+  const [selectedSampleId, setSelectedSampleId] = useState('');
 
   useEffect(() => {
     try {
@@ -347,6 +352,14 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
         trailingStraight: r(180),
       });
     }
+    setSelectedSampleId('');
+  };
+
+  const applyEscortSample = (sampleId: string) => {
+    const sample = ALL_GUIDE_TUBE_SAMPLES.find((s) => s.id === sampleId);
+    if (!sample) return;
+    setSelectedSampleId(sample.id);
+    onChange(sample.build(unit));
   };
 
   const updateBend = (idx: number, patch: Partial<TubeBendSegment>) => {
@@ -391,10 +404,11 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
 
   // Render full 3D swept tube mesh + centerline / SOB / EOB overlays on HTML5 Canvas
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const drawScene = (omitAnnotations = false) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
@@ -834,26 +848,28 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
         }
       }
 
-      // Draw bend angle labels cleanly offset from bend midpoint
-      ctx.font = '600 11px "IBM Plex Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      bendMidStations.forEach((list, bIdx) => {
-        const mid = list[Math.floor(list.length * 0.5)];
-        const bendSpec = result.bends[bIdx];
-        if (!mid || !bendSpec) return;
-        const mp = project(mid.pos);
-        const label = `B${bIdx + 1} ${bendSpec.bendAngleDeg.toFixed(0)}°`;
-        const tw = ctx.measureText(label).width + 10;
-        const ly = mp.sy - Math.max(16, input.outerDiameter * scalePx * 0.65);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-        ctx.fillRect(mp.sx - tw * 0.5, ly - 9, tw, 18);
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mp.sx - tw * 0.5, ly - 9, tw, 18);
-        ctx.fillStyle = '#E0F2FE';
-        ctx.fillText(label, mp.sx, ly);
-      });
+      // Draw bend angle labels cleanly offset from bend midpoint (omitted in model-only JPEG export)
+      if (!omitAnnotations) {
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        bendMidStations.forEach((list, bIdx) => {
+          const mid = list[Math.floor(list.length * 0.5)];
+          const bendSpec = result.bends[bIdx];
+          if (!mid || !bendSpec) return;
+          const mp = project(mid.pos);
+          const label = `B${bIdx + 1} ${bendSpec.bendAngleDeg.toFixed(0)}°`;
+          const tw = ctx.measureText(label).width + 10;
+          const ly = mp.sy - Math.max(16, input.outerDiameter * scalePx * 0.65);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+          ctx.fillRect(mp.sx - tw * 0.5, ly - 9, tw, 18);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mp.sx - tw * 0.5, ly - 9, tw, 18);
+          ctx.fillStyle = '#E0F2FE';
+          ctx.fillText(label, mp.sx, ly);
+        });
+      }
 
       // Start/End centerline node indicators
       ctx.beginPath();
@@ -924,30 +940,39 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
       ctx.restore();
     }
 
-    // 3. Draw 3D World Orientation Triad in bottom-left corner
-    const triadOrigin = { sx: 38, sy: h - 34 };
-    const triadLen = 22;
-    const triadAxes: Array<{ vec: TubeVec3; label: string; color: string }> = [
-      { vec: { x: 1, y: 0, z: 0 }, label: 'X', color: '#F87171' },
-      { vec: { x: 0, y: 1, z: 0 }, label: 'Y', color: '#34D399' },
-      { vec: { x: 0, y: 0, z: 1 }, label: 'Z', color: '#60A5FA' },
-    ];
-    ctx.font = '600 10px "IBM Plex Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    triadAxes.forEach((ax) => {
-      const r = rotateNormal(ax.vec);
-      const ex = triadOrigin.sx + r.x * triadLen;
-      const ey = triadOrigin.sy - r.z * triadLen;
-      ctx.beginPath();
-      ctx.moveTo(triadOrigin.sx, triadOrigin.sy);
-      ctx.lineTo(ex, ey);
-      ctx.strokeStyle = ax.color;
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      ctx.fillStyle = ax.color;
-      ctx.fillText(ax.label, triadOrigin.sx + r.x * (triadLen + 9), triadOrigin.sy - r.z * (triadLen + 9));
-    });
+    // 3. Draw 3D World Orientation Triad in bottom-left corner (omitted in model-only JPEG export)
+    if (!omitAnnotations) {
+      const triadOrigin = { sx: 38, sy: h - 34 };
+      const triadLen = 22;
+      const triadAxes: Array<{ vec: TubeVec3; label: string; color: string }> = [
+        { vec: { x: 1, y: 0, z: 0 }, label: 'X', color: '#F87171' },
+        { vec: { x: 0, y: 1, z: 0 }, label: 'Y', color: '#34D399' },
+        { vec: { x: 0, y: 0, z: 1 }, label: 'Z', color: '#60A5FA' },
+      ];
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      triadAxes.forEach((ax) => {
+        const r = rotateNormal(ax.vec);
+        const ex = triadOrigin.sx + r.x * triadLen;
+        const ey = triadOrigin.sy - r.z * triadLen;
+        ctx.beginPath();
+        ctx.moveTo(triadOrigin.sx, triadOrigin.sy);
+        ctx.lineTo(ex, ey);
+        ctx.strokeStyle = ax.color;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = ax.color;
+        ctx.fillText(ax.label, triadOrigin.sx + r.x * (triadLen + 9), triadOrigin.sy - r.z * (triadLen + 9));
+      });
+    }
+    };
+
+    renderCanvasRef.current = drawScene;
+    drawScene(false);
+    return () => {
+      renderCanvasRef.current = null;
+    };
   }, [input, result, orbitYaw, orbitPitch, zoom, renderMode, showCenterline, canvasTick]);
 
   const plan = result.preformedPlan;
@@ -990,6 +1015,26 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
             ))}
           </div>
 
+          <select
+            aria-label="Build Guide tube bending samples"
+            value={selectedSampleId}
+            onChange={(e) => applyEscortSample(e.target.value)}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-blue-50 border border-blue-300 rounded-md text-blue-900 hover:border-blue-500 cursor-pointer"
+          >
+            <option value="">
+              Build Guide Samples ({ALL_GUIDE_TUBE_SAMPLES.length})...
+            </option>
+            {BUILD_GUIDE_PACKS.map((pack) => (
+              <optgroup key={pack.id} label={pack.shortName}>
+                {pack.tubeSamples.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label} ({s.sectionRef})
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+
           <div
             role="group"
             aria-label="Unit system"
@@ -1018,7 +1063,10 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
 
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => {
+              setSelectedSampleId('');
+              onReset();
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-md cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -1026,6 +1074,28 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
           </button>
         </div>
       </div>
+
+      {selectedSampleId && (() => {
+        const activeSample = ALL_GUIDE_TUBE_SAMPLES.find((s) => s.id === selectedSampleId);
+        if (!activeSample) return null;
+        return (
+          <div className="px-3.5 py-2 rounded-md border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-semibold">
+                {activeSample.guideLabel} · {activeSample.sectionRef}:
+              </span>{' '}
+              <span>{activeSample.description}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSampleId('')}
+              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+            >
+              Dismiss note
+            </button>
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Parameter Panel */}
@@ -1142,10 +1212,11 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 <input
                   type="number"
                   step={unit === 'in' ? 0.05 : 0.5}
-                  min={unit === 'in' ? 0.25 : 6}
+                  min={unit === 'in' ? 0.125 : 3}
                   value={input.outerDiameter}
                   onChange={(e) => {
-                    const nextOd = Math.max(1, Number(e.target.value) || 25);
+                    const minOd = unit === 'in' ? 0.125 : 3;
+                    const nextOd = Math.max(minOd, Number(e.target.value) || minOd);
                     const activeStockPreset = PREFORMED_BEND_PRESETS.find(
                       (sp) => sp.id === preformedCfg.presetId
                     );
@@ -1174,14 +1245,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   <input
                     type="number"
                     step={unit === 'in' ? 0.05 : 0.5}
-                    min={unit === 'in' ? 0.25 : 6}
+                    min={unit === 'in' ? 0.125 : 3}
                     value={input.widthPerp}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minOd = unit === 'in' ? 0.125 : 3;
                       onChange({
                         ...input,
-                        widthPerp: Math.max(1, Number(e.target.value) || 25),
-                      })
-                    }
+                        widthPerp: Math.max(minOd, Number(e.target.value) || minOd),
+                      });
+                    }}
                     className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                   />
                 </div>
@@ -1193,14 +1265,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   <input
                     type="number"
                     step={unit === 'in' ? 0.005 : 0.1}
-                    min={unit === 'in' ? 0.02 : 0.5}
+                    min={unit === 'in' ? 0.01 : 0.2}
                     value={input.wallThickness}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minW = unit === 'in' ? 0.01 : 0.2;
                       onChange({
                         ...input,
-                        wallThickness: Math.max(0.1, Number(e.target.value) || 1.5),
-                      })
-                    }
+                        wallThickness: Math.max(minW, Number(e.target.value) || minW),
+                      });
+                    }}
                     className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                   />
                 </div>
@@ -1215,14 +1288,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 <input
                   type="number"
                   step={unit === 'in' ? 0.005 : 0.1}
-                  min={unit === 'in' ? 0.02 : 0.5}
+                  min={unit === 'in' ? 0.01 : 0.2}
                   value={input.wallThickness}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const minW = unit === 'in' ? 0.01 : 0.2;
                     onChange({
                       ...input,
-                      wallThickness: Math.max(0.1, Number(e.target.value) || 1.5),
-                    })
-                  }
+                      wallThickness: Math.max(minW, Number(e.target.value) || minW),
+                    });
+                  }}
                   className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                 />
               </div>
@@ -1315,12 +1389,13 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   step={unit === 'in' ? 0.125 : 2}
                   min={input.outerDiameter * 0.6}
                   value={input.centerlineRadius}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const minClr = unit === 'in' ? 0.25 : 6;
                     onChange({
                       ...input,
-                      centerlineRadius: Math.max(1, Number(e.target.value) || 50),
-                    })
-                  }
+                      centerlineRadius: Math.max(minClr, Number(e.target.value) || minClr),
+                    });
+                  }}
                   className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                 />
               </div>
@@ -2183,6 +2258,28 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                       +
                     </button>
                   </div>
+
+                  {/* Export JPEG (Model-only visual capture) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canvasRef.current) return;
+                      renderCanvasRef.current?.(true);
+                      const dataUrl = canvasRef.current.toDataURL('image/jpeg', 0.95);
+                      renderCanvasRef.current?.(false);
+                      const a = document.createElement('a');
+                      a.href = dataUrl;
+                      a.download = `FormMet-Tube-${input.materialId || 'Routing'}-Model.jpg`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-sky-700 bg-sky-50 border border-sky-300 rounded hover:bg-sky-100 cursor-pointer whitespace-nowrap shadow-xs"
+                    title="Export 3D Tube Model image as JPEG (Model representation only, no text/specs)"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Export JPEG</span>
+                  </button>
                 </div>
               </div>
 
@@ -2489,14 +2586,48 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                       Nested onto {plan.stockUnitsNeeded} × {plan.stockLabel} (saw kerf {plan.sawKerf.toFixed(dec)} {unit})
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => exportTubeCSV(result, unit)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                    Export Cut List CSV
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                      2D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                      2D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                      3D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                      3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCSV(result, unit)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                      Export Cut List CSV
+                    </button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">
@@ -2770,14 +2901,48 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   <h3 className="text-sm font-semibold text-slate-900">
                     Shop Tube Marking Schedule (SOB / EOB from Zero End)
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => exportTubeCSV(result, unit)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                    Export CSV
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                      2D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                      2D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                      3D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                      3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCSV(result, unit)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                      Export CSV
+                    </button>
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left">

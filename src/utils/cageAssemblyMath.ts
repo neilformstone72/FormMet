@@ -1,10 +1,11 @@
-import { getMaterialById } from '../data/materials';
+import { DEFAULT_TOOLING_PROFILES, getMaterialById } from '../data/materials';
 import {
   CageAssemblyInput,
   CageAssemblyResult,
   CageEndCopeSummary,
   CageMemberSpec,
   CageNode,
+  CagePlateMiterSummary,
   CageRuleCheck,
   CageWorkbookStep,
   ComputedCageMember,
@@ -15,6 +16,8 @@ import {
   TubeBendInput,
   TubeToolingProfile,
   UnitSystem,
+  WeldJointAuditPoint,
+  WeldJointSeverity,
 } from '../types/engineering';
 import { calculateJointProfile } from './jointProfileMath';
 import { calculateTubeBend } from './tubeBendMath';
@@ -289,7 +292,8 @@ function buildSingleEndCope(
   inwardBranchDir: Vec3,
   host: CageMemberSpec,
   hostDir: Vec3,
-  weldGap: number
+  weldGap: number,
+  unit: UnitSystem
 ): { summary: CageEndCopeSummary; planeVec: Vec3 } {
   // Orient hostDir so dot(inwardBranchDir, hostDir) >= 0 (matches jointProfileMath convention)
   const hOriented =
@@ -346,8 +350,8 @@ function buildSingleEndCope(
     cutMode: 'saddle',
     weldBevelDeg: 30,
     rootLand: weldGap,
-    branchLength: Math.max(member.outerDiameter * 3, 120),
-    mainLength: Math.max(host.outerDiameter * 4, 180),
+    branchLength: Math.max(member.outerDiameter * 3, unit === 'in' ? 5 : 120),
+    mainLength: Math.max(host.outerDiameter * 4, unit === 'in' ? 7 : 180),
   };
 
   const res = calculateJointProfile(jointInput);
@@ -386,10 +390,69 @@ function buildSingleEndCope(
   };
 }
 
+function buildPlateMiterSummary(
+  member: CageMemberSpec,
+  node: CageNode,
+  inwardDir: Vec3,
+  unit: UnitSystem
+): CagePlateMiterSummary {
+  const cosVertical = Math.min(1, Math.max(0.25, Math.abs(inwardDir.z)));
+  const miterAngleDeg = Number((Math.acos(cosVertical) * RAD2DEG).toFixed(1));
+  const clampedMiterDeg = Math.min(68, miterAngleDeg);
+  const radius = member.outerDiameter * 0.5;
+  const cutAllowance =
+    clampedMiterDeg > 0.5 ? radius * Math.tan(clampedMiterDeg * DEG2RAD) : 0;
+  const intersectionAngleDeg = Number(Math.max(22, Math.min(90, 90 - clampedMiterDeg)).toFixed(1));
+
+  const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
+  const rMm = toMm(radius);
+  const footprintWidthMm = (rMm / Math.max(0.25, cosVertical)) * 2 + rMm * 1.4;
+  const plateSizeMm = Math.max(105, Math.ceil(footprintWidthMm / 5) * 5);
+  const plateLenInUnit = unit === 'in' ? plateSizeMm / 25.4 : plateSizeMm;
+
+  const branchShape = member.shape === 'square' ? 'square' : 'round';
+  const jointInput: JointProfileInput = {
+    branch: {
+      shape: branchShape,
+      height: member.outerDiameter,
+      width: member.outerDiameter,
+      wallThickness: member.wallThickness,
+      cornerRadius:
+        branchShape === 'square' ? Number((member.wallThickness * 1.5).toFixed(2)) : 0,
+      clockingDeg: 0,
+    },
+    main: {
+      shape: 'flat',
+      height: Number(plateLenInUnit.toFixed(2)),
+      width: Number(plateLenInUnit.toFixed(2)),
+      wallThickness: unit === 'in' ? 0.125 : 3.0,
+      cornerRadius: 0,
+      clockingDeg: 0,
+    },
+    intersectionAngleDeg,
+    lateralOffset: 0,
+    rootGap: 0,
+    cutMode: 'miter',
+    weldBevelDeg: 30,
+    rootLand: 0,
+    branchLength: Math.max(member.outerDiameter * 3, unit === 'in' ? 6 : 140),
+    mainLength: Number(plateLenInUnit.toFixed(2)),
+  };
+
+  return {
+    nodeId: node.id,
+    nodeLabel: node.label,
+    miterAngleDeg,
+    cutAllowance,
+    plateSizeMm,
+    jointInput,
+  };
+}
+
 export function calculateCageAssembly(
   input: CageAssemblyInput,
   unit: UnitSystem,
-  toolingProfiles: TubeToolingProfile[]
+  toolingProfiles: TubeToolingProfile[] = DEFAULT_TOOLING_PROFILES
 ): CageAssemblyResult {
   const nodeMap = new Map<string, CageNode>();
   for (const n of input.nodes) nodeMap.set(n.id, n);
@@ -538,6 +601,8 @@ export function calculateCageAssembly(
 
     let startCope: CageEndCopeSummary | undefined;
     let endCope: CageEndCopeSummary | undefined;
+    let startPlateMiter: CagePlateMiterSummary | undefined;
+    let endPlateMiter: CagePlateMiterSummary | undefined;
     let planeVecA: Vec3 | null = null;
     let planeVecB: Vec3 | null = null;
 
@@ -548,7 +613,8 @@ export function calculateCageAssembly(
         dirFromStart,
         hostA.host,
         hostA.hostDir,
-        input.weldGap
+        input.weldGap,
+        unit
       );
       startCope = solvedA.summary;
       planeVecA = solvedA.planeVec;
@@ -561,10 +627,24 @@ export function calculateCageAssembly(
         dirFromEnd,
         hostB.host,
         hostB.hostDir,
-        input.weldGap
+        input.weldGap,
+        unit
       );
       endCope = solvedB.summary;
       planeVecB = solvedB.planeVec;
+    }
+
+    const isPlateEligibleRole =
+      member.role !== 'suspension' && member.role !== 'chassis-rail';
+    const isFootplateNode = (n: CageNode) =>
+      n.z <= (unit === 'in' ? 0.25 : 6) ||
+      /^(ML|MR|FL|FR|RL|RR)$/i.test(n.id);
+
+    if (!startCope && !member.copeStart && isPlateEligibleRole && isFootplateNode(startNode)) {
+      startPlateMiter = buildPlateMiterSummary(member, startNode, dirFromStart, unit);
+    }
+    if (!endCope && !member.copeEnd && isPlateEligibleRole && isFootplateNode(endNode)) {
+      endPlateMiter = buildPlateMiterSummary(member, endNode, dirFromEnd, unit);
     }
 
     // Compound clocking twist between End A and End B along straight axis
@@ -576,36 +656,48 @@ export function calculateCageAssembly(
       endBRotationDeg = Number((Math.atan2(sinT, cosT) * RAD2DEG).toFixed(1));
     }
 
-    // Physical cut length accounts for tip setbacks at coped ends
+    // Physical cut length accounts for coped setbacks AND plate miter toe extensions
     const baseArcOrLen = tubeResult ? tubeResult.totalCutLength : centerlineLength;
-    const tipTrimStart = startCope ? startCope.tipExtensionOffset : 0;
-    const tipTrimEnd = endCope ? endCope.tipExtensionOffset : 0;
+    const tipTrimStart = startCope
+      ? startCope.tipExtensionOffset
+      : startPlateMiter
+        ? -startPlateMiter.cutAllowance
+        : 0;
+    const tipTrimEnd = endCope
+      ? endCope.tipExtensionOffset
+      : endPlateMiter
+        ? -endPlateMiter.cutAllowance
+        : 0;
     const cutLength = Math.max(
       member.outerDiameter,
       baseArcOrLen - tipTrimStart - tipTrimEnd
     );
 
-    // Build Dual-End JointProfileInput ready to send to Joint Profiling tab!
+    // Build Dual-End (or Single-End Cope/Miter) JointProfileInput ready to send to Joint Profiling tab!
     let dualJointInput: JointProfileInput | undefined;
-    if (startCope || endCope) {
-      const baseA = startCope?.jointInput ?? endCope!.jointInput;
+    const endAJoint = startCope?.jointInput ?? startPlateMiter?.jointInput;
+    const endBJoint = endCope?.jointInput ?? endPlateMiter?.jointInput;
+    if (endAJoint || endBJoint) {
+      const baseA = endAJoint ?? endBJoint!;
+      const hasBothEnds = Boolean(endAJoint && endBJoint && member.kind === 'straight');
       dualJointInput = {
         ...baseA,
-        dualEndEnabled: Boolean(startCope && endCope && member.kind === 'straight'),
+        dualEndEnabled: hasBothEnds,
         lengthRef: 'center-to-center',
         overallLength: Number(centerlineLength.toFixed(unit === 'in' ? 3 : 2)),
         endBRotationDeg,
-        endB: endCope
-          ? {
-              main: endCope.jointInput.main,
-              intersectionAngleDeg: endCope.intersectionAngleDeg,
-              lateralOffset: 0,
-              rootGap: input.weldGap,
-              cutMode: 'saddle',
-              weldBevelDeg: 30,
-              rootLand: input.weldGap,
-            }
-          : undefined,
+        endB:
+          hasBothEnds && endBJoint
+            ? {
+                main: endBJoint.main,
+                intersectionAngleDeg: endBJoint.intersectionAngleDeg,
+                lateralOffset: 0,
+                rootGap: endBJoint.cutMode === 'miter' ? 0 : input.weldGap,
+                cutMode: endBJoint.cutMode,
+                weldBevelDeg: 30,
+                rootLand: endBJoint.cutMode === 'miter' ? 0 : input.weldGap,
+              }
+            : undefined,
       };
     }
 
@@ -657,6 +749,8 @@ export function calculateCageAssembly(
       tubeResult,
       startCope,
       endCope,
+      startPlateMiter,
+      endPlateMiter,
       endBRotationDeg,
       dualJointInput,
       points3D,
@@ -670,7 +764,7 @@ export function calculateCageAssembly(
   );
 
   // Bar-Stock Nesting (First-Fit Decreasing grouped by OD × Wall × Material)
-  const stickLen = Math.max(100, input.stockStickLength);
+  const stickLen = Math.max(unit === 'in' ? 12 : 300, input.stockStickLength);
   const kerf = Math.max(0, input.sawKerf);
 
   const groups = new Map<string, ComputedCageMember[]>();
@@ -887,9 +981,13 @@ export function calculateCageAssembly(
     minRearAngleDeg = minRearAngleDeg === null ? angDeg : Math.min(minRearAngleDeg, angDeg);
   }
 
-  // Evaluate bend CLR >= 3xD & ovalization <= 10% across bent members
+  // Evaluate bend CLR >= 3xD & ovalization <= 10% across safety-cage rollbars/pillars
   const bentMainMembers = computedMembers.filter(
-    (m) => m.spec.kind === 'bent' && m.bends.length > 0
+    (m) =>
+      m.spec.kind === 'bent' &&
+      m.bends.length > 0 &&
+      m.spec.role !== 'suspension' &&
+      m.spec.role !== 'chassis-rail'
   );
   const minBentClrRatio = bentMainMembers.reduce((minR, m) => {
     const od = Math.max(1e-3, m.spec.outerDiameter);
@@ -994,7 +1092,10 @@ export function calculateCageAssembly(
           primaryOdMm >= minOdReq - 0.8 && primaryWallMm >= minWallReq - 0.1
             ? 'pass'
             : 'warn',
-        detail: `Primary ${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} vs ~${minOdDisp}×${minWallDisp} ${unit} baseline`,
+        detail:
+          input.ruleStandard === 'scca'
+            ? `Primary ${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} (SCCA §9.4 / NASA §15.6: 1.500"×0.095" for 1,501–2,500 lb cars like Spec Miata; 1.750"×0.095" for >2,500 lb)`
+            : `Primary ${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} vs ~${minOdDisp}×${minWallDisp} ${unit} baseline`,
       },
       {
         id: 'hoop-continuity',
@@ -1082,7 +1183,10 @@ export function calculateCageAssembly(
         flangesMm: [20, Math.round(tubHMm), 20],
         bendAngles: [90, 90],
         weightKg: panelMass(sideLenMm, tubHMm + 40, 1.2, 2),
-        notes: '18ga 5052-H32 with 20 mm top & bottom wrap lips over 1" square belt/floor rails.',
+        notes:
+          input.templateId === 'haynes-roadster'
+            ? '18ga 5052-H32 with 20 mm top & bottom wrap lips over 25×25 mm square cockpit rails.'
+            : '18ga 5052-H32 with 20 mm top & bottom wrap lips over 1" square belt/floor rails.',
       },
       {
         id: 'locost-engine-sides',
@@ -1121,11 +1225,17 @@ export function calculateCageAssembly(
         flangesMm: [tunH, tunW, tunH],
         bendAngles: [90, 90],
         weightKg: panelMass(lMm, tunW + tunH * 2, 1.2),
-        notes: '3-sided structural folded U-channel boxed over central T1–T4 tunnel spine.',
+        notes:
+          input.templateId === 'haynes-roadster'
+            ? '3-sided structural folded U-channel over central Type-9/MT75 tunnel to Sierra 7" IRS bulkhead.'
+            : '3-sided structural folded U-channel boxed over central T1–T4 tunnel spine.',
       },
       {
         id: 'locost-rear-bulkhead',
-        name: 'Rear Cockpit & Boot Tray Panel',
+        name:
+          input.templateId === 'haynes-roadster'
+            ? 'Sierra IRS Diff Bay & Boot Bulkhead'
+            : 'Rear Cockpit & Boot Tray Panel',
         materialId: 'aluminum-5052',
         thicknessMm: 1.2,
         flatLengthMm: Math.round(wMm * 0.94),
@@ -1134,7 +1244,10 @@ export function calculateCageAssembly(
         flangesMm: [Math.round(tubHMm), Math.round(rlMm * 0.45), Math.round(tubHMm * 0.25)],
         bendAngles: [90, 90],
         weightKg: panelMass(wMm * 0.94, tubHMm + rlMm * 0.65, 1.2),
-        notes: 'Covers rear differential/tank bay behind seats with folded lip over R1/R2.',
+        notes:
+          input.templateId === 'haynes-roadster'
+            ? 'Covers Ford Sierra 7" IRS diff cradle & upper wishbone towers behind seats.'
+            : 'Covers rear differential/tank bay behind seats with folded lip over R1/R2.',
       },
       {
         id: 'locost-scuttle-cowl',
@@ -1216,11 +1329,657 @@ export function calculateCageAssembly(
     };
   }
 
+  // Ford Escort Mk1/Mk2 Group 4 Rally Preparation Manual — Fabricated Plates & Sheet Panels
+  let fabricatedPanels: LocostSheetPanelSpec[] | undefined = kitSummary?.sheetPanels;
+  if (input.templateId === 'escort-gr4') {
+    const duralDensity = 2780; // 2014/2024 Duralumin alloy
+    const steelDensity = 7850;
+    const sheetMass = (lMm: number, wMm: number, tMm: number, rho: number, qty = 1) =>
+      Number(((lMm * 1e-3) * (wMm * 1e-3) * (tMm * 1e-3) * rho * qty).toFixed(2));
+
+    fabricatedPanels = [
+      {
+        id: 'escort-works-sump-guard',
+        name: 'Works Heavy-Duty Sump Guard (Sec 10.2 — 3/8" Dural)',
+        materialId: 'aluminum-6061',
+        thicknessMm: 9.5,
+        flatLengthMm: 622,
+        widthMm: 572,
+        bendsCount: 1,
+        flangesMm: [292, 330],
+        bendAngles: [8],
+        weightKg: sheetMass(622, 572, 9.5, duralDensity),
+        notes: '24½" × 22½" × 3/8" (9.5 mm) Dural plate tapering via 6" tail radii to 12" (305 mm) rear mount; 8° nose bend at 11½".',
+      },
+      {
+        id: 'escort-4link-inside-cover',
+        name: '4-Link Inside Cockpit Arm Cover (Pair, Sec 5.11 Fig.2)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 1.6,
+        flatLengthMm: 495,
+        widthMm: 326,
+        bendsCount: 4,
+        flangesMm: [10, 127, 52, 127, 10],
+        bendAngles: [90, 90, 90, 90],
+        weightKg: sheetMass(495, 326, 1.6, steelDensity, 2),
+        notes: '16 SWG (1.6 mm) mild steel top-hat channel (52 mm top × 127→40 mm tapered cheeks × 10 mm weld flanges) boxed inside rear floor.',
+      },
+      {
+        id: 'escort-4link-front-bracket',
+        name: '4-Link Forward Cockpit Box Bracket (Pair, Sec 5.11 Fig.3)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 1.6,
+        flatLengthMm: 532,
+        widthMm: 52,
+        bendsCount: 3,
+        flangesMm: [38, 117, 157, 220],
+        bendAngles: [133, 120, 90],
+        weightKg: sheetMass(532, 52, 1.6, steelDensity, 2),
+        notes: '16 SWG mild steel bracket (157 mm top × 220 mm front × 117 mm rear × 38 mm bottom flange) for twin 23¼" radius rod pivots.',
+      },
+      {
+        id: 'escort-5link-axle-bracket',
+        name: '5-Link Axle Casing Twin-Hole Bracket (Pair, Sec 5.11 Fig.4)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 4.0,
+        flatLengthMm: 178,
+        widthMm: 196,
+        bendsCount: 2,
+        flangesMm: [68, 60, 68],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(178, 196, 4.0, steelDensity, 2),
+        notes: '4.0 mm (8 SWG) U-saddle welded around Atlas/English axle tubes; 5" (127 mm) upper/lower 1/2" UNF bolt hole spacing for HD Chrome-Moly Rose joints.',
+      },
+      ...(input.escortRearLinkage === '6-link-watts'
+        ? [
+            {
+              id: 'escort-watts-diff-cover',
+              name: '6-Link Watts Linkage Diff Cover & Pivot Boss (Sec 5.12)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 5.0,
+              flatLengthMm: 215,
+              widthMm: 195,
+              bendsCount: 2,
+              flangesMm: [48, 99, 48],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(215, 195, 5.0, steelDensity),
+              notes: '5.0 mm fabricated Atlas diff rear saddle & twin-shear central pivot housing carrying the 136 mm Watts bellcrank.',
+            },
+            {
+              id: 'escort-watts-rocker',
+              name: '6-Link Watts Billet / Profiled Bellcrank Rocker (Sec 5.12)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 12.0,
+              flatLengthMm: 174,
+              widthMm: 62,
+              bendsCount: 0,
+              flangesMm: [62],
+              bendAngles: [],
+              weightKg: sheetMass(174, 62, 12.0, steelDensity),
+              notes: '12.0 mm EN16/4140 profiled Watts rocker arm (5.35" / 136 mm pin-to-pin throw) with central bearing hub & 7/16" UNF pin bosses.',
+            },
+            {
+              id: 'escort-watts-bracket',
+              name: '6-Link Watts Linkage Bodyshell Drop Tower (Pair, Sec 5.12)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 3.0,
+              flatLengthMm: 152,
+              widthMm: 165,
+              bendsCount: 2,
+              flangesMm: [51, 64, 51],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(152, 165, 3.0, steelDensity, 2),
+              notes: '3.0 mm (10 SWG) LH/RH rear chassis rail drop towers welded at ±450 mm for twin equal-length 17¾" lateral Watts rods.',
+            },
+          ]
+        : [
+            {
+              id: 'escort-panhard-body-tower',
+              name: '5th-Link Panhard Rod Bodyshell Drop Tower (Sec 5.13)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 3.0,
+              flatLengthMm: 145,
+              widthMm: 174,
+              bendsCount: 2,
+              flangesMm: [58, 58, 58],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(145, 174, 3.0, steelDensity),
+              notes: '3.0 mm (10 SWG) 145 mm drop C-channel bracket welded & gusseted to LH rear chassis rail (+450 mm) for the 28¼" Panhard body pivot.',
+            },
+            {
+              id: 'escort-panhard-axle-clevis',
+              name: '5th-Link Panhard Axle Clevis Saddle (Sec 5.13)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 4.0,
+              flatLengthMm: 155,
+              widthMm: 162,
+              bendsCount: 2,
+              flangesMm: [54, 54, 54],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(155, 162, 4.0, steelDensity),
+              notes: '4.0 mm double-shear axle-hugging saddle welded inboard of RH 4-link bracket (-265 mm), clear of the outboard ±539 mm coilovers, with 1/2" UNF lateral rose-joint bore.',
+            },
+          ]),
+      {
+        id: 'escort-rear-shock-turret',
+        name: 'Rear Shock Absorber Tower / Turret Box (Pair, Sec 5.4)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 2.0,
+        flatLengthMm: 460,
+        widthMm: 360,
+        bendsCount: 4,
+        flangesMm: [16, 110, 108, 110, 16],
+        bendAngles: [90, 90, 90, 90],
+        weightKg: sheetMass(460, 360, 2.0, steelDensity, 2),
+        notes: '14 SWG (2.0 mm) 460 mm tall rear wheelarch damper turret box with 16 mm perimeter seam-weld flanges + top cap (Sec 5.4).',
+      },
+      {
+        id: 'escort-turret-top-cap',
+        name: 'Shock Tower Upper Damper Cap & Washer Plate (Pair, Sec 5.4)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.2,
+        flatLengthMm: 112,
+        widthMm: 112,
+        bendsCount: 0,
+        flangesMm: [112],
+        bendAngles: [],
+        weightKg: sheetMass(112, 112, 3.2, steelDensity, 2),
+        notes: '3.2 mm (1/8") heavy cap welded atop each rear turret tower, fitted with twin compliant elastomer donut bushings, cupped washers, and spherical monoball sleeve for bind-free articulation.',
+      },
+      {
+        id: 'escort-lower-damper-clevis',
+        name: 'Works Lower Damper → Axle U-Clevis Bracket (Pair, Sec 5.6)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 4.0,
+        flatLengthMm: 64,
+        widthMm: 158,
+        bendsCount: 2,
+        flangesMm: [52, 54, 52],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(64, 158, 4.0, steelDensity, 2),
+        notes: '4.0 mm double-shear U-clevis (46 mm inner jaw, 1/2" bolt bore) with welded damper eye, spherical Rose-joint monoball, nitrile dust seals, and billet misalignment spacers.',
+      },
+      {
+        id: 'escort-rail-bulkhead-gusset',
+        name: 'Front Chassis Rail → Bulkhead Flitch Gusset (Pair, Sec 1.1)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 1.6,
+        flatLengthMm: 165,
+        widthMm: 198,
+        bendsCount: 2,
+        flangesMm: [28, 138, 32],
+        bendAngles: [90, 72],
+        weightKg: sheetMass(165, 198, 1.6, steelDensity, 2),
+        notes: '16 SWG (1.6 mm) stepped bodyshell gusset boxing the front longitudinal rail heel against the bulkhead toe-board.',
+      },
+      {
+        id: 'escort-wcxm-engine-bracket',
+        name: 'World Cup Crossmember Engine Tower Bracket (Pair, Sec 3.1 / 4.2)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 76,
+        widthMm: 180,
+        bendsCount: 2,
+        flangesMm: [62, 56, 62],
+        bendAngles: [78, 78],
+        weightKg: sheetMass(76, 180, 3.0, steelDensity, 2),
+        notes: '3.0 mm (10 SWG) boxed upright WCXM engine mount saddle taking Pinto/BDA competition rubber/poly insulator bushes.',
+      },
+      {
+        id: 'escort-seat-rail-l-bracket',
+        name: 'Seat Rail 2½"×1" L-Brackets & Footrest Plate (Set, Sec 2.6 / 2.8)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 1.6,
+        flatLengthMm: 355,
+        widthMm: 89,
+        bendsCount: 1,
+        flangesMm: [25, 64],
+        bendAngles: [90],
+        weightKg: sheetMass(355, 89, 1.6, steelDensity, 4),
+        notes: '16 SWG (1/16") 2½" wide bodyshell seat-rail L-brackets & floor sill stiffeners replacing standard captive floor nuts.',
+      },
+      ...(input.escortFrontLocate === 'double-width-arb'
+        ? [
+            {
+              id: 'escort-arb-double-width-bracket',
+              name: 'Double-Width Anti-Dive ARB Drop Block & Clamp Saddle (Pair, Gr.4 Spec)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 4.0,
+              flatLengthMm: 108,
+              widthMm: 172,
+              bendsCount: 2,
+              flangesMm: [47, 78, 47],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(108, 172, 4.0, steelDensity, 2),
+              notes: '4.0 mm boxed anti-dive drop spacer block (47 mm drop) & 108 mm double-width saddle bolted under ±380 mm front chassis rails for twin side-by-side Ø24 mm ARB poly D-bushes.',
+            },
+            {
+              id: 'escort-arb-uclamp',
+              name: 'Double-Width ARB Twin U-Clamp Straps & Locking Collars (Set of 4)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 4.0,
+              flatLengthMm: 112,
+              widthMm: 34,
+              bendsCount: 2,
+              flangesMm: [18, 76, 18],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(112, 34, 4.0, steelDensity, 4),
+              notes: 'Twin 34 mm wide pressed/CNC U-clamp straps per rail securing dual 32 mm rally polyurethane D-bushes with billet lateral locking collars.',
+            },
+          ]
+        : [
+            {
+              id: 'escort-compression-strut-bracket',
+              name: 'Front Compression Strut Bodyshell Bracket (Pair, Sec 3.2)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 3.0,
+              flatLengthMm: 85,
+              widthMm: 146,
+              bendsCount: 2,
+              flangesMm: [48, 50, 48],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(85, 146, 3.0, steelDensity, 2),
+              notes: '3.0 mm (10 SWG) heavy-duty U-bracket welded to front chassis rail for adjustable track control arm (TCA) compression struts.',
+            },
+          ]),
+      {
+        id: 'escort-strut-top-doubler',
+        name: 'Front Strut Turret Top Doubler Ring (Pair, Sec 1.2 / 1.7)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 140,
+        widthMm: 142,
+        bendsCount: 1,
+        flangesMm: [32, 110],
+        bendAngles: [72],
+        weightKg: sheetMass(140, 142, 3.0, steelDensity, 2),
+        notes: '3.0 mm (1/8") inner wing turret top reinforcing plate seam-welded over front strut pattern to stop jump mushrooming.',
+      },
+      {
+        id: 'escort-gearbox-crossmember',
+        name: 'Gearbox Tunnel Mounting Saddle & Hanger (Sec 4.3)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 2.5,
+        flatLengthMm: 240,
+        widthMm: 210,
+        bendsCount: 2,
+        flangesMm: [45, 120, 45],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(240, 210, 2.5, steelDensity),
+        notes: '2.5 mm mild steel formed channel bracket bridging central tunnel to carry competition Type-9/ZF gearbox mounts.',
+      },
+      {
+        id: 'escort-wheel-arch-plates',
+        name: 'Wheel-Arch & Floor Reinforcing Plates (6× Set, Sec 2.3a/b)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 152,
+        widthMm: 152,
+        bendsCount: 0,
+        flangesMm: [152],
+        bendAngles: [],
+        weightKg: sheetMass(152, 152, 3.0, steelDensity, 6),
+        notes: '6" × 6" (152 × 152 mm) × 3 mm (1/8") mild steel plates with 1" corner radii; bolt/weld at main hoop, A-pillar, and rear arch.',
+      },
+      {
+        id: 'escort-rear-bulkhead',
+        name: 'Rear Seat & Tank Firewall Bulkhead (Sec 2.7 — 18 SWG Dural)',
+        materialId: 'aluminum-5052',
+        thicknessMm: 1.2,
+        flatLengthMm: 1240,
+        widthMm: 540,
+        bendsCount: 2,
+        flangesMm: [25, 490, 25],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(1240, 540, 1.2, 2700),
+        notes: '18 SWG (1.2 mm) soft dural sheet sealed to C-pillars and parcel shelf with pop-rivets and fireproof mastic.',
+      },
+    ];
+  } else if (input.templateId === 'peugeot-205-pts') {
+    const duralDensity = 2700; // 6061-T6 alloy
+    const steelDensity = 7850;
+    const sheetMass = (lMm: number, wMm: number, tMm: number, rho: number, qty = 1) =>
+      Number(((lMm * 1e-3) * (wMm * 1e-3) * (tMm * 1e-3) * rho * qty).toFixed(2));
+
+    fabricatedPanels = [
+      {
+        id: 'p205-pts-sump-guard-panel',
+        name: 'PTS Works 5 mm Alloy Sump Guard (FIA A-5213)',
+        materialId: 'alu-6061-t6',
+        thicknessMm: 5.0,
+        flatLengthMm: 640,
+        widthMm: 520,
+        bendsCount: 2,
+        flangesMm: [165, 340, 135],
+        bendAngles: [18, 12],
+        weightKg: sheetMass(640, 520, 5.0, duralDensity),
+        notes: '5.0 mm 6061-T6 skid plate spanning from 38 mm PTS front transverse bar to lower XU subframe mount.',
+      },
+      {
+        id: 'p205-subframe-wishbone-gusset',
+        name: 'Group A Front Subframe Wishbone Gussets (Pair)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 185,
+        widthMm: 148,
+        bendsCount: 2,
+        flangesMm: [42, 64, 42],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(185, 148, 3.0, steelDensity, 2),
+        notes: '3.0 mm mild steel C-channel doublers boxing lower XU wishbone pivot ears against gravel impacts.',
+      },
+      {
+        id: 'p205-strut-turret-ring',
+        name: 'Front McPherson Turret Reinforcing Ring (Pair)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 188,
+        widthMm: 140,
+        bendsCount: 2,
+        flangesMm: [35, 115, 38],
+        bendAngles: [68, 90],
+        weightKg: sheetMass(188, 140, 3.0, steelDensity, 2),
+        notes: '3.0 mm E355/mild steel stepped turret reinforcing bracket matching inner wing-to-firewall lip.',
+      },
+      {
+        id: 'p205-fia-footplates',
+        name: 'FIA Art. 253 Floor & Rear Arch Mounting Plates (6× Set)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 120,
+        widthMm: 105,
+        bendsCount: 0,
+        flangesMm: [105],
+        bendAngles: [],
+        weightKg: sheetMass(120, 105, 3.0, steelDensity, 6),
+        notes: 'Min 120 cm² × 3.0 mm steel plinth plates welded/bolted (3× M8 8.8) at main hoop, A-pillar, and rear arch.',
+      },
+    ];
+  } else if (input.templateId === 'spec-miata') {
+    const alDensity = 2680; // 5052-H32
+    const steelDensity = 7850;
+    const sheetMass = (lMm: number, wMm: number, tMm: number, rho: number, qty = 1) =>
+      Number(((lMm * 1e-3) * (wMm * 1e-3) * (tMm * 1e-3) * rho * qty).toFixed(2));
+
+    fabricatedPanels = [
+      {
+        id: 'miata-sill-plinth-set',
+        name: 'NA/NB Sill Step Plinth Plates (4× Set, 6"×6"×.080")',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 2.03,
+        flatLengthMm: 152,
+        widthMm: 152,
+        bendsCount: 1,
+        flangesMm: [76, 76],
+        bendAngles: [90],
+        weightKg: sheetMass(152, 152, 2.03, steelDensity, 4),
+        notes: 'SCCA GCR §9.4.E 0.080" (2.03 mm) mild steel L-folded sill plinths wrapping the Miata floor-to-rocker step.',
+      },
+      {
+        id: 'miata-package-shelf-plates',
+        name: 'Rear Package-Shelf Plinth Plates (Pair, 6"×6"×.080")',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 2.03,
+        flatLengthMm: 152,
+        widthMm: 152,
+        bendsCount: 0,
+        flangesMm: [152],
+        bendAngles: [],
+        weightKg: sheetMass(152, 152, 2.03, steelDensity, 2),
+        notes: '0.080" weld-in rear deck plinth plates above the NA/NB shock-well bulkheads landing RL & RR backstays.',
+      },
+      {
+        id: 'miata-rad-diverter-panel',
+        name: 'NA/NB Alloy Radiator Air-Diverter Shroud',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 1.27,
+        flatLengthMm: 635,
+        widthMm: 241,
+        bendsCount: 2,
+        flangesMm: [25, 165, 51],
+        bendAngles: [90, 28],
+        weightKg: sheetMass(635, 241, 1.27, alDensity),
+        notes: '1.27 mm (0.050") 5052-H32 upper nose-to-core-support cooling tray sealing radiator bypass gap.',
+      },
+      {
+        id: 'miata-seat-mount-panel',
+        name: 'Low-Mount Race Seat Side Rail Brackets (Pair)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.18,
+        flatLengthMm: 380,
+        widthMm: 140,
+        bendsCount: 2,
+        flangesMm: [38, 57, 45],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(380, 140, 3.18, steelDensity, 2),
+        notes: '3.18 mm (1/8") SCCA GCR §9.3.19 floor-pan adapter dropping containment seat rails onto rear floor humps.',
+      },
+    ];
+  }
+
+  // Build 3D Weld Joint Heatmap & Gap Audit across every member endpoint
+  const weldGapMm = Math.max(0, toMm(input.weldGap));
+  const weldJoints: WeldJointAuditPoint[] = [];
+
+  for (const m of computedMembers) {
+    if (m.points3D.length < 2 || m.spec.nodeIds.length < 2) continue;
+
+    const endpoints: Array<{
+      end: 'start' | 'end';
+      nodeId: string;
+      pos: Vec3;
+      cope: CageEndCopeSummary | undefined;
+      plateMiter: CagePlateMiterSummary | undefined;
+      copeFlag: boolean;
+      inwardDir: Vec3;
+    }> = [
+      {
+        end: 'start',
+        nodeId: m.spec.nodeIds[0],
+        pos: m.points3D[0],
+        cope: m.startCope,
+        plateMiter: m.startPlateMiter,
+        copeFlag: m.spec.copeStart,
+        inwardDir: normalize(sub(m.points3D[1], m.points3D[0])),
+      },
+      {
+        end: 'end',
+        nodeId: m.spec.nodeIds[m.spec.nodeIds.length - 1],
+        pos: m.points3D[m.points3D.length - 1],
+        cope: m.endCope,
+        plateMiter: m.endPlateMiter,
+        copeFlag: m.spec.copeEnd,
+        inwardDir: normalize(
+          sub(m.points3D[m.points3D.length - 2], m.points3D[m.points3D.length - 1])
+        ),
+      },
+    ];
+
+    for (const ep of endpoints) {
+      const nodeObj =
+        nodeMap.get(ep.nodeId) ??
+        ({ id: ep.nodeId, label: ep.nodeId, x: ep.pos.x, y: ep.pos.y, z: ep.pos.z } as CageNode);
+
+      // Skip bracket/rod-end hardware on suspension links & chassis datum rails
+      if (m.spec.role === 'suspension' || m.spec.role === 'chassis-rail') {
+        continue;
+      }
+
+      if (ep.cope) {
+        const hostMember = computedMembers.find(
+          (cand) => cand.spec.code === ep.cope!.targetMemberCode
+        );
+        const hostCenterDist =
+          hostMember && hostMember.points3D.length >= 2
+            ? toMm(closestPointOnPolyline(ep.pos, hostMember.points3D).dist)
+            : 0;
+        const effectiveGapMm = Number((hostCenterDist + weldGapMm).toFixed(2));
+        const overhangRatio = m.spec.outerDiameter / Math.max(1e-3, ep.cope.targetOD);
+        const alpha = ep.cope.intersectionAngleDeg;
+
+        let severity: WeldJointSeverity = 'optimal';
+        let reason = `Tight ${alpha.toFixed(0)}° saddle cope onto ${ep.cope.targetMemberCode} (${effectiveGapMm.toFixed(1)} mm root fit).`;
+        let suggestedFix = 'Ready for tack & 360° root pass.';
+
+        const bothSquare =
+          m.spec.shape === 'square' && hostMember?.spec.shape === 'square';
+        const extremeBevel = !bothSquare && ep.cope.maxBevelDeg > 78;
+
+        if (effectiveGapMm > 3.2 || alpha < 18) {
+          severity = 'alert';
+          reason =
+            alpha < 18
+              ? `Extreme shallow ${alpha.toFixed(1)}° feather-tip intersection onto ${ep.cope.targetMemberCode}.`
+              : `Excessive ${effectiveGapMm.toFixed(1)} mm weld root gap at ${ep.cope.targetMemberCode}.`;
+          suggestedFix =
+            alpha < 18
+              ? 'Move landing node to open angle ≥ 22° or enable Weld Prep bevel in Joint Notcher.'
+              : 'Reduce Weld Root Gap (target 0.5–1.5 mm) or re-seat node onto host centerline.';
+        } else if (
+          effectiveGapMm > 1.8 ||
+          alpha < 24 ||
+          overhangRatio > 1.05 ||
+          extremeBevel
+        ) {
+          severity = 'caution';
+          reason =
+            overhangRatio > 1.05
+              ? `Branch OD (${m.spec.outerDiameter.toFixed(1)}) overhangs host ${ep.cope.targetMemberCode} (${ep.cope.targetOD.toFixed(1)}).`
+              : alpha < 24
+                ? `Acute ${alpha.toFixed(1)}° saddle feather tip on ${ep.cope.targetMemberCode}.`
+                : extremeBevel
+                  ? `Steep ${ep.cope.maxBevelDeg.toFixed(0)}° knife-edge wall bevel inside cope throat.`
+                  : `Wide ${effectiveGapMm.toFixed(1)} mm root gap at ${ep.cope.targetMemberCode}.`;
+          suggestedFix = extremeBevel
+            ? 'Back-grind internal bevel in Joint Notcher for clean root fusion.'
+            : 'Inspect 1:1 Cope Wrap in Joint Profiling tab before final notch.';
+        }
+
+        weldJoints.push({
+          id: `${m.spec.id}-${ep.end}`,
+          memberId: m.spec.id,
+          memberCode: m.spec.code,
+          memberName: m.spec.name,
+          end: ep.end,
+          nodeId: ep.nodeId,
+          nodeLabel: nodeObj.label,
+          jointType: 'tube-cope',
+          hostMemberCode: ep.cope.targetMemberCode,
+          position: ep.pos,
+          geometricGapMm: Number(hostCenterDist.toFixed(2)),
+          effectiveGapMm,
+          intersectionAngleDeg: alpha,
+          severity,
+          reason,
+          suggestedFix,
+        });
+      } else if (ep.plateMiter) {
+        const miter = ep.plateMiter;
+        const miterSeverity: WeldJointSeverity =
+          miter.miterAngleDeg > 56 ? 'caution' : 'optimal';
+        weldJoints.push({
+          id: `${m.spec.id}-${ep.end}`,
+          memberId: m.spec.id,
+          memberCode: m.spec.code,
+          memberName: m.spec.name,
+          end: ep.end,
+          nodeId: ep.nodeId,
+          nodeLabel: nodeObj.label,
+          jointType: 'plate-miter',
+          position: ep.pos,
+          geometricGapMm: 0,
+          effectiveGapMm: 0,
+          intersectionAngleDeg: Number((90 - miter.miterAngleDeg).toFixed(1)),
+          severity: miterSeverity,
+          reason:
+            miter.miterAngleDeg > 1
+              ? `Flush ${miter.miterAngleDeg.toFixed(1)}° plate miter cut (+${miter.cutAllowance.toFixed(1)} ${unit} toe allowance).`
+              : `Square 90° tube landing flush onto base mounting plate.`,
+          suggestedFix:
+            miterSeverity === 'caution'
+              ? 'Verify miter toe fits fully inside mounting plate perimeter.'
+              : 'Flush onto reinforcing plate; tack and 360° perimeter fillet weld.',
+        });
+      } else {
+        // Check if an uncoped member actually collides with a host tube!
+        const uncopedHost = findHostMemberAtNode(
+          m.spec,
+          nodeObj,
+          input.members,
+          nodeMap,
+          unit,
+          solvedPointsMap
+        );
+        if (uncopedHost) {
+          const hostOdMm = toMm(uncopedHost.host.outerDiameter);
+          const branchOdMm = toMm(m.spec.outerDiameter);
+          const hDir = uncopedHost.hostDir;
+          const cosAng = Math.min(0.99, Math.abs(dot(ep.inwardDir, hDir)));
+          const sinAng = Math.max(0.25, Math.sqrt(1 - cosAng * cosAng));
+          const radRatio = Math.min(0.96, branchOdMm / Math.max(1e-3, hostOdMm));
+          const uncopedGapMm = Number(
+            (
+              (hostOdMm * 0.5 * (1 - Math.sqrt(Math.max(0, 1 - radRatio * radRatio)))) /
+                sinAng +
+              weldGapMm
+            ).toFixed(2)
+          );
+          weldJoints.push({
+            id: `${m.spec.id}-${ep.end}`,
+            memberId: m.spec.id,
+            memberCode: m.spec.code,
+            memberName: m.spec.name,
+            end: ep.end,
+            nodeId: ep.nodeId,
+            nodeLabel: nodeObj.label,
+            jointType: 'butt-unjoined',
+            hostMemberCode: uncopedHost.host.code,
+            position: ep.pos,
+            geometricGapMm: uncopedGapMm,
+            effectiveGapMm: uncopedGapMm,
+            intersectionAngleDeg: Number((Math.acos(cosAng) * RAD2DEG).toFixed(1)),
+            severity: 'alert',
+            reason: `Uncoped square butt against ${uncopedHost.host.code} leaves ~${uncopedGapMm.toFixed(1)} mm open saddle gap!`,
+            suggestedFix: `Enable ${ep.end === 'start' ? 'Start' : 'End'} Cope onto ${uncopedHost.host.code} to profile saddle fit.`,
+          });
+        } else {
+          weldJoints.push({
+            id: `${m.spec.id}-${ep.end}`,
+            memberId: m.spec.id,
+            memberCode: m.spec.code,
+            memberName: m.spec.name,
+            end: ep.end,
+            nodeId: ep.nodeId,
+            nodeLabel: nodeObj.label,
+            jointType: 'butt-unjoined',
+            position: ep.pos,
+            geometricGapMm: 0,
+            effectiveGapMm: 0,
+            severity: 'alert',
+            reason: `Floating endpoint at ${nodeObj.label} — no host tube or floor/arch mounting plate detected.`,
+            suggestedFix: `Snap ${nodeObj.label} onto a host member or set onto floor/arch plate datum.`,
+          });
+        }
+      }
+    }
+  }
+
+  const weldGapAlertCount = weldJoints.filter((j) => j.severity === 'alert').length;
+  const weldCautionCount = weldJoints.filter((j) => j.severity === 'caution').length;
+  const maxJointGapMm = weldJoints.reduce(
+    (mx, j) => Math.max(mx, j.effectiveGapMm),
+    0
+  );
+
   return {
     members: computedMembers,
     sticks,
     steps,
     ruleChecks,
+    weldJoints,
+    weldGapAlertCount,
+    weldCautionCount,
+    maxJointGapMm,
     totalTubeLength,
     totalCutStockLength,
     totalWeightKg,
@@ -1232,5 +1991,6 @@ export function calculateCageAssembly(
     overallWastePct,
     warnings,
     kitSummary,
+    fabricatedPanels,
   };
 }

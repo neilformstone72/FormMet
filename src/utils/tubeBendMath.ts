@@ -123,8 +123,10 @@ export function calculateTubeBend(
 ): TubeBendResult {
   const fabMethod = input.fabMethod ?? 'rotary-draw';
   const mat = getMaterialById(input.materialId);
-  const D = Math.max(1, input.outerDiameter); // height in bend plane
-  const t = Math.max(0.1, Math.min(D * 0.45, input.wallThickness));
+  const minD = unit === 'in' ? 0.125 : 3;
+  const minT = unit === 'in' ? 0.01 : 0.2;
+  const D = Math.max(minD, input.outerDiameter); // height in bend plane
+  const t = Math.max(minT, Math.min(D * 0.45, input.wallThickness));
 
   const preformedCfg: PreformedBendConfig =
     input.preformed ?? createDefaultPreformedConfig(D, unit);
@@ -298,7 +300,8 @@ export function calculateTubeBend(
 
   const pushStraightSubdivisions = (len: number) => {
     if (len <= 0) return;
-    const subSteps = Math.max(1, Math.min(10, Math.ceil(len / Math.max(D * 1.35, 18))));
+    const minSubStep = unit === 'in' ? 0.7 : 18;
+    const subSteps = Math.max(1, Math.min(10, Math.ceil(len / Math.max(D * 1.35, minSubStep))));
     for (let k = 1; k <= subSteps; k++) {
       const dist = (len * k) / subSteps;
       const p = {
@@ -454,7 +457,7 @@ export function calculateTubeBend(
 
   let fixedStockResult: FixedStockFitResult | undefined;
   if (fabMethod === 'rotary-draw' && input.fixedStock?.enabled && bends.length > 0) {
-    const stockLen = Math.max(1, input.fixedStock.stockLength);
+    const stockLen = Math.max(unit === 'in' ? 0.5 : 10, input.fixedStock.stockLength);
     const firstSob = bends[0].sobPosition;
     const lastEob = bends[bends.length - 1].eobPosition;
     const coreSpan = Math.max(0, lastEob - firstSob);
@@ -779,7 +782,7 @@ function buildPreformedWeldPlan(params: {
       endDeg: seg.angleDeg,
     };
     const rOut = seg.clr + D * 0.5;
-    const rIn = Math.max(0.1, seg.clr - D * 0.5);
+    const rIn = Math.max(D * 0.01, seg.clr - D * 0.5);
     const centerlineArc = seg.clr * seg.angleDeg * DEG2RAD;
     const extradosArc = rOut * seg.angleDeg * DEG2RAD;
     const intradosArc = rIn * seg.angleDeg * DEG2RAD;

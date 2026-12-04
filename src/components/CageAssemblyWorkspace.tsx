@@ -2,13 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   Download,
   ExternalLink,
+  FileCode2,
   FileSpreadsheet,
+  Flame,
   Plus,
   Printer,
   RotateCcw,
@@ -31,6 +35,9 @@ import {
   CageRuleStandard,
   CageTemplateId,
   ComputedCageMember,
+  EscortEnginePreset,
+  EscortFrontLocateType,
+  EscortRearLinkageType,
   JointProfileInput,
   LocostAxleType,
   LocostEnginePreset,
@@ -48,17 +55,31 @@ import {
   buildCageGeometryFromTemplate,
   CAGE_TEMPLATE_LIST,
   createDefaultCageDimensions,
+  createDefaultEscortDimensions,
   createDefaultFiaPrimarySpec,
   createDefaultFiaSecondarySpec,
+  createDefaultHaynesDimensions,
+  createDefaultHaynesKitSpec,
+  createDefaultHaynesSquareSpec,
   createDefaultLocostDimensions,
   createDefaultLocostKitSpec,
   createDefaultLocostSquareSpec,
+  createDefaultMiataDomSpec,
+  createDefaultPeugeot205Dimensions,
   createDefaultPrimarySpec,
   createDefaultSecondarySpec,
+  createDefaultSpecMiataDimensions,
+  switchEscortRearLinkage,
 } from '../utils/cageTemplates';
-import { exportCageCutListCSV, exportCageWorkbookHTML } from '../utils/exporters';
+import {
+  exportCageCAD,
+  exportCageCutListCSV,
+  exportCageWorkbookHTML,
+  exportSuspensionPartsPDF,
+} from '../utils/exporters';
 import { convertMassFromKg, formatMass, massUnitLabel } from '../utils/units';
 import { Cage3DViewport } from './Cage3DViewport';
+import { DesignDrawingsView } from './DesignDrawingsView';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 const WORKBOOK_CHECKS_KEY = 'formmet.cageWorkbookChecks.v1';
@@ -94,9 +115,10 @@ interface CageAssemblyWorkspaceProps {
   onSendToTubeBender: (tubeInput: TubeBendInput) => void;
   onSendToJointNotcher: (jointInput: JointProfileInput) => void;
   onSendToSheetBender?: (sheetInput: SheetBendInput) => void;
+  onOpenEscortSamples?: () => void;
 }
 
-type CageSubView = '3d' | 'workbook' | 'cutlist' | 'nodes' | 'panels';
+type CageSubView = '3d' | 'workbook' | 'cutlist' | 'nodes' | 'panels' | 'drawings';
 
 export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   unit,
@@ -108,11 +130,13 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   onSendToTubeBender,
   onSendToJointNotcher,
   onSendToSheetBender,
+  onOpenEscortSamples,
 }) => {
   const [subView, setSubView] = useState<CageSubView>('3d');
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(
     result.members[0]?.spec.id ?? null
   );
+  const [selectedWeldJointId, setSelectedWeldJointId] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState<number | null>(null);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>(() =>
     loadCheckedSteps()
@@ -165,20 +189,44 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     const allProfiles = [...toolingProfiles, ...DEFAULT_TOOLING_PROFILES];
     const pProf = allProfiles.find((p) => p.id === primarySpec.toolingProfileId);
     const sProf = allProfiles.find((p) => p.id === secondarySpec.toolingProfileId);
-    const nextKit =
-      templateId === 'locost-chassis'
-        ? kitOverride ?? input.kitSpec ?? createDefaultLocostKitSpec(unit)
-        : undefined;
+    const isKitTemplate =
+      templateId === 'locost-chassis' || templateId === 'haynes-roadster';
+    const isFiaTemplate =
+      templateId === 'fia-6pt' ||
+      templateId === 'escort-gr4' ||
+      templateId === 'peugeot-205-pts';
+    const nextKit = isKitTemplate
+      ? kitOverride ??
+        input.kitSpec ??
+        (templateId === 'haynes-roadster'
+          ? createDefaultHaynesKitSpec(unit)
+          : createDefaultLocostKitSpec(unit))
+      : undefined;
+    const defaultPClr = isFiaTemplate
+      ? 135
+      : templateId === 'spec-miata'
+        ? 114.3
+        : 139.7;
+    const defaultSClr = isFiaTemplate
+      ? 120
+      : 114.3;
+    const escortLinkage: EscortRearLinkageType =
+      input.escortRearLinkage ?? '5-link-panhard';
     const built = buildCageGeometryFromTemplate(
       templateId,
       dims,
       primarySpec,
       secondarySpec,
       unit,
-      pProf?.clrMm ?? (templateId === 'fia-6pt' ? 135 : 139.7),
-      sProf?.clrMm ?? (templateId === 'fia-6pt' ? 120 : 114.3),
-      nextKit
+      pProf?.clrMm ?? defaultPClr,
+      sProf?.clrMm ?? defaultSClr,
+      nextKit,
+      escortLinkage
     );
+    const escortFrontLocate: EscortFrontLocateType =
+      input.escortFrontLocate ?? 'compression-strut';
+    const escortEnginePreset: EscortEnginePreset =
+      input.escortEnginePreset ?? 'gm-ls-60-t5';
     onChange({
       ...input,
       templateId,
@@ -190,28 +238,112 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       nodes: built.nodes,
       members: built.members,
       kitSpec: built.kitSpec,
+      escortRearLinkage: templateId === 'escort-gr4' ? escortLinkage : input.escortRearLinkage,
+      escortFrontLocate: templateId === 'escort-gr4' ? escortFrontLocate : input.escortFrontLocate,
+      escortEnginePreset: templateId === 'escort-gr4' ? escortEnginePreset : input.escortEnginePreset,
     });
     setActiveStep(null);
+    setSelectedWeldJointId(null);
+  };
+
+  const handleEscortLinkageChange = (nextLinkage: EscortRearLinkageType) => {
+    const current = input.escortRearLinkage ?? '5-link-panhard';
+    if (current === nextLinkage && input.templateId === 'escort-gr4') return;
+    const swapped = switchEscortRearLinkage(
+      input.nodes,
+      input.members,
+      nextLinkage,
+      unit,
+      input.dimensions
+    );
+    onChange({
+      ...input,
+      escortRearLinkage: nextLinkage,
+      nodes: swapped.nodes,
+      members: swapped.members,
+    });
+  };
+
+  const handleEscortFrontLocateChange = (nextLocate: EscortFrontLocateType) => {
+    const current = input.escortFrontLocate ?? 'compression-strut';
+    if (current === nextLocate && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortFrontLocate: nextLocate,
+    });
+  };
+
+  const handleEscortEngineChange = (nextPreset: EscortEnginePreset) => {
+    const current = input.escortEnginePreset ?? 'none';
+    if (current === nextPreset && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortEnginePreset: nextPreset,
+    });
   };
 
   const handleTemplateSelect = (nextTemplate: CageTemplateId) => {
-    if (nextTemplate !== 'locost-chassis' && subView === 'panels') {
+    const hasPanelsTab =
+      nextTemplate === 'locost-chassis' ||
+      nextTemplate === 'haynes-roadster' ||
+      nextTemplate === 'escort-gr4' ||
+      nextTemplate === 'peugeot-205-pts' ||
+      nextTemplate === 'spec-miata';
+    if (!hasPanelsTab && subView === 'panels') {
       setSubView('3d');
     }
-    if (nextTemplate === 'locost-chassis' && input.templateId !== 'locost-chassis') {
+    if (nextTemplate === 'locost-chassis') {
       const locDims = createDefaultLocostDimensions(unit);
       const locPrimary =
-        input.templateId === 'fia-6pt' ? createDefaultPrimarySpec(unit) : input.primarySpec;
+        input.templateId === 'locost-chassis'
+          ? input.primarySpec
+          : createDefaultPrimarySpec(unit);
       const locSq = createDefaultLocostSquareSpec(unit);
       const locKit = createDefaultLocostKitSpec(unit);
       rebuildFromDims('locost-chassis', locDims, locPrimary, locSq, locKit);
       return;
     }
+    if (nextTemplate === 'haynes-roadster') {
+      const haynesDims = createDefaultHaynesDimensions(unit);
+      const haynesPrimary = createDefaultFiaPrimarySpec(unit);
+      const haynesSq = createDefaultHaynesSquareSpec(unit);
+      const haynesKit = createDefaultHaynesKitSpec(unit);
+      rebuildFromDims('haynes-roadster', haynesDims, haynesPrimary, haynesSq, haynesKit);
+      return;
+    }
+    if (nextTemplate === 'peugeot-205-pts') {
+      rebuildFromDims(
+        'peugeot-205-pts',
+        createDefaultPeugeot205Dimensions(unit),
+        createDefaultFiaPrimarySpec(unit),
+        createDefaultFiaSecondarySpec(unit),
+        undefined
+      );
+      return;
+    }
+    if (nextTemplate === 'spec-miata') {
+      const miataDom = createDefaultMiataDomSpec(unit);
+      rebuildFromDims('spec-miata', createDefaultSpecMiataDimensions(unit), miataDom, miataDom, undefined);
+      return;
+    }
+    if (nextTemplate === 'escort-gr4') {
+      rebuildFromDims(
+        'escort-gr4',
+        createDefaultEscortDimensions(unit),
+        createDefaultFiaPrimarySpec(unit),
+        createDefaultFiaSecondarySpec(unit),
+        undefined
+      );
+      return;
+    }
+    const isPrevSpecialized =
+      input.templateId === 'locost-chassis' ||
+      input.templateId === 'haynes-roadster' ||
+      input.templateId === 'escort-gr4' ||
+      input.templateId === 'peugeot-205-pts' ||
+      input.templateId === 'spec-miata';
     if (nextTemplate === 'fia-6pt') {
-      const dims =
-        input.templateId === 'locost-chassis'
-          ? createDefaultCageDimensions(unit)
-          : input.dimensions;
+      const dims = isPrevSpecialized ? createDefaultCageDimensions(unit) : input.dimensions;
       rebuildFromDims(
         'fia-6pt',
         dims,
@@ -221,14 +353,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       );
       return;
     }
-    if (
-      nextTemplate !== 'locost-chassis' &&
-      (input.templateId === 'locost-chassis' || input.templateId === 'fia-6pt')
-    ) {
-      const stdDims =
-        input.templateId === 'locost-chassis'
-          ? createDefaultCageDimensions(unit)
-          : input.dimensions;
+    if (isPrevSpecialized || input.templateId === 'fia-6pt') {
+      const stdDims = isPrevSpecialized ? createDefaultCageDimensions(unit) : input.dimensions;
       rebuildFromDims(
         nextTemplate,
         stdDims,
@@ -309,11 +435,14 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     if (!onSendToSheetBender) return;
     const s = unit === 'in' ? 1 / 25.4 : 1;
     const r = (mm: number, d = unit === 'in' ? 3 : 2) => Number((mm * s).toFixed(d));
+    const isTopHat =
+      panel.flangesMm.length === 5 &&
+      (panel.id === 'escort-4link-inside-cover' || panel.id === 'escort-rear-shock-turret');
     const flanges = panel.flangesMm.map((fl, idx) => ({
       id: `loc-${panel.id}-${idx}`,
       length: r(fl, unit === 'in' ? 2 : 1),
       bendAngle: panel.bendAngles[idx] ?? 90,
-      direction: 'up' as const,
+      direction: (isTopHat && (idx === 1 || idx === 2) ? 'down' : 'up') as 'up' | 'down',
     }));
     onSendToSheetBender({
       materialId: panel.materialId,
@@ -508,6 +637,72 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   </option>
                 ))}
               </select>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('peugeot-205-pts')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'peugeot-205-pts'
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-blue-50/70 text-blue-800 border-blue-200 hover:bg-blue-100'
+                  }`}
+                >
+                  Peugeot 205 PTS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('spec-miata')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'spec-miata'
+                      ? 'bg-red-600 text-white border-red-600'
+                      : 'bg-red-50/70 text-red-800 border-red-200 hover:bg-red-100'
+                  }`}
+                >
+                  Spec Miata
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('haynes-roadster')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'haynes-roadster'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-sky-50/70 text-sky-800 border-sky-200 hover:bg-sky-100'
+                  }`}
+                >
+                  Haynes IRS
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('escort-gr4')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'escort-gr4'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  }`}
+                >
+                  Escort Gr.4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('locost-chassis')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'locost-chassis'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  Locost Seven
+                </button>
+                {onOpenEscortSamples && (
+                  <button
+                    type="button"
+                    onClick={onOpenEscortSamples}
+                    className="px-2 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Build Guide Samples...
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -547,6 +742,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </div>
             </div>
             {input.templateId !== 'locost-chassis' &&
+              input.templateId !== 'haynes-roadster' &&
               (input.ruleStandard === 'fia-appj' || input.ruleStandard === 'scca') && (
                 <button
                   type="button"
@@ -566,6 +762,117 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                       : 'Apply SCCA/NASA Tubes (44.5×3.05 / 38.1×2.41 mm 4130)'}
                 </button>
               )}
+
+            {input.templateId === 'escort-gr4' && (
+              <div className="pt-1 space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Rear Axle Lateral Linkage</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts'
+                        ? 'Sec 5.12'
+                        : 'Sec 5.13'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {(
+                      [
+                        { id: '5-link-panhard', label: '5-Link Panhard' },
+                        { id: '6-link-watts', label: '6-Link Watts' },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        (input.escortRearLinkage ?? '5-link-panhard') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortLinkageChange(opt.id)}
+                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Front TCA Location</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortFrontLocate ?? 'compression-strut') === 'double-width-arb'
+                        ? 'Gr.4 Anti-Dive ARB'
+                        : 'Sec 3.2'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {(
+                      [
+                        { id: 'compression-strut', label: 'Compression Struts' },
+                        { id: 'double-width-arb', label: 'Fwd Anti-Roll Bar' },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        (input.escortFrontLocate ?? 'compression-strut') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortFrontLocateChange(opt.id)}
+                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Engine &amp; Gearbox Bay Mockup</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortEnginePreset ?? 'none') === 'gm-ls-60-t5'
+                        ? 'Fitment Study'
+                        : 'Empty Bay'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {(
+                      [
+                        { id: 'none', label: 'Chassis Only' },
+                        { id: 'gm-ls-60-t5', label: '6.0L LS + T5 5-Spd' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (input.escortEnginePreset ?? 'none') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortEngineChange(opt.id)}
+                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-red-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Parametric Overall Dimensions */}
@@ -608,10 +915,14 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
             <div className="p-4 space-y-3 bg-emerald-50/40">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-900">
-                  Locost Kit Car Sub-Assemblies
+                  {input.templateId === 'haynes-roadster'
+                    ? 'Haynes Roadster Sub-Assemblies'
+                    : 'Locost Kit Car Sub-Assemblies'}
                 </span>
                 <span className="text-[10px] font-mono text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded">
-                  RON CHAMPION BOOK
+                  {input.templateId === 'haynes-roadster'
+                    ? 'CHRIS GIBBS IRS'
+                    : 'RON CHAMPION BOOK'}
                 </span>
               </div>
 
@@ -856,11 +1167,12 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     type="number"
                     step={unit === 'in' ? 0.0625 : 0.5}
                     value={input.primarySpec.outerDiameter}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minOd = unit === 'in' ? 0.25 : 6;
                       updateGroupSpec('primarySpec', {
-                        outerDiameter: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
+                        outerDiameter: Math.max(minOd, Number(e.target.value) || minOd),
+                      });
+                    }}
                     className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
                   />
                 </label>
@@ -870,11 +1182,12 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     type="number"
                     step={unit === 'in' ? 0.005 : 0.1}
                     value={input.primarySpec.wallThickness}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minW = unit === 'in' ? 0.02 : 0.5;
                       updateGroupSpec('primarySpec', {
-                        wallThickness: Math.max(0.1, Number(e.target.value) || 0.1),
-                      })
-                    }
+                        wallThickness: Math.max(minW, Number(e.target.value) || minW),
+                      });
+                    }}
                     className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
                   />
                 </label>
@@ -925,11 +1238,12 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     type="number"
                     step={unit === 'in' ? 0.0625 : 0.5}
                     value={input.secondarySpec.outerDiameter}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minOd = unit === 'in' ? 0.25 : 6;
                       updateGroupSpec('secondarySpec', {
-                        outerDiameter: Math.max(1, Number(e.target.value) || 1),
-                      })
-                    }
+                        outerDiameter: Math.max(minOd, Number(e.target.value) || minOd),
+                      });
+                    }}
                     className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
                   />
                 </label>
@@ -939,11 +1253,12 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     type="number"
                     step={unit === 'in' ? 0.005 : 0.1}
                     value={input.secondarySpec.wallThickness}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const minW = unit === 'in' ? 0.02 : 0.5;
                       updateGroupSpec('secondarySpec', {
-                        wallThickness: Math.max(0.1, Number(e.target.value) || 0.1),
-                      })
-                    }
+                        wallThickness: Math.max(minW, Number(e.target.value) || minW),
+                      });
+                    }}
                     className="w-full px-2 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
                   />
                 </label>
@@ -1028,12 +1343,13 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 <input
                   type="number"
                   value={input.stockStickLength}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const minStick = unit === 'in' ? 12 : 300;
                     onChange({
                       ...input,
-                      stockStickLength: Math.max(50, Number(e.target.value) || 100),
-                    })
-                  }
+                      stockStickLength: Math.max(minStick, Number(e.target.value) || minStick),
+                    });
+                  }}
                   className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
                 />
               </label>
@@ -1334,6 +1650,122 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
             </div>
           )}
 
+          {/* Weld Heatmap & Weld Gap Alert Banner */}
+          {!input.kitSpec && (
+            <div
+              className={`rounded-lg border px-4 py-2.5 text-xs no-print ${
+                result.weldGapAlertCount > 0
+                  ? 'bg-red-50 border-red-200 text-red-950'
+                  : result.weldCautionCount > 0
+                    ? 'bg-amber-50 border-amber-200 text-amber-950'
+                    : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Flame
+                    className={`w-4 h-4 shrink-0 ${
+                      result.weldGapAlertCount > 0
+                        ? 'text-red-600'
+                        : result.weldCautionCount > 0
+                          ? 'text-amber-600'
+                          : 'text-emerald-600'
+                    }`}
+                  />
+                  {result.weldGapAlertCount > 0 ? (
+                    <span>
+                      Weld Gap Alert: {result.weldGapAlertCount} unjoined or out-of-tolerance joint
+                      {result.weldGapAlertCount > 1 ? 's' : ''} detected (max{' '}
+                      {(unit === 'in'
+                        ? result.maxJointGapMm / 25.4
+                        : result.maxJointGapMm
+                      ).toFixed(unit === 'in' ? 3 : 1)}{' '}
+                      {unit})
+                    </span>
+                  ) : result.weldCautionCount > 0 ? (
+                    <span>
+                      Weld Heatmap: {result.weldCautionCount} tight/acute cope joint
+                      {result.weldCautionCount > 1 ? 's' : ''} flagged for bevel check (0 critical gap alerts)
+                    </span>
+                  ) : (
+                    <span>
+                      Weld Heatmap Verified: All {result.weldJoints.length} cage cope &amp; plate miter joints seated flush (root gap{' '}
+                      {input.weldGap.toFixed(dec)} {unit})
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] tabular-nums opacity-80">
+                  {result.weldJoints.filter((j) => j.severity === 'optimal').length} OK ·{' '}
+                  {result.weldCautionCount} Tight · {result.weldGapAlertCount} Alert
+                </span>
+              </div>
+
+              {(result.weldGapAlertCount > 0 || result.weldCautionCount > 0) && (
+                <div className="mt-2 space-y-1.5 max-h-36 overflow-y-auto">
+                  {result.weldJoints
+                    .filter((j) => j.severity !== 'optimal')
+                    .map((j) => {
+                      const mem = result.members.find((m) => m.spec.id === j.memberId);
+                      const gapDisp = (
+                        unit === 'in' ? j.effectiveGapMm / 25.4 : j.effectiveGapMm
+                      ).toFixed(unit === 'in' ? 3 : 1);
+                      return (
+                        <div
+                          key={j.id}
+                          className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded border bg-white/90 ${
+                            j.severity === 'alert'
+                              ? 'border-red-200'
+                              : 'border-amber-200'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span
+                              className={`inline-block font-mono font-bold mr-1.5 ${
+                                j.severity === 'alert' ? 'text-red-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {j.memberCode} ({j.end.toUpperCase()} @ {j.nodeLabel})
+                            </span>
+                            <span className="text-slate-700">{j.reason}</span>
+                            {j.effectiveGapMm > 0 && (
+                              <span className="ml-1.5 font-mono text-[11px] text-slate-500 tabular-nums">
+                                [Gap {gapDisp} {unit}]
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {j.jointType === 'butt-unjoined' && j.hostMemberCode && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateMember(
+                                    j.memberId,
+                                    j.end === 'start' ? { copeStart: true } : { copeEnd: true }
+                                  )
+                                }
+                                className="px-2 py-0.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                              >
+                                Enable Cope
+                              </button>
+                            )}
+                            {mem?.dualJointInput && (
+                              <button
+                                type="button"
+                                onClick={() => onSendToJointNotcher(mem.dualJointInput!)}
+                                className="px-2 py-0.5 text-[11px] font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                              >
+                                Adjust Cope
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Warnings */}
           {result.warnings.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 text-xs text-amber-900 space-y-1 no-print">
@@ -1354,9 +1786,17 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   ['3d', '3D Assembly'],
                   ['workbook', `Build Workbook (${result.steps.length})`],
                   ['cutlist', 'Cut List & Stick Nesting'],
-                  ...(result.kitSummary
-                    ? [['panels', `Alloy Panels & Car BOM (${result.kitSummary.sheetPanels.length})`] as [CageSubView, string]]
+                  ...(result.fabricatedPanels && result.fabricatedPanels.length > 0
+                    ? [
+                        [
+                          'panels',
+                          result.kitSummary
+                            ? `Alloy Panels & Car BOM (${result.fabricatedPanels.length})`
+                            : `Fabricated Plates & Panels (${result.fabricatedPanels.length})`,
+                        ] as [CageSubView, string],
+                      ]
                     : []),
+                  ['drawings', 'Design Drawings'],
                   ['nodes', 'Nodes & Rule Checks'],
                 ] as Array<[CageSubView, string]>
               ).map(([id, label]) => (
@@ -1364,7 +1804,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   key={id}
                   type="button"
                   onClick={() => setSubView(id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     subView === id
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1375,14 +1815,55 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => exportCageCAD(input, result, unit, '2d', 'dxf')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                2D DXF
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCageCAD(input, result, unit, '2d', 'dwg')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                2D DWG
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCageCAD(input, result, unit, '3d', 'dxf')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                3D DXF
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCageCAD(input, result, unit, '3d', 'dwg')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                3D DWG
+              </button>
               <button
                 type="button"
                 onClick={() => exportCageCutListCSV(input, result, unit)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                Master Cut CSV
+                Cut CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => exportSuspensionPartsPDF(input, result, unit)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:text-slate-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-md cursor-pointer whitespace-nowrap"
+                title="Download PDF parts & fasteners list for all suspension components"
+              >
+                <ClipboardList className="w-3.5 h-3.5 text-amber-700" />
+                Parts List PDF
               </button>
               <button
                 type="button"
@@ -1390,7 +1871,23 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Download Assembly Workbook (.html)
+                Workbook (.html)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = (
+                    window as unknown as { __exportCage3DJpeg?: (filename?: string) => void }
+                  ).__exportCage3DJpeg;
+                  if (typeof fn === 'function') {
+                    fn(`${input.projectName || 'FormMet-Rollcage'}-3D-Model.jpg`);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-md cursor-pointer whitespace-nowrap shadow-xs"
+                title="Export 3D Rollcage & Chassis Model image as JPEG (Visual representation only, no text overlays)"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                Export JPEG
               </button>
             </div>
           </div>
@@ -1471,11 +1968,19 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 result={result}
                 nodes={input.nodes}
                 unit={unit}
+                templateId={input.templateId}
                 selectedMemberId={selectedMemberId}
-                onSelectMember={setSelectedMemberId}
+                onSelectMember={(id) => {
+                  setSelectedMemberId(id);
+                  setSelectedWeldJointId(null);
+                }}
+                onSelectWeldJoint={setSelectedWeldJointId}
                 activeStep={activeStep}
                 kitSpec={input.kitSpec}
                 dimensions={input.dimensions}
+                escortFrontLocate={input.escortFrontLocate}
+                escortEnginePreset={input.escortEnginePreset}
+                onEscortEngineChange={handleEscortEngineChange}
               />
 
               {/* Selected Member Engineering Card */}
@@ -1523,11 +2028,50 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
-                          Open 1:1 Cope Wrap
+                          Open Cope / Miter Wrap
                         </button>
                       )}
                     </div>
                   </div>
+
+                  {selectedWeldJointId &&
+                    (() => {
+                      const j = result.weldJoints.find((w) => w.id === selectedWeldJointId);
+                      if (!j) return null;
+                      return (
+                        <div
+                          className={`px-3 py-2 rounded-md border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                            j.severity === 'alert'
+                              ? 'bg-red-50 border-red-200 text-red-900'
+                              : j.severity === 'caution'
+                                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          }`}
+                        >
+                          <div>
+                            <strong className="font-mono mr-1.5">
+                              [{j.end.toUpperCase()} JOINT @ {j.nodeLabel}]
+                            </strong>
+                            <span>{j.reason}</span>
+                            <span className="ml-2 text-slate-600">{j.suggestedFix}</span>
+                          </div>
+                          {j.jointType === 'butt-unjoined' && j.hostMemberCode && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateMember(
+                                  j.memberId,
+                                  j.end === 'start' ? { copeStart: true } : { copeEnd: true }
+                                )
+                              }
+                              className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                            >
+                              Enable Cope
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     {/* Cut & Geometry */}
@@ -1603,35 +2147,68 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                       )}
                     </div>
 
-                    {/* Coping & Clocking */}
+                    {/* Coping & Plate Miters */}
                     <div className="space-y-1.5">
                       <div className="font-semibold text-slate-800">
-                        Compound Coping &amp; Twist
+                        Coping, Plate Miters &amp; Twist
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Start Cope</span>
-                        <span className="font-mono tabular-nums">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">Start End</span>
+                        <span className="font-mono tabular-nums text-right">
                           {selectedMember.startCope
                             ? `${selectedMember.startCope.targetMemberCode} @ ${selectedMember.startCope.intersectionAngleDeg.toFixed(1)}°`
-                            : 'Square / Floor Box'}
+                            : selectedMember.startPlateMiter
+                              ? `Plate Miter ${selectedMember.startPlateMiter.miterAngleDeg.toFixed(1)}° (+${selectedMember.startPlateMiter.cutAllowance.toFixed(1)} ${unit})`
+                              : 'Square / Bracket'}
                         </span>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">End Cope</span>
-                        <span className="font-mono tabular-nums">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-500">End End</span>
+                        <span className="font-mono tabular-nums text-right">
                           {selectedMember.endCope
                             ? `${selectedMember.endCope.targetMemberCode} @ ${selectedMember.endCope.intersectionAngleDeg.toFixed(1)}°`
-                            : 'Square / Floor Box'}
+                            : selectedMember.endPlateMiter
+                              ? `Plate Miter ${selectedMember.endPlateMiter.miterAngleDeg.toFixed(1)}° (+${selectedMember.endPlateMiter.cutAllowance.toFixed(1)} ${unit})`
+                              : 'Square / Bracket'}
                         </span>
                       </div>
-                      {selectedMember.startCope &&
-                        selectedMember.endCope &&
+                      {(selectedMember.startCope || selectedMember.startPlateMiter) &&
+                        (selectedMember.endCope || selectedMember.endPlateMiter) &&
                         selectedMember.spec.kind === 'straight' && (
                           <div className="flex justify-between">
                             <span className="text-slate-500">End-to-End Twist</span>
                             <span className="font-mono font-semibold text-blue-700 tabular-nums">
                               {selectedMember.endBRotationDeg.toFixed(1)}°
                             </span>
+                          </div>
+                        )}
+                      {selectedMember.spec.role !== 'suspension' &&
+                        selectedMember.spec.role !== 'chassis-rail' && (
+                          <div className="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={selectedMember.spec.copeStart}
+                                onChange={(e) =>
+                                  updateMember(selectedMember.spec.id, {
+                                    copeStart: e.target.checked,
+                                  })
+                                }
+                              />
+                              Cope Start
+                            </label>
+                            <label className="inline-flex items-center gap-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={selectedMember.spec.copeEnd}
+                                onChange={(e) =>
+                                  updateMember(selectedMember.spec.id, {
+                                    copeEnd: e.target.checked,
+                                  })
+                                }
+                              />
+                              Cope End
+                            </label>
                           </div>
                         )}
                     </div>
@@ -1803,15 +2380,19 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                                       A:{' '}
                                       {m.startCope
                                         ? `${m.startCope.targetMemberCode} ${m.startCope.intersectionAngleDeg.toFixed(0)}°`
-                                        : 'Plate'}
+                                        : m.startPlateMiter
+                                          ? `Plate ${m.startPlateMiter.miterAngleDeg.toFixed(1)}° (+${m.startPlateMiter.cutAllowance.toFixed(1)})`
+                                          : 'Sq'}
                                     </div>
                                     <div>
                                       B:{' '}
                                       {m.endCope
                                         ? `${m.endCope.targetMemberCode} ${m.endCope.intersectionAngleDeg.toFixed(0)}°`
-                                        : 'Plate'}
-                                      {m.startCope &&
-                                        m.endCope &&
+                                        : m.endPlateMiter
+                                          ? `Plate ${m.endPlateMiter.miterAngleDeg.toFixed(1)}° (+${m.endPlateMiter.cutAllowance.toFixed(1)})`
+                                          : 'Sq'}
+                                      {(m.startCope || m.startPlateMiter) &&
+                                        (m.endCope || m.endPlateMiter) &&
                                         m.spec.kind === 'straight' &&
                                         ` · Twist ${m.endBRotationDeg.toFixed(1)}°`}
                                     </div>
@@ -2023,13 +2604,17 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
                             {m.startCope
                               ? `${m.startCope.targetMemberCode} ${m.startCope.intersectionAngleDeg.toFixed(0)}°`
-                              : 'Sq'}{' '}
+                              : m.startPlateMiter
+                                ? `Pl ${m.startPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.startPlateMiter.cutAllowance.toFixed(1)})`
+                                : 'Sq'}{' '}
                             /{' '}
                             {m.endCope
                               ? `${m.endCope.targetMemberCode} ${m.endCope.intersectionAngleDeg.toFixed(0)}°`
-                              : 'Sq'}
-                            {m.startCope &&
-                              m.endCope &&
+                              : m.endPlateMiter
+                                ? `Pl ${m.endPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.endPlateMiter.cutAllowance.toFixed(1)})`
+                                : 'Sq'}
+                            {(m.startCope || m.startPlateMiter) &&
+                              (m.endCope || m.endPlateMiter) &&
                               m.spec.kind === 'straight' &&
                               ` · ${m.endBRotationDeg.toFixed(0)}°`}
                           </td>
@@ -2206,124 +2791,267 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </div>
             </div>
           )}
-          {/* VIEW 5: LOCOST ALLOY SHEET PANELS & FULL CAR BOM */}
-          {subView === 'panels' && result.kitSummary && (
-            <div className="space-y-4">
-              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-semibold text-slate-900">
-                      Fabricated 5052-H32 Aluminum Sheet Panels ({result.kitSummary.sheetPanels.length})
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Parametric flat blanks &amp; brake bend flanges derived from chassis envelope — open any bent panel directly in the Sheet Bending workbench
-                    </p>
+          {/* VIEW 5: FABRICATED SHEET PANELS, PLATES & KIT BOM */}
+          {subView === 'panels' &&
+            result.fabricatedPanels &&
+            result.fabricatedPanels.length > 0 && (
+              <div className="space-y-4">
+                <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold text-slate-900">
+                        {result.kitSummary
+                          ? `Fabricated 5052-H32 Aluminum Sheet Panels (${result.fabricatedPanels.length})`
+                          : input.templateId === 'peugeot-205-pts'
+                            ? `Peugeot 205 PTS Group A — Sump Guard, Gussets & FIA Plates (${result.fabricatedPanels.length})`
+                            : input.templateId === 'spec-miata'
+                              ? `Spec Miata NA/NB — SCCA Sill Plinths, Shroud & Seat Brackets (${result.fabricatedPanels.length})`
+                              : `Ford Escort Rally Manual — 5-Link Boxes, Turrets & Bodyshell Brackets (${result.fabricatedPanels.length})`}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Flat blank cuts &amp; press-brake bend flanges derived from chassis drawings — click Bend Panel to load directly in Sheet Bending
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-xs font-mono tabular-nums font-semibold text-slate-700">
+                        Total Plate/Panel Mass:{' '}
+                        {formatMass(
+                          result.fabricatedPanels.reduce((a, p) => a + p.weightKg, 0),
+                          unit,
+                          1
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => exportSuspensionPartsPDF(input, result, unit)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-md cursor-pointer whitespace-nowrap no-print"
+                      >
+                        <ClipboardList className="w-3.5 h-3.5 text-amber-800" />
+                        Suspension Parts &amp; Fasteners PDF
+                      </button>
+                    </div>
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-slate-700">
-                    Total Alloy Skin Mass:{' '}
-                    {formatMass(result.kitSummary.alloyPanelsWeightKg, unit, 1)}
-                  </span>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="px-3 py-2.5 font-semibold">Panel / Plate Assembly</th>
+                          <th className="px-3 py-2.5 font-semibold">Alloy &amp; Gauge</th>
+                          <th className="px-3 py-2.5 font-semibold text-right">
+                            Flat Blank ({unit})
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold">Brake Flanges</th>
+                          <th className="px-3 py-2.5 font-semibold text-right">
+                            Mass ({massUnitLabel(unit)})
+                          </th>
+                          <th className="px-3 py-2.5 font-semibold text-right no-print">
+                            Sheet Bender
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {result.fabricatedPanels.map((p) => {
+                          const s = unit === 'in' ? 1 / 25.4 : 1;
+                          const d = unit === 'in' ? 2 : 0;
+                          const matName =
+                            MATERIAL_DATABASE.find((m) => m.id === p.materialId)?.name ??
+                            p.materialId;
+                          return (
+                            <tr key={p.id} className="hover:bg-slate-50">
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-slate-900">{p.name}</div>
+                                <div className="text-[11px] text-slate-500">{p.notes}</div>
+                              </td>
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                <div className="text-[11px] text-slate-700">{matName}</div>
+                                <div className="font-mono text-[11px] tabular-nums text-slate-500">
+                                  {(p.thicknessMm * s).toFixed(unit === 'in' ? 3 : 1)} {unit}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-right tabular-nums whitespace-nowrap">
+                                {(p.flatLengthMm * s).toFixed(d)} × {(p.widthMm * s).toFixed(d)}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px] tabular-nums">
+                                {p.bendsCount > 0
+                                  ? `${p.bendsCount} bend${p.bendsCount > 1 ? 's' : ''} (${p.flangesMm.map((f) => (f * s).toFixed(d)).join(' / ')})`
+                                  : 'Flat shear / profile'}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-right tabular-nums">
+                                {convertMassFromKg(p.weightKg, unit).toFixed(2)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right whitespace-nowrap no-print">
+                                {p.bendsCount > 0 && onSendToSheetBender ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPanelInSheetBender(p)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                    Bend Panel
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400">Flat Blank</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                      <tr>
-                        <th className="px-3 py-2.5 font-semibold">Panel Assembly</th>
-                        <th className="px-3 py-2.5 font-semibold">Gauge</th>
-                        <th className="px-3 py-2.5 font-semibold text-right">
-                          Flat Blank ({unit})
-                        </th>
-                        <th className="px-3 py-2.5 font-semibold">Brake Flanges</th>
-                        <th className="px-3 py-2.5 font-semibold text-right">
-                          Mass ({massUnitLabel(unit)})
-                        </th>
-                        <th className="px-3 py-2.5 font-semibold text-right no-print">
-                          Sheet Bender
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {result.kitSummary.sheetPanels.map((p) => {
-                        const s = unit === 'in' ? 1 / 25.4 : 1;
-                        const d = unit === 'in' ? 2 : 0;
-                        return (
-                          <tr key={p.id} className="hover:bg-slate-50">
-                            <td className="px-3 py-2.5">
-                              <div className="font-semibold text-slate-900">{p.name}</div>
-                              <div className="text-[11px] text-slate-500">{p.notes}</div>
-                            </td>
-                            <td className="px-3 py-2.5 font-mono tabular-nums whitespace-nowrap">
-                              {(p.thicknessMm * s).toFixed(unit === 'in' ? 3 : 1)} {unit}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-right tabular-nums whitespace-nowrap">
-                              {(p.flatLengthMm * s).toFixed(d)} × {(p.widthMm * s).toFixed(d)}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-[11px] tabular-nums">
-                              {p.bendsCount > 0
-                                ? `${p.bendsCount} bends (${p.flangesMm.map((f) => (f * s).toFixed(d)).join(' / ')})`
-                                : 'Flat shear'}
-                            </td>
-                            <td className="px-3 py-2.5 font-mono text-right tabular-nums">
-                              {convertMassFromKg(p.weightKg, unit).toFixed(2)}
-                            </td>
-                            <td className="px-3 py-2.5 text-right whitespace-nowrap no-print">
-                              {p.bendsCount > 0 && onSendToSheetBender ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openPanelInSheetBender(p)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
-                                >
-                                  <ExternalLink className="w-3 h-3" />
-                                  Bend Panel
-                                </button>
-                              ) : (
-                                <span className="text-[11px] text-slate-400">Flat Blank</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
 
-              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Non-Tubular Donor &amp; Cosmetic Hardware Bill of Materials
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-                    <div className="font-semibold text-slate-900">
-                      Front Suspension &amp; Steering
+                {result.kitSummary ? (
+                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Non-Tubular Donor &amp; Cosmetic Hardware Bill of Materials
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Front Suspension &amp; Steering
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          Ford Cortina/Sierra uprights &amp; vented discs, 4-pot calipers, Escort Mk2 quick steering rack, 4× adjustable coilover dampers, M18 rod-ends &amp; polyurethane wishbone bushes.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Drivetrain &amp; Cooling
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          {input.kitSpec?.enginePreset === 'bike-hayabusa'
+                            ? 'Hayabusa 1340cc inline-4 + 6-spd sequential + reverse diff box, 4-into-1 stainless sidepipe & alloy radiator.'
+                            : input.kitSpec?.enginePreset === 'mazda-miata'
+                              ? 'Mazda BP 1.8L twin-cam + 5-spd gearbox, 4-into-1 stainless sidepipe, shortened propshaft & alloy radiator.'
+                              : 'Ford Zetec 2.0L DOHC + ITB trumpets + Type-9 5-spd gearbox, 4-into-1 stainless sidepipe & alloy radiator.'}
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Bodywork, Trim &amp; Wheels
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          GRP nosecone &amp; grille, cycle front wings + stays, flared rear arches, {input.kitSpec?.screenStyle === 'full-windscreen' ? 'heated laminated windscreen' : 'twin-bubble race aeroscreen'}, twin bucket seats, 4-pt harnesses, 5.75&quot; chrome headlights &amp; 4× {input.kitSpec?.wheelDiameterIn}&quot; alloys ({input.kitSpec?.tireWidthMm} tires).
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-slate-600 mt-1">
-                      Ford Cortina/Sierra uprights &amp; vented discs, 4-pot calipers, Escort Mk2 quick steering rack, 4× adjustable coilover dampers, M18 rod-ends &amp; polyurethane wishbone bushes.
-                    </p>
                   </div>
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-                    <div className="font-semibold text-slate-900">
-                      Drivetrain &amp; Cooling
+                ) : input.templateId === 'peugeot-205-pts' ? (
+                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Peugeot Talbot Sport (PTS) Group A Fabrication Notes (FIA Form A-5213)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          12-Point FIA Cage &amp; Arch Plates
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          45×2.5 mm E355 main hoop + front A-pillars tied with 40×2.0 mm windscreen gusset struts &amp; crossed door X-bars; 120 cm² × 3 mm FIA floor/arch plinths.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          PTS 5 mm Alloy Sump Guard &amp; Subframe
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          6061-T6 5 mm skid plate bolted to 38 mm PTS front transverse bar &amp; triangulated wishbone anti-dive tie bar protecting the alloy XU5/XU9 sump.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          McPherson Strut Turrets &amp; Strut Brace
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          3.0 mm stepped turret reinforcing rings seam-welded around inner wings &amp; tied via a zero-preload 38.1×2.0 mm upper Group A strut brace.
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-slate-600 mt-1">
-                      {input.kitSpec?.enginePreset === 'bike-hayabusa'
-                        ? 'Hayabusa 1340cc inline-4 + 6-spd sequential + reverse diff box, 4-into-1 stainless sidepipe & alloy radiator.'
-                        : input.kitSpec?.enginePreset === 'mazda-miata'
-                          ? 'Mazda BP 1.8L twin-cam + 5-spd gearbox, 4-into-1 stainless sidepipe, shortened propshaft & alloy radiator.'
-                          : 'Ford Zetec 2.0L DOHC + ITB trumpets + Type-9 5-spd gearbox, 4-into-1 stainless sidepipe & alloy radiator.'}
-                    </p>
                   </div>
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded">
-                    <div className="font-semibold text-slate-900">
-                      Bodywork, Trim &amp; Wheels
+                ) : input.templateId === 'spec-miata' ? (
+                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Spec Miata NA / NB Fabrication Notes (SCCA GCR §9.4 / NASA CCR §15.6)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          1.500&quot;×0.095&quot; DOM Cage Tubing
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          SCCA 1,501–2,500 lb weight bracket permits 1.500&quot;×0.095&quot; DOM contoured close inside NA/NB factory hardtops with 4.5&quot; CLR Pro-Tools bends.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Sill Step &amp; Package-Shelf Plinths
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          6&quot;×6&quot;×0.080&quot; mild steel plinths formed to wrap the NA/NB inner rocker step; rear backstays mitered cleanly onto rear shock-well package shelves.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Bowed NASCAR Door Bars &amp; Cooling Duct
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          25° outward-bowed twin driver NASCAR door bars into gutted shells give elbow room &amp; energy absorption; 0.050&quot; 5052 radiator shroud seals nose bypass.
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-slate-600 mt-1">
-                      GRP nosecone &amp; grille, cycle front wings + stays, flared rear arches, {input.kitSpec?.screenStyle === 'full-windscreen' ? 'heated laminated windscreen' : 'twin-bubble race aeroscreen'}, twin bucket seats, 4-pt harnesses, 5.75&quot; chrome headlights &amp; 4× {input.kitSpec?.wheelDiameterIn}&quot; alloys ({input.kitSpec?.tireWidthMm} tires).
-                    </p>
                   </div>
-                </div>
+                ) : (
+                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Boreham Group 4 Fabrication Notes (Ford Escort Rally Preparation Manual)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Roll Cage &amp; Bodyshell Gussets (Sec 1.1 &amp; 2.3–2.6)
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          6&quot;×6&quot;×1/8&quot; arch/sill plates, 16 SWG front rail-to-bulkhead flitch gussets, 2½&quot; seat-rail L-brackets &amp; WCXM engine mount towers.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          5-Link Boxes, Axle Brackets &amp; Turrets (Sec 5.4–5.13)
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          23¼&quot; CDS 4-link arms, 16 SWG cockpit boxes/covers, 4 mm twin-hole axle brackets, 36½&quot; Panhard or 6-link Watts bellcrank kit, 460 mm rear coilover turrets &amp; lower clevises.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Works Sump Guard &amp; Bulkhead (Sec 2.7 &amp; 10.2)
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          22½&quot;×24½&quot;×3/8&quot; Dural skid plate with 14° nose bend bolted via countersunk M10 bolts into 1⅛&quot; square tube cradles; 18 SWG dural firewall bulkhead sealed to parcel shelf.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
-            </div>
+            )}
+
+          {/* VIEW 6: FABRICATION DESIGN DRAWINGS & BLUEPRINTS */}
+          {subView === 'drawings' && (
+            <DesignDrawingsView
+              unit={unit}
+              input={input}
+              result={result}
+              onSwitchEscortLinkage={
+                input.templateId === 'escort-gr4' ? handleEscortLinkageChange : undefined
+              }
+              onSwitchEscortFrontLocate={
+                input.templateId === 'escort-gr4' ? handleEscortFrontLocateChange : undefined
+              }
+              onSendToSheetBender={onSendToSheetBender}
+              onSendToTubeBender={onSendToTubeBender}
+            />
           )}
         </section>
       </div>

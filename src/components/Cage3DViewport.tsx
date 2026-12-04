@@ -1,27 +1,63 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Eye, EyeOff, Grid, Layers, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  Car,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Flame,
+  Grid,
+  Info,
+  Layers,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import {
   CageAssemblyResult,
   CageDimensions,
   CageNode,
+  CageTemplateId,
   ComputedCageMember,
+  EscortEnginePreset,
+  EscortFrontLocateType,
   LocostKitSpec,
   UnitSystem,
 } from '../types/engineering';
+import {
+  buildEscortHardware3D,
+  EscortDynamicLinkRef,
+  EscortHardwareController,
+} from '../utils/escortHardware3d';
 import { buildLocostSubAssemblies } from '../utils/locost3dBuilder';
+import {
+  buildVehicleWireframe,
+  calculateVehicleClearance,
+  getDefaultVehicleForTemplate,
+  VEHICLE_WIREFRAME_OPTIONS,
+  VehicleWireframeModel,
+} from '../utils/vehicleWireframes';
 
 interface Cage3DViewportProps {
   result: CageAssemblyResult;
   nodes: CageNode[];
   unit: UnitSystem;
+  templateId?: CageTemplateId;
   selectedMemberId: string | null;
   onSelectMember: (memberId: string | null) => void;
+  onSelectWeldJoint?: (jointId: string) => void;
   activeStep: number | null; // null = show all steps finished; number = assembly step scrubbing
   kitSpec?: LocostKitSpec;
   dimensions?: CageDimensions;
+  escortFrontLocate?: EscortFrontLocateType;
+  escortEnginePreset?: EscortEnginePreset;
+  onEscortEngineChange?: (preset: EscortEnginePreset) => void;
 }
 
 type FutureVisibility = 'ghost' | 'solid' | 'hidden';
@@ -55,22 +91,50 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   result,
   nodes,
   unit,
+  templateId,
   selectedMemberId,
   onSelectMember,
+  onSelectWeldJoint,
   activeStep,
   kitSpec,
   dimensions,
+  escortFrontLocate,
+  escortEnginePreset,
+  onEscortEngineChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [explodePct, setExplodePct] = useState(0);
   const [futureMode, setFutureMode] = useState<FutureVisibility>('ghost');
   const [showFloorGrid, setShowFloorGrid] = useState(true);
+  const [showWeldHeatmap, setShowWeldHeatmap] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+
+  // Bodyshell wireframe & design clearance verification state
+  const [selectedVehicleModel, setSelectedVehicleModel] = useState<VehicleWireframeModel>(() =>
+    getDefaultVehicleForTemplate(templateId ?? 'escort-gr4')
+  );
+  const [vehicleDisplayMode, setVehicleDisplayMode] = useState<'ghost' | 'wire' | 'off'>('ghost');
+  const [showClearanceDrawer, setShowClearanceDrawer] = useState(false);
+
+  // Suspension bump/droop travel verification state (-80 mm droop .. +80 mm bump)
+  const [suspensionTravelMm, setSuspensionTravelMm] = useState(0);
+  const [isTravelPlaying, setIsTravelPlaying] = useState(false);
+  const suspensionTravelRef = useRef(0);
+  suspensionTravelRef.current = suspensionTravelMm;
+
+  // Sync active vehicle wireframe model when user switches cage template
+  useEffect(() => {
+    if (templateId) {
+      setSelectedVehicleModel(getDefaultVehicleForTemplate(templateId));
+    }
+  }, [templateId]);
 
   // Refs synced into Three.js without tearing down WebGL context
   const onSelectRef = useRef(onSelectMember);
   onSelectRef.current = onSelectMember;
+  const onSelectJointRef = useRef(onSelectWeldJoint);
+  onSelectJointRef.current = onSelectWeldJoint;
 
   const sceneApiRef = useRef<{
     rebuildCage: (
@@ -81,12 +145,20 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       step: number | null,
       fut: FutureVisibility,
       floorVis: boolean,
+      heatmapVis: boolean,
       activeKit?: LocostKitSpec,
-      dims?: CageDimensions
+      dims?: CageDimensions,
+      vModel?: VehicleWireframeModel,
+      vMode?: 'ghost' | 'wire' | 'off',
+      tplId?: CageTemplateId,
+      frontLocate?: EscortFrontLocateType,
+      enginePreset?: EscortEnginePreset
     ) => void;
     setExplode: (pct: number) => void;
+    setSuspensionTravel: (travelMm: number) => void;
     animateCameraTo: (preset: CameraPreset) => void;
     requestRender: () => void;
+    exportSnapshotJpeg: (filename?: string) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -107,6 +179,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -249,6 +322,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       emissive: 0xea580c,
       emissiveIntensity: 0.5,
     });
+    const matWeldOptimal = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      metalness: 0.25,
+      roughness: 0.35,
+      emissive: 0x059669,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const matWeldCaution = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      metalness: 0.2,
+      roughness: 0.25,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.65,
+    });
+    const matWeldAlert = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      metalness: 0.15,
+      roughness: 0.2,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.9,
+    });
     const matNodeDot = new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
       metalness: 0.3,
@@ -277,6 +373,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const clickableMeshes: THREE.Object3D[] = [];
     const disposableGeos: THREE.BufferGeometry[] = [];
     const disposableMats: THREE.Material[] = [];
+    let escortController: EscortHardwareController | null = null;
 
     function afterDraw(cb: () => void) {
       if (isDisposed) return;
@@ -413,6 +510,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       disposableMats.length = 0;
       memberEntries.length = 0;
       clickableMeshes.length = 0;
+      escortController = null;
     };
 
     const toSceneVec = (
@@ -429,15 +527,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       step: number | null,
       fut: FutureVisibility,
       floorVis: boolean,
+      heatmapVis: boolean,
       activeKit?: LocostKitSpec,
-      dims?: CageDimensions
+      dims?: CageDimensions,
+      vModel: VehicleWireframeModel = selectedVehicleModel,
+      vMode: 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
+      tplId?: CageTemplateId,
+      frontLocate?: EscortFrontLocateType,
+      enginePreset?: EscortEnginePreset
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
 
       // Always convert scene geometry to millimeters using the active unit system
       const unitScale = unitSystem === 'in' ? 25.4 : 1;
-      const rideHeightMm = activeKit ? Math.max(40, activeKit.rideHeight * unitScale) : 0;
+      const escortCheck =
+        tplId === 'escort-gr4' ||
+        vModel === 'escort-mk1' ||
+        vModel === 'escort-mk2' ||
+        res.members.some((m) => m.spec.id === 'es22');
+      const peugeotCheck = res.members.some((m) => m.spec.id === 'p205-sg1');
+      const miataCheck = vModel === 'miata-na-nb';
+      const defaultRideHeightMm = escortCheck ? 135 : peugeotCheck ? 130 : miataCheck ? 110 : 120;
+      const rideHeightMm = activeKit ? Math.max(40, activeKit.rideHeight * unitScale) : defaultRideHeightMm;
 
       const bbox = new THREE.Box3();
       for (const m of res.members) {
@@ -453,6 +565,13 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       }
 
       const activeStepNodes = new Set<string>();
+      const _quatInv = new THREE.Quaternion();
+      const _pWorld = new THREE.Vector3();
+      const _pLocal = new THREE.Vector3();
+      const _center = new THREE.Vector3();
+      const DYNAMIC_LINK_IDS = new Set(['es16', 'es17', 'es18', 'es19', 'es20', 'wl1', 'wl2']);
+      const dynamicLinks: EscortDynamicLinkRef[] = [];
+      const rearAxleOffsetGroups: THREE.Group[] = [];
 
       for (const m of res.members) {
         if (m.points3D.length < 2) continue;
@@ -477,11 +596,18 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               : matCompleted;
 
         const memberGroup = new THREE.Group();
+        const isAxleMountedMember = m.spec.id === 'es21';
+        const memberTargetGroup = isAxleMountedMember ? new THREE.Group() : memberGroup;
+        if (isAxleMountedMember) {
+          memberGroup.add(memberTargetGroup);
+          rearAxleOffsetGroups.push(memberTargetGroup);
+        }
         const isSquare = m.spec.shape === 'square';
         const radius = Math.max(6, m.spec.outerDiameter * unitScale * 0.5);
 
-        // Build straight + curved centerline segments cleanly (round Cylinder or square Box RHS)
+        // Build straight + curved centerline segments with exact miter clipping against horizontal mounting plates
         const ptsScene = m.points3D.map((p) => toSceneVec(p, unitScale, rideHeightMm));
+        let singleSegmentMesh: THREE.Mesh | null = null;
         for (let i = 0; i < ptsScene.length - 1; i++) {
           _vA.copy(ptsScene[i]);
           _vB.copy(ptsScene[i + 1]);
@@ -492,16 +618,70 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           const segGeo = isSquare
             ? new THREE.BoxGeometry(radius * 2, segLen, radius * 2)
             : new THREE.CylinderGeometry(radius, radius, segLen, 20, 1, false);
+          _center.addVectors(_vA, _vB).multiplyScalar(0.5);
+          _vDir.normalize();
+          _quat.setFromUnitVectors(_vUp, _vDir);
+
+          // Slice start/end face flush against horizontal backing plate plane y = ep.y
+          const clipStartY =
+            !activeKit && i === 0 && m.startPlateMiter ? ptsScene[0].y : null;
+          const clipEndY =
+            !activeKit && i === ptsScene.length - 2 && m.endPlateMiter
+              ? ptsScene[ptsScene.length - 1].y
+              : null;
+
+          if ((clipStartY !== null || clipEndY !== null) && Math.abs(_vDir.y) > 0.12) {
+            _quatInv.copy(_quat).invert();
+            const posAttr = segGeo.getAttribute('position');
+            for (let k = 0; k < posAttr.count; k++) {
+              const ly = posAttr.getY(k);
+              _pWorld
+                .set(posAttr.getX(k), ly, posAttr.getZ(k))
+                .applyQuaternion(_quat)
+                .add(_center);
+              if (clipStartY !== null && ly < 0) {
+                const t = (clipStartY - _pWorld.y) / _vDir.y;
+                _pWorld.addScaledVector(_vDir, t);
+              }
+              if (clipEndY !== null && ly > 0) {
+                const t = (clipEndY - _pWorld.y) / _vDir.y;
+                _pWorld.addScaledVector(_vDir, t);
+              }
+              _pLocal.copy(_pWorld).sub(_center).applyQuaternion(_quatInv);
+              posAttr.setXYZ(k, _pLocal.x, _pLocal.y, _pLocal.z);
+            }
+            posAttr.needsUpdate = true;
+            segGeo.computeVertexNormals();
+            segGeo.computeBoundingSphere();
+          }
+
           disposableGeos.push(segGeo);
           const segMesh = new THREE.Mesh(segGeo, mat);
-          segMesh.position.addVectors(_vA, _vB).multiplyScalar(0.5);
-          _quat.setFromUnitVectors(_vUp, _vDir.normalize());
+          segMesh.position.copy(_center);
           segMesh.quaternion.copy(_quat);
           segMesh.castShadow = !isSoftwareGl && !isFuture;
           segMesh.receiveShadow = !isSoftwareGl;
           segMesh.userData.memberId = m.spec.id;
-          memberGroup.add(segMesh);
+          memberTargetGroup.add(segMesh);
           clickableMeshes.push(segMesh);
+          if (i === 0) singleSegmentMesh = segMesh;
+        }
+
+        if (
+          DYNAMIC_LINK_IDS.has(m.spec.id) &&
+          ptsScene.length === 2 &&
+          m.spec.nodeIds.length === 2 &&
+          singleSegmentMesh
+        ) {
+          dynamicLinks.push({
+            id: m.spec.id,
+            mesh: singleSegmentMesh,
+            startNodeId: m.spec.nodeIds[0],
+            endNodeId: m.spec.nodeIds[1],
+            startStatic: ptsScene[0].clone(),
+            endStatic: ptsScene[1].clone(),
+            staticLen: Math.max(1, ptsScene[0].distanceTo(ptsScene[1])),
+          });
         }
 
         // Smooth joint caps at interior vertices so bends appear continuous
@@ -514,35 +694,36 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             const sp = new THREE.Mesh(jointGeo, mat);
             sp.position.copy(ptsScene[i]);
             sp.userData.memberId = m.spec.id;
-            memberGroup.add(sp);
+            memberTargetGroup.add(sp);
           }
         }
 
-        // Floor plinth & elevated uncoped landing plates (skipped for full-car Locost chassis)
+        // Flush mounting plinths & reinforcing plates seated cleanly beneath mitered tube faces
         if (!activeKit) {
           const endConfigs = [
-            { idx: 0, coped: Boolean(m.startCope || m.spec.copeStart) },
-            { idx: ptsScene.length - 1, coped: Boolean(m.endCope || m.spec.copeEnd) },
+            {
+              idx: 0,
+              miter: m.startPlateMiter,
+              coped: Boolean(m.startCope || m.spec.copeStart),
+            },
+            {
+              idx: ptsScene.length - 1,
+              miter: m.endPlateMiter,
+              coped: Boolean(m.endCope || m.spec.copeEnd),
+            },
           ];
           for (const cfg of endConfigs) {
+            if (!cfg.miter && (cfg.coped || ptsScene[cfg.idx].y > 8)) continue;
             const ep = ptsScene[cfg.idx];
-            if (ep.y <= 8) {
-              const plateGeo = new THREE.BoxGeometry(radius * 4.4, 8, radius * 4.4);
-              disposableGeos.push(plateGeo);
-              const plateMesh = new THREE.Mesh(plateGeo, matPlinth);
-              plateMesh.position.set(ep.x, 4, ep.z);
-              plateMesh.castShadow = !isSoftwareGl;
-              plateMesh.receiveShadow = !isSoftwareGl;
-              memberGroup.add(plateMesh);
-            } else if (!cfg.coped) {
-              const padGeo = new THREE.BoxGeometry(radius * 3.6, 6, radius * 3.6);
-              disposableGeos.push(padGeo);
-              const padMesh = new THREE.Mesh(padGeo, matPlinth);
-              padMesh.position.set(ep.x, ep.y, ep.z);
-              padMesh.castShadow = !isSoftwareGl;
-              padMesh.receiveShadow = !isSoftwareGl;
-              memberGroup.add(padMesh);
-            }
+            const plateThick = 8;
+            const plateSize = Math.max(cfg.miter?.plateSizeMm ?? radius * 4.4, radius * 4.4);
+            const plateGeo = new THREE.BoxGeometry(plateSize, plateThick, plateSize);
+            disposableGeos.push(plateGeo);
+            const plateMesh = new THREE.Mesh(plateGeo, matPlinth);
+            plateMesh.position.set(ep.x, ep.y - plateThick * 0.5, ep.z);
+            plateMesh.castShadow = !isSoftwareGl;
+            plateMesh.receiveShadow = !isSoftwareGl;
+            memberGroup.add(plateMesh);
           }
         }
 
@@ -562,9 +743,129 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         });
       }
 
+      // Ford Escort Group 4 Reference Hardware: Works 3/8" Dural Sump Guard, 4-Link Boxes/Brackets, 5-Link Panhard / 6-Link Watts, Shock Turrets & Coilovers
+      const isEscortPrep = res.members.some((m) => m.spec.id === 'es22');
+      if (isEscortPrep && !activeKit) {
+        const isWattsLinkage = res.members.some((m) => m.spec.id === 'wl1' || m.spec.id === 'wl2');
+        escortController = buildEscortHardware3D({
+          cageRoot,
+          nodes: nodeList,
+          unitScale,
+          rideHeightMm,
+          isWattsLinkage,
+          frontLocateType: frontLocate ?? 'compression-strut',
+          enginePreset: enginePreset ?? 'none',
+          isSoftwareGl,
+          toSceneVec,
+          disposableGeos,
+          disposableMats,
+          dynamicLinks,
+          rearAxleOffsetGroups,
+          initialTravelMm: suspensionTravelRef.current,
+        });
+      }
+
+      // Peugeot 205 PTS Group A Reference Hardware: 5 mm Alloy Sump Guard & Rear Torsion Beam Axle
+      const isPeugeot205Prep = res.members.some((m) => m.spec.id === 'p205-sg1');
+      if (isPeugeot205Prep && !activeKit) {
+        const nodeById = new Map(nodeList.map((n) => [n.id, n]));
+        const sgL = nodeById.get('SGF_L');
+        const sgR = nodeById.get('SGF_R');
+        const subL = nodeById.get('SUB_L');
+        const rlNode = nodeById.get('RL');
+        const rrNode = nodeById.get('RR');
+
+        const matPtsGuard = new THREE.MeshStandardMaterial({
+          color: 0xcbd5e1,
+          metalness: 0.85,
+          roughness: 0.28,
+          transparent: true,
+          opacity: 0.55,
+        });
+        const matTorsionBeam = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          metalness: 0.72,
+          roughness: 0.48,
+        });
+        disposableMats.push(matPtsGuard, matTorsionBeam);
+
+        if (sgL && sgR && subL) {
+          const pF = toSceneVec(sgL, unitScale, 0);
+          const pSub = toSceneVec(subL, unitScale, 0);
+          const spanX = Math.max(360, Math.abs(pF.x - pSub.x) + 120);
+          const guardGeo = new THREE.BoxGeometry(spanX, 8, 520);
+          disposableGeos.push(guardGeo);
+          const guardMesh = new THREE.Mesh(guardGeo, matPtsGuard);
+          guardMesh.position.set((pF.x + pSub.x) * 0.5 + 35, pF.y - 12, 0);
+          cageRoot.add(guardMesh);
+        }
+
+        if (rlNode && rrNode) {
+          const pRL = toSceneVec(rlNode, unitScale, 0);
+          const pRR = toSceneVec(rrNode, unitScale, 0);
+          const beamW = Math.max(980, Math.abs(pRL.z - pRR.z) * 1.28);
+          const beamGeo = new THREE.CylinderGeometry(34, 34, beamW, 18);
+          beamGeo.rotateX(Math.PI * 0.5);
+          const armGeo = new THREE.BoxGeometry(240, 48, 52);
+          disposableGeos.push(beamGeo, armGeo);
+          const beamMesh = new THREE.Mesh(beamGeo, matTorsionBeam);
+          beamMesh.position.set(pRL.x, 70, 0);
+          const armL = new THREE.Mesh(armGeo, matTorsionBeam);
+          armL.position.set(pRL.x - 105, 70, beamW * 0.45);
+          const armR = new THREE.Mesh(armGeo, matTorsionBeam);
+          armR.position.set(pRR.x - 105, 70, -beamW * 0.45);
+          cageRoot.add(beamMesh, armL, armR);
+        }
+      }
+
+      // 3D Weld Heatmap Collars & Gap Alert Indicators
+      if (heatmapVis && res.weldJoints.length > 0 && !activeKit) {
+        const optimalGeo = new THREE.SphereGeometry(14, 12, 10);
+        const cautionGeo = new THREE.SphereGeometry(20, 14, 12);
+        const alertGeo = new THREE.SphereGeometry(27, 16, 12);
+        const alertHaloGeo = new THREE.TorusGeometry(42, 5, 10, 24);
+        disposableGeos.push(optimalGeo, cautionGeo, alertGeo, alertHaloGeo);
+
+        for (const j of res.weldJoints) {
+          if (step !== null) {
+            const owner = res.members.find((m) => m.spec.id === j.memberId);
+            if (owner && owner.spec.stepOrder > step && fut === 'hidden') continue;
+          }
+          const jp = toSceneVec(j.position, unitScale, rideHeightMm);
+          const jGeo =
+            j.severity === 'alert'
+              ? alertGeo
+              : j.severity === 'caution'
+                ? cautionGeo
+                : optimalGeo;
+          const jMat =
+            j.severity === 'alert'
+              ? matWeldAlert
+              : j.severity === 'caution'
+                ? matWeldCaution
+                : matWeldOptimal;
+          const marker = new THREE.Mesh(jGeo, jMat);
+          marker.position.copy(jp);
+          marker.userData.memberId = j.memberId;
+          marker.userData.weldJointId = j.id;
+          cageRoot.add(marker);
+          clickableMeshes.push(marker);
+
+          if (j.severity === 'alert') {
+            const halo = new THREE.Mesh(alertHaloGeo, matWeldAlert);
+            halo.position.copy(jp);
+            halo.rotation.x = Math.PI * 0.5;
+            halo.userData.memberId = j.memberId;
+            halo.userData.weldJointId = j.id;
+            cageRoot.add(halo);
+            clickableMeshes.push(halo);
+          }
+        }
+      }
+
       // Highlight weld nodes for active step or node reference dots (only during step/cage inspection or non-Locost)
       if (nodeList.length > 0 && (!activeKit || activeStep !== null)) {
-        const dotGeo = new THREE.SphereGeometry(10, 10, 10);
+        const dotGeo = new THREE.SphereGeometry(9, 10, 10);
         const ringGeo = new THREE.TorusGeometry(32, 5, 10, 24);
         disposableGeos.push(dotGeo, ringGeo);
         for (const n of nodeList) {
@@ -574,7 +875,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             ring.position.copy(p);
             ring.rotation.x = Math.PI * 0.5;
             cageRoot.add(ring);
-          } else {
+          } else if (!heatmapVis) {
             const dotMesh = new THREE.Mesh(dotGeo, matNodeDot);
             dotMesh.position.copy(p);
             cageRoot.add(dotMesh);
@@ -606,6 +907,30 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         }
       }
 
+      // Render Vehicle Bodyshell Wireframe / Silhouette Overlay for fitment & clearance verification
+      if (vMode !== 'off') {
+        const effectiveDims: CageDimensions = dims ?? {
+          width: 1280,
+          roofWidth: 1060,
+          height: 1120,
+          cabinLength: 1000,
+          frontLength: 900,
+          rearLength: 1000,
+          windshieldRakeDeg: 36,
+          harnessHeight: 460,
+        };
+        const vfScene = buildVehicleWireframe(vModel, effectiveDims, unitScale, {
+          wireColor: 0x38bdf8,
+          ghostPanelOpacity: vMode === 'ghost' ? 0.08 : 0,
+          showWheels: !activeKit,
+          templateId: tplId,
+        });
+        vfScene.group.position.y = rideHeightMm;
+        cageRoot.add(vfScene.group);
+        disposableGeos.push(...vfScene.geometries);
+        disposableMats.push(...vfScene.materials);
+      }
+
       applyExplodePositions(currentExplode);
       requestRender();
     };
@@ -631,14 +956,39 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       requestRender();
     };
 
+    const exportSnapshotJpeg = (filename?: string) => {
+      try {
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.95);
+        const link = document.createElement('a');
+        link.download =
+          filename ||
+          `FormMet-${templateId ?? 'Chassis'}-Model-${new Date().toISOString().slice(0, 10)}.jpg`;
+        link.href = dataUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (err) {
+        console.error('Failed to export 3D JPEG model:', err);
+      }
+    };
+
+    (window as unknown as { __exportCage3DJpeg?: (filename?: string) => void }).__exportCage3DJpeg =
+      exportSnapshotJpeg;
+
     sceneApiRef.current = {
       rebuildCage: buildCageScene,
       setExplode: (pct: number) => {
         targetExplode = Math.max(0, Math.min(1, pct / 100));
         requestRender();
       },
+      setSuspensionTravel: (travelMm: number) => {
+        escortController?.updateTravel(travelMm);
+        requestRender();
+      },
       animateCameraTo,
       requestRender,
+      exportSnapshotJpeg,
     };
 
     // Pointer raycasting (distinguish quick click from orbit drag)
@@ -661,7 +1011,11 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const hits = raycaster.intersectObjects(clickableMeshes, false);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.memberId as string | undefined;
+        const weldId = hits[0].object.userData.weldJointId as string | undefined;
         onSelectRef.current(hitId ?? null);
+        if (weldId && onSelectJointRef.current) {
+          onSelectJointRef.current(weldId);
+        }
       } else {
         onSelectRef.current(null);
       }
@@ -701,15 +1055,20 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       matFutureGhost.dispose();
       matPlinth.dispose();
       matWeldRing.dispose();
+      matWeldOptimal.dispose();
+      matWeldCaution.dispose();
+      matWeldAlert.dispose();
       matNodeDot.dispose();
       envTex.dispose();
       controls.dispose();
       renderer.dispose();
       if (canvas.parentNode === container) container.removeChild(canvas);
+      delete (window as unknown as { __exportCage3DJpeg?: unknown }).__exportCage3DJpeg;
       sceneApiRef.current = null;
     };
   }, []);
 
+  // Push cage data & highlight updates to WebGL scene without recreating renderer
   // Push cage data & highlight updates to WebGL scene without recreating renderer
   useEffect(() => {
     sceneApiRef.current?.rebuildCage(
@@ -720,32 +1079,156 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       activeStep,
       futureMode,
       showFloorGrid,
+      showWeldHeatmap,
       kitSpec,
-      dimensions
+      dimensions,
+      selectedVehicleModel,
+      vehicleDisplayMode,
+      templateId,
+      escortFrontLocate,
+      escortEnginePreset
     );
-  }, [result, nodes, unit, selectedMemberId, activeStep, futureMode, showFloorGrid, kitSpec, dimensions]);
+  }, [
+    result,
+    nodes,
+    unit,
+    selectedMemberId,
+    activeStep,
+    futureMode,
+    showFloorGrid,
+    showWeldHeatmap,
+    kitSpec,
+    dimensions,
+    selectedVehicleModel,
+    vehicleDisplayMode,
+    templateId,
+    escortFrontLocate,
+    escortEnginePreset,
+  ]);
 
   useEffect(() => {
     sceneApiRef.current?.setExplode(explodePct);
   }, [explodePct]);
 
+  useEffect(() => {
+    sceneApiRef.current?.setSuspensionTravel(suspensionTravelMm);
+  }, [suspensionTravelMm]);
+
+  const isEscortPrep = !kitSpec && result.members.some((m) => m.spec.id === 'es22');
+
+  useEffect(() => {
+    if (!isEscortPrep && isTravelPlaying) {
+      setIsTravelPlaying(false);
+    }
+  }, [isEscortPrep, isTravelPlaying]);
+
+  useEffect(() => {
+    if (!isTravelPlaying || !isEscortPrep) return;
+    let rafId = 0;
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const elapsedSec = (now - startTime) / 1000;
+      const nextTravel = Math.round(Math.sin(elapsedSec * 2.1) * 76);
+      setSuspensionTravelMm(nextTravel);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [isTravelPlaying, isEscortPrep]);
+
   const selectedMember: ComputedCageMember | undefined = result.members.find(
     (m) => m.spec.id === selectedMemberId
   );
 
+  const activeVehicleOption = useMemo(
+    () =>
+      VEHICLE_WIREFRAME_OPTIONS.find((v) => v.id === selectedVehicleModel) ??
+      VEHICLE_WIREFRAME_OPTIONS[0],
+    [selectedVehicleModel]
+  );
+
+  const clearanceReport = useMemo(() => {
+    const effectiveDims: CageDimensions = dimensions ?? {
+      width: 1280,
+      roofWidth: 1060,
+      height: 1120,
+      cabinLength: 1000,
+      frontLength: 900,
+      rearLength: 1000,
+      windshieldRakeDeg: 36,
+      harnessHeight: 460,
+    };
+    const unitScale = unit === 'in' ? 25.4 : 1.0;
+    return calculateVehicleClearance(
+      selectedVehicleModel,
+      effectiveDims,
+      result.members,
+      unitScale,
+      unit,
+      {
+        escortEnginePreset: escortEnginePreset ?? 'none',
+        isEscortPrep,
+      }
+    );
+  }, [selectedVehicleModel, dimensions, result.members, unit, escortEnginePreset, isEscortPrep]);
+
   return (
-    <div className="relative w-full h-[460px] lg:h-[520px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 select-none">
+    <div className="relative w-full h-[480px] lg:h-[540px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 select-none">
       {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="w-full h-full" />
 
       {/* Minimal top-left HUD legend (no backdrop-blur over WebGL) */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200">
-        <div className="font-semibold text-white">
-          {activeStep !== null
-            ? `Assembly Step ${activeStep} of ${result.steps.length}`
-            : 'Complete Chassis Assembly'}
+      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200">
+        <div className="flex items-center gap-2.5 font-semibold text-white">
+          <span>
+            {activeStep !== null
+              ? `Assembly Step ${activeStep} of ${result.steps.length}`
+              : 'Complete Chassis Assembly'}
+          </span>
+          {!kitSpec && showWeldHeatmap && (
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                result.weldGapAlertCount > 0
+                  ? 'bg-red-500/20 text-red-300 border border-red-500/50'
+                  : result.weldCautionCount > 0
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+              }`}
+            >
+              {result.weldGapAlertCount > 0
+                ? `${result.weldGapAlertCount} WELD GAP ALERT${result.weldGapAlertCount > 1 ? 'S' : ''}`
+                : result.weldCautionCount > 0
+                  ? `${result.weldCautionCount} TIGHT FIT`
+                  : 'ALL JOINTS SEALED'}
+            </span>
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+
+        {/* Bodyshell & Clearance HUD row */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 text-sky-400 font-medium">
+            <Car className="w-3.5 h-3.5" />
+            <span>{activeVehicleOption.name}</span>
+          </span>
+          <span className="text-slate-600">·</span>
+          <span className="text-slate-400">Clearance:</span>
+          <button
+            type="button"
+            onClick={() => setShowClearanceDrawer(true)}
+            className={`pointer-events-auto px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer flex items-center gap-1 transition-colors ${
+              clearanceReport.overallStatus === 'clear'
+                ? 'text-emerald-300 bg-emerald-950/70 border border-emerald-500/40 hover:bg-emerald-900/80'
+                : clearanceReport.overallStatus === 'tight'
+                  ? 'text-amber-300 bg-amber-950/70 border border-amber-500/40 hover:bg-amber-900/80'
+                  : 'text-red-300 bg-red-950/70 border border-red-500/50 hover:bg-red-900/80'
+            }`}
+          >
+            <span>Min {unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`}</span>
+            <span className="capitalize">({clearanceReport.overallStatus})</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 pt-0.5 border-t border-slate-800/80">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
             Completed
@@ -760,7 +1243,26 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
             Selected
           </span>
-          <span className="text-slate-500">· Click tube to inspect · Drag to orbit</span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
+            Shell Wireframe
+          </span>
+          {!kitSpec && showWeldHeatmap && (
+            <span className="inline-flex items-center gap-2 border-l border-slate-700 pl-2.5">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                Fit OK
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                Tight
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+                Gap Alert
+              </span>
+            </span>
+          )}
         </div>
       </div>
 
@@ -795,8 +1297,145 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         </div>
       )}
 
+      {/* Design Clearances & Interference Modal Drawer */}
+      {showClearanceDrawer && (
+        <div className="absolute inset-3 sm:inset-6 z-20 bg-slate-950/95 border border-slate-700 rounded-xl p-4 sm:p-5 flex flex-col text-slate-200 overflow-y-auto shadow-2xl backdrop-blur-md">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
+            <div>
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-sky-400" />
+                <h3 className="font-bold text-white text-base">
+                  {activeVehicleOption.name} · Design Clearance & Interference Audit
+                </h3>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Verifies critical clearance gaps between rollcage/spaceframe members and the vehicle body skin, windshield, doors & backstays per FIA Appendix J (Art. 253 §8.3) and SCCA GCR §9.4.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowClearanceDrawer(false)}
+              className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded-md cursor-pointer"
+              title="Close Clearance Audit"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Overall Clearance Status Banner */}
+          <div
+            className={`my-3 px-3 py-2.5 rounded-lg border flex items-center justify-between gap-3 text-xs ${
+              clearanceReport.overallStatus === 'clear'
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                : clearanceReport.overallStatus === 'tight'
+                  ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                  : 'bg-red-950/60 border-red-500/50 text-red-200'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {clearanceReport.overallStatus === 'clear' ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              )}
+              <div>
+                <span className="font-bold uppercase tracking-wide">
+                  {clearanceReport.overallStatus === 'clear'
+                    ? 'ALL DESIGN CLEARANCES SAFE'
+                    : clearanceReport.overallStatus === 'tight'
+                      ? 'TIGHT CLEARANCE DETECTED (< 25 mm) — PADDING REQUIRED'
+                      : 'INTERFERENCE ALERT DETECTED'}
+                </span>
+                <p className="text-[11px] opacity-90 mt-0.5">
+                  Minimum calculated body gap: <strong className="font-mono">{unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`}</strong>
+                </p>
+              </div>
+            </div>
+
+            {/* Quick camera jump to inspect */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[10px] text-slate-400 hidden sm:inline">Camera:</span>
+              {(['side', 'top', 'front', 'iso'] as CameraPreset[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => sceneApiRef.current?.animateCameraTo(p)}
+                  className="px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-[10px] font-medium uppercase rounded cursor-pointer text-slate-200"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 4 Zone Clearance Breakdown Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-1">
+            {clearanceReport.zones.map((z, idx) => (
+              <div
+                key={idx}
+                className="bg-slate-900/80 border border-slate-800 rounded-lg p-3 flex flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
+                  <div>
+                    <div className="font-semibold text-white text-xs">{z.zone}</div>
+                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                      Target: {z.targetTube}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                      z.status === 'clear'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        : z.status === 'tight'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                          : 'bg-red-500/20 text-red-300 border border-red-500/40'
+                    }`}
+                  >
+                    {unit === 'in' ? `${z.clearanceIn}"` : `${z.clearanceMm} mm`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-2 leading-relaxed">
+                  {z.note}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Quick Model Selector within Drawer */}
+          <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-slate-400 text-xs">Switch Vehicle Overlay:</span>
+              <div className="flex flex-wrap items-center gap-1">
+                {VEHICLE_WIREFRAME_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedVehicleModel(opt.id)}
+                    className={`px-2 py-1 text-[11px] rounded cursor-pointer transition-colors ${
+                      selectedVehicleModel === opt.id
+                        ? 'bg-sky-600 text-white font-semibold'
+                        : 'bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-700'
+                    }`}
+                  >
+                    {opt.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowClearanceDrawer(false)}
+              className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-md cursor-pointer ml-auto"
+            >
+              Done Inspecting
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Collapsible Bottom Control Dock (Zero Center Occlusion) */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[95%]">
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[95%] z-10">
         <button
           type="button"
           onClick={() => setDockCollapsed((v) => !v)}
@@ -806,9 +1445,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         </button>
 
         {!dockCollapsed && (
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 px-3 py-2 bg-slate-900/95 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-lg">
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 px-3 py-2 bg-slate-900/95 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-lg">
             {/* Camera Presets */}
-            <div className="flex items-center gap-1 border-r border-slate-700 pr-2.5">
+            <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
               {(['iso', 'top', 'side', 'front'] as CameraPreset[]).map((p) => (
                 <button
                   key={p}
@@ -823,17 +1462,74 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                 type="button"
                 onClick={() => {
                   setExplodePct(0);
+                  setIsTravelPlaying(false);
+                  setSuspensionTravelMm(0);
                   sceneApiRef.current?.animateCameraTo('iso');
                 }}
-                title="Reset Camera & Explode"
+                title="Reset Camera, Travel & Explode"
                 className="p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
 
+            {/* Bodyshell Model Selector & Mode */}
+            <div className="flex items-center gap-1.5 border-r border-slate-700 pr-2">
+              <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <select
+                value={selectedVehicleModel}
+                onChange={(e) => setSelectedVehicleModel(e.target.value as VehicleWireframeModel)}
+                className="bg-slate-800 text-sky-300 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-medium cursor-pointer"
+                title="Select Vehicle Bodyshell Wireframe"
+              >
+                {VEHICLE_WIREFRAME_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded border border-slate-700">
+                {(['ghost', 'wire', 'off'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setVehicleDisplayMode(mode)}
+                    className={`px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer capitalize transition-colors ${
+                      vehicleDisplayMode === mode
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {mode === 'ghost' ? 'Ghost' : mode === 'wire' ? 'Wire' : 'Off'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Clearance & Interference Button */}
+            <button
+              type="button"
+              onClick={() => setShowClearanceDrawer((v) => !v)}
+              className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
+                showClearanceDrawer
+                  ? 'bg-sky-600 text-white'
+                  : clearanceReport.overallStatus === 'clear'
+                    ? 'bg-slate-800 text-sky-300 hover:bg-slate-700'
+                    : clearanceReport.overallStatus === 'tight'
+                      ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
+                      : 'bg-red-950/80 text-red-300 border border-red-500/50'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Clearance</span>
+              <span className="font-mono text-[10px] opacity-90">
+                ({unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`})
+              </span>
+            </button>
+
             {/* Explode Slider */}
-            <label className="flex items-center gap-2 border-r border-slate-700 pr-2.5 cursor-pointer">
+            <label className="flex items-center gap-2 border-r border-slate-700 pr-2 cursor-pointer">
               <Layers className="w-3.5 h-3.5 text-blue-400 shrink-0" />
               <span className="text-[11px] text-slate-300 whitespace-nowrap">
                 Explode
@@ -844,22 +1540,93 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                 max={100}
                 value={explodePct}
                 onChange={(e) => setExplodePct(Number(e.target.value))}
-                className="w-20 accent-blue-500 cursor-pointer"
+                className="w-16 accent-blue-500 cursor-pointer"
               />
-              <span className="font-mono text-[11px] tabular-nums w-8 text-right text-slate-300">
+              <span className="font-mono text-[11px] tabular-nums w-7 text-right text-slate-300">
                 {explodePct}%
               </span>
             </label>
 
+            {/* Escort Suspension Travel Articulation Control (-80 droop .. +80 mm bump) */}
+            {isEscortPrep && (
+              <div className="flex items-center gap-1.5 border-r border-slate-700 pr-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTravelPlaying((v) => !v)}
+                  title={isTravelPlaying ? 'Pause Bump/Droop Cycle' : 'Cycle Suspension Travel'}
+                  className={`p-1 rounded cursor-pointer transition-colors ${
+                    isTravelPlaying
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-slate-800 text-amber-400 hover:bg-slate-700'
+                  }`}
+                >
+                  {isTravelPlaying ? (
+                    <Pause className="w-3 h-3" />
+                  ) : (
+                    <Play className="w-3 h-3" />
+                  )}
+                </button>
+                <span className="text-[11px] text-slate-300 whitespace-nowrap">
+                  Travel
+                </span>
+                <input
+                  type="range"
+                  min={-80}
+                  max={80}
+                  step={1}
+                  value={suspensionTravelMm}
+                  onChange={(e) => {
+                    if (isTravelPlaying) setIsTravelPlaying(false);
+                    setSuspensionTravelMm(Number(e.target.value));
+                  }}
+                  title="Articulate suspension from -80 mm droop to +80 mm bump"
+                  className="w-20 accent-amber-500 cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsTravelPlaying(false);
+                    setSuspensionTravelMm(0);
+                  }}
+                  title="Click to reset to 0 static ride height"
+                  className="font-mono text-[11px] tabular-nums min-w-[46px] text-right text-amber-300 hover:text-white cursor-pointer"
+                >
+                  {unit === 'in'
+                    ? `${suspensionTravelMm > 0 ? '+' : ''}${(suspensionTravelMm / 25.4).toFixed(1)}"`
+                    : `${suspensionTravelMm > 0 ? '+' : ''}${suspensionTravelMm}mm`}
+                </button>
+              </div>
+            )}
+
+            {/* Escort 6.0L LS + T5 Engine Bay Mockup Toggle */}
+            {isEscortPrep && onEscortEngineChange && (
+              <button
+                type="button"
+                onClick={() =>
+                  onEscortEngineChange(
+                    (escortEnginePreset ?? 'none') === 'gm-ls-60-t5' ? 'none' : 'gm-ls-60-t5'
+                  )
+                }
+                title="Toggle 6.0L GM LS V8 + T5 Manual Gearbox fitment & clearance conflict envelope"
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 transition-colors ${
+                  (escortEnginePreset ?? 'none') === 'gm-ls-60-t5'
+                    ? 'bg-red-950/90 text-red-200 border border-red-500/50 hover:bg-red-900'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                <span>6.0L LS + T5</span>
+              </button>
+            )}
+
             {/* Future Steps Mode */}
             {activeStep !== null && (
-              <div className="flex items-center gap-1 border-r border-slate-700 pr-2.5">
+              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
                 {(['ghost', 'hidden', 'solid'] as FutureVisibility[]).map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => setFutureMode(mode)}
-                    className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap ${
+                    className={`flex items-center gap-1 px-1.5 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap ${
                       futureMode === mode
                         ? 'bg-blue-600 text-white'
                         : 'text-slate-300 hover:bg-slate-800'
@@ -876,11 +1643,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               </div>
             )}
 
+            {/* Weld Heatmap Toggle */}
+            {!kitSpec && (
+              <button
+                type="button"
+                onClick={() => setShowWeldHeatmap((v) => !v)}
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
+                  showWeldHeatmap
+                    ? result.weldGapAlertCount > 0
+                      ? 'bg-red-950/80 text-red-300'
+                      : 'bg-slate-800 text-emerald-300'
+                    : 'text-slate-400 hover:bg-slate-800'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                Weld Heatmap
+              </button>
+            )}
+
             {/* Floor Grid Toggle */}
             <button
               type="button"
               onClick={() => setShowFloorGrid((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap ${
+              className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
                 showFloorGrid
                   ? 'bg-slate-800 text-blue-300'
                   : 'text-slate-400 hover:bg-slate-800'
@@ -888,6 +1673,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             >
               <Grid className="w-3.5 h-3.5" />
               Datum Grid
+            </button>
+
+            {/* Export 3D Model Image (JPEG) - Visual representation only, no annotations/text */}
+            <button
+              type="button"
+              onClick={() => sceneApiRef.current?.exportSnapshotJpeg()}
+              title="Export 3D Model image as JPEG (Visual representation only, no annotations or text)"
+              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:text-white bg-sky-950/90 hover:bg-sky-900 border border-sky-500/40 rounded cursor-pointer whitespace-nowrap transition-colors shadow-xs"
+            >
+              <Camera className="w-3.5 h-3.5 text-sky-400" />
+              <span>Export JPEG</span>
             </button>
           </div>
         )}

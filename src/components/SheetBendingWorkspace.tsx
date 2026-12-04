@@ -16,6 +16,7 @@ import {
   formatSheetToolingName,
   MATERIAL_DATABASE,
 } from '../data/materials';
+import { ALL_GUIDE_SHEET_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSamples';
 import {
   BendProcess,
   DimensionReference,
@@ -25,7 +26,7 @@ import {
   SheetToolingProfile,
   UnitSystem,
 } from '../types/engineering';
-import { exportSheetFlatDXF, exportSheetFlatSVG } from '../utils/exporters';
+import { exportSheetCAD, exportSheetFlatSVG } from '../utils/exporters';
 import {
   convertMassFromKg,
   convertModulusFromGPa,
@@ -82,6 +83,7 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   const [showCalibrator, setShowCalibrator] = useState(false);
   const [calPulledDeg, setCalPulledDeg] = useState(93);
   const [calMeasuredDeg, setCalMeasuredDeg] = useState(90);
+  const [selectedSampleId, setSelectedSampleId] = useState('');
 
   useEffect(() => {
     try {
@@ -195,7 +197,15 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
         { id: 'f5', length: r(25), bendAngle: 90, direction: 'up' },
       ];
     }
+    setSelectedSampleId('');
     onChange({ ...input, flanges });
+  };
+
+  const applyEscortSample = (sampleId: string) => {
+    const sample = ALL_GUIDE_SHEET_SAMPLES.find((s) => s.id === sampleId);
+    if (!sample) return;
+    setSelectedSampleId(sample.id);
+    onChange(sample.build(unit));
   };
 
   const updateFlange = (idx: number, patch: Partial<SheetFlangeSegment>) => {
@@ -241,8 +251,9 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
       if (p.y < minY) minY = p.y;
       if (p.y > maxY) maxY = p.y;
     }
-    const spanX = Math.max(10, maxX - minX);
-    const spanY = Math.max(10, maxY - minY);
+    const minSpan = unit === 'in' ? 0.5 : 10;
+    const spanX = Math.max(minSpan, maxX - minX);
+    const spanY = Math.max(minSpan, maxY - minY);
     const pad = Math.max(spanX, spanY) * 0.22;
 
     // Flip Y for SVG (Y up in math -> Y down in SVG)
@@ -307,6 +318,26 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
             ))}
           </div>
 
+          <select
+            aria-label="Build Guide sheet & bracket samples"
+            value={selectedSampleId}
+            onChange={(e) => applyEscortSample(e.target.value)}
+            className="px-2.5 py-1.5 text-xs font-semibold bg-blue-50 border border-blue-300 rounded-md text-blue-900 hover:border-blue-500 cursor-pointer"
+          >
+            <option value="">
+              Build Guide Samples ({ALL_GUIDE_SHEET_SAMPLES.length})...
+            </option>
+            {BUILD_GUIDE_PACKS.map((pack) => (
+              <optgroup key={pack.id} label={pack.shortName}>
+                {pack.sheetSamples.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label} ({s.sectionRef})
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+
           {/* Unit Toggle */}
           <div
             role="group"
@@ -336,7 +367,10 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
 
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => {
+              setSelectedSampleId('');
+              onReset();
+            }}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-md cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -344,6 +378,28 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
           </button>
         </div>
       </div>
+
+      {selectedSampleId && (() => {
+        const activeSample = ALL_GUIDE_SHEET_SAMPLES.find((s) => s.id === selectedSampleId);
+        if (!activeSample) return null;
+        return (
+          <div className="px-3.5 py-2 rounded-md border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="font-semibold">
+                {activeSample.guideLabel} · {activeSample.sectionRef}:
+              </span>{' '}
+              <span>{activeSample.description}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedSampleId('')}
+              className="text-[11px] font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+            >
+              Dismiss note
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Main Split Console: Left Parameter Panel + Right Canvas & Telemetry */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1109,22 +1165,46 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   Stretch Zones (BA)
                 </label>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => exportSheetFlatSVG(input, result, unit)}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3 h-3 text-blue-600" />
                     SVG
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetFlatDXF(input, result)}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer"
+                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'dxf')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-blue-600" />
-                    DXF
+                    2D DXF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'dwg')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-indigo-600" />
+                    2D DWG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportSheetCAD(input, result, unit, '3d', 'dxf')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-emerald-600" />
+                    3D DXF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportSheetCAD(input, result, unit, '3d', 'dwg')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileCode2 className="w-3 h-3 text-emerald-700" />
+                    3D DWG
                   </button>
                 </div>
               </div>

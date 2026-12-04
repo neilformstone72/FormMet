@@ -42,7 +42,9 @@ export function calculateSheetBend(
   unit: UnitSystem
 ): SheetBendResult {
   const mat = getMaterialById(input.materialId);
-  const T = Math.max(0.1, input.thickness);
+  const minT = unit === 'in' ? 0.005 : 0.1;
+  const minR = unit === 'in' ? 0.002 : 0.05;
+  const T = Math.max(minT, input.thickness);
   const thicknessMm = unit === 'in' ? T * 25.4 : T;
   const widthMm = unit === 'in' ? input.bendWidth * 25.4 : input.bendWidth;
 
@@ -59,7 +61,7 @@ export function calculateSheetBend(
 
   // Air bending natural inside radius ~ 0.16 * V if air bending and auto-radius,
   // but we respect user's input.insideRadius and warn if air bending V-die mismatches
-  const baseInsideRadius = Math.max(0.05, input.insideRadius);
+  const baseInsideRadius = Math.max(minR, input.insideRadius);
 
   const effectiveK =
     input.kFactorMode === 'manual'
@@ -106,7 +108,7 @@ export function calculateSheetBend(
     const f = flanges[i];
     const bendAngleDeg = Math.min(175, Math.max(1, f.bendAngle));
     const includedAngleDeg = 180 - bendAngleDeg;
-    const ri = Math.max(0.05, f.insideRadius ?? baseInsideRadius);
+    const ri = Math.max(minR, f.insideRadius ?? baseInsideRadius);
     const k =
       input.kFactorMode === 'manual'
         ? effectiveK
@@ -239,24 +241,34 @@ export function calculateSheetBend(
   let cy = 0;
   let psi = 0; // tangent angle in radians (0 = +X, +pi/2 = +Y up)
 
-  const pushCenterAndFaces = (x: number, y: number, angle: number, kLocal = effectiveK) => {
+  const pushCenterAndFaces = (
+    x: number,
+    y: number,
+    angle: number,
+    kLocal = effectiveK,
+    bendDir = 1
+  ) => {
     const nx = -Math.sin(angle);
     const ny = Math.cos(angle);
     formedPolyline.push({ x, y });
     // Top face (+normal), Bottom face (-normal)
     formedInnerProfile.push({ x: x + nx * (T * 0.5), y: y + ny * (T * 0.5) });
     formedOuterProfile.push({ x: x - nx * (T * 0.5), y: y - ny * (T * 0.5) });
-    const nOffset = (kLocal - 0.5) * T; // relative to centerline
+    // Neutral axis shifts toward inside face (bendDir * +normal) by (0.5 - K) * T
+    const nOffset = bendDir * (0.5 - kLocal) * T;
     formedNeutralProfile.push({ x: x + nx * nOffset, y: y + ny * nOffset });
   };
 
-  pushCenterAndFaces(cx, cy, psi);
+  const firstDir = bends[0]?.direction === 'down' ? -1 : 1;
+  pushCenterAndFaces(cx, cy, psi, bends[0]?.kFactor ?? effectiveK, firstDir);
 
   for (let i = 0; i < numFlanges; i++) {
     const sLen = straightLengths[i];
     cx += Math.cos(psi) * sLen;
     cy += Math.sin(psi) * sLen;
-    pushCenterAndFaces(cx, cy, psi);
+    const refBend = i < numBends ? bends[i] : bends[numBends - 1];
+    const refDir = refBend?.direction === 'down' ? -1 : 1;
+    pushCenterAndFaces(cx, cy, psi, refBend?.kFactor ?? effectiveK, refDir);
 
     if (i < numBends) {
       const b = bends[i];

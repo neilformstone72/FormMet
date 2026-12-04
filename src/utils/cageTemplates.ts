@@ -6,6 +6,7 @@ import {
   CageRuleStandard,
   CageTemplateId,
   CageTubeGroupSpec,
+  EscortRearLinkageType,
   LocostKitSpec,
   UnitSystem,
 } from '../types/engineering';
@@ -28,6 +29,30 @@ export const CAGE_TEMPLATE_LIST: CageTemplateMeta[] = [
     id: 'fia-6pt',
     label: '6-Point International / FIA App. J (Art. 253)',
     subtitle: '45×2.5 mm CDS main rollbar, lateral front hoops, roof diagonal, A-pillar struts & X-bars',
+    defaultRule: 'fia-appj',
+  },
+  {
+    id: 'peugeot-205-pts',
+    label: 'Peugeot 205 GTI/Rallye PTS Group A (Rally)',
+    subtitle: '45×2.5 mm FIA Art. 253 12-pt cage, A-pillar struts, front turret brace, subframe tie & sump guard bar',
+    defaultRule: 'fia-appj',
+  },
+  {
+    id: 'spec-miata',
+    label: 'Spec Miata NA/NB (SCCA / NASA Track)',
+    subtitle: '1.50"×0.095" DOM cage with bowed NASCAR door bars, vertical tie struts & package-shelf backstays',
+    defaultRule: 'scca',
+  },
+  {
+    id: 'haynes-roadster',
+    label: 'Haynes Roadster IRS Kit Car (Chris Gibbs)',
+    subtitle: '25×25 & 19×19 mm square frame, 45 mm rollbar, Sierra IRS diff/wishbones, drivetrain & alloy skins',
+    defaultRule: 'custom',
+  },
+  {
+    id: 'escort-gr4',
+    label: 'Ford Escort Mk1/Mk2 Group 4 Rally Prep (Manual)',
+    subtitle: '14-pt FIA cage, 1" strut brace, 23¼" 4-link + 36½" Panhard, axle brace & Works guard cradle',
     defaultRule: 'fia-appj',
   },
   {
@@ -157,6 +182,237 @@ export function createDefaultLocostSquareSpec(unit: UnitSystem): CageTubeGroupSp
   };
 }
 
+export function createDefaultEscortDimensions(unit: UnitSystem): CageDimensions {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    width: r(1280), // Escort floor rail-to-rail sill width
+    roofWidth: r(1060), // Escort roof skin width
+    height: r(1120), // Main hoop height above sill datum
+    cabinLength: r(1000), // B-pillar (X=0) to A-pillar firewall footplate (X=+1000 mm)
+    frontLength: r(900), // Front inner-wing & McPherson strut bay
+    rearLength: r(1000), // B-pillar (X=0) to rear axle & turret center (X=-1000 mm)
+    windshieldRakeDeg: 36,
+    harnessHeight: r(460),
+  };
+}
+
+export function createDefaultPeugeot205Dimensions(unit: UnitSystem): CageDimensions {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    width: r(1290), // 205 3-door sill floor plinth width
+    roofWidth: r(1040), // 205 roof skin width
+    height: r(1085), // Main hoop height above floor datum
+    cabinLength: r(890), // B-pillar to A-pillar floor span
+    frontLength: r(760), // Front XU strut tower & subframe bay
+    rearLength: r(650), // Rear hatch wheel-arch & torsion beam bay
+    windshieldRakeDeg: 33,
+    harnessHeight: r(450),
+  };
+}
+
+export function createDefaultSpecMiataDimensions(unit: UnitSystem): CageDimensions {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    width: r(1240), // NA/NB rocker sill width
+    roofWidth: r(1020), // Spec Miata hardtop roof envelope
+    height: r(995), // Low-roof Miata main roll hoop height
+    cabinLength: r(850), // B-pillar to firewall footplate span
+    frontLength: r(580), // Front firewall footwell extension
+    rearLength: r(640), // Rear package shelf / shock tower plinth bay
+    windshieldRakeDeg: 36,
+    harnessHeight: r(435),
+  };
+}
+
+export function createDefaultMiataDomSpec(unit: UnitSystem): CageTubeGroupSpec {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const dec = unit === 'in' ? 3 : 2;
+  return {
+    outerDiameter: Number((38.1 * s).toFixed(dec)), // 1.500" DOM (SCCA GCR < 2,500 lb)
+    wallThickness: Number((2.41 * s).toFixed(dec)), // 0.095" wall
+    materialId: 'cds-e355', // Equivalent high-strength 1020/E355 DOM steel
+    toolingProfileId: 'protools-150-450',
+  };
+}
+
+export function createDefaultHaynesDimensions(unit: UnitSystem): CageDimensions {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    width: r(1070), // Chris Gibbs Haynes 42.1" chassis width
+    roofWidth: r(950), // Haynes IVA/MSA driver roll hoop width
+    height: r(1010), // Main roll hoop height above bottom rails
+    cabinLength: r(1060), // Cockpit span (rear bulkhead -> scuttle)
+    frontLength: r(1240), // Engine bay + nose frame
+    rearLength: r(610), // 24" Sierra IRS diff & tank bay
+    windshieldRakeDeg: 22,
+    harnessHeight: r(420), // Upper belt side rail height
+  };
+}
+
+export function createDefaultHaynesSquareSpec(unit: UnitSystem): CageTubeGroupSpec {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const dec = unit === 'in' ? 3 : 2;
+  return {
+    outerDiameter: Number((25.0 * s).toFixed(dec)), // 25 × 25 mm SHS
+    wallThickness: Number((2.0 * s).toFixed(dec)), // 2.0 mm wall
+    materialId: 'mild-steel-a36',
+    toolingProfileId: undefined,
+  };
+}
+
+export function createDefaultHaynesKitSpec(unit: UnitSystem): LocostKitSpec {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    enginePreset: 'ford-zetec-t9',
+    rearAxleType: 'irs-diff', // Ford Sierra 7" / 7.5" IRS Differential
+    frontTrack: r(1380), // Sierra front upright track
+    rearTrack: r(1390), // Sierra IRS hub track
+    rideHeight: r(115),
+    wheelDiameterIn: 15,
+    tireWidthMm: 205,
+    bodyColor: '#0369a1', // Cobalt / Sierra Blue
+    hoodStyle: 'alloy-louvered',
+    screenStyle: 'full-windscreen',
+    showSuspension: true,
+    showDrivetrain: true,
+    showAlloySkins: true,
+    showBodywork: true,
+    showWheels: true,
+  };
+}
+
+export function buildEscortRearLinkageItems(
+  axleX: number,
+  axleZ: number,
+  unit: UnitSystem,
+  linkage: EscortRearLinkageType
+): {
+  nodes: CageNode[];
+  members: CageMemberSpec[];
+} {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const tube1InOd = roundVal(25.4 * s);
+  const cds12gaWall = roundVal(2.64 * s);
+
+  if (linkage === '6-link-watts') {
+    // Sit 155 mm aft of axle centerline so rocker & rods clear the Ø212 mm Atlas diff dome (-106 mm) and rear shock turrets
+    const wattsX = roundVal(axleX - 155 * s);
+    const towerY = roundVal(450 * s);
+    const pivotThrow = roundVal(68 * s); // 136 mm pin-to-pin bellcrank throw
+    return {
+      nodes: [
+        { id: 'WL_CH_L', label: 'WL_CH_L', x: wattsX, y: towerY, z: roundVal(axleZ + pivotThrow), note: 'Watts chassis drop tower L (Sec 5.12)' },
+        { id: 'WL_CH_R', label: 'WL_CH_R', x: wattsX, y: -towerY, z: roundVal(axleZ - pivotThrow), note: 'Watts chassis drop tower R (Sec 5.12)' },
+        { id: 'WL_PIV', label: 'WL_PIV', x: wattsX, y: 0, z: axleZ, note: 'Atlas diff cover Watts bellcrank pivot' },
+        { id: 'WL_TOP', label: 'WL_TOP', x: wattsX, y: 0, z: roundVal(axleZ + pivotThrow), note: 'Watts bellcrank upper Rose pin (+68 mm)' },
+        { id: 'WL_BOT', label: 'WL_BOT', x: wattsX, y: 0, z: roundVal(axleZ - pivotThrow), note: 'Watts bellcrank lower Rose pin (-68 mm)' },
+      ],
+      members: [
+        {
+          id: 'wl1',
+          code: 'WL1',
+          name: 'Watts Linkage Upper Rod L (17¾" / 1"×12ga CDS — Sec 5.12)',
+          role: 'suspension',
+          kind: 'straight',
+          nodeIds: ['WL_CH_L', 'WL_TOP'],
+          outerDiameter: tube1InOd,
+          wallThickness: cds12gaWall,
+          materialId: 'cds-e355',
+          clr: roundVal(tube1InOd * 3),
+          stepOrder: 4,
+          copeStart: false,
+          copeEnd: false,
+        },
+        {
+          id: 'wl2',
+          code: 'WL2',
+          name: 'Watts Linkage Lower Rod R (17¾" / 1"×12ga CDS — Sec 5.12)',
+          role: 'suspension',
+          kind: 'straight',
+          nodeIds: ['WL_CH_R', 'WL_BOT'],
+          outerDiameter: tube1InOd,
+          wallThickness: cds12gaWall,
+          materialId: 'cds-e355',
+          clr: roundVal(tube1InOd * 3),
+          stepOrder: 4,
+          copeStart: false,
+          copeEnd: false,
+        },
+      ],
+    };
+  }
+
+  // Place Panhard rod 155 mm aft of axle centerline to clear the Atlas differential housing;
+  // body tower sits centered under LH rear chassis rail (y = +450 mm) and axle clevis sits inboard of RH 4-link at -265 mm (715 mm / 28¼" rod), clearing the outboard ±539 mm coilover turrets
+  const panhardX = roundVal(axleX - 155 * s);
+  const bodyRailY = roundVal(450 * s);
+  const axleClevisY = roundVal(-265 * s);
+  return {
+    nodes: [
+      { id: 'PR_CH', label: 'PR_CH', x: panhardX, y: bodyRailY, z: roundVal(axleZ + 12 * s), note: 'Panhard body drop tower on LH rail (28¼" rod)' },
+      { id: 'PR_AX', label: 'PR_AX', x: panhardX, y: axleClevisY, z: roundVal(axleZ + 4 * s), note: 'Panhard axle Rose-joint clevis inboard of RH 4-link' },
+    ],
+    members: [
+      {
+        id: 'es20',
+        code: 'PR1',
+        name: 'Works Panhard Rod (28¼" × 1" Steel — Sec 5.13)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['PR_CH', 'PR_AX'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds12gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+    ],
+  };
+}
+
+export function switchEscortRearLinkage(
+  nodes: CageNode[],
+  members: CageMemberSpec[],
+  linkage: EscortRearLinkageType,
+  unit: UnitSystem,
+  dims: CageDimensions
+): { nodes: CageNode[]; members: CageMemberSpec[] } {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const axRef = nodes.find((n) => n.id === 'AXB_L');
+  const axleX = axRef ? axRef.x : roundVal(-dims.rearLength);
+  const axleZ = axRef ? axRef.z : roundVal(175 * s);
+
+  const lateralNodeIds = new Set(['PR_CH', 'PR_AX', 'WL_CH_L', 'WL_CH_R', 'WL_PIV', 'WL_TOP', 'WL_BOT']);
+  const lateralMemberIds = new Set(['es20', 'wl1', 'wl2']);
+
+  const filteredNodes = nodes.filter((n) => !lateralNodeIds.has(n.id));
+  const filteredMembers = members.filter((m) => !lateralMemberIds.has(m.id));
+  const nextItems = buildEscortRearLinkageItems(axleX, axleZ, unit, linkage);
+
+  const axIdx = filteredNodes.findIndex((n) => n.id === 'AXB_L');
+  const nextNodes =
+    axIdx >= 0
+      ? [...filteredNodes.slice(0, axIdx), ...nextItems.nodes, ...filteredNodes.slice(axIdx)]
+      : [...filteredNodes, ...nextItems.nodes];
+
+  const l4Idx = filteredMembers.findIndex((m) => m.id === 'es19');
+  const nextMembers =
+    l4Idx >= 0
+      ? [...filteredMembers.slice(0, l4Idx + 1), ...nextItems.members, ...filteredMembers.slice(l4Idx + 1)]
+      : [...filteredMembers, ...nextItems.members];
+
+  return { nodes: nextNodes, members: nextMembers };
+}
+
 export function buildCageGeometryFromTemplate(
   templateId: CageTemplateId,
   dims: CageDimensions,
@@ -165,7 +421,8 @@ export function buildCageGeometryFromTemplate(
   unit: UnitSystem,
   primaryClrMm = 139.7,
   secondaryClrMm = 114.3,
-  kitSpec?: LocostKitSpec
+  kitSpec?: LocostKitSpec,
+  escortRearLinkage: EscortRearLinkageType = '5-link-panhard'
 ): {
   nodes: CageNode[];
   members: CageMemberSpec[];
@@ -210,6 +467,8 @@ export function buildCageGeometryFromTemplate(
     const rlz = roundVal(H * 0.24);
     const rl = { x: rlx, y: roundVal(W2 * 0.84), z: rlz };
     const rr = { x: rlx, y: roundVal(-W2 * 0.84), z: rlz };
+    const rld = lerpPt(tml, rl, 0.87);
+    const rrd = lerpPt(tmr, rr, 0.87);
 
     const nodes: CageNode[] = [
       { id: 'ML', label: 'ML', x: ml.x, y: ml.y, z: ml.z, note: 'Driver floor box' },
@@ -218,8 +477,10 @@ export function buildCageGeometryFromTemplate(
       { id: 'TMR', label: 'TMR', x: tmr.x, y: tmr.y, z: tmr.z, note: 'Main hoop shoulder R' },
       { id: 'HML', label: 'HML', x: hml.x, y: hml.y, z: hml.z, note: 'Harness bar node L' },
       { id: 'HMR', label: 'HMR', x: hmr.x, y: hmr.y, z: hmr.z, note: 'Harness bar node R' },
-      { id: 'RL', label: 'RL', x: rl.x, y: rl.y, z: rl.z, note: 'Rear shock tower L' },
-      { id: 'RR', label: 'RR', x: rr.x, y: rr.y, z: rr.z, note: 'Rear shock tower R' },
+      { id: 'RL', label: 'RL', x: rl.x, y: rl.y, z: rl.z, note: 'Rear shock tower plate L' },
+      { id: 'RR', label: 'RR', x: rr.x, y: rr.y, z: rr.z, note: 'Rear shock tower plate R' },
+      { id: 'RLD', label: 'RLD', x: rld.x, y: rld.y, z: rld.z, note: 'Rear downbar cross node L (above plate)' },
+      { id: 'RRD', label: 'RRD', x: rrd.x, y: rrd.y, z: rrd.z, note: 'Rear downbar diagonal node R (above plate)' },
     ];
 
     const members: CageMemberSpec[] = [
@@ -314,7 +575,7 @@ export function buildCageGeometryFromTemplate(
         name: 'Rear Tower Crossbar',
         role: 'brace',
         kind: 'straight',
-        nodeIds: ['RL', 'RR'],
+        nodeIds: ['RLD', 'RRD'],
         outerDiameter: secondary.outerDiameter,
         wallThickness: secondary.wallThickness,
         materialId: secondary.materialId,
@@ -322,7 +583,7 @@ export function buildCageGeometryFromTemplate(
         stepOrder: 4,
         stepTitle: 'Lock Rear Bay Crossbar & Diagonal',
         tackInstruction:
-          'Tie rear strut feet together and final-weld all structural joints in alternating quadrants.',
+          'Cope crossbar and diagonal onto rear downbars cleanly above shock-tower plates; final-weld in alternating quadrants.',
         copeStart: true,
         copeEnd: true,
       },
@@ -332,7 +593,7 @@ export function buildCageGeometryFromTemplate(
         name: 'Rear Bay Diagonal',
         role: 'brace',
         kind: 'straight',
-        nodeIds: ['HML', 'RR'],
+        nodeIds: ['HML', 'RRD'],
         outerDiameter: secondary.outerDiameter,
         wallThickness: secondary.wallThickness,
         materialId: secondary.materialId,
@@ -1175,6 +1436,7 @@ export function buildCageGeometryFromTemplate(
 
     const rl = { x: roundVal(-RL), y: roundVal(W2 * 0.84), z: roundVal(H * 0.24) };
     const rr = { x: roundVal(-RL), y: roundVal(-W2 * 0.84), z: roundVal(H * 0.24) };
+    const rrd = lerpPt(tmr, rr, 0.87);
 
     const nodes: CageNode[] = [
       { id: 'ML', label: 'ML', ...ml, note: 'Main rollbar footplate L (120 cm²)' },
@@ -1197,6 +1459,7 @@ export function buildCageGeometryFromTemplate(
       { id: 'RGR', label: 'RGR', ...rgr, note: 'Art. 253.8.2.6 A-pillar strut roof node R' },
       { id: 'RL', label: 'RL', ...rl, note: 'Rear backstay footplate L' },
       { id: 'RR', label: 'RR', ...rr, note: 'Rear backstay footplate R' },
+      { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear diagonal cope node R (clear of plate)' },
     ];
 
     const members: CageMemberSpec[] = [
@@ -1371,7 +1634,7 @@ export function buildCageGeometryFromTemplate(
         name: 'Rear Backstay Diagonal',
         role: 'brace',
         kind: 'straight',
-        nodeIds: ['TML', 'RR'],
+        nodeIds: ['TML', 'RRD'],
         outerDiameter: secondary.outerDiameter,
         wallThickness: secondary.wallThickness,
         materialId: secondary.materialId,
@@ -1483,6 +1746,1743 @@ export function buildCageGeometryFromTemplate(
     };
   }
 
+  if (templateId === 'escort-gr4') {
+    // Ford Escort Mk1 / Mk2 Group 4 Rally Preparation Manual (Charles Reynolds / Boreham Works)
+    const ml = { x: 0, y: roundVal(W2), z: 0 };
+    const mr = { x: 0, y: roundVal(-W2), z: 0 };
+    const tml = { x: roundVal(-45 * s), y: roundVal(RW2), z: roundVal(H) };
+    const tmr = { x: roundVal(-45 * s), y: roundVal(-RW2), z: roundVal(H) };
+    const hFrac = HH / Math.max(1, H);
+    const hml = lerpPt(ml, tml, hFrac);
+    const hmr = lerpPt(mr, tmr, hFrac);
+    const mdl = lerpPt(ml, tml, 0.14);
+    const mdr = lerpPt(mr, tmr, 0.14);
+
+    const fl = { x: roundVal(L), y: roundVal(W2 * 0.96), z: 0 };
+    const fr = { x: roundVal(L), y: roundVal(-W2 * 0.96), z: 0 };
+    const ftl = { x: roundVal(aTopX), y: roundVal(RW2 * 0.94), z: roundVal(H * 0.96) };
+    const ftr = { x: roundVal(aTopX), y: roundVal(-RW2 * 0.94), z: roundVal(H * 0.96) };
+    const adl = {
+      x: roundVal(L - 46 * s),
+      y: roundVal(W2 * 0.95),
+      z: roundVal(H * 0.54),
+    };
+    const adr = { x: adl.x, y: -adl.y, z: adl.z };
+    const fdl = lerpPt(fl, adl, 0.5);
+    const fdr = lerpPt(fr, adr, 0.5);
+
+    // Rear Wheel-Arch / Turret Top Mounting Plates (Sec 2.3b / 2.4) aligned directly over rear axle (X = -RL)
+    const axleX = roundVal(-RL);
+    const frontAxleX = roundVal(axleX + 2400 * s); // Exact 2,400 mm UK Escort Mk2 wheelbase
+    const rl = { x: axleX, y: roundVal(W2 * 0.82), z: roundVal(H * 0.50) };
+    const rr = { x: axleX, y: roundVal(-W2 * 0.82), z: roundVal(H * 0.50) };
+    const rld = lerpPt(tml, rl, 0.86);
+    const rrd = lerpPt(tmr, rr, 0.86);
+
+    // Sec 1.7 Front Strut Brace aligned directly over front axle, seated ~100 mm below the 678 mm Escort bonnet crown
+    const stl = { x: frontAxleX, y: roundVal(W2 * 0.78), z: roundVal(H * 0.515) };
+    const str = { x: frontAxleX, y: roundVal(-W2 * 0.78), z: roundVal(H * 0.515) };
+
+    // Sec 5.11–5.13 Group 4 23¼" Long-Arm 4-Link + 36½" Works Panhard Rod + Sec 6.2 Axle Brace
+    // Wheel center is 310 mm above road; sill datum (z=0) is 135 mm above road -> axle centerline = 175 mm above sill
+    const axleZ = roundVal(175 * s);
+    const linkLen = roundVal(620 * s); // 23.25" tube + Rose joints = 620 mm eye-to-eye to rear seat crossmember
+    const axlePickY = roundVal(W2 * 0.58);
+    const axLL = { x: axleX, y: axlePickY, z: roundVal(axleZ - 38 * s) }; // Lower lug welded under axle tube
+    const axLR = { x: axleX, y: -axlePickY, z: roundVal(axleZ - 38 * s) };
+    const axUL = { x: axleX, y: axlePickY, z: roundVal(axleZ + 89 * s) }; // Exact 5" (127 mm) vertical pin spacing
+    const axUR = { x: axleX, y: -axlePickY, z: roundVal(axleZ + 89 * s) };
+    const lkLL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ - 50 * s) }; // ~1.1 deg nose-down (level at static ride height)
+    const lkLR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ - 50 * s) };
+    const lkUL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ + 77 * s) }; // Exact 5" (127 mm) box pin spacing
+    const lkUR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ + 77 * s) };
+
+    const rearLateralItems = buildEscortRearLinkageItems(
+      axleX,
+      axleZ,
+      unit,
+      escortRearLinkage
+    );
+
+    const axbL = { x: axleX, y: roundVal(W2 * 0.76), z: axleZ };
+    const axbD = { x: axleX, y: 0, z: roundVal(axleZ - 105 * s) }; // Diff dropout below centerline
+    const axbR = { x: axleX, y: roundVal(-W2 * 0.76), z: axleZ };
+
+    // Sec 10.2 Boreham Works Sump Guard Tube Cradles (1⅛" sq tube, p.94) straddling WCXM / sump
+    const sgCX = roundVal(frontAxleX + 180 * s);
+    const sgRX = roundVal(L + 110 * s);
+    const sgHalfTop = roundVal(385 * s);
+    const sgHalfBot = roundVal(282 * s); // 22.25" bottom width
+    const sgRearBot = roundVal(152.4 * s); // 12.0" rear tail width
+    const sgZTop = roundVal(105 * s);
+    const sgZBot = roundVal(-45 * s);
+    const sgcTL = { x: sgCX, y: sgHalfTop, z: sgZTop };
+    const sgcBL = { x: sgCX, y: sgHalfBot, z: sgZBot };
+    const sgcBR = { x: sgCX, y: -sgHalfBot, z: sgZBot };
+    const sgcTR = { x: sgCX, y: -sgHalfTop, z: sgZTop };
+    const sgrTL = { x: sgRX, y: roundVal(310 * s), z: sgZTop };
+    const sgrBL = { x: sgRX, y: sgRearBot, z: sgZBot };
+    const sgrBR = { x: sgRX, y: -sgRearBot, z: sgZBot };
+    const sgrTR = { x: sgRX, y: -roundVal(310 * s), z: sgZTop };
+
+    const nodes: CageNode[] = [
+      { id: 'ML', label: 'ML', ...ml, note: 'Main hoop floor plinth L (2mm/1/8" plate)' },
+      { id: 'MR', label: 'MR', ...mr, note: 'Main hoop floor plinth R (2mm/1/8" plate)' },
+      { id: 'TML', label: 'TML', ...tml, note: 'Main rollbar shoulder L' },
+      { id: 'TMR', label: 'TMR', ...tmr, note: 'Main rollbar shoulder R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness bar node L' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness bar node R' },
+      { id: 'MDL', label: 'MDL', ...mdl, note: 'Door bar lower rear L' },
+      { id: 'MDR', label: 'MDR', ...mdr, note: 'Door bar lower rear R' },
+      { id: 'FL', label: 'FL', ...fl, note: 'Front A-pillar floor plate L' },
+      { id: 'FR', label: 'FR', ...fr, note: 'Front A-pillar floor plate R' },
+      { id: 'FDL', label: 'FDL', ...fdl, note: 'Door bar front L' },
+      { id: 'FDR', label: 'FDR', ...fdr, note: 'Door bar front R' },
+      { id: 'ADL', label: 'ADL', ...adl, note: 'Dash & screen-pillar bracket L' },
+      { id: 'ADR', label: 'ADR', ...adr, note: 'Dash & screen-pillar bracket R' },
+      { id: 'FTL', label: 'FTL', ...ftl, note: 'Screen header corner L' },
+      { id: 'FTR', label: 'FTR', ...ftr, note: 'Screen header corner R' },
+      { id: 'RL', label: 'RL', ...rl, note: 'Wheel-arch 6"×6" reinf. plate L (Sec 2.3b)' },
+      { id: 'RR', label: 'RR', ...rr, note: 'Wheel-arch 6"×6" reinf. plate R (Sec 2.3b)' },
+      { id: 'RLD', label: 'RLD', ...rld, note: 'Rear turret crossbar node L (above plate)' },
+      { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear turret crossbar & diagonal node R' },
+      { id: 'STL', label: 'STL', ...stl, note: 'Front McPherson strut top L (Sec 1.7)' },
+      { id: 'STR', label: 'STR', ...str, note: 'Front McPherson strut top R (Sec 1.7)' },
+      { id: 'AX_LL', label: 'AX_LL', ...axLL, note: 'Atlas axle 4-link bracket lower L' },
+      { id: 'AX_LR', label: 'AX_LR', ...axLR, note: 'Atlas axle 4-link bracket lower R' },
+      { id: 'AX_UL', label: 'AX_UL', ...axUL, note: 'Atlas axle 4-link bracket upper L (5" ctr)' },
+      { id: 'AX_UR', label: 'AX_UR', ...axUR, note: 'Atlas axle 4-link bracket upper R (5" ctr)' },
+      { id: 'LK_LL', label: 'LK_LL', ...lkLL, note: '4-link floor box lower L (23¼" forward)' },
+      { id: 'LK_LR', label: 'LK_LR', ...lkLR, note: '4-link floor box lower R (23¼" forward)' },
+      { id: 'LK_UL', label: 'LK_UL', ...lkUL, note: '4-link cockpit box upper L (Sec 5.11)' },
+      { id: 'LK_UR', label: 'LK_UR', ...lkUR, note: '4-link cockpit box upper R (Sec 5.11)' },
+      ...rearLateralItems.nodes,
+      { id: 'AXB_L', label: 'AXB_L', ...axbL, note: 'Axle casing spring-seat weld L' },
+      { id: 'AXB_D', label: 'AXB_D', ...axbD, note: 'Underslung diff brace apex (Sec 6.2)' },
+      { id: 'AXB_R', label: 'AXB_R', ...axbR, note: 'Axle casing spring-seat weld R' },
+      { id: 'SGC_TL', label: 'SGC_TL', ...sgcTL, note: 'Works guard centre chassis lug L' },
+      { id: 'SGC_BL', label: 'SGC_BL', ...sgcBL, note: 'Works guard centre cradle corner L (22¼")' },
+      { id: 'SGC_BR', label: 'SGC_BR', ...sgcBR, note: 'Works guard centre cradle corner R' },
+      { id: 'SGC_TR', label: 'SGC_TR', ...sgcTR, note: 'Works guard centre chassis lug R' },
+      { id: 'SGR_TL', label: 'SGR_TL', ...sgrTL, note: 'Works guard rear chassis lug L' },
+      { id: 'SGR_BL', label: 'SGR_BL', ...sgrBL, note: 'Works guard rear cradle corner L (12")' },
+      { id: 'SGR_BR', label: 'SGR_BR', ...sgrBR, note: 'Works guard rear cradle corner R' },
+      { id: 'SGR_TR', label: 'SGR_TR', ...sgrTR, note: 'Works guard rear chassis lug R' },
+    ];
+
+    const tube1InOd = roundVal(25.4 * s);
+    const tube1_125InOd = roundVal(28.58 * s); // 1⅛" × 10ga HD Lower 4-Link
+    const cds12gaWall = roundVal(2.64 * s);
+    const cds10gaWall = roundVal(3.25 * s);
+    const axleTubeOd = roundVal(31.75 * s); // 1¼" × 14ga Sec 6.2
+    const axleTubeWall = roundVal(2.03 * s);
+    const sgSqOd = roundVal(28.58 * s); // 1⅛" Sq Tube Sec 10.2
+    const sgSqWall = roundVal(2.03 * s);
+
+    const members: CageMemberSpec[] = [
+      {
+        id: 'es1',
+        code: 'M1',
+        name: 'Escort 14-Pt Main Rollbar Hoop',
+        role: 'hoop',
+        kind: 'bent',
+        nodeIds: ['ML', 'TML', 'TMR', 'MR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 1,
+        stepTitle: 'Stage 1: Fit 14-Point Main Rollbar, Diagonal & Harness Bar',
+        tackInstruction:
+          'Dry-fit Main Hoop onto 2 mm / 1/8" floor plinth plates (Sec 2.3a) before drilling 3–4 × M8 mounting holes; sleeve & fit removable diagonal.',
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es2',
+        code: 'M2',
+        name: 'Harness Crossbar',
+        role: 'harness',
+        kind: 'straight',
+        nodeIds: ['HML', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 1,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es3',
+        code: 'M3',
+        name: 'Main Hoop Diagonal (Sleeved Finis 9052652)',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'MR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 1,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es4',
+        code: 'M4',
+        name: 'Screen Pillar & Front Leg (Left)',
+        role: 'pillar',
+        kind: 'bent',
+        nodeIds: ['FL', 'ADL', 'FTL', 'TML'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 2,
+        stepTitle: 'Stage 2: Fit Screen Pillars, Roof Diagonal & Door Bars',
+        tackInstruction:
+          'Bolt screen tags to A-pillars via 1"×2"×3/16" captive nut plates (Sec 2.4); miter front feet flush onto floor plates and add door bars.',
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'es5',
+        code: 'M5',
+        name: 'Screen Pillar & Front Leg (Right)',
+        role: 'pillar',
+        kind: 'bent',
+        nodeIds: ['FR', 'ADR', 'FTR', 'TMR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 2,
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'es6',
+        code: 'M6',
+        name: 'Windshield Header Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['FTL', 'FTR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es7',
+        code: 'M7',
+        name: 'Roof Reinforcement Diagonal (Art. 253)',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['FTL', 'TMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es8',
+        code: 'M8',
+        name: 'Dash Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['ADL', 'ADR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es9',
+        code: 'M9',
+        name: 'Door Bar (Left)',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['FDL', 'HML'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es10',
+        code: 'M10',
+        name: 'Door Bar (Right)',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['FDR', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es11',
+        code: 'M11',
+        name: 'Rear Wheel-Arch Leg (Left — Sec 2.3b)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TML', 'RL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        stepTitle: 'Stage 3: Rear Wheel-Arch Legs, Cross-Brace, Diagonal & Strut Brace',
+        tackInstruction:
+          'Miter-cut rear legs flush onto 6"×6"×1/8" wheel-arch reinforcing plates; cope turret crossbar & rear diagonal onto legs above plates; shim Front Strut Brace at zero preload.',
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'es12',
+        code: 'M12',
+        name: 'Rear Wheel-Arch Leg (Right — Sec 2.3b)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TMR', 'RR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'es13',
+        code: 'M13',
+        name: 'Rear Turret Tie Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['RLD', 'RRD'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es14',
+        code: 'M14',
+        name: 'Rear Bay Diagonal Cross',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'RRD'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'es15',
+        code: 'SB1',
+        name: 'Front Strut Tower Brace (1"×12ga CDS — Sec 1.7)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['STL', 'STR'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds12gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 3,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es16',
+        code: 'L1',
+        name: '4-Link Radius Arm Upper L (23¼" / 1"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_UL', 'AX_UL'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 4,
+        stepTitle: 'Stage 4: Group 4 4-Link Arms, Panhard, Axle Brace & Works Guard',
+        tackInstruction:
+          'TIG 1/2" UNF Chrome-Moly Rose inserts into 1" upper & 1⅛" lower 23¼" CDS arms; check cross-diagonals for zero axle skew (p.46) and bend 1⅛" sq guard cradles.',
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es17',
+        code: 'L2',
+        name: '4-Link Radius Arm Lower L (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_LL', 'AX_LL'],
+        outerDiameter: tube1_125InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1_125InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es18',
+        code: 'L3',
+        name: '4-Link Radius Arm Upper R (23¼" / 1"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_UR', 'AX_UR'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es19',
+        code: 'L4',
+        name: '4-Link Radius Arm Lower R (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_LR', 'AX_LR'],
+        outerDiameter: tube1_125InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1_125InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      ...rearLateralItems.members,
+      {
+        id: 'es21',
+        code: 'AX1',
+        name: 'Rear Axle Underslung Brace (1¼"×14ga — Sec 6.2)',
+        role: 'suspension',
+        kind: 'bent',
+        nodeIds: ['AXB_L', 'AXB_D', 'AXB_R'],
+        outerDiameter: axleTubeOd,
+        wallThickness: axleTubeWall,
+        materialId: 'cds-e355',
+        clr: roundVal(axleTubeOd * 2.5),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es22',
+        code: 'SG1',
+        name: 'Works Guard Centre Cradle (1⅛" Sq, 22¼" — Sec 10.2)',
+        role: 'chassis-rail',
+        shape: 'square',
+        kind: 'bent',
+        nodeIds: ['SGC_TL', 'SGC_BL', 'SGC_BR', 'SGC_TR'],
+        outerDiameter: sgSqOd,
+        wallThickness: sgSqWall,
+        materialId: 'mild-steel-a36',
+        clr: roundVal(sgSqOd * 2.5),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es23',
+        code: 'SG2',
+        name: 'Works Guard Rear Cradle (1⅛" Sq, 12" Tail — Sec 10.2)',
+        role: 'chassis-rail',
+        shape: 'square',
+        kind: 'bent',
+        nodeIds: ['SGR_TL', 'SGR_BL', 'SGR_BR', 'SGR_TR'],
+        outerDiameter: sgSqOd,
+        wallThickness: sgSqWall,
+        materialId: 'mild-steel-a36',
+        clr: roundVal(sgSqOd * 2.5),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+    ];
+
+    return {
+      nodes,
+      members,
+      ruleStandard: 'fia-appj',
+      projectName: 'Ford Escort Mk1/Mk2 Group 4 Rally Prep',
+    };
+  }
+
+  if (templateId === 'peugeot-205-pts') {
+    // Peugeot 205 GTI / Rallye — Peugeot Talbot Sport (PTS) Group A Build Manual / Form A-5213
+    const ml = { x: 0, y: roundVal(W2), z: 0 };
+    const mr = { x: 0, y: roundVal(-W2), z: 0 };
+    const tml = { x: roundVal(-45 * s), y: roundVal(RW2), z: roundVal(H) };
+    const tmr = { x: roundVal(-45 * s), y: roundVal(-RW2), z: roundVal(H) };
+    const hFrac = HH / Math.max(1, H);
+    const hml = lerpPt(ml, tml, hFrac);
+    const hmr = lerpPt(mr, tmr, hFrac);
+    const mdl = lerpPt(ml, tml, 0.14);
+    const mdr = lerpPt(mr, tmr, 0.14);
+
+    const fl = { x: roundVal(L), y: roundVal(W2 * 0.95), z: 0 };
+    const fr = { x: roundVal(L), y: roundVal(-W2 * 0.95), z: 0 };
+    const ftl = { x: roundVal(aTopX), y: roundVal(RW2 * 0.94), z: roundVal(H * 0.96) };
+    const ftr = { x: roundVal(aTopX), y: roundVal(-RW2 * 0.94), z: roundVal(H * 0.96) };
+    const adl = {
+      x: roundVal(L - 44 * s),
+      y: roundVal(W2 * 0.94),
+      z: roundVal(H * 0.54),
+    };
+    const adr = { x: adl.x, y: -adl.y, z: adl.z };
+    const fdl = lerpPt(fl, adl, 0.48);
+    const fdr = lerpPt(fr, adr, 0.48);
+    const rgl = lerpPt(ftl, tml, 0.28);
+    const rgr = lerpPt(ftr, tmr, 0.28);
+
+    const rl = { x: roundVal(-RL), y: roundVal(W2 * 0.84), z: roundVal(H * 0.24) };
+    const rr = { x: roundVal(-RL), y: roundVal(-W2 * 0.84), z: roundVal(H * 0.24) };
+    const rld = lerpPt(tml, rl, 0.85);
+    const rrd = lerpPt(tmr, rr, 0.85);
+
+    // PTS Front Engine Bay: Upper Strut Tower Brace (seated below 575 mm 205 bonnet), Lower Wishbone Anti-Dive Brace, Sump Guard Transverse Bar
+    const stl = { x: roundVal(L + FL * 0.58), y: roundVal(W2 * 0.76), z: roundVal(H * 0.455) };
+    const str = { x: roundVal(L + FL * 0.58), y: roundVal(-W2 * 0.76), z: roundVal(H * 0.455) };
+    const sbl = { x: roundVal(L + FL * 0.56), y: roundVal(W2 * 0.62), z: roundVal(65 * s) };
+    const sbr = { x: roundVal(L + FL * 0.56), y: roundVal(-W2 * 0.62), z: roundVal(65 * s) };
+    const sgfL = { x: roundVal(L + FL * 0.78), y: roundVal(W2 * 0.56), z: roundVal(35 * s) };
+    const sgfR = { x: roundVal(L + FL * 0.78), y: roundVal(-W2 * 0.56), z: roundVal(35 * s) };
+
+    const nodes: CageNode[] = [
+      { id: 'ML', label: 'ML', ...ml, note: 'Main hoop sill plinth L (120 cm² × 3 mm)' },
+      { id: 'MR', label: 'MR', ...mr, note: 'Main hoop sill plinth R (120 cm² × 3 mm)' },
+      { id: 'TML', label: 'TML', ...tml, note: 'Main rollbar shoulder L' },
+      { id: 'TMR', label: 'TMR', ...tmr, note: 'Main rollbar shoulder R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness / upper door X-bar node L' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness / upper door X-bar node R' },
+      { id: 'MDL', label: 'MDL', ...mdl, note: 'Lower door X-bar rear node L' },
+      { id: 'MDR', label: 'MDR', ...mdr, note: 'Lower door X-bar rear node R' },
+      { id: 'FL', label: 'FL', ...fl, note: 'A-pillar footplate L' },
+      { id: 'FR', label: 'FR', ...fr, note: 'A-pillar footplate R' },
+      { id: 'FDL', label: 'FDL', ...fdl, note: 'A-pillar strut & door X-bar node L' },
+      { id: 'FDR', label: 'FDR', ...fdr, note: 'A-pillar strut & door X-bar node R' },
+      { id: 'ADL', label: 'ADL', ...adl, note: 'Dash crossbar corner L' },
+      { id: 'ADR', label: 'ADR', ...adr, note: 'Dash crossbar corner R' },
+      { id: 'FTL', label: 'FTL', ...ftl, note: 'Screen header corner L' },
+      { id: 'FTR', label: 'FTR', ...ftr, note: 'Screen header corner R' },
+      { id: 'RGL', label: 'RGL', ...rgl, note: 'Art. 253.8.2.6 windscreen strut roof node L' },
+      { id: 'RGR', label: 'RGR', ...rgr, note: 'Art. 253.8.2.6 windscreen strut roof node R' },
+      { id: 'RL', label: 'RL', ...rl, note: 'Rear hatch wheel-arch plate L' },
+      { id: 'RR', label: 'RR', ...rr, note: 'Rear hatch wheel-arch plate R' },
+      { id: 'RLD', label: 'RLD', ...rld, note: 'Rear crossbar junction L (above arch plate)' },
+      { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear crossbar & diagonal junction R' },
+      { id: 'STL', label: 'STL', ...stl, note: 'PTS McPherson strut top L' },
+      { id: 'STR', label: 'STR', ...str, note: 'PTS McPherson strut top R' },
+      { id: 'SBL', label: 'SBL', ...sbl, note: 'Front subframe lower wishbone tie L' },
+      { id: 'SBR', label: 'SBR', ...sbr, note: 'Front subframe lower wishbone tie R' },
+      { id: 'SGF_L', label: 'SGF_L', ...sgfL, note: 'PTS 38 mm sump guard front lug L' },
+      { id: 'SGF_R', label: 'SGF_R', ...sgfR, note: 'PTS 38 mm sump guard front lug R' },
+    ];
+
+    const strutOd = roundVal(38.1 * s);
+    const strutWall = roundVal(2.0 * s);
+    const tieOd = roundVal(31.75 * s);
+    const guardBarOd = roundVal(38.0 * s);
+    const guardBarWall = roundVal(2.5 * s);
+
+    const members: CageMemberSpec[] = [
+      {
+        id: 'p205-1',
+        code: 'M1',
+        name: 'PTS 45×2.5 mm Main Rollbar Hoop',
+        role: 'hoop',
+        kind: 'bent',
+        nodeIds: ['ML', 'TML', 'TMR', 'MR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 1,
+        stepTitle: 'Stage 1: Bend & Tack Main Rollbar, Harness Bar & Diagonal',
+        tackInstruction:
+          'Weld 120 cm² × 3 mm FIA sill plinth boxes at B-pillars; plumb Main Hoop and tack diagonal + harness bar evenly.',
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'p205-2',
+        code: 'M2',
+        name: 'Harness Crossbar',
+        role: 'harness',
+        kind: 'straight',
+        nodeIds: ['HML', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 1,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-3',
+        code: 'M3',
+        name: 'Main Hoop Diagonal (Art. 253.8.2.1)',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'MR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 1,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-4',
+        code: 'M4',
+        name: 'Front Lateral Rollbar (Left)',
+        role: 'pillar',
+        kind: 'bent',
+        nodeIds: ['FL', 'ADL', 'FTL', 'TML'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 2,
+        stepTitle: 'Stage 2: Fit Lateral Front Legs, Roof Diagonal & Dash Bar',
+        tackInstruction:
+          'Hug A-pillar inner skin tight to roof lining; miter front feet onto floor plinths and lock header + roof diagonal.',
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-5',
+        code: 'M5',
+        name: 'Front Lateral Rollbar (Right)',
+        role: 'pillar',
+        kind: 'bent',
+        nodeIds: ['FR', 'ADR', 'FTR', 'TMR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 2,
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-6',
+        code: 'M6',
+        name: 'Windshield Header Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['FTL', 'FTR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-7',
+        code: 'M7',
+        name: 'Roof Reinforcement Diagonal (Art. 253.8.2.2)',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['FTL', 'TMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-8',
+        code: 'M8',
+        name: 'Dash Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['ADL', 'ADR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-9',
+        code: 'M9',
+        name: 'Rear Hatch Backstay (Left — ≥35°)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TML', 'RL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        stepTitle: 'Stage 3: Rear Hatch Backstays, Cross-Brace & Windscreen Struts',
+        tackInstruction:
+          'Miter rear backstays flush onto 120 cm² wheel-arch plates above rear torsion beam mounts; fit Art. 253.8.2.6 A-pillar struts.',
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'p205-10',
+        code: 'M10',
+        name: 'Rear Hatch Backstay (Right — ≥35°)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TMR', 'RR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'p205-11',
+        code: 'M11',
+        name: 'Rear Arch Tie Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['RLD', 'RRD'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-12',
+        code: 'M12',
+        name: 'Rear Bay Diagonal Brace',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'RRD'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-g1',
+        code: 'G1',
+        name: 'A-Pillar Windscreen Strut L (Art. 253.8.2.6)',
+        role: 'gusset',
+        kind: 'straight',
+        nodeIds: ['FDL', 'RGL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-g2',
+        code: 'G2',
+        name: 'A-Pillar Windscreen Strut R (Art. 253.8.2.6)',
+        role: 'gusset',
+        kind: 'straight',
+        nodeIds: ['FDR', 'RGR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-13',
+        code: 'M13',
+        name: 'PTS Crossed Door Bar Upper L',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['FDL', 'HML'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        stepTitle: 'Stage 4: Door X-Bars, Strut Braces & PTS Sump Guard Bar',
+        tackInstruction:
+          'Install Drawing 253-9 crossed door bars; torque Group A upper strut brace and weld 38 mm front sump guard bar across lower frame legs.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-14',
+        code: 'M14',
+        name: 'PTS Crossed Door Bar Lower L',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['ADL', 'MDL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-15',
+        code: 'M15',
+        name: 'PTS Crossed Door Bar Upper R',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['FDR', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-16',
+        code: 'M16',
+        name: 'PTS Crossed Door Bar Lower R',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['ADR', 'MDR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'p205-sb1',
+        code: 'SB1',
+        name: 'Group A Front Upper Strut Tower Brace (38.1×2.0 CDS)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['STL', 'STR'],
+        outerDiameter: strutOd,
+        wallThickness: strutWall,
+        materialId: 'cds-e355',
+        clr: roundVal(strutOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'p205-sb2',
+        code: 'SB2',
+        name: 'PTS Lower Subframe Wishbone Brace (31.8×2.0 CDS)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['SBL', 'SBR'],
+        outerDiameter: tieOd,
+        wallThickness: strutWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tieOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'p205-sg1',
+        code: 'SG1',
+        name: 'PTS Front Sump Guard Transverse Bar (38×2.5 CDS)',
+        role: 'chassis-rail',
+        kind: 'straight',
+        nodeIds: ['SGF_L', 'SGF_R'],
+        outerDiameter: guardBarOd,
+        wallThickness: guardBarWall,
+        materialId: 'cds-e355',
+        clr: roundVal(guardBarOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+    ];
+
+    return {
+      nodes,
+      members,
+      ruleStandard: 'fia-appj',
+      projectName: 'Peugeot 205 GTI/Rallye PTS Group A',
+    };
+  }
+
+  if (templateId === 'spec-miata') {
+    // Spec Miata NA / NB — SCCA GCR §9.4 / NASA CCR §15.6 (1.500" × 0.095" DOM)
+    const ml = { x: 0, y: roundVal(W2), z: 0 };
+    const mr = { x: 0, y: roundVal(-W2), z: 0 };
+    const tml = { x: roundVal(-42 * s), y: roundVal(RW2), z: roundVal(H) };
+    const tmr = { x: roundVal(-42 * s), y: roundVal(-RW2), z: roundVal(H) };
+    const hFrac = HH / Math.max(1, H);
+    const hml = lerpPt(ml, tml, hFrac);
+    const hmr = lerpPt(mr, tmr, hFrac);
+    const mdl = lerpPt(ml, tml, 0.14);
+    const mdr = lerpPt(mr, tmr, 0.14);
+
+    const fl = { x: roundVal(L), y: roundVal(W2 * 0.96), z: 0 };
+    const fr = { x: roundVal(L), y: roundVal(-W2 * 0.96), z: 0 };
+    const ftl = { x: roundVal(aTopX), y: roundVal(RW2 * 0.93), z: roundVal(H * 0.96) };
+    const ftr = { x: roundVal(aTopX), y: roundVal(-RW2 * 0.93), z: roundVal(H * 0.96) };
+    const adl = lerpPt(fl, ftl, 0.54);
+    const adr = lerpPt(fr, ftr, 0.54);
+
+    const fdl = lerpPt(fl, ftl, 0.43);
+    const fdr = lerpPt(fr, ftr, 0.43);
+    const fdlB = lerpPt(fl, ftl, 0.21);
+    const fdrB = lerpPt(fr, ftr, 0.21);
+
+    // Outward-bowed NASCAR door bar corners (+95 mm outward into gutted NA/NB door skin)
+    const bulgeY = roundVal(95 * s);
+    const bulgeLowY = roundVal(88 * s);
+    const dblF = { ...lerpPt(fdl, hml, 0.22), y: roundVal(W2 + bulgeY) };
+    const dblR = { ...lerpPt(fdl, hml, 0.78), y: roundVal(W2 + bulgeY) };
+    const dbrF = { ...lerpPt(fdr, hmr, 0.22), y: roundVal(-(W2 + bulgeY)) };
+    const dbrR = { ...lerpPt(fdr, hmr, 0.78), y: roundVal(-(W2 + bulgeY)) };
+    const dblC = lerpPt(dblF, dblR, 0.5);
+    const dbrC = lerpPt(dbrF, dbrR, 0.5);
+
+    const dblbF = { ...lerpPt(fdlB, mdl, 0.22), y: roundVal(W2 + bulgeLowY) };
+    const dblbR = { ...lerpPt(fdlB, mdl, 0.78), y: roundVal(W2 + bulgeLowY) };
+    const dbrbF = { ...lerpPt(fdrB, mdr, 0.22), y: roundVal(-(W2 + bulgeLowY)) };
+    const dbrbR = { ...lerpPt(fdrB, mdr, 0.78), y: roundVal(-(W2 + bulgeLowY)) };
+    const dblbC = lerpPt(dblbF, dblbR, 0.5);
+    const dbrbC = lerpPt(dbrbF, dbrbR, 0.5);
+
+    const rl = { x: roundVal(-RL), y: roundVal(W2 * 0.84), z: roundVal(H * 0.25) };
+    const rr = { x: roundVal(-RL), y: roundVal(-W2 * 0.84), z: roundVal(H * 0.25) };
+    const rld = lerpPt(tml, rl, 0.85);
+    const rrd = lerpPt(tmr, rr, 0.85);
+
+    const nodes: CageNode[] = [
+      { id: 'ML', label: 'ML', ...ml, note: 'Main hoop sill plinth L (6"×6"×.080")' },
+      { id: 'MR', label: 'MR', ...mr, note: 'Main hoop sill plinth R (6"×6"×.080")' },
+      { id: 'TML', label: 'TML', ...tml, note: 'Main hoop hardtop shoulder L' },
+      { id: 'TMR', label: 'TMR', ...tmr, note: 'Main hoop hardtop shoulder R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness & upper NASCAR bar rear L' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness & upper NASCAR bar rear R' },
+      { id: 'MDL', label: 'MDL', ...mdl, note: 'Lower NASCAR door bar rear L' },
+      { id: 'MDR', label: 'MDR', ...mdr, note: 'Lower NASCAR door bar rear R' },
+      { id: 'FL', label: 'FL', ...fl, note: 'Front firewall footplate L' },
+      { id: 'FR', label: 'FR', ...fr, note: 'Front firewall footplate R' },
+      { id: 'ADL', label: 'ADL', ...adl, note: 'Dash crossbar node L' },
+      { id: 'ADR', label: 'ADR', ...adr, note: 'Dash crossbar node R' },
+      { id: 'FTL', label: 'FTL', ...ftl, note: 'Roof halo corner L' },
+      { id: 'FTR', label: 'FTR', ...ftr, note: 'Roof halo corner R' },
+      { id: 'FDL', label: 'FDL', ...fdl, note: 'Upper NASCAR bar A-pillar node L' },
+      { id: 'FDR', label: 'FDR', ...fdr, note: 'Upper NASCAR bar A-pillar node R' },
+      { id: 'FDL_B', label: 'FDL_B', ...fdlB, note: 'Lower NASCAR bar A-pillar node L' },
+      { id: 'FDR_B', label: 'FDR_B', ...fdrB, note: 'Lower NASCAR bar A-pillar node R' },
+      { id: 'DBL_F', label: 'DBL_F', ...dblF, note: 'Driver NASCAR bar fwd bend apex' },
+      { id: 'DBL_R', label: 'DBL_R', ...dblR, note: 'Driver NASCAR bar aft bend apex' },
+      { id: 'DBR_F', label: 'DBR_F', ...dbrF, note: 'Passenger NASCAR bar fwd bend apex' },
+      { id: 'DBR_R', label: 'DBR_R', ...dbrR, note: 'Passenger NASCAR bar aft bend apex' },
+      { id: 'DBLB_F', label: 'DBLB_F', ...dblbF, note: 'Driver lower NASCAR fwd bend' },
+      { id: 'DBLB_R', label: 'DBLB_R', ...dblbR, note: 'Driver lower NASCAR aft bend' },
+      { id: 'DBRB_F', label: 'DBRB_F', ...dbrbF, note: 'Passenger lower NASCAR fwd bend' },
+      { id: 'DBRB_R', label: 'DBRB_R', ...dbrbR, note: 'Passenger lower NASCAR aft bend' },
+      { id: 'DBL_C', label: 'DBL_C', ...dblC, note: 'Driver NASCAR vertical tie top' },
+      { id: 'DBLB_C', label: 'DBLB_C', ...dblbC, note: 'Driver NASCAR vertical tie bottom' },
+      { id: 'DBR_C', label: 'DBR_C', ...dbrC, note: 'Passenger NASCAR vertical tie top' },
+      { id: 'DBRB_C', label: 'DBRB_C', ...dbrbC, note: 'Passenger NASCAR vertical tie bottom' },
+      { id: 'RL', label: 'RL', ...rl, note: 'Package-shelf rear deck plate L' },
+      { id: 'RR', label: 'RR', ...rr, note: 'Package-shelf rear deck plate R' },
+      { id: 'RLD', label: 'RLD', ...rld, note: 'Rear deck crossbar node L' },
+      { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear deck crossbar node R' },
+    ];
+
+    const members: CageMemberSpec[] = [
+      {
+        id: 'sm1',
+        code: 'M1',
+        name: 'Main Roll Hoop (1.50"×0.095" DOM)',
+        role: 'hoop',
+        kind: 'bent',
+        nodeIds: ['ML', 'TML', 'TMR', 'MR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 1,
+        stepTitle: 'Stage 1: Bend & Tack Main Hoop Tight Inside Hardtop',
+        tackInstruction:
+          'Test-fit hardtop clearance (min 10 mm air gap); clamp Main Hoop onto 6"×6" sill plinth plates before tacking.',
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'sm2',
+        code: 'M2',
+        name: 'Shoulder Harness Crossbar',
+        role: 'harness',
+        kind: 'straight',
+        nodeIds: ['HML', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        stepTitle: 'Stage 2: Tack Harness Bar & Main Hoop Diagonal',
+        tackInstruction:
+          'Locate harness bar cleanly for 0°–20° seat shoulder belt angle and balance tacks across Main Hoop diagonal.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm3',
+        code: 'M3',
+        name: 'Main Hoop Diagonal',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'MR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 2,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm4',
+        code: 'M4',
+        name: 'Front Roof Halo',
+        role: 'hoop',
+        kind: 'bent',
+        nodeIds: ['TML', 'FTL', 'FTR', 'TMR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 3,
+        stepTitle: 'Stage 3: Fit Front Roof Halo, A-Pillars, Dash & Roof Brace',
+        tackInstruction:
+          'Tuck Halo tight to windshield header; drop-weld top roof seams before locking A-pillars & dash bar.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm5',
+        code: 'M5',
+        name: 'A-Pillar Downbar (Left)',
+        role: 'pillar',
+        kind: 'straight',
+        nodeIds: ['FL', 'FTL'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 3,
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'sm6',
+        code: 'M6',
+        name: 'A-Pillar Downbar (Right)',
+        role: 'pillar',
+        kind: 'straight',
+        nodeIds: ['FR', 'FTR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 3,
+        copeStart: false,
+        copeEnd: true,
+      },
+      {
+        id: 'sm7',
+        code: 'M7',
+        name: 'Dash Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['ADL', 'ADR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm8',
+        code: 'M8',
+        name: 'Roof Reinforcement Diagonal',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['TML', 'FTR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 3,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm9',
+        code: 'M9',
+        name: 'Rear Package-Shelf Backstay (Left)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TML', 'RL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        stepTitle: 'Stage 4: Rear Package-Shelf Backstays & Cross-Brace',
+        tackInstruction:
+          'Miter rear stays flush onto NA/NB package-shelf plates clear of fuel filler hose; lock rear crossbar.',
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'sm10',
+        code: 'M10',
+        name: 'Rear Package-Shelf Backstay (Right)',
+        role: 'rear-strut',
+        kind: 'straight',
+        nodeIds: ['TMR', 'RR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: false,
+      },
+      {
+        id: 'sm11',
+        code: 'M11',
+        name: 'Rear Shelf Crossbar',
+        role: 'brace',
+        kind: 'straight',
+        nodeIds: ['RLD', 'RRD'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm12',
+        code: 'D1',
+        name: 'Driver Upper Bowed NASCAR Door Bar',
+        role: 'door-bar',
+        kind: 'bent',
+        nodeIds: ['FDL', 'DBL_F', 'DBL_R', 'HML'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        toolingProfileId: secondary.toolingProfileId,
+        stepOrder: 5,
+        stepTitle: 'Stage 5: Fit Bowed NASCAR Door Bars & Vertical Tie Struts',
+        tackInstruction:
+          'Check gutted door skin closure over bowed NASCAR bars; cope vertical tie struts between upper & lower bars and final-weld.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm13',
+        code: 'D2',
+        name: 'Driver Lower Bowed NASCAR Door Bar',
+        role: 'door-bar',
+        kind: 'bent',
+        nodeIds: ['FDL_B', 'DBLB_F', 'DBLB_R', 'MDL'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        toolingProfileId: secondary.toolingProfileId,
+        stepOrder: 5,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm14',
+        code: 'D3',
+        name: 'Passenger Upper Bowed NASCAR Door Bar',
+        role: 'door-bar',
+        kind: 'bent',
+        nodeIds: ['FDR', 'DBR_F', 'DBR_R', 'HMR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        toolingProfileId: secondary.toolingProfileId,
+        stepOrder: 5,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm15',
+        code: 'D4',
+        name: 'Passenger Lower Bowed NASCAR Door Bar',
+        role: 'door-bar',
+        kind: 'bent',
+        nodeIds: ['FDR_B', 'DBRB_F', 'DBRB_R', 'MDR'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        toolingProfileId: secondary.toolingProfileId,
+        stepOrder: 5,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm16',
+        code: 'DT1',
+        name: 'Driver NASCAR Vertical Tie Strut',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['DBL_C', 'DBLB_C'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 6,
+        stepTitle: 'Stage 6: Lock NASCAR Door Bar Vertical Ties',
+        tackInstruction:
+          'Square vertical tie struts across center spans of upper & lower NASCAR door bars and complete 360° root welds.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'sm17',
+        code: 'DT2',
+        name: 'Passenger NASCAR Vertical Tie Strut',
+        role: 'door-bar',
+        kind: 'straight',
+        nodeIds: ['DBR_C', 'DBRB_C'],
+        outerDiameter: secondary.outerDiameter,
+        wallThickness: secondary.wallThickness,
+        materialId: secondary.materialId,
+        clr: sClr,
+        stepOrder: 6,
+        copeStart: true,
+        copeEnd: true,
+      },
+    ];
+
+    return {
+      nodes,
+      members,
+      ruleStandard: 'scca',
+      projectName: 'Spec Miata (NA/NB) SCCA / NASA Rollcage',
+    };
+  }
+
+  if (templateId === 'haynes-roadster') {
+    // Haynes Roadster (Chris Gibbs — "Build Your Own Sports Car: On a Budget")
+    const activeKit = kitSpec ?? createDefaultHaynesKitSpec(unit);
+    const hw = roundVal(W2);
+    const fw = roundVal(W2 * 0.49);
+    const rw = roundVal(W2 * 0.90);
+    const tubH = roundVal(Math.min(H * 0.65, Math.max(dims.harnessHeight, 250 * s)));
+    const rollH = roundVal(Math.max(tubH + 260 * s, H));
+    const tunHW = roundVal(115 * s); // 230 mm Sierra Type-9 tunnel width
+    const tunH = roundVal(tubH * 0.70);
+    const noseUpperH = roundVal(tubH * 0.85);
+    const scuttlePeakZ = roundVal(tubH + 135 * s);
+
+    const rbl = { x: roundVal(-RL), y: rw, z: 0 };
+    const rbr = { x: roundVal(-RL), y: -rw, z: 0 };
+    const mbl = { x: 0, y: hw, z: 0 };
+    const mbr = { x: 0, y: -hw, z: 0 };
+    const sbl = { x: roundVal(L), y: hw, z: 0 };
+    const sbr = { x: roundVal(L), y: -hw, z: 0 };
+    const fbl = { x: roundVal(L + FL), y: fw, z: 0 };
+    const fbr = { x: roundVal(L + FL), y: -fw, z: 0 };
+
+    const rul = { x: roundVal(-RL), y: rw, z: tubH };
+    const rur = { x: roundVal(-RL), y: -rw, z: tubH };
+    const mul = { x: 0, y: hw, z: tubH };
+    const mur = { x: 0, y: -hw, z: tubH };
+    const sul = { x: roundVal(L), y: hw, z: tubH };
+    const sur = { x: roundVal(L), y: -hw, z: tubH };
+    const ful = { x: roundVal(L + FL), y: fw, z: noseUpperH };
+    const fur = { x: roundVal(L + FL), y: -fw, z: noseUpperH };
+
+    const ebl = lerpPt(sbl, fbl, 0.62);
+    const ebr = lerpPt(sbr, fbr, 0.62);
+    const eul = lerpPt(sul, ful, 0.62);
+    const eur = lerpPt(sur, fur, 0.62);
+
+    // Front wishbone inner pickup brackets
+    const flwF = lerpPt(sbl, fbl, 0.91);
+    const flwR = lerpPt(sbl, fbl, 0.56);
+    const frwF = lerpPt(sbr, fbr, 0.91);
+    const frwR = lerpPt(sbr, fbr, 0.56);
+    const fuwF = lerpPt(sul, ful, 0.89);
+    const fuwR = lerpPt(sul, ful, 0.58);
+    const fuwrF = lerpPt(sur, fur, 0.89);
+    const fuwrR = lerpPt(sur, fur, 0.58);
+
+    const frontAxleX = roundVal(L + FL * 0.82);
+    const ft2 = roundVal(activeKit.frontTrack * 0.5);
+    const flBj = {
+      x: frontAxleX,
+      y: roundVal(Math.max(hw * 0.65, ft2 - 122 * s)),
+      z: roundVal(28 * s),
+    };
+    const frBj = { x: flBj.x, y: -flBj.y, z: flBj.z };
+    const fulBj = {
+      x: roundVal(frontAxleX - 18 * s),
+      y: roundVal(Math.max(hw * 0.6, ft2 - 144 * s)),
+      z: roundVal(tubH * 0.72),
+    };
+    const furBj = { x: fulBj.x, y: -fulBj.y, z: fulBj.z };
+
+    // Haynes Sierra 7" IRS Diff Cradle & Double-Wishbone Pickups
+    const rearAxleX = roundVal(-RL * 0.44);
+    const rt2 = roundVal(activeKit.rearTrack * 0.5);
+    const rearHubY = roundVal(Math.max(hw * 0.72, rt2 - 115 * s));
+    const diffY = roundVal(140 * s);
+    const diffBL = { x: roundVal(-RL * 0.64), y: diffY, z: 0 };
+    const diffBR = { x: roundVal(-RL * 0.64), y: -diffY, z: 0 };
+    const diffUL = { x: roundVal(-RL * 0.64), y: diffY, z: tubH };
+    const diffUR = { x: roundVal(-RL * 0.64), y: -diffY, z: tubH };
+    const diffFL = { x: roundVal(-RL * 0.16), y: diffY, z: 0 };
+    const diffFR = { x: roundVal(-RL * 0.16), y: -diffY, z: 0 };
+    const diffFUL = { x: roundVal(-RL * 0.16), y: diffY, z: tubH };
+    const diffFUR = { x: roundVal(-RL * 0.16), y: -diffY, z: tubH };
+
+    const r4LF = lerpPt(rbl, mbl, 0.84);
+    const r4LR = lerpPt(rbl, mbl, 0.22);
+    const r4RF = lerpPt(rbr, mbr, 0.84);
+    const r4RR = lerpPt(rbr, mbr, 0.22);
+    const r4ULF = lerpPt(rul, mul, 0.84);
+    const r4ULR = lerpPt(rul, mul, 0.22);
+    const r4URF = lerpPt(rur, mur, 0.84);
+    const r4URR = lerpPt(rur, mur, 0.22);
+    const rhLL = { x: rearAxleX, y: rearHubY, z: roundVal(65 * s) };
+    const rhLR = { x: rearAxleX, y: -rearHubY, z: roundVal(65 * s) };
+    const rhUL = { x: rearAxleX, y: roundVal(rearHubY - 22 * s), z: roundVal(tubH * 0.72) };
+    const rhUR = { x: rearAxleX, y: -roundVal(rearHubY - 22 * s), z: roundVal(tubH * 0.72) };
+
+    const tml = { x: roundVal(-28 * s), y: roundVal(RW2), z: rollH };
+    const tmr = { x: roundVal(-28 * s), y: roundVal(-RW2), z: rollH };
+    const hml = lerpPt(mul, tml, 0.28);
+    const hmr = lerpPt(mur, tmr, 0.28);
+    const scul = { x: roundVal(L), y: roundVal(hw * 0.72), z: scuttlePeakZ };
+    const scur = { x: roundVal(L), y: roundVal(-hw * 0.72), z: scuttlePeakZ };
+
+    const tblR = { x: 0, y: tunHW, z: 0 };
+    const tbrR = { x: 0, y: -tunHW, z: 0 };
+    const tblF = { x: roundVal(L), y: tunHW, z: 0 };
+    const tbrF = { x: roundVal(L), y: -tunHW, z: 0 };
+    const tulR = { x: 0, y: tunHW, z: tunH };
+    const turR = { x: 0, y: -tunHW, z: tunH };
+    const tulF = { x: roundVal(L), y: tunHW, z: tunH };
+    const turF = { x: roundVal(L), y: -tunHW, z: tunH };
+
+    const nodes: CageNode[] = [
+      { id: 'RBL', label: 'RBL', ...rbl, note: 'Rear tail lower L' },
+      { id: 'RBR', label: 'RBR', ...rbr, note: 'Rear tail lower R' },
+      { id: 'MBL', label: 'MBL', ...mbl, note: 'Rear bulkhead lower L' },
+      { id: 'MBR', label: 'MBR', ...mbr, note: 'Rear bulkhead lower R' },
+      { id: 'SBL', label: 'SBL', ...sbl, note: 'Scuttle bulkhead lower L' },
+      { id: 'SBR', label: 'SBR', ...sbr, note: 'Scuttle bulkhead lower R' },
+      { id: 'EBL', label: 'EBL', ...ebl, note: 'Front shock bay lower L' },
+      { id: 'EBR', label: 'EBR', ...ebr, note: 'Front shock bay lower R' },
+      { id: 'FBL', label: 'FBL', ...fbl, note: 'Nose lower corner L' },
+      { id: 'FBR', label: 'FBR', ...fbr, note: 'Nose lower corner R' },
+      { id: 'RUL', label: 'RUL', ...rul, note: 'Rear tail upper L' },
+      { id: 'RUR', label: 'RUR', ...rur, note: 'Rear tail upper R' },
+      { id: 'MUL', label: 'MUL', ...mul, note: 'Rear bulkhead upper L' },
+      { id: 'MUR', label: 'MUR', ...mur, note: 'Rear bulkhead upper R' },
+      { id: 'SUL', label: 'SUL', ...sul, note: 'Scuttle upper L' },
+      { id: 'SUR', label: 'SUR', ...sur, note: 'Scuttle upper R' },
+      { id: 'EUL', label: 'EUL', ...eul, note: 'Front shock bay upper L' },
+      { id: 'EUR', label: 'EUR', ...eur, note: 'Front shock bay upper R' },
+      { id: 'FUL', label: 'FUL', ...ful, note: 'Nose upper corner L' },
+      { id: 'FUR', label: 'FUR', ...fur, note: 'Nose upper corner R' },
+      { id: 'SCUL', label: 'SCUL', ...scul, note: 'Scuttle hoop shoulder L' },
+      { id: 'SCUR', label: 'SCUR', ...scur, note: 'Scuttle hoop shoulder R' },
+      { id: 'TML', label: 'TML', ...tml, note: 'Main rollbar top L' },
+      { id: 'TMR', label: 'TMR', ...tmr, note: 'Main rollbar top R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness bar mount L' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness bar mount R' },
+      { id: 'TBL_R', label: 'TBL_R', ...tblR, note: 'Tunnel floor rear L' },
+      { id: 'TBR_R', label: 'TBR_R', ...tbrR, note: 'Tunnel floor rear R' },
+      { id: 'TBL_F', label: 'TBL_F', ...tblF, note: 'Tunnel floor front L' },
+      { id: 'TBR_F', label: 'TBR_F', ...tbrF, note: 'Tunnel floor front R' },
+      { id: 'TUL_R', label: 'TUL_R', ...tulR, note: 'Tunnel top rear L' },
+      { id: 'TUR_R', label: 'TUR_R', ...turR, note: 'Tunnel top rear R' },
+      { id: 'TUL_F', label: 'TUL_F', ...tulF, note: 'Tunnel top front L' },
+      { id: 'TUR_F', label: 'TUR_F', ...turF, note: 'Tunnel top front R' },
+      { id: 'DIFF_BL', label: 'DIFF_BL', ...diffBL, note: 'Sierra IRS diff cradle aft lower L' },
+      { id: 'DIFF_BR', label: 'DIFF_BR', ...diffBR, note: 'Sierra IRS diff cradle aft lower R' },
+      { id: 'DIFF_UL', label: 'DIFF_UL', ...diffUL, note: 'Sierra IRS diff top mount L' },
+      { id: 'DIFF_UR', label: 'DIFF_UR', ...diffUR, note: 'Sierra IRS diff top mount R' },
+      { id: 'DIFF_FL', label: 'DIFF_FL', ...diffFL, note: 'Sierra IRS diff cradle fwd lower L' },
+      { id: 'DIFF_FR', label: 'DIFF_FR', ...diffFR, note: 'Sierra IRS diff cradle fwd lower R' },
+      { id: 'DIFF_FUL', label: 'DIFF_FUL', ...diffFUL, note: 'Sierra IRS diff cradle fwd upper L' },
+      { id: 'DIFF_FUR', label: 'DIFF_FUR', ...diffFUR, note: 'Sierra IRS diff cradle fwd upper R' },
+      { id: 'FLW_F', label: 'FLW_F', ...flwF, note: 'Front L lower wishbone fwd' },
+      { id: 'FLW_R', label: 'FLW_R', ...flwR, note: 'Front L lower wishbone aft' },
+      { id: 'FRW_F', label: 'FRW_F', ...frwF, note: 'Front R lower wishbone fwd' },
+      { id: 'FRW_R', label: 'FRW_R', ...frwR, note: 'Front R lower wishbone aft' },
+      { id: 'FUW_F', label: 'FUW_F', ...fuwF, note: 'Front L upper wishbone fwd' },
+      { id: 'FUW_R', label: 'FUW_R', ...fuwR, note: 'Front L upper wishbone aft' },
+      { id: 'FUWR_F', label: 'FUWR_F', ...fuwrF, note: 'Front R upper wishbone fwd' },
+      { id: 'FUWR_R', label: 'FUWR_R', ...fuwrR, note: 'Front R upper wishbone aft' },
+      { id: 'FL_BJ', label: 'FL_BJ', ...flBj, note: 'Front L lower ball joint' },
+      { id: 'FR_BJ', label: 'FR_BJ', ...frBj, note: 'Front R lower ball joint' },
+      { id: 'FUL_BJ', label: 'FUL_BJ', ...fulBj, note: 'Front L upper ball joint' },
+      { id: 'FUR_BJ', label: 'FUR_BJ', ...furBj, note: 'Front R upper ball joint' },
+      { id: 'R4_LF', label: 'R4_LF', ...r4LF, note: 'Sierra IRS lower wishbone L fwd' },
+      { id: 'R4_LR', label: 'R4_LR', ...r4LR, note: 'Sierra IRS lower wishbone L aft' },
+      { id: 'R4_RF', label: 'R4_RF', ...r4RF, note: 'Sierra IRS lower wishbone R fwd' },
+      { id: 'R4_RR', label: 'R4_RR', ...r4RR, note: 'Sierra IRS lower wishbone R aft' },
+      { id: 'R4_ULF', label: 'R4_ULF', ...r4ULF, note: 'Sierra IRS upper wishbone L fwd' },
+      { id: 'R4_ULR', label: 'R4_ULR', ...r4ULR, note: 'Sierra IRS upper wishbone L aft' },
+      { id: 'R4_URF', label: 'R4_URF', ...r4URF, note: 'Sierra IRS upper wishbone R fwd' },
+      { id: 'R4_URR', label: 'R4_URR', ...r4URR, note: 'Sierra IRS upper wishbone R aft' },
+      { id: 'RH_LL', label: 'RH_LL', ...rhLL, note: 'Sierra IRS rear upright lower L' },
+      { id: 'RH_LR', label: 'RH_LR', ...rhLR, note: 'Sierra IRS rear upright lower R' },
+      { id: 'RH_UL', label: 'RH_UL', ...rhUL, note: 'Sierra IRS rear upright upper L' },
+      { id: 'RH_UR', label: 'RH_UR', ...rhUR, note: 'Sierra IRS rear upright upper R' },
+    ];
+
+    const sqOd = secondary.outerDiameter; // 25x25x2.0 mm
+    const sqWall = secondary.wallThickness;
+    const sqMat = secondary.materialId;
+    const brOd = Number((sqOd * 0.76).toFixed(unit === 'in' ? 3 : 2)); // 19x19x1.6 mm diagonals & tunnel
+    const brWall = Number((sqWall * 0.8).toFixed(unit === 'in' ? 3 : 2));
+    const suspOd = roundVal(19.05 * s);
+    const suspWall = roundVal(2.0 * s);
+
+    const sqRail = (
+      id: string,
+      code: string,
+      name: string,
+      nodeIds: string[],
+      stepOrder: number,
+      copeStart = true,
+      copeEnd = true,
+      role: CageMemberSpec['role'] = 'chassis-rail',
+      useLight19 = false,
+      stepTitle?: string,
+      tackInstruction?: string
+    ): CageMemberSpec => {
+      const d = useLight19 ? brOd : sqOd;
+      const w = useLight19 ? brWall : sqWall;
+      return {
+        id,
+        code,
+        name,
+        role,
+        shape: 'square',
+        kind: nodeIds.length >= 3 ? 'bent' : 'straight',
+        nodeIds,
+        outerDiameter: d,
+        wallThickness: w,
+        materialId: sqMat,
+        clr: roundVal(Math.max(d * 2.2, 55 * s)),
+        stepOrder,
+        stepTitle,
+        tackInstruction,
+        copeStart,
+        copeEnd,
+      };
+    };
+
+    const suspArm = (
+      id: string,
+      code: string,
+      name: string,
+      nodeIds: [string, string],
+      stepTitle?: string,
+      tackInstruction?: string
+    ): CageMemberSpec => ({
+      id,
+      code,
+      name,
+      role: 'suspension',
+      shape: 'round',
+      kind: 'straight',
+      nodeIds,
+      outerDiameter: suspOd,
+      wallThickness: suspWall,
+      materialId: 'cds-e355',
+      clr: roundVal(suspOd * 3),
+      stepOrder: 5,
+      stepTitle,
+      tackInstruction,
+      copeStart: true,
+      copeEnd: false,
+    });
+
+    const members: CageMemberSpec[] = [
+      // Step 1: 25×25 Lower Perimeter & Sierra IRS Diff Cradle
+      sqRail(
+        'hr1',
+        'M1',
+        'Lower Left Rail (25×25 SHS)',
+        ['RBL', 'MBL', 'SBL', 'FBL'],
+        1,
+        false,
+        false,
+        'chassis-rail',
+        false,
+        'Stage 1: Jig 25×25 Lower Spaceframe Table & Sierra Diff Subframe',
+        'Clamp M1/M2 flat onto build table; square crossmembers and mount Sierra 7" IRS diff cradle rails.'
+      ),
+      sqRail('hr2', 'M2', 'Lower Right Rail (25×25 SHS)', ['RBR', 'MBR', 'SBR', 'FBR'], 1, false, false),
+      sqRail('hr3', 'M3', 'Rear Tail Lower Cross', ['RBL', 'RBR'], 1),
+      sqRail('hr4', 'M4', 'Rear Bulkhead Lower Cross', ['MBL', 'MBR'], 1),
+      sqRail('hr5', 'M5', 'Scuttle Lower Cross', ['SBL', 'SBR'], 1),
+      sqRail('hr6', 'M6', 'Front Shock Lower Cross', ['EBL', 'EBR'], 1),
+      sqRail('hr7', 'M7', 'Nose Lower Cross', ['FBL', 'FBR'], 1),
+      sqRail('hr8', 'M8', 'Tunnel Floor Rail L (25×25)', ['TBL_R', 'TBL_F'], 1),
+      sqRail('hr9', 'M9', 'Tunnel Floor Rail R (25×25)', ['TBR_R', 'TBR_F'], 1),
+      sqRail('hr10', 'DF1', 'Sierra IRS Diff Carrier Cross Aft', ['DIFF_BL', 'DIFF_BR'], 1),
+      sqRail('hr11', 'DF2', 'Sierra IRS Diff Carrier Cross Fwd', ['DIFF_FL', 'DIFF_FR'], 1),
+
+      // Step 2: Vertical Posts, Belt Rails, Scuttle & Upper Sierra Diff Cradle
+      sqRail(
+        'hr20',
+        'M10',
+        'Upper Left Belt Rail (25×25 SHS)',
+        ['RUL', 'MUL', 'SUL', 'FUL'],
+        2,
+        false,
+        false,
+        'chassis-rail',
+        false,
+        'Stage 2: Erect Uprights, Upper Belt Rails, Scuttle & Sierra Diff Cage',
+        'Plumb vertical 25×25 uprights, tack upper belt rails and Scuttle Arch M14, and box the Sierra IRS diff bay.'
+      ),
+      sqRail('hr21', 'M11', 'Upper Right Belt Rail (25×25 SHS)', ['RUR', 'MUR', 'SUR', 'FUR'], 2, false, false),
+      sqRail('hr22', 'P1', 'Rear Tail Post L', ['RBL', 'RUL'], 2, true, true, 'brace'),
+      sqRail('hr23', 'P2', 'Rear Tail Post R', ['RBR', 'RUR'], 2, true, true, 'brace'),
+      sqRail('hr24', 'P3', 'Rear Bulkhead Post L', ['MBL', 'MUL'], 2, true, true, 'brace'),
+      sqRail('hr25', 'P4', 'Rear Bulkhead Post R', ['MBR', 'MUR'], 2, true, true, 'brace'),
+      sqRail('hr26', 'P5', 'Scuttle Post L', ['SBL', 'SUL'], 2, true, true, 'brace'),
+      sqRail('hr27', 'P6', 'Scuttle Post R', ['SBR', 'SUR'], 2, true, true, 'brace'),
+      sqRail('hr28', 'P7', 'Front Shock Post L', ['EBL', 'EUL'], 2, true, true, 'brace'),
+      sqRail('hr29', 'P8', 'Front Shock Post R', ['EBR', 'EUR'], 2, true, true, 'brace'),
+      sqRail('hr30', 'P9', 'Nose Post L', ['FBL', 'FUL'], 2, true, true, 'brace'),
+      sqRail('hr31', 'P10', 'Nose Post R', ['FBR', 'FUR'], 2, true, true, 'brace'),
+      sqRail('hr32', 'M12', 'Rear Tail Upper Cross', ['RUL', 'RUR'], 2, true, true, 'brace'),
+      sqRail('hr33', 'M13', 'Rear Bulkhead Upper Cross', ['MUL', 'MUR'], 2, true, true, 'brace'),
+      sqRail('hr34', 'M14', 'Scuttle Cowl Arch', ['SUL', 'SCUL', 'SCUR', 'SUR'], 2, true, true, 'pillar'),
+      sqRail('hr35', 'M15', 'Dash Crossbar', ['SUL', 'SUR'], 2, true, true, 'brace'),
+      sqRail('hr36', 'M16', 'Front Shock Upper Cross', ['EUL', 'EUR'], 2, true, true, 'brace'),
+      sqRail('hr37', 'M17', 'Nose Upper Cross', ['FUL', 'FUR'], 2, true, true, 'brace'),
+      sqRail('hr38', 'DF3', 'Sierra IRS Diff Top Cross', ['DIFF_UL', 'DIFF_UR'], 2, true, true, 'brace'),
+      sqRail('hr39', 'DF4', 'Sierra IRS Diff Post Aft L', ['DIFF_BL', 'DIFF_UL'], 2, true, true, 'brace'),
+      sqRail('hr41', 'DF6', 'Sierra IRS Diff Post Fwd L', ['DIFF_FL', 'DIFF_FUL'], 2, true, true, 'brace'),
+      sqRail('hr42', 'DF7', 'Sierra IRS Diff Post Fwd R', ['DIFF_FR', 'DIFF_FUR'], 2, true, true, 'brace'),
+      sqRail('hr43', 'DF8', 'Sierra IRS Diff Fwd Top Cross', ['DIFF_FUL', 'DIFF_FUR'], 2, true, true, 'brace'),
+      sqRail('hr44', 'DF9', 'Sierra IRS Diff Top Longitudinal L', ['DIFF_FUL', 'DIFF_UL'], 2, true, true, 'brace'),
+      sqRail('hr45', 'DF10', 'Sierra IRS Diff Top Longitudinal R', ['DIFF_FUR', 'DIFF_UR'], 2, true, true, 'brace'),
+
+      // Step 3: 19×19 mm Tunnel & Spaceframe Diagonals
+      sqRail(
+        'hr50',
+        'T3',
+        'Tunnel Rear Hoop (19×19 SHS)',
+        ['TBL_R', 'TUL_R', 'TUR_R', 'TBR_R'],
+        3,
+        true,
+        true,
+        'brace',
+        true,
+        'Stage 3: Triangulate 19×19 Tunnel & Spaceframe Side Diagonals',
+        'Weld 19×19×1.6 mm transmission tunnel arches and all side diagonals before dropping the Sierra diff.'
+      ),
+      sqRail('hr51', 'T4', 'Tunnel Front Hoop (19×19 SHS)', ['TBL_F', 'TUL_F', 'TUR_F', 'TBR_F'], 3, true, true, 'brace', true),
+      sqRail('hr52', 'T1', 'Tunnel Top Rail L (19×19 SHS)', ['TUL_R', 'TUL_F'], 3, true, true, 'brace', true),
+      sqRail('hr53', 'T2', 'Tunnel Top Rail R (19×19 SHS)', ['TUR_R', 'TUR_F'], 3, true, true, 'brace', true),
+      sqRail('hr54', 'D1', 'Cockpit Diagonal L (19×19)', ['MBL', 'SUL'], 3, true, true, 'door-bar', true),
+      sqRail('hr55', 'D2', 'Cockpit Diagonal R (19×19)', ['MBR', 'SUR'], 3, true, true, 'door-bar', true),
+      sqRail('hr56', 'D3', 'Engine Bay Diagonal L (19×19)', ['SUL', 'EBL'], 3, true, true, 'brace', true),
+      sqRail('hr57', 'D4', 'Engine Bay Diagonal R (19×19)', ['SUR', 'EBR'], 3, true, true, 'brace', true),
+      sqRail('hr58', 'D5', 'Front Nose Diagonal L (19×19)', ['EUL', 'FBL'], 3, true, true, 'brace', true),
+      sqRail('hr59', 'D6', 'Front Nose Diagonal R (19×19)', ['EUR', 'FBR'], 3, true, true, 'brace', true),
+      sqRail('hr60', 'D7', 'Rear IRS Bay Diagonal L (19×19)', ['MBL', 'RUL'], 3, true, true, 'brace', true),
+      sqRail('hr61', 'D8', 'Rear IRS Bay Diagonal R (19×19)', ['MBR', 'RUR'], 3, true, true, 'brace', true),
+
+      // Step 4: Main Roll Hoop, Diagonal, Rear Stays & Harness Bar (45×2.5 CDS)
+      {
+        id: 'hr70',
+        code: 'H1',
+        name: 'Haynes Main Rollover Hoop',
+        role: 'hoop',
+        shape: 'round',
+        kind: 'bent',
+        nodeIds: ['MUL', 'TML', 'TMR', 'MUR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        toolingProfileId: primary.toolingProfileId,
+        stepOrder: 4,
+        stepTitle: 'Stage 4: Fit Round Main Roll Hoop, Diagonal & Rear Stays',
+        tackInstruction:
+          'Cope 45×2.5 mm rollbar feet onto 25×25 rear bulkhead rails; triangulate backstays onto rear corners and add harness bar.',
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'hr71',
+        code: 'H2',
+        name: 'Roll Hoop Diagonal',
+        role: 'brace',
+        shape: 'round',
+        kind: 'straight',
+        nodeIds: ['TML', 'MUR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'hr72',
+        code: 'H3',
+        name: 'Roll Hoop Rear Stay (Left)',
+        role: 'rear-strut',
+        shape: 'round',
+        kind: 'straight',
+        nodeIds: ['TML', 'RUL'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'hr73',
+        code: 'H4',
+        name: 'Roll Hoop Rear Stay (Right)',
+        role: 'rear-strut',
+        shape: 'round',
+        kind: 'straight',
+        nodeIds: ['TMR', 'RUR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+      {
+        id: 'hr74',
+        code: 'H5',
+        name: 'Shoulder Harness Crossbar',
+        role: 'harness',
+        shape: 'round',
+        kind: 'straight',
+        nodeIds: ['HML', 'HMR'],
+        outerDiameter: primary.outerDiameter,
+        wallThickness: primary.wallThickness,
+        materialId: primary.materialId,
+        clr: pClr,
+        stepOrder: 4,
+        copeStart: true,
+        copeEnd: true,
+      },
+
+      // Step 5: Front & Sierra IRS Rear Double Wishbones
+      suspArm(
+        'hr80',
+        'S1',
+        'Front L Lower Wishbone (Fwd)',
+        ['FLW_F', 'FL_BJ'],
+        'Stage 5: Fabricate Front & Sierra IRS Double Wishbones',
+        'Jig 19 mm CDS wishbone legs with poly-bush crush tubes; assemble Sierra uprights, hubs, halfshafts & 7" IRS diff.'
+      ),
+      suspArm('hr81', 'S2', 'Front L Lower Wishbone (Aft)', ['FLW_R', 'FL_BJ']),
+      suspArm('hr82', 'S3', 'Front L Upper Wishbone (Fwd)', ['FUW_F', 'FUL_BJ']),
+      suspArm('hr83', 'S4', 'Front L Upper Wishbone (Aft)', ['FUW_R', 'FUL_BJ']),
+      suspArm('hr84', 'S5', 'Front R Lower Wishbone (Fwd)', ['FRW_F', 'FR_BJ']),
+      suspArm('hr85', 'S6', 'Front R Lower Wishbone (Aft)', ['FRW_R', 'FR_BJ']),
+      suspArm('hr86', 'S7', 'Front R Upper Wishbone (Fwd)', ['FUWR_F', 'FUR_BJ']),
+      suspArm('hr87', 'S8', 'Front R Upper Wishbone (Aft)', ['FUWR_R', 'FUR_BJ']),
+      suspArm('hr88', 'S9', 'Sierra IRS Lower Wishbone L (Fwd)', ['R4_LF', 'RH_LL']),
+      suspArm('hr89', 'S10', 'Sierra IRS Lower Wishbone L (Aft)', ['R4_LR', 'RH_LL']),
+      suspArm('hr90', 'S11', 'Sierra IRS Upper Wishbone L (Fwd)', ['R4_ULF', 'RH_UL']),
+      suspArm('hr91', 'S12', 'Sierra IRS Upper Wishbone L (Aft)', ['R4_ULR', 'RH_UL']),
+      suspArm('hr92', 'S13', 'Sierra IRS Lower Wishbone R (Fwd)', ['R4_RF', 'RH_LR']),
+      suspArm('hr93', 'S14', 'Sierra IRS Lower Wishbone R (Aft)', ['R4_RR', 'RH_LR']),
+      suspArm('hr94', 'S15', 'Sierra IRS Upper Wishbone R (Fwd)', ['R4_URF', 'RH_UR']),
+      suspArm('hr95', 'S16', 'Sierra IRS Upper Wishbone R (Aft)', ['R4_URR', 'RH_UR']),
+    ];
+
+    return {
+      nodes,
+      members,
+      ruleStandard: 'custom',
+      projectName: 'Haynes Roadster IRS Kit Car (Chris Gibbs)',
+      kitSpec: activeKit,
+    };
+  }
+
   // Default: scca-6pt (6-Point Track / SCCA-NASA Roll Cage)
   const ml = { x: 0, y: roundVal(W2), z: 0 };
   const mr = { x: 0, y: roundVal(-W2), z: 0 };
@@ -1505,6 +3505,7 @@ export function buildCageGeometryFromTemplate(
 
   const rl = { x: roundVal(-RL), y: roundVal(W2 * 0.84), z: roundVal(H * 0.24) };
   const rr = { x: roundVal(-RL), y: roundVal(-W2 * 0.84), z: roundVal(H * 0.24) };
+  const rrd = lerpPt(tmr, rr, 0.87);
 
   const nodes: CageNode[] = [
     { id: 'ML', label: 'ML', x: ml.x, y: ml.y, z: ml.z, note: 'Main hoop floor box L' },
@@ -1525,6 +3526,7 @@ export function buildCageGeometryFromTemplate(
     { id: 'FTR', label: 'FTR', x: ftr.x, y: ftr.y, z: ftr.z, note: 'Halo front corner R' },
     { id: 'RL', label: 'RL', x: rl.x, y: rl.y, z: rl.z, note: 'Rear strut box L' },
     { id: 'RR', label: 'RR', x: rr.x, y: rr.y, z: rr.z, note: 'Rear strut box R' },
+    { id: 'RRD', label: 'RRD', x: rrd.x, y: rrd.y, z: rrd.z, note: 'Rear diagonal cope node R (clear of plate)' },
   ];
 
   const members: CageMemberSpec[] = [
@@ -1698,7 +3700,7 @@ export function buildCageGeometryFromTemplate(
       name: 'Rear Bay Diagonal',
       role: 'brace',
       kind: 'straight',
-      nodeIds: ['HML', 'RR'],
+      nodeIds: ['HML', 'RRD'],
       outerDiameter: secondary.outerDiameter,
       wallThickness: secondary.wallThickness,
       materialId: secondary.materialId,
@@ -1781,13 +3783,11 @@ export function buildCageGeometryFromTemplate(
 }
 
 export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
-  const dims = createDefaultCageDimensions(unit);
-  const primarySpec = createDefaultPrimarySpec(unit);
-  const secondarySpec = createDefaultSecondarySpec(unit);
-  const s = unit === 'in' ? 1 / 25.4 : 1;
-  const dec = unit === 'in' ? 3 : 2;
+  const dims = createDefaultEscortDimensions(unit);
+  const primarySpec = createDefaultFiaPrimarySpec(unit);
+  const secondarySpec = createDefaultFiaSecondarySpec(unit);
   const built = buildCageGeometryFromTemplate(
-    'scca-6pt',
+    'escort-gr4',
     dims,
     primarySpec,
     secondarySpec,
@@ -1795,7 +3795,7 @@ export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
   );
 
   return {
-    templateId: 'scca-6pt',
+    templateId: 'escort-gr4',
     projectName: built.projectName,
     ruleStandard: built.ruleStandard,
     primarySpec,
@@ -1806,5 +3806,8 @@ export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
     dimensions: dims,
     nodes: built.nodes,
     members: built.members,
+    escortRearLinkage: '5-link-panhard',
+    escortFrontLocate: 'compression-strut',
+    escortEnginePreset: 'gm-ls-60-t5',
   };
 }

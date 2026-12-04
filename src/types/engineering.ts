@@ -415,9 +415,22 @@ export interface JointProfileResult {
   warnings: string[];
 }
 
-export type CageTemplateId = 'scca-6pt' | 'fia-6pt' | 'street-4pt' | 'offroad-buggy' | 'locost-chassis';
+export type CageTemplateId =
+  | 'scca-6pt'
+  | 'fia-6pt'
+  | 'street-4pt'
+  | 'offroad-buggy'
+  | 'peugeot-205-pts'
+  | 'spec-miata'
+  | 'haynes-roadster'
+  | 'escort-gr4'
+  | 'locost-chassis';
 
 export type CageRuleStandard = 'scca' | 'fia-appj' | 'nhra' | 'ultra4' | 'custom';
+
+export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts';
+export type EscortFrontLocateType = 'compression-strut' | 'double-width-arb';
+export type EscortEnginePreset = 'none' | 'gm-ls-60-t5';
 
 export type CageMemberRole =
   | 'hoop'
@@ -539,6 +552,9 @@ export interface CageAssemblyInput {
   nodes: CageNode[];
   members: CageMemberSpec[];
   kitSpec?: LocostKitSpec;
+  escortRearLinkage?: EscortRearLinkageType;
+  escortFrontLocate?: EscortFrontLocateType;
+  escortEnginePreset?: EscortEnginePreset;
 }
 
 export interface CageEndCopeSummary {
@@ -555,6 +571,36 @@ export interface CageEndCopeSummary {
   jointInput: JointProfileInput;
 }
 
+export interface CagePlateMiterSummary {
+  nodeId: string;
+  nodeLabel: string;
+  miterAngleDeg: number; // Inclination angle from vertical / square cut (0 = perpendicular to plate)
+  cutAllowance: number; // +R * tan(miterAngleDeg) added to centerline length for flush plate toe
+  plateSizeMm: number; // Recommended mounting plate footprint covering miter ellipse
+  jointInput?: JointProfileInput; // Flat plate miter profile for Joint Profiling template export
+}
+
+export type WeldJointSeverity = 'optimal' | 'caution' | 'alert';
+
+export interface WeldJointAuditPoint {
+  id: string;
+  memberId: string;
+  memberCode: string;
+  memberName: string;
+  end: 'start' | 'end';
+  nodeId: string;
+  nodeLabel: string;
+  jointType: 'tube-cope' | 'plate-miter' | 'butt-unjoined';
+  hostMemberCode?: string;
+  position: { x: number; y: number; z: number };
+  geometricGapMm: number;
+  effectiveGapMm: number;
+  intersectionAngleDeg?: number;
+  severity: WeldJointSeverity;
+  reason: string;
+  suggestedFix: string;
+}
+
 export interface ComputedCageMember {
   spec: CageMemberSpec;
   centerlineLength: number;
@@ -565,6 +611,8 @@ export interface ComputedCageMember {
   tubeResult?: TubeBendResult;
   startCope?: CageEndCopeSummary;
   endCope?: CageEndCopeSummary;
+  startPlateMiter?: CagePlateMiterSummary;
+  endPlateMiter?: CagePlateMiterSummary;
   endBRotationDeg: number; // Relative clocking twist between Start cope and End cope
   dualJointInput?: JointProfileInput;
   points3D: Array<{ x: number; y: number; z: number }>;
@@ -621,6 +669,10 @@ export interface CageAssemblyResult {
   sticks: StockStickPlan[];
   steps: CageWorkbookStep[];
   ruleChecks: CageRuleCheck[];
+  weldJoints: WeldJointAuditPoint[];
+  weldGapAlertCount: number;
+  weldCautionCount: number;
+  maxJointGapMm: number;
   totalTubeLength: number;
   totalCutStockLength: number;
   totalWeightKg: number;
@@ -632,4 +684,5 @@ export interface CageAssemblyResult {
   overallWastePct: number;
   warnings: string[];
   kitSummary?: LocostKitSummary;
+  fabricatedPanels?: LocostSheetPanelSpec[];
 }
