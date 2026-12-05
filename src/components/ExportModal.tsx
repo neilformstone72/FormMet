@@ -12,26 +12,50 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BracketDesignInput,
+  BracketDesignResult,
   CageAssemblyInput,
   CageAssemblyResult,
   JointProfileInput,
   JointProfileResult,
+  PanelFormingInput,
+  PanelFormingResult,
+  PlateRollInput,
+  PlateRollResult,
   SheetBendInput,
   SheetBendResult,
+  ShrinkStretchInput,
+  ShrinkStretchResult,
   TubeBendInput,
   TubeBendResult,
   UnitSystem,
   WorkspaceTab,
 } from '../types/engineering';
 import {
+  exportBracketCAD,
+  exportBracketCSV,
+  exportBracketFlatSVG,
+  exportBracketTemplateHTML,
   exportCageCAD,
   exportCageCutListCSV,
   exportCageWorkbookHTML,
   exportJointCAD,
   exportJointCSV,
   exportJointTemplateSVG,
+  exportPanelFormingCAD,
+  exportPanelFormingCSV,
+  exportPanelFormingFlatSVG,
+  exportPanelFormingTemplateHTML,
+  exportRollingCAD,
+  exportRollingCSV,
+  exportRollingFlatSVG,
+  exportRollingTemplateHTML,
   exportSheetCAD,
   exportSheetFlatSVG,
+  exportShrinkStretchCAD,
+  exportShrinkStretchCSV,
+  exportShrinkStretchFlatSVG,
+  exportShrinkStretchTemplateHTML,
   exportTubeCAD,
   exportTubeCSV,
 } from '../utils/exporters';
@@ -58,6 +82,14 @@ interface ExportModalProps {
   unit: UnitSystem;
   sheetInput: SheetBendInput;
   sheetResult: SheetBendResult;
+  rollingInput?: PlateRollInput;
+  rollingResult?: PlateRollResult;
+  shrinkStretchInput?: ShrinkStretchInput;
+  shrinkStretchResult?: ShrinkStretchResult;
+  panelFormingInput?: PanelFormingInput;
+  panelFormingResult?: PanelFormingResult;
+  bracketInput?: BracketDesignInput;
+  bracketResult?: BracketDesignResult;
   tubeInput?: TubeBendInput;
   tubeResult: TubeBendResult;
   jointInput: JointProfileInput;
@@ -73,6 +105,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   unit,
   sheetInput,
   sheetResult,
+  rollingInput,
+  rollingResult,
+  shrinkStretchInput,
+  shrinkStretchResult,
+  panelFormingInput,
+  panelFormingResult,
+  bracketInput,
+  bracketResult,
   tubeInput,
   tubeResult,
   jointInput,
@@ -343,6 +383,410 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           </div>
 
+          {/* Plate & Sheet Rolling Flat Template & 3D Shell Exports */}
+          {rollingInput && rollingResult && (
+            <div className="border border-slate-200 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-900">
+                  {rollingInput.profileType === 'cone'
+                    ? 'Rolled Cone Flat Template & 3D Shell'
+                    : 'Plate Rolling Flat Template & 3D Shell'}
+                </span>
+                <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  Blank {rollingResult.blankWidth.toFixed(1)} × {rollingResult.blankHeight.toFixed(1)} {unit}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportRollingTemplateHTML(rollingInput, rollingResult, unit)}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  1:1 Template PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingFlatSVG(rollingInput, rollingResult, unit)}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                  1:1 SVG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '2d', 'dxf')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                  2D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '2d', 'dwg')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                  2D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '3d', 'dxf')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                  3D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '3d', 'dwg')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                  3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingCSV(rollingInput, rollingResult, unit)}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                  Rolling Setup CSV
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Jaw Shrinker / Stretcher Flat Strip & 1:1 Sweep Exports */}
+          {shrinkStretchInput && shrinkStretchResult && (
+            <div className="border border-slate-200 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-900">
+                  Jaw Shrinker / Stretcher Blank &amp; 3D Profile
+                </span>
+                <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  Strip {shrinkStretchResult.flatStripCutLength.toFixed(1)} ×{' '}
+                  {shrinkStretchResult.flatStripWidth.toFixed(1)} {unit}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchTemplateHTML(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  1:1 Template PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchFlatSVG(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                  1:1 SVG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCAD(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      '2d',
+                      'dxf'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                  2D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCAD(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      '2d',
+                      'dwg'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                  2D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCAD(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      '3d',
+                      'dxf'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                  3D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCAD(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      '3d',
+                      'dwg'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                  3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCSV(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                  Jaw Setup CSV
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Panel Forming (Beads, Dimples, Joggles) Exports */}
+          {panelFormingInput && panelFormingResult && (
+            <div className="border border-slate-200 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-900">
+                  Panel Forming Blank &amp; 3D Profile
+                </span>
+                <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  {panelFormingResult.cutWidth.toFixed(1)} ×{' '}
+                  {panelFormingResult.cutLength.toFixed(1)} {unit}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingTemplateHTML(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  1:1 Template PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingFlatSVG(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                  1:1 SVG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCAD(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      '2d',
+                      'dxf'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                  2D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCAD(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      '2d',
+                      'dwg'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                  2D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCAD(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      '3d',
+                      'dxf'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                  3D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCAD(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      '3d',
+                      'dwg'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                  3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCSV(panelFormingInput, panelFormingResult, unit)
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                  Panel Setup CSV
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Bracket & Gusset Designer Exports */}
+          {bracketInput && bracketResult && (
+            <div className="border border-slate-200 rounded-md p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-900">
+                  Bracket &amp; Gusset Cut Blank &amp; 3D
+                </span>
+                <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                  {bracketResult.flatBlankWidth.toFixed(1)} ×{' '}
+                  {bracketResult.flatBlankHeight.toFixed(1)} {unit} (Qty{' '}
+                  {bracketInput.quantity})
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketTemplateHTML(bracketInput, bracketResult, unit)
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  1:1 Template PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketFlatSVG(bracketInput, bracketResult, unit)
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-blue-600" />
+                  1:1 SVG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketCAD(bracketInput, bracketResult, unit, '2d', 'dxf')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                  2D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketCAD(bracketInput, bracketResult, unit, '2d', 'dwg')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                  2D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketCAD(bracketInput, bracketResult, unit, '3d', 'dxf')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                  3D DXF
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketCAD(bracketInput, bracketResult, unit, '3d', 'dwg')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                  3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketCSV(bracketInput, bracketResult, unit)
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                  Bracket Cut CSV
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Joint Profiling Exports */}
           <div className="border border-slate-200 rounded-md p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -479,11 +923,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 Print{' '}
                 {activeTab === 'joint'
                   ? 'Cope'
-                  : activeTab === 'tube'
-                    ? 'Tube'
-                    : activeTab === 'cage'
-                      ? 'Cage'
-                      : 'Bend'}{' '}
+                  : activeTab === 'rolling'
+                    ? 'Rolling'
+                    : activeTab === 'shrink-stretch'
+                      ? 'Shrink/Stretch'
+                      : activeTab === 'panel-forming'
+                        ? 'Panel'
+                        : activeTab === 'brackets'
+                          ? 'Bracket'
+                          : activeTab === 'torque'
+                            ? 'Torque'
+                            : activeTab === 'tube'
+                              ? 'Tube'
+                              : activeTab === 'cage'
+                                ? 'Cage'
+                                : 'Bend'}{' '}
                 Sheet
               </button>
             </div>

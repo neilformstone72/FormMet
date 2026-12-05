@@ -5,24 +5,38 @@ import { ExportModal } from './components/ExportModal';
 import { Header } from './components/Header';
 import { JointProfilingWorkspace } from './components/JointProfilingWorkspace';
 import { MaterialSpecView } from './components/MaterialSpecView';
+import { PanelFormingWorkspace } from './components/PanelFormingWorkspace';
+import { PlateRollingWorkspace } from './components/PlateRollingWorkspace';
 import { ProjectsModal, ProjectsModalMode } from './components/ProjectsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
+import { ShrinkStretchWorkspace } from './components/ShrinkStretchWorkspace';
+import { TorqueSpecWorkspace } from './components/TorqueSpecWorkspace';
 import { TubeBendingWorkspace } from './components/TubeBendingWorkspace';
+import { BracketDesignWorkspace } from './components/BracketDesignWorkspace';
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
   STANDARD_TUBE_PRESETS,
 } from './data/materials';
 import {
+  BracketDesignInput,
   CageAssemblyInput,
   CageTemplateId,
+  FastenerTorqueInput,
   JointProfileInput,
+  PanelFormingInput,
+  PlateRollInput,
   SheetBendInput,
+  ShrinkStretchInput,
   TubeBendInput,
   TubeToolingProfile,
   UnitSystem,
   WorkspaceTab,
 } from './types/engineering';
+import {
+  calculateBracketDesign,
+  createDefaultBracketInput,
+} from './utils/bracketDesignMath';
 import { calculateCageAssembly } from './utils/cageAssemblyMath';
 import {
   buildCageGeometryFromTemplate,
@@ -45,6 +59,14 @@ import {
 } from './utils/cageTemplates';
 import { calculateJointProfile } from './utils/jointProfileMath';
 import {
+  calculatePanelForming,
+  createDefaultPanelFormingInput,
+} from './utils/panelFormingMath';
+import {
+  calculatePlateRoll,
+  createDefaultPlateRollInput,
+} from './utils/plateRollMath';
+import {
   generateProjectId,
   loadActiveProjectId,
   loadProjectLibrary,
@@ -53,7 +75,12 @@ import {
   SavedProjectRecord,
 } from './utils/projectStorage';
 import { calculateSheetBend } from './utils/sheetBendMath';
+import {
+  calculateShrinkStretch,
+  createDefaultShrinkStretchInput,
+} from './utils/shrinkStretchMath';
 import { calculateTubeBend } from './utils/tubeBendMath';
+import { createDefaultTorqueInput } from './utils/fastenerTorqueMath';
 
 const STORAGE_KEY = 'formmet.workspace.v4';
 const TUBE_TOOLING_KEY = 'formmet.tubeTooling.v1';
@@ -72,6 +99,11 @@ interface SavedWorkspaceState {
   activeTab?: WorkspaceTab;
   unit?: UnitSystem;
   sheetInput?: SheetBendInput;
+  rollingInput?: PlateRollInput;
+  shrinkStretchInput?: ShrinkStretchInput;
+  panelFormingInput?: PanelFormingInput;
+  bracketInput?: BracketDesignInput;
+  torqueInput?: FastenerTorqueInput;
   tubeInput?: TubeBendInput;
   jointInput?: JointProfileInput;
   cageInput?: CageAssemblyInput;
@@ -366,6 +398,13 @@ function bootstrapProjectsState(): {
   if (existing.length > 0) {
     const normalized = existing.map((proj) => ({
       ...proj,
+      rollingInput: proj.rollingInput ?? createDefaultPlateRollInput(proj.unit),
+      shrinkStretchInput:
+        proj.shrinkStretchInput ?? createDefaultShrinkStretchInput(proj.unit),
+      panelFormingInput:
+        proj.panelFormingInput ?? createDefaultPanelFormingInput(proj.unit),
+      bracketInput:
+        proj.bracketInput ?? createDefaultBracketInput(proj.unit),
       cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
     }));
     const savedActiveId = loadActiveProjectId();
@@ -386,6 +425,13 @@ function bootstrapProjectsState(): {
     activeTab: legacy.activeTab ?? 'sheet',
     unit: initialUnit,
     sheetInput: legacy.sheetInput ?? createDefaultSheetInput(initialUnit),
+    rollingInput: legacy.rollingInput ?? createDefaultPlateRollInput(initialUnit),
+    shrinkStretchInput:
+      legacy.shrinkStretchInput ?? createDefaultShrinkStretchInput(initialUnit),
+    panelFormingInput:
+      legacy.panelFormingInput ?? createDefaultPanelFormingInput(initialUnit),
+    bracketInput:
+      legacy.bracketInput ?? createDefaultBracketInput(initialUnit),
     tubeInput: legacy.tubeInput ?? createDefaultTubeInput(initialUnit),
     jointInput: legacy.jointInput ?? createDefaultJointInput(initialUnit),
     cageInput: initialCage,
@@ -413,6 +459,22 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
 
   const [sheetInput, setSheetInput] = useState<SheetBendInput>(initialActive.sheetInput);
+  const [rollingInput, setRollingInput] = useState<PlateRollInput>(
+    initialActive.rollingInput ?? createDefaultPlateRollInput(initialActive.unit)
+  );
+  const [shrinkStretchInput, setShrinkStretchInput] = useState<ShrinkStretchInput>(
+    initialActive.shrinkStretchInput ?? createDefaultShrinkStretchInput(initialActive.unit)
+  );
+  const [panelFormingInput, setPanelFormingInput] = useState<PanelFormingInput>(
+    initialActive.panelFormingInput ?? createDefaultPanelFormingInput(initialActive.unit)
+  );
+  const [bracketInput, setBracketInput] = useState<BracketDesignInput>(
+    initialActive.bracketInput ?? createDefaultBracketInput(initialActive.unit)
+  );
+  const [torqueInput, setTorqueInput] = useState<FastenerTorqueInput>(() => {
+    const legacy = loadSavedWorkspace();
+    return legacy.torqueInput ?? createDefaultTorqueInput(initialActive.unit === 'in' ? 'imperial' : 'metric');
+  });
   const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
   const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
@@ -429,7 +491,19 @@ export default function App() {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ activeTab, unit, sheetInput, tubeInput, jointInput, cageInput })
+        JSON.stringify({
+          activeTab,
+          unit,
+          sheetInput,
+          rollingInput,
+          shrinkStretchInput,
+          panelFormingInput,
+          bracketInput,
+          torqueInput,
+          tubeInput,
+          jointInput,
+          cageInput,
+        })
       );
     } catch {
       // Ignore storage quota or private mode restrictions
@@ -447,6 +521,10 @@ export default function App() {
               activeTab,
               unit,
               sheetInput,
+              rollingInput,
+              shrinkStretchInput,
+              panelFormingInput,
+              bracketInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -457,7 +535,20 @@ export default function App() {
       return next;
     });
     saveActiveProjectId(activeProjectId);
-  }, [activeProjectId, activeTab, unit, sheetInput, tubeInput, jointInput, cageInput]);
+  }, [
+    activeProjectId,
+    activeTab,
+    unit,
+    sheetInput,
+    rollingInput,
+    shrinkStretchInput,
+    panelFormingInput,
+    bracketInput,
+    torqueInput,
+    tubeInput,
+    jointInput,
+    cageInput,
+  ]);
 
   const handleUnitChange = (nextUnit: UnitSystem) => {
     if (nextUnit === unit) return;
@@ -476,6 +567,72 @@ export default function App() {
         length: conv(f.length),
         insideRadius: f.insideRadius !== undefined ? conv(f.insideRadius) : undefined,
       })),
+    }));
+
+    setRollingInput((prev) => ({
+      ...prev,
+      targetDiameter: conv(prev.targetDiameter),
+      smallEndDiameter: conv(prev.smallEndDiameter),
+      thickness: conv(prev.thickness),
+      length: conv(prev.length),
+      weldRootGap: conv(prev.weldRootGap),
+      topRollDiameter: conv(prev.topRollDiameter),
+      lowerRollCenterDist: conv(prev.lowerRollCenterDist),
+    }));
+
+    setShrinkStretchInput((prev) => ({
+      ...prev,
+      thickness: conv(prev.thickness),
+      flangeWidth: conv(prev.flangeWidth),
+      webHeight: conv(prev.webHeight),
+      insideRadius: conv(prev.insideRadius),
+      targetHeelRadius: conv(prev.targetHeelRadius),
+      secondaryHeelRadius: conv(prev.secondaryHeelRadius),
+      trimAllowancePerEnd: conv(prev.trimAllowancePerEnd),
+      jawBiteWidth: conv(prev.jawBiteWidth),
+      jawBiteDepth: conv(prev.jawBiteDepth),
+      jawThroatDepth: conv(prev.jawThroatDepth),
+    }));
+
+    setPanelFormingInput((prev) => ({
+      ...prev,
+      panelWidth: conv(prev.panelWidth),
+      panelLength: conv(prev.panelLength),
+      thickness: conv(prev.thickness),
+      beadWidth: conv(prev.beadWidth),
+      beadDepth: conv(prev.beadDepth),
+      beadPitch: conv(prev.beadPitch),
+      beadEdgeMargin: conv(prev.beadEdgeMargin),
+      beadEndSetback: conv(prev.beadEndSetback),
+      dimpleHoleDia: conv(prev.dimpleHoleDia),
+      dimpleDepth: conv(prev.dimpleDepth),
+      dimplePitchX: conv(prev.dimplePitchX),
+      dimplePitchY: conv(prev.dimplePitchY),
+      joggleDepth: conv(prev.joggleDepth),
+      joggleRampLength: conv(prev.joggleRampLength),
+      joggleLapWidth: conv(prev.joggleLapWidth),
+      joggleInsideRadius: conv(prev.joggleInsideRadius),
+      plugHolePitch: conv(prev.plugHolePitch),
+    }));
+
+    setBracketInput((prev) => ({
+      ...prev,
+      thickness: conv(prev.thickness),
+      insideBendRadius: conv(prev.insideBendRadius),
+      width: conv(prev.width),
+      height: conv(prev.height),
+      clevisInsideGap: conv(prev.clevisInsideGap),
+      baseLegLength: conv(prev.baseLegLength),
+      matingTubeOD: conv(prev.matingTubeOD),
+      secondaryTubeOD: conv(prev.secondaryTubeOD),
+      weldReliefNotch: conv(prev.weldReliefNotch),
+      scallopDepth: conv(prev.scallopDepth),
+      flangeLipWidth: conv(prev.flangeLipWidth),
+      boltHoleDia: conv(prev.boltHoleDia),
+      holeCenterHeight: conv(prev.holeCenterHeight),
+      holeSpacing: conv(prev.holeSpacing),
+      cornerRadius: conv(prev.cornerRadius),
+      lighteningHoleDia: conv(prev.lighteningHoleDia),
     }));
 
     setTubeInput((prev) => ({
@@ -608,6 +765,22 @@ export default function App() {
     () => calculateSheetBend(sheetInput, unit),
     [sheetInput, unit]
   );
+  const rollingResult = useMemo(
+    () => calculatePlateRoll(rollingInput, unit),
+    [rollingInput, unit]
+  );
+  const shrinkStretchResult = useMemo(
+    () => calculateShrinkStretch(shrinkStretchInput, unit),
+    [shrinkStretchInput, unit]
+  );
+  const panelFormingResult = useMemo(
+    () => calculatePanelForming(panelFormingInput, unit),
+    [panelFormingInput, unit]
+  );
+  const bracketResult = useMemo(
+    () => calculateBracketDesign(bracketInput, unit),
+    [bracketInput, unit]
+  );
   const tubeResult = useMemo(
     () => calculateTubeBend(tubeInput, unit),
     [tubeInput, unit]
@@ -633,6 +806,10 @@ export default function App() {
       activeTab,
       unit,
       sheetInput,
+      rollingInput,
+      shrinkStretchInput,
+      panelFormingInput,
+      bracketInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -645,6 +822,10 @@ export default function App() {
       activeTab,
       unit,
       sheetInput,
+      rollingInput,
+      shrinkStretchInput,
+      panelFormingInput,
+      bracketInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -681,6 +862,10 @@ export default function App() {
               activeTab,
               unit,
               sheetInput,
+              rollingInput,
+              shrinkStretchInput,
+              panelFormingInput,
+              bracketInput,
               tubeInput,
               jointInput,
               cageInput: nextCage,
@@ -709,6 +894,10 @@ export default function App() {
       activeTab,
       unit,
       sheetInput: JSON.parse(JSON.stringify(sheetInput)),
+      rollingInput: JSON.parse(JSON.stringify(rollingInput)),
+      shrinkStretchInput: JSON.parse(JSON.stringify(shrinkStretchInput)),
+      panelFormingInput: JSON.parse(JSON.stringify(panelFormingInput)),
+      bracketInput: JSON.parse(JSON.stringify(bracketInput)),
       tubeInput: JSON.parse(JSON.stringify(tubeInput)),
       jointInput: JSON.parse(JSON.stringify(jointInput)),
       cageInput: clonedCage,
@@ -732,6 +921,10 @@ export default function App() {
     const trimmed = name.trim() || `Project ${projects.length + 1}`;
     const now = new Date().toISOString();
     const nextSheet = createDefaultSheetInput(targetUnit);
+    const nextRolling = createDefaultPlateRollInput(targetUnit);
+    const nextShrinkStretch = createDefaultShrinkStretchInput(targetUnit);
+    const nextPanelForming = createDefaultPanelFormingInput(targetUnit);
+    const nextBracket = createDefaultBracketInput(targetUnit);
     const nextTube = createDefaultTubeInput(targetUnit);
     const nextJoint = createDefaultJointInput(targetUnit);
     const nextCage = createCageInputForTemplate(templateId, targetUnit, trimmed);
@@ -744,6 +937,10 @@ export default function App() {
       activeTab: 'cage',
       unit: targetUnit,
       sheetInput: nextSheet,
+      rollingInput: nextRolling,
+      shrinkStretchInput: nextShrinkStretch,
+      panelFormingInput: nextPanelForming,
+      bracketInput: nextBracket,
       tubeInput: nextTube,
       jointInput: nextJoint,
       cageInput: nextCage,
@@ -758,6 +955,10 @@ export default function App() {
               activeTab,
               unit,
               sheetInput,
+              rollingInput,
+              shrinkStretchInput,
+              panelFormingInput,
+              bracketInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -772,6 +973,10 @@ export default function App() {
     saveActiveProjectId(newProj.id);
     setUnit(targetUnit);
     setSheetInput(nextSheet);
+    setRollingInput(nextRolling);
+    setShrinkStretchInput(nextShrinkStretch);
+    setPanelFormingInput(nextPanelForming);
+    setBracketInput(nextBracket);
     setTubeInput(nextTube);
     setJointInput(nextJoint);
     setCageInput(nextCage);
@@ -792,6 +997,10 @@ export default function App() {
               activeTab,
               unit,
               sheetInput,
+              rollingInput,
+              shrinkStretchInput,
+              panelFormingInput,
+              bracketInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -807,6 +1016,14 @@ export default function App() {
     saveActiveProjectId(target.id);
     setUnit(target.unit);
     setSheetInput(target.sheetInput);
+    setRollingInput(target.rollingInput ?? createDefaultPlateRollInput(target.unit));
+    setShrinkStretchInput(
+      target.shrinkStretchInput ?? createDefaultShrinkStretchInput(target.unit)
+    );
+    setPanelFormingInput(
+      target.panelFormingInput ?? createDefaultPanelFormingInput(target.unit)
+    );
+    setBracketInput(target.bracketInput ?? createDefaultBracketInput(target.unit));
     setTubeInput(target.tubeInput);
     setJointInput(target.jointInput);
     setCageInput(normalizedCage);
@@ -829,6 +1046,22 @@ export default function App() {
       activeTab: source.activeTab,
       unit: source.unit,
       sheetInput: JSON.parse(JSON.stringify(source.sheetInput)),
+      rollingInput: JSON.parse(
+        JSON.stringify(source.rollingInput ?? createDefaultPlateRollInput(source.unit))
+      ),
+      shrinkStretchInput: JSON.parse(
+        JSON.stringify(
+          source.shrinkStretchInput ?? createDefaultShrinkStretchInput(source.unit)
+        )
+      ),
+      panelFormingInput: JSON.parse(
+        JSON.stringify(
+          source.panelFormingInput ?? createDefaultPanelFormingInput(source.unit)
+        )
+      ),
+      bracketInput: JSON.parse(
+        JSON.stringify(source.bracketInput ?? createDefaultBracketInput(source.unit))
+      ),
       tubeInput: JSON.parse(JSON.stringify(source.tubeInput)),
       jointInput: JSON.parse(JSON.stringify(source.jointInput)),
       cageInput: {
@@ -880,6 +1113,14 @@ export default function App() {
       saveActiveProjectId(fallback.id);
       setUnit(fallback.unit);
       setSheetInput(fallback.sheetInput);
+      setRollingInput(fallback.rollingInput ?? createDefaultPlateRollInput(fallback.unit));
+      setShrinkStretchInput(
+        fallback.shrinkStretchInput ?? createDefaultShrinkStretchInput(fallback.unit)
+      );
+      setPanelFormingInput(
+        fallback.panelFormingInput ?? createDefaultPanelFormingInput(fallback.unit)
+      );
+      setBracketInput(fallback.bracketInput ?? createDefaultBracketInput(fallback.unit));
       setTubeInput(fallback.tubeInput);
       setJointInput(fallback.jointInput);
       setCageInput(normalizedCage);
@@ -889,8 +1130,20 @@ export default function App() {
 
   const handleImportProject = (imported: SavedProjectRecord) => {
     const normalizedCage = normalizeSavedCageInput(imported.cageInput, imported.unit);
+    const normalizedRolling =
+      imported.rollingInput ?? createDefaultPlateRollInput(imported.unit);
+    const normalizedShrinkStretch =
+      imported.shrinkStretchInput ?? createDefaultShrinkStretchInput(imported.unit);
+    const normalizedPanelForming =
+      imported.panelFormingInput ?? createDefaultPanelFormingInput(imported.unit);
+    const normalizedBracket =
+      imported.bracketInput ?? createDefaultBracketInput(imported.unit);
     const normalizedImported: SavedProjectRecord = {
       ...imported,
+      rollingInput: normalizedRolling,
+      shrinkStretchInput: normalizedShrinkStretch,
+      panelFormingInput: normalizedPanelForming,
+      bracketInput: normalizedBracket,
       cageInput: normalizedCage,
     };
     setProjects((prev) => {
@@ -902,6 +1155,10 @@ export default function App() {
     saveActiveProjectId(normalizedImported.id);
     setUnit(normalizedImported.unit);
     setSheetInput(normalizedImported.sheetInput);
+    setRollingInput(normalizedRolling);
+    setShrinkStretchInput(normalizedShrinkStretch);
+    setPanelFormingInput(normalizedPanelForming);
+    setBracketInput(normalizedBracket);
     setTubeInput(normalizedImported.tubeInput);
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
@@ -949,6 +1206,50 @@ export default function App() {
             onChange={setSheetInput}
             result={sheetResult}
             onReset={() => setSheetInput(createDefaultSheetInput(unit))}
+          />
+        )}
+
+        {activeTab === 'rolling' && (
+          <PlateRollingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={rollingInput}
+            onChange={setRollingInput}
+            result={rollingResult}
+            onReset={() => setRollingInput(createDefaultPlateRollInput(unit))}
+          />
+        )}
+
+        {activeTab === 'shrink-stretch' && (
+          <ShrinkStretchWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={shrinkStretchInput}
+            onChange={setShrinkStretchInput}
+            result={shrinkStretchResult}
+            onReset={() => setShrinkStretchInput(createDefaultShrinkStretchInput(unit))}
+          />
+        )}
+
+        {activeTab === 'panel-forming' && (
+          <PanelFormingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={panelFormingInput}
+            onChange={setPanelFormingInput}
+            result={panelFormingResult}
+            onReset={() => setPanelFormingInput(createDefaultPanelFormingInput(unit))}
+          />
+        )}
+
+        {activeTab === 'brackets' && (
+          <BracketDesignWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={bracketInput}
+            onChange={setBracketInput}
+            result={bracketResult}
+            onReset={() => setBracketInput(createDefaultBracketInput(unit))}
           />
         )}
 
@@ -1005,6 +1306,22 @@ export default function App() {
             onApplyMaterialToSheet={(materialId) => {
               setSheetInput((prev) => ({ ...prev, materialId }));
               setActiveTab('sheet');
+            }}
+            onApplyMaterialToRolling={(materialId) => {
+              setRollingInput((prev) => ({ ...prev, materialId }));
+              setActiveTab('rolling');
+            }}
+            onApplyMaterialToShrinkStretch={(materialId) => {
+              setShrinkStretchInput((prev) => ({ ...prev, materialId }));
+              setActiveTab('shrink-stretch');
+            }}
+            onApplyMaterialToPanelForming={(materialId) => {
+              setPanelFormingInput((prev) => ({ ...prev, materialId }));
+              setActiveTab('panel-forming');
+            }}
+            onApplyMaterialToBracket={(materialId) => {
+              setBracketInput((prev) => ({ ...prev, materialId }));
+              setActiveTab('brackets');
             }}
             onApplyMaterialToTube={(materialId) => {
               setTubeInput((prev) => ({ ...prev, materialId }));
@@ -1063,6 +1380,19 @@ export default function App() {
             }}
           />
         )}
+        {activeTab === 'torque' && (
+          <TorqueSpecWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={torqueInput}
+            onChange={setTorqueInput}
+            onReset={() =>
+              setTorqueInput(
+                createDefaultTorqueInput(unit === 'in' ? 'imperial' : 'metric')
+              )
+            }
+          />
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-xs text-slate-500 no-print">
@@ -1081,6 +1411,14 @@ export default function App() {
         unit={unit}
         sheetInput={sheetInput}
         sheetResult={sheetResult}
+        rollingInput={rollingInput}
+        rollingResult={rollingResult}
+        shrinkStretchInput={shrinkStretchInput}
+        shrinkStretchResult={shrinkStretchResult}
+        panelFormingInput={panelFormingInput}
+        panelFormingResult={panelFormingResult}
+        bracketInput={bracketInput}
+        bracketResult={bracketResult}
         tubeInput={tubeInput}
         tubeResult={tubeResult}
         jointInput={jointInput}

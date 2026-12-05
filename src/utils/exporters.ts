@@ -1,23 +1,47 @@
 import {
+  BracketDesignInput,
+  BracketDesignResult,
   CageAssemblyInput,
   CageAssemblyResult,
+  FastenerMatrixRow,
+  FastenerTorqueInput,
+  FastenerTorqueResult,
   JointProfileInput,
   JointProfileResult,
+  PanelFormingInput,
+  PanelFormingResult,
+  PlateRollInput,
+  PlateRollResult,
   SheetBendInput,
   SheetBendResult,
+  ShrinkStretchInput,
+  ShrinkStretchResult,
   TubeBendResult,
   UnitSystem,
 } from '../types/engineering';
 import {
+  exportBracketCAD,
   exportCageCAD,
   exportJointCAD,
+  exportPanelFormingCAD,
+  exportRollingCAD,
   exportSheetCAD,
+  exportShrinkStretchCAD,
   exportTubeCAD,
 } from './cadExporter';
 import { buildStepIsometricSvgString } from './cageStepDiagram';
 import { convertMassFromKg, formatMass, massUnitLabel } from './units';
 
-export { exportCageCAD, exportJointCAD, exportSheetCAD, exportTubeCAD };
+export {
+  exportBracketCAD,
+  exportCageCAD,
+  exportJointCAD,
+  exportPanelFormingCAD,
+  exportRollingCAD,
+  exportSheetCAD,
+  exportShrinkStretchCAD,
+  exportTubeCAD,
+};
 export type { CadDimension, CadFormat } from './cadExporter';
 export {
   buildSuspensionPartsList,
@@ -688,4 +712,959 @@ export function exportCageWorkbookHTML(
     'text/html;charset=utf-8'
   );
 }
+
+/**
+ * Build physical-scale 1:1 Flat Material Template SVG markup for Metal Rolling.
+ */
+function buildRollingFlatTemplateSvgMarkup(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem
+): { svg: string; blankW: number; blankH: number } {
+  const margin = unit === 'in' ? 0.5 : 14;
+  const calSize = unit === 'in' ? 1.0 : 25;
+  const blankW = result.blankWidth;
+  const blankH = result.blankHeight;
+  const footerH = unit === 'in' ? 1.45 : 38;
+  const svgW = Math.max(blankW, calSize * 3.5) + margin * 2;
+  const svgH = blankH + margin * 2 + footerH;
+  const unitAttr = unit === 'in' ? 'in' : 'mm';
+  const strokeMain = unit === 'in' ? 0.02 : 0.45;
+  const strokeDash = unit === 'in' ? 0.013 : 0.3;
+  const strokeThin = unit === 'in' ? 0.01 : 0.22;
+  const fontSize = unit === 'in' ? 0.14 : 3.6;
+  const smallFont = unit === 'in' ? 0.11 : 2.9;
+
+  let bodySvg = '';
+  if (input.profileType === 'cone' && result.coneLayout) {
+    const cone = result.coneLayout;
+    const pts = input.includePrebendTrim && cone.trimPts ? cone.trimPts : cone.flatPts;
+    let minX = Infinity;
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+    }
+    const offX = margin - minX;
+    const toSvg = (p: { x: number; y: number }) =>
+      `${(p.x + offX).toFixed(3)},${(margin + blankH - p.y).toFixed(3)}`;
+
+    // Bounding stock rectangle
+    bodySvg += `<rect x="${margin}" y="${margin}" width="${blankW.toFixed(3)}" height="${blankH.toFixed(3)}" fill="none" stroke="#cbd5e1" stroke-width="${strokeThin}" stroke-dasharray="${unit === 'in' ? '0.12,0.08' : '3,2'}"/>`;
+
+    // Main cut polygon
+    bodySvg += `<polygon points="${pts.map(toSvg).join(' ')}" fill="#eff6ff" fill-opacity="0.35" stroke="#0f172a" stroke-width="${strokeMain}"/>`;
+
+    // Net trim target polygon when sacrificial pre-bend tabs are enabled
+    if (input.includePrebendTrim && cone.trimPts) {
+      bodySvg += `<polygon points="${cone.flatPts.map(toSvg).join(' ')}" fill="none" stroke="#d97706" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.1,0.06' : '3,2'}"/>`;
+    }
+
+    // Radial roll guide scribes across net fan (25%, 50%, 75%)
+    const halfCount = Math.floor(cone.flatPts.length / 2);
+    if (halfCount > 4) {
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const iOuter = Math.round(frac * (halfCount - 1));
+        const iInner = cone.flatPts.length - 1 - iOuter;
+        const pOut = cone.flatPts[iOuter];
+        const pIn = cone.flatPts[iInner];
+        if (pOut && pIn) {
+          const x1 = pIn.x + offX;
+          const y1 = margin + blankH - pIn.y;
+          const x2 = pOut.x + offX;
+          const y2 = margin + blankH - pOut.y;
+          bodySvg += `<line x1="${x1.toFixed(3)}" y1="${y1.toFixed(3)}" x2="${x2.toFixed(3)}" y2="${y2.toFixed(3)}" stroke="#2563eb" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.1,0.06' : '3,2'}"/>`;
+        }
+      }
+    }
+  } else {
+    const cutW = result.cutWidthWithTrim;
+    const trimOff = input.includePrebendTrim ? result.flatSpotPerEdge : 0;
+    const scribes = [0.25, 0.5, 0.75]
+      .map((f) => {
+        const sx = margin + trimOff + result.targetNeutralArcLength * f;
+        const deg = Math.round((input.profileType === 'cylinder' ? 360 : input.sweepAngleDeg) * f);
+        return `
+          <line x1="${sx.toFixed(3)}" y1="${margin}" x2="${sx.toFixed(3)}" y2="${(margin + blankH).toFixed(3)}" stroke="#2563eb" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.1,0.06' : '3,2'}"/>
+          <text x="${sx.toFixed(3)}" y="${(margin - smallFont * 0.45).toFixed(3)}" font-family="monospace" font-size="${smallFont}" text-anchor="middle" fill="#1d4ed8">${deg}°</text>
+        `;
+      })
+      .join('\n');
+    const trimLines = input.includePrebendTrim
+      ? `<line x1="${(margin + trimOff).toFixed(3)}" y1="${margin}" x2="${(margin + trimOff).toFixed(3)}" y2="${(margin + blankH).toFixed(3)}" stroke="#d97706" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.08,0.06' : '2.5,1.5'}"/>
+         <line x1="${(margin + cutW - trimOff).toFixed(3)}" y1="${margin}" x2="${(margin + cutW - trimOff).toFixed(3)}" y2="${(margin + blankH).toFixed(3)}" stroke="#d97706" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.08,0.06' : '2.5,1.5'}"/>`
+      : '';
+    bodySvg = `
+      ${scribes}
+      ${trimLines}
+      <rect x="${margin}" y="${margin}" width="${cutW.toFixed(3)}" height="${blankH.toFixed(3)}" fill="#eff6ff" fill-opacity="0.3" stroke="#0f172a" stroke-width="${strokeMain}"/>
+    `;
+  }
+
+  const calY = margin + blankH + (unit === 'in' ? 0.25 : 7);
+  const coneSummary =
+    input.profileType === 'cone' && result.coneLayout
+      ? ` | Cone R1=${result.coneLayout.neutralR1.toFixed(2)} R2=${result.coneLayout.neutralR2.toFixed(2)} Sector=${result.coneLayout.sectorAngleDeg.toFixed(1)}° Chord=${result.coneLayout.chordWidth.toFixed(2)}`
+      : '';
+
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${svgW.toFixed(3)}${unitAttr}" height="${svgH.toFixed(3)}${unitAttr}" viewBox="0 0 ${svgW.toFixed(3)} ${svgH.toFixed(3)}">
+  <rect x="0" y="0" width="${svgW.toFixed(3)}" height="${svgH.toFixed(3)}" fill="#ffffff"/>
+  ${bodySvg}
+  <rect x="${margin}" y="${calY.toFixed(3)}" width="${calSize}" height="${calSize}" fill="none" stroke="#2563eb" stroke-width="${strokeThin}"/>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.42).toFixed(3)}" font-family="monospace" font-size="${fontSize}" font-weight="bold" fill="#0f172a">
+    1:1 CHECK ${calSize}${unit} × ${calSize}${unit} | Blank: ${blankW.toFixed(2)} × ${blankH.toFixed(2)} ${unit}
+  </text>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.85).toFixed(3)}" font-family="monospace" font-size="${smallFont}" fill="#334155">
+    T=${input.thickness}${unit} | OD=${result.majorOD.toFixed(2)}${input.profileType === 'cone' ? `->${result.minorOD.toFixed(2)}` : ''}${unit} | K=${result.effectiveKFactor.toFixed(3)} | Over-Roll ID=${result.overRollTargetID.toFixed(2)}${unit}${coneSummary}
+  </text>
+</svg>`;
+
+  return { svg, blankW, blankH };
+}
+
+/**
+ * Export Metal Rolling 1:1 Flat Blank Pattern as SVG (Rectangular blank or Conical fan).
+ */
+export function exportRollingFlatSVG(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildRollingFlatTemplateSvgMarkup(input, result, unit);
+  triggerDownload(
+    `rolled-${input.profileType}-flat-template.svg`,
+    svg,
+    'image/svg+xml;charset=utf-8'
+  );
+}
+
+/**
+ * Export a printable 1:1 HTML/PDF Flat Material Template & Rolling Setup Sheet.
+ */
+export function exportRollingTemplateHTML(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem
+) {
+  const { svg, blankW, blankH } = buildRollingFlatTemplateSvgMarkup(input, result, unit);
+  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
+  const titleLabel =
+    input.profileType === 'cone'
+      ? `Conical Reducer (${result.majorOD.toFixed(1)} → ${result.minorOD.toFixed(1)} ${unit})`
+      : input.profileType === 'cylinder'
+        ? `Rolled Tube (${result.majorOD.toFixed(1)} ${unit} OD × ${input.length.toFixed(1)} ${unit})`
+        : `Rolled ${input.sweepAngleDeg}° Arc Shell (${result.majorOD.toFixed(1)} ${unit} OD)`;
+
+  const coneBlock =
+    input.profileType === 'cone' && result.coneLayout
+      ? `<div style="margin-top:10px;padding:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:6px;font-family:monospace;font-size:12px;">
+          <strong>CONICAL TRAMMEL LAYOUT:</strong>
+          Inner Arc R1 = ${result.coneLayout.neutralR1.toFixed(2)} ${unit} ·
+          Outer Arc R2 = ${result.coneLayout.neutralR2.toFixed(2)} ${unit} ·
+          Slant S = ${result.coneLayout.slantHeight.toFixed(2)} ${unit} ·
+          Included Angle θ = ${result.coneLayout.sectorAngleDeg.toFixed(2)}° ·
+          Chord = ${result.coneLayout.chordWidth.toFixed(2)} ${unit}
+        </div>`
+      : '';
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet 1:1 Flat Template — ${titleLabel}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
+    .sheet { max-width: 1100px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
+    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
+    .template-wrap svg { display:block; max-width:100%; height:auto; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+      .template-wrap { border:none; padding:0; overflow:visible; }
+      .template-wrap svg { max-width:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">
+        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
+      </div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Flat Material Template — ${titleLabel}</h1>
+    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
+      Shear Blank: ${blankW.toFixed(2)} × ${blankH.toFixed(2)} ${unit} ·
+      Plate T: ${input.thickness.toFixed(2)} ${unit} ·
+      Net Arc: ${result.targetNeutralArcLength.toFixed(2)} ${unit} ·
+      K-Factor: ${result.effectiveKFactor.toFixed(3)} ·
+      Over-Roll Target ID: ${result.overRollTargetID.toFixed(2)} ${unit} ·
+      Roll Force: ${result.requiredBendingForceKN.toFixed(1)} kN
+    </div>
+    ${coneBlock}
+    <div class="template-wrap">
+      ${inlineSvg}
+    </div>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `rolled-${input.profileType}-1to1-template.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+/**
+ * Export Plate & Sheet Rolling Job Setup Sheet CSV.
+ */
+export function exportRollingCSV(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem
+) {
+  const rows: string[] = [
+    `FormMet Plate & Sheet Rolling Job Sheet (${unit})`,
+    `Profile_Type,${input.profileType}`,
+    `Diameter_Reference,${input.diameterRef.toUpperCase()}`,
+    `Plate_Thickness_${unit},${input.thickness.toFixed(3)}`,
+    `Tube_or_Cone_Length_${unit},${input.length.toFixed(2)}`,
+    `Major_OD_${unit},${result.majorOD.toFixed(3)}`,
+    `Major_ID_${unit},${result.majorID.toFixed(3)}`,
+    `Major_Neutral_Dia_${unit},${result.majorNeutralD.toFixed(3)}`,
+    ...(input.profileType === 'cone'
+      ? [
+          `Minor_OD_${unit},${result.minorOD.toFixed(3)}`,
+          `Minor_ID_${unit},${result.minorID.toFixed(3)}`,
+          `Cone_Slant_Height_${unit},${(result.coneLayout?.slantHeight ?? 0).toFixed(3)}`,
+          `Cone_Inner_Radius_R1_${unit},${(result.coneLayout?.neutralR1 ?? 0).toFixed(3)}`,
+          `Cone_Outer_Radius_R2_${unit},${(result.coneLayout?.neutralR2 ?? 0).toFixed(3)}`,
+          `Cone_Flat_Sector_Angle_Deg,${(result.coneLayout?.sectorAngleDeg ?? 0).toFixed(2)}`,
+        ]
+      : []),
+    `Sweep_Angle_Deg,${input.profileType === 'cylinder' ? 360 : input.sweepAngleDeg}`,
+    `Weld_Root_Gap_${unit},${input.weldRootGap.toFixed(3)}`,
+    `Effective_K_Factor,${result.effectiveKFactor.toFixed(3)}`,
+    `Net_Neutral_Arc_Length_${unit},${result.targetNeutralArcLength.toFixed(3)}`,
+    `Flat_Blank_Shear_Width_${unit},${result.blankWidth.toFixed(3)}`,
+    `Flat_Blank_Shear_Height_${unit},${result.blankHeight.toFixed(3)}`,
+    `Prebend_Flat_Per_Edge_${unit},${result.flatSpotPerEdge.toFixed(3)}`,
+    `Prebend_Trim_Included,${input.includePrebendTrim ? 'YES' : 'NO'}`,
+    `Over_Roll_Target_OD_${unit},${result.overRollTargetOD.toFixed(3)}`,
+    `Over_Roll_Target_ID_${unit},${result.overRollTargetID.toFixed(3)}`,
+    `Springback_Recovery_Deg,${result.springbackAngleDeg.toFixed(2)}`,
+    `Required_Roll_Force_kN,${result.requiredBendingForceKN.toFixed(2)}`,
+    `Required_Roll_Torque_Nm,${result.requiredTorqueNm.toFixed(1)}`,
+    `Blank_Mass_${massUnitLabel(unit)},${convertMassFromKg(result.partMassKg, unit).toFixed(3)}`,
+  ];
+
+  triggerDownload(
+    `plate-rolling-setup-${input.profileType}.csv`,
+    rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+/**
+ * Build physical-scale 1:1 Pre-Bend Flat Strip + Formed Curve Verification SVG markup for Jaw Shrinker/Stretcher.
+ */
+function buildShrinkStretchSvgMarkup(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem
+): { svg: string } {
+  const margin = unit === 'in' ? 0.5 : 14;
+  const calSize = unit === 'in' ? 1.0 : 25;
+  const gapY = unit === 'in' ? 0.75 : 20;
+  const stripW = result.flatStripCutLength;
+  const stripH = result.flatStripWidth;
+  const sweepW = result.formedBoundingWidth;
+  const sweepH = result.formedBoundingHeight;
+  const footerH = unit === 'in' ? 1.45 : 38;
+
+  const contentW = Math.max(stripW, sweepW, calSize * 4);
+  const svgW = contentW + margin * 2;
+  const svgH = margin * 2 + stripH + gapY + sweepH + footerH;
+
+  const unitAttr = unit === 'in' ? 'in' : 'mm';
+  const strokeMain = unit === 'in' ? 0.02 : 0.45;
+  const strokeDash = unit === 'in' ? 0.013 : 0.3;
+  const strokeThin = unit === 'in' ? 0.01 : 0.22;
+  const fontSize = unit === 'in' ? 0.14 : 3.6;
+  const smallFont = unit === 'in' ? 0.11 : 2.8;
+
+  const trim = input.trimAllowancePerEnd;
+  const bendLines = result.bendLineOffsets
+    .map((yOff) => {
+      const y = margin + stripH - yOff;
+      return `<line x1="${margin}" y1="${y.toFixed(3)}" x2="${(margin + stripW).toFixed(3)}" y2="${y.toFixed(3)}" stroke="#2563eb" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.12,0.06' : '3,2'}"/>`;
+    })
+    .join('\n');
+
+  const trimLines =
+    trim > 0
+      ? `<line x1="${(margin + trim).toFixed(3)}" y1="${margin}" x2="${(margin + trim).toFixed(3)}" y2="${(margin + stripH).toFixed(3)}" stroke="#d97706" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.08,0.05' : '2,1.5'}"/>
+         <line x1="${(margin + stripW - trim).toFixed(3)}" y1="${margin}" x2="${(margin + stripW - trim).toFixed(3)}" y2="${(margin + stripH).toFixed(3)}" stroke="#d97706" stroke-width="${strokeDash}" stroke-dasharray="${unit === 'in' ? '0.08,0.05' : '2,1.5'}"/>`
+      : '';
+
+  const tickH = Math.min(stripH * 0.35, input.jawBiteDepth);
+  const hitTicks = result.hitMarkPositions
+    .map((m) => {
+      const x = margin + m.x;
+      const yBot = margin + stripH;
+      const color = m.action === 'shrink' ? '#dc2626' : '#059669';
+      return `<line x1="${x.toFixed(3)}" y1="${(yBot - tickH).toFixed(3)}" x2="${x.toFixed(3)}" y2="${yBot.toFixed(3)}" stroke="${color}" stroke-width="${strokeThin}"/>`;
+    })
+    .join('\n');
+
+  // 1:1 Formed Curve Verification Arch below strip
+  const sweepTop = margin + stripH + gapY;
+  const toSweepSvg = (p: { x: number; y: number }) =>
+    `${(margin + p.x).toFixed(3)},${(sweepTop + sweepH - p.y).toFixed(3)}`;
+  const sweepPoly = [...result.formedHeelPts, ...result.formedEdgePts.slice().reverse()]
+    .map(toSweepSvg)
+    .join(' ');
+  const heelPath = result.formedHeelPts
+    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${toSweepSvg(p)}`)
+    .join(' ');
+
+  const calY = sweepTop + sweepH + (unit === 'in' ? 0.3 : 8);
+
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${svgW.toFixed(3)}${unitAttr}" height="${svgH.toFixed(3)}${unitAttr}" viewBox="0 0 ${svgW.toFixed(3)} ${svgH.toFixed(3)}">
+  <rect x="0" y="0" width="${svgW.toFixed(3)}" height="${svgH.toFixed(3)}" fill="#ffffff"/>
+  <text x="${margin}" y="${(margin - smallFont * 0.6).toFixed(3)}" font-family="monospace" font-size="${smallFont}" fill="#0f172a">
+    1. PRE-BEND FLAT STRIP (${stripW.toFixed(2)} x ${stripH.toFixed(2)} ${unit}) — Red=Shrink / Green=Stretch Bite Marks (${result.hitPitch.toFixed(1)}${unit} pitch)
+  </text>
+  <rect x="${margin}" y="${margin}" width="${stripW.toFixed(3)}" height="${stripH.toFixed(3)}" fill="#f8fafc" stroke="#0f172a" stroke-width="${strokeMain}"/>
+  ${bendLines}
+  ${trimLines}
+  ${hitTicks}
+
+  <text x="${margin}" y="${(sweepTop - smallFont * 0.6).toFixed(3)}" font-family="monospace" font-size="${smallFont}" fill="#0f172a">
+    2. 1:1 FORMED SWEEP CHECK ARCH (Heel R=${result.primaryZone.heelRadius.toFixed(1)}${unit} | Sweep ${input.sweepAngleDeg}° | Chord ${result.formedChordLength.toFixed(1)}${unit})
+  </text>
+  <polygon points="${sweepPoly}" fill="#dbeafe" fill-opacity="0.45" stroke="#0f172a" stroke-width="${strokeMain}" stroke-linejoin="round"/>
+  <path d="${heelPath}" fill="none" stroke="#2563eb" stroke-width="${strokeMain * 1.15}"/>
+
+  <rect x="${margin}" y="${calY.toFixed(3)}" width="${calSize}" height="${calSize}" fill="none" stroke="#2563eb" stroke-width="${strokeThin}"/>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.42).toFixed(3)}" font-family="monospace" font-size="${fontSize}" font-weight="bold" fill="#0f172a">
+    1:1 CHECK ${calSize}${unit} × ${calSize}${unit} | Mode: ${input.mode.toUpperCase()} (${input.sectionType.toUpperCase()})
+  </text>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.85).toFixed(3)}" font-family="monospace" font-size="${smallFont}" fill="#334155">
+    T=${input.thickness}${unit} | Flange=${input.flangeWidth}${unit} | Web=${input.webHeight}${unit} | Edge ΔL=${result.totalEdgeDeltaLength.toFixed(2)}${unit} (${result.maxAbsEdgeStrainPct.toFixed(1)}%) | ${result.recommendedPasses} Passes (~${result.totalEstimatedHits} Jaw Hits)
+  </text>
+</svg>`;
+
+  return { svg };
+}
+
+export function exportShrinkStretchFlatSVG(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildShrinkStretchSvgMarkup(input, result, unit);
+  triggerDownload(
+    `shrink-stretch-${input.mode}-1to1-template.svg`,
+    svg,
+    'image/svg+xml;charset=utf-8'
+  );
+}
+
+export function exportShrinkStretchTemplateHTML(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildShrinkStretchSvgMarkup(input, result, unit);
+  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
+  const modeTitle =
+    input.mode === 's-curve'
+      ? `S-Curve Reverse (${result.primaryZone.heelRadius.toFixed(0)}/${result.secondaryZone?.heelRadius.toFixed(0) ?? ''} ${unit})`
+      : `${input.mode === 'shrink' ? 'Shrink' : 'Stretch'} Flange (R${result.primaryZone.heelRadius.toFixed(0)} ${unit} × ${input.sweepAngleDeg}°)`;
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet 1:1 Shrinker/Stretcher Template — ${modeTitle}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
+    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
+    .template-wrap svg { display:block; max-width:100%; height:auto; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+      .template-wrap { border:none; padding:0; overflow:visible; }
+      .template-wrap svg { max-width:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">
+        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
+      </div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Shrinker / Stretcher Template — ${modeTitle}</h1>
+    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
+      Pre-Bend Flat Strip: ${result.flatStripCutLength.toFixed(2)} × ${result.flatStripWidth.toFixed(2)} ${unit} ·
+      T: ${input.thickness.toFixed(2)} ${unit} ·
+      Edge ΔL: ${result.totalEdgeDeltaLength.toFixed(2)} ${unit} (${result.maxAbsEdgeStrainPct.toFixed(1)}%) ·
+      Over-Curve Target R: ${result.primaryZone.overCurveHeelRadius.toFixed(1)} ${unit} ·
+      Passes: ${result.recommendedPasses} (~${result.totalEstimatedHits} jaw bites @ ${result.hitPitch.toFixed(1)} ${unit})
+    </div>
+    <div class="template-wrap">
+      ${inlineSvg}
+    </div>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `shrink-stretch-${input.mode}-1to1-template.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportShrinkStretchCSV(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem
+) {
+  const rows: string[] = [
+    `FormMet Jaw Shrinker & Stretcher Setup Sheet (${unit})`,
+    `Forming_Mode,${input.mode}`,
+    `Section_Profile,${input.sectionType}`,
+    `Sheet_Thickness_${unit},${input.thickness.toFixed(3)}`,
+    `Horizontal_Flange_Width_${unit},${input.flangeWidth.toFixed(2)}`,
+    `Standing_Web_Height_${unit},${input.webHeight.toFixed(2)}`,
+    `Brake_Inside_Radius_${unit},${input.insideRadius.toFixed(3)}`,
+    `K_Factor,${result.effectiveKFactor.toFixed(3)}`,
+    `PreBend_Flat_Strip_Width_${unit},${result.flatStripWidth.toFixed(3)}`,
+    `PreBend_Flat_Strip_Cut_Length_${unit},${result.flatStripCutLength.toFixed(3)}`,
+    `Trim_Allowance_Per_End_${unit},${input.trimAllowancePerEnd.toFixed(2)}`,
+    `Primary_Heel_Radius_${unit},${result.primaryZone.heelRadius.toFixed(2)}`,
+    `Primary_Edge_Radius_${unit},${result.primaryZone.edgeRadius.toFixed(2)}`,
+    `Primary_Sweep_Deg,${result.primaryZone.sweepAngleDeg.toFixed(1)}`,
+    `Primary_Edge_Delta_${unit},${result.primaryZone.edgeDeltaLength.toFixed(3)}`,
+    `Primary_Edge_Strain_Pct,${result.primaryZone.edgeStrainPct.toFixed(2)}`,
+    `Over_Curve_Target_Radius_${unit},${result.primaryZone.overCurveHeelRadius.toFixed(2)}`,
+    ...(result.secondaryZone
+      ? [
+          `Secondary_Heel_Radius_${unit},${result.secondaryZone.heelRadius.toFixed(2)}`,
+          `Secondary_Sweep_Deg,${result.secondaryZone.sweepAngleDeg.toFixed(1)}`,
+          `Secondary_Edge_Delta_${unit},${result.secondaryZone.edgeDeltaLength.toFixed(3)}`,
+          `Secondary_Edge_Strain_Pct,${result.secondaryZone.edgeStrainPct.toFixed(2)}`,
+        ]
+      : []),
+    `Formed_Chord_${unit},${result.formedChordLength.toFixed(2)}`,
+    `Formed_Sagitta_${unit},${result.formedSagitta.toFixed(2)}`,
+    `Recommended_Passes,${result.recommendedPasses}`,
+    `Estimated_Jaw_Hits,${result.totalEstimatedHits}`,
+    `Jaw_Step_Pitch_${unit},${result.hitPitch.toFixed(2)}`,
+    `Estimated_Jaw_Force_kN,${result.estimatedJawForceKN.toFixed(2)}`,
+    `Blank_Mass_${massUnitLabel(unit)},${convertMassFromKg(result.partMassKg, unit).toFixed(3)}`,
+  ];
+
+  triggerDownload(
+    `shrink-stretch-setup-${input.mode}.csv`,
+    rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+// ============================================================================
+// PANEL FORMING (BEAD ROLL / DIMPLE DIE / JOGGLE) EXPORTERS
+// ============================================================================
+
+function buildPanelFormingSvgMarkup(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem
+): { svg: string } {
+  const w = Math.max(10, result.cutWidth);
+  const l = Math.max(10, result.cutLength);
+  const margin = unit === 'in' ? 0.5 : 14;
+  const calSize = unit === 'in' ? 1.0 : 25.0;
+  const headerH = unit === 'in' ? 0.45 : 12;
+  const calGap = unit === 'in' ? 0.45 : 12;
+  const svgW = Math.max(w, unit === 'in' ? 6.5 : 180) + margin * 2;
+  const svgH = margin * 2 + headerH + l + calGap + calSize + (unit === 'in' ? 0.4 : 10);
+  const unitAttr = unit === 'in' ? 'in' : 'mm';
+  const strokeMain = unit === 'in' ? 0.025 : 0.65;
+  const strokeThin = unit === 'in' ? 0.015 : 0.4;
+  const fontSize = unit === 'in' ? 0.16 : 4.2;
+  const smallFont = unit === 'in' ? 0.12 : 3.2;
+
+  const topY = margin + headerH;
+  let innerFeatures = '';
+
+  if (input.mode === 'bead-roll') {
+    const scaleX = w / Math.max(1e-6, result.finishedWidth);
+    innerFeatures = result.beads
+      .map((b) => {
+        const cx = margin + b.centerX * scaleX;
+        const hw = input.beadWidth * 0.5;
+        const y1 = topY + b.startY;
+        const y2 = topY + b.endY;
+        return `<rect x="${(cx - hw).toFixed(3)}" y="${y1.toFixed(3)}" width="${(hw * 2).toFixed(3)}" height="${(y2 - y1).toFixed(3)}" fill="#bae6fd" fill-opacity="0.45" stroke="#0284c7" stroke-width="${strokeThin}"/>
+                <line x1="${cx.toFixed(3)}" y1="${y1.toFixed(3)}" x2="${cx.toFixed(3)}" y2="${y2.toFixed(3)}" stroke="#1d4ed8" stroke-width="${strokeMain}" stroke-dasharray="${unit === 'in' ? '0.16,0.08' : '4,2'}"/>`;
+      })
+      .join('\n');
+  } else if (input.mode === 'dimple-die') {
+    innerFeatures = result.dimples
+      .map((d) => {
+        const cx = margin + d.x;
+        const cy = topY + d.y;
+        const cr = d.pilotDia * 0.25;
+        return `<circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${(d.bellDia * 0.5).toFixed(3)}" fill="#dbeafe" fill-opacity="0.35" stroke="#2563eb" stroke-width="${strokeThin}" stroke-dasharray="${unit === 'in' ? '0.12,0.06' : '3,1.5'}"/>
+                <circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${(d.pilotDia * 0.5).toFixed(3)}" fill="#ffffff" stroke="#0f172a" stroke-width="${strokeMain}"/>
+                <line x1="${(cx - cr).toFixed(3)}" y1="${cy.toFixed(3)}" x2="${(cx + cr).toFixed(3)}" y2="${cy.toFixed(3)}" stroke="#dc2626" stroke-width="${strokeThin}"/>
+                <line x1="${cx.toFixed(3)}" y1="${(cy - cr).toFixed(3)}" x2="${cx.toFixed(3)}" y2="${(cy + cr).toFixed(3)}" stroke="#dc2626" stroke-width="${strokeThin}"/>`;
+      })
+      .join('\n');
+  } else {
+    const x1 = margin + input.joggleLapWidth;
+    const x2 = x1 + input.joggleRampLength + result.joggleExtraStrip;
+    const stepLines = `<line x1="${x1.toFixed(3)}" y1="${topY}" x2="${x1.toFixed(3)}" y2="${(topY + l).toFixed(3)}" stroke="#2563eb" stroke-width="${strokeMain}" stroke-dasharray="${unit === 'in' ? '0.16,0.08' : '4,2'}"/>
+      <line x1="${x2.toFixed(3)}" y1="${topY}" x2="${x2.toFixed(3)}" y2="${(topY + l).toFixed(3)}" stroke="#2563eb" stroke-width="${strokeMain}" stroke-dasharray="${unit === 'in' ? '0.16,0.08' : '4,2'}"/>`;
+    const plugs = result.plugHoles
+      .map(
+        (p) =>
+          `<circle cx="${(margin + p.x).toFixed(3)}" cy="${(topY + p.y).toFixed(3)}" r="${(p.dia * 0.5).toFixed(3)}" fill="#ffffff" stroke="#dc2626" stroke-width="${strokeMain}"/>`
+      )
+      .join('\n');
+    innerFeatures = stepLines + '\n' + plugs;
+  }
+
+  const calY = topY + l + calGap;
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${svgW.toFixed(3)}${unitAttr}" height="${svgH.toFixed(3)}${unitAttr}" viewBox="0 0 ${svgW.toFixed(3)} ${svgH.toFixed(3)}">
+  <rect x="0" y="0" width="${svgW.toFixed(3)}" height="${svgH.toFixed(3)}" fill="#ffffff"/>
+  <text x="${margin}" y="${(margin + fontSize).toFixed(3)}" font-family="monospace" font-size="${fontSize}" font-weight="bold" fill="#0f172a">
+    PANEL BLANK (${input.mode.toUpperCase()}): ${w.toFixed(2)} x ${l.toFixed(2)} ${unit} | T=${input.thickness.toFixed(2)}${unit}
+  </text>
+  <rect x="${margin}" y="${topY.toFixed(3)}" width="${w.toFixed(3)}" height="${l.toFixed(3)}" fill="#f8fafc" stroke="#0f172a" stroke-width="${strokeMain}"/>
+  ${innerFeatures}
+  <rect x="${margin}" y="${calY.toFixed(3)}" width="${calSize}" height="${calSize}" fill="none" stroke="#2563eb" stroke-width="${strokeThin}"/>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.48).toFixed(3)}" font-family="monospace" font-size="${smallFont}" font-weight="bold" fill="#0f172a">
+    1:1 SCALE CHECK (${calSize}${unit} x ${calSize}${unit}) | Finished: ${result.finishedWidth.toFixed(1)} x ${result.finishedLength.toFixed(1)} ${unit}
+  </text>
+</svg>`;
+  return { svg };
+}
+
+export function exportPanelFormingFlatSVG(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildPanelFormingSvgMarkup(input, result, unit);
+  triggerDownload(
+    `panel-${input.mode}-1to1-template.svg`,
+    svg,
+    'image/svg+xml;charset=utf-8'
+  );
+}
+
+export function exportPanelFormingTemplateHTML(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildPanelFormingSvgMarkup(input, result, unit);
+  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet 1:1 Panel Forming Template — ${input.mode}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
+    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
+    .template-wrap svg { display:block; max-width:100%; height:auto; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+      .template-wrap { border:none; padding:0; overflow:visible; }
+      .template-wrap svg { max-width:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">
+        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
+      </div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Panel Forming Template (${input.mode.toUpperCase()})</h1>
+    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
+      Pre-Form Shear Blank: ${result.cutWidth.toFixed(2)} × ${result.cutLength.toFixed(2)} ${unit} ·
+      Finished Target: ${result.finishedWidth.toFixed(2)} × ${result.finishedLength.toFixed(2)} ${unit} ·
+      Thickness: ${input.thickness.toFixed(2)} ${unit} ·
+      Mass: ${formatMass(result.partMassKg, unit, 2)}
+    </div>
+    <div class="template-wrap">${inlineSvg}</div>
+  </div>
+</body>
+</html>`;
+  triggerDownload(
+    `panel-${input.mode}-1to1-template.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportPanelFormingCSV(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem
+) {
+  const rows = [
+    `FormMet Panel Forming Setup Sheet (${unit})`,
+    `Mode,${input.mode}`,
+    `Thickness_${unit},${input.thickness.toFixed(3)}`,
+    `PreForm_Shear_Width_${unit},${result.cutWidth.toFixed(3)}`,
+    `PreForm_Shear_Length_${unit},${result.cutLength.toFixed(3)}`,
+    `Finished_Width_${unit},${result.finishedWidth.toFixed(3)}`,
+    `Finished_Length_${unit},${result.finishedLength.toFixed(3)}`,
+    `Width_Allowance_${unit},${result.widthAllowance.toFixed(3)}`,
+    `Bead_Stiffness_Gain_x,${result.stiffnessMultiplier.toFixed(2)}`,
+    `Equivalent_Flat_Thickness_${unit},${result.equivalentFlatThickness.toFixed(3)}`,
+    `Dimple_Bell_OD_${unit},${result.dimpleBellDia.toFixed(3)}`,
+    `Dimple_Hoop_Strain_Pct,${result.dimpleHoopStrainPct.toFixed(1)}`,
+    `Dimple_Press_Tons_US,${result.dimplePressTons.toFixed(2)}`,
+    `Joggle_Step_Angle_Deg,${result.joggleStepAngleDeg.toFixed(1)}`,
+    `Plug_Weld_Hole_Dia_${unit},${result.plugHoleDia.toFixed(2)}`,
+    `Part_Mass_${massUnitLabel(unit)},${convertMassFromKg(result.partMassKg, unit).toFixed(3)}`,
+  ];
+  triggerDownload(
+    `panel-forming-${input.mode}.csv`,
+    rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+// ============================================================================
+// BRACKET & GUSSET DESIGNER EXPORTERS
+// ============================================================================
+
+function buildBracketSvgMarkup(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem
+): { svg: string } {
+  const w = Math.max(8, result.flatBlankWidth);
+  const h = Math.max(8, result.flatBlankHeight);
+  const margin = unit === 'in' ? 0.45 : 12;
+  const calSize = unit === 'in' ? 1.0 : 25.0;
+  const headerH = unit === 'in' ? 0.4 : 11;
+  const calGap = unit === 'in' ? 0.35 : 10;
+  const svgW = Math.max(w, unit === 'in' ? 4.5 : 120) + margin * 2;
+  const svgH = margin * 2 + headerH + h + calGap + calSize + (unit === 'in' ? 0.35 : 9);
+  const unitAttr = unit === 'in' ? 'in' : 'mm';
+  const strokeMain = unit === 'in' ? 0.022 : 0.55;
+  const strokeThin = unit === 'in' ? 0.014 : 0.35;
+  const fontSize = unit === 'in' ? 0.14 : 3.6;
+  const smallFont = unit === 'in' ? 0.11 : 2.8;
+
+  const topY = margin + headerH;
+  const toSvg = (p: { x: number; y: number }) =>
+    `${(margin + p.x).toFixed(3)},${(topY + (h - p.y)).toFixed(3)}`;
+
+  const polyPts = result.flatOutlinePts.map(toSvg).join(' ');
+  const holesMarkup = result.flatHoles
+    .map((hole) => {
+      const cx = margin + hole.x;
+      const cy = topY + (h - hole.y);
+      const r = hole.dia * 0.5;
+      const cr = Math.min(r * 0.7, unit === 'in' ? 0.12 : 3);
+      return `<circle cx="${cx.toFixed(3)}" cy="${cy.toFixed(3)}" r="${r.toFixed(3)}" fill="#ffffff" stroke="${hole.kind === 'lightening' ? '#2563eb' : '#0f172a'}" stroke-width="${strokeMain}"/>
+              <line x1="${(cx - cr).toFixed(3)}" y1="${cy.toFixed(3)}" x2="${(cx + cr).toFixed(3)}" y2="${cy.toFixed(3)}" stroke="#dc2626" stroke-width="${strokeThin}"/>
+              <line x1="${cx.toFixed(3)}" y1="${(cy - cr).toFixed(3)}" x2="${cx.toFixed(3)}" y2="${(cy + cr).toFixed(3)}" stroke="#dc2626" stroke-width="${strokeThin}"/>`;
+    })
+    .join('\n');
+
+  const bendMarkup = result.bendLines
+    .map(
+      (b) =>
+        `<line x1="${(margin + b.x1).toFixed(3)}" y1="${(topY + (h - b.y1)).toFixed(3)}" x2="${(margin + b.x2).toFixed(3)}" y2="${(topY + (h - b.y2)).toFixed(3)}" stroke="#2563eb" stroke-width="${strokeMain}" stroke-dasharray="${unit === 'in' ? '0.14,0.07' : '3.5,1.8'}"/>`
+    )
+    .join('\n');
+
+  const calY = topY + h + calGap;
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${svgW.toFixed(3)}${unitAttr}" height="${svgH.toFixed(3)}${unitAttr}" viewBox="0 0 ${svgW.toFixed(3)} ${svgH.toFixed(3)}">
+  <rect x="0" y="0" width="${svgW.toFixed(3)}" height="${svgH.toFixed(3)}" fill="#ffffff"/>
+  <text x="${margin}" y="${(margin + fontSize).toFixed(3)}" font-family="monospace" font-size="${fontSize}" font-weight="bold" fill="#0f172a">
+    BRACKET (${input.bracketType.toUpperCase()}): ${w.toFixed(2)} x ${h.toFixed(2)} ${unit} | T=${input.thickness.toFixed(2)}${unit} | QTY=${input.quantity}
+  </text>
+  <polygon points="${polyPts}" fill="#f1f5f9" stroke="#0f172a" stroke-width="${strokeMain}" stroke-linejoin="round"/>
+  ${bendMarkup}
+  ${holesMarkup}
+  <rect x="${margin}" y="${calY.toFixed(3)}" width="${calSize}" height="${calSize}" fill="none" stroke="#2563eb" stroke-width="${strokeThin}"/>
+  <text x="${(margin + calSize * 1.25).toFixed(3)}" y="${(calY + calSize * 0.48).toFixed(3)}" font-family="monospace" font-size="${smallFont}" font-weight="bold" fill="#0f172a">
+    1:1 CHECK (${calSize}${unit}) | K=${result.effectiveKFactor.toFixed(3)} | BA=${result.bendAllowance.toFixed(2)}${unit}
+  </text>
+</svg>`;
+  return { svg };
+}
+
+export function exportBracketFlatSVG(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildBracketSvgMarkup(input, result, unit);
+  triggerDownload(
+    `bracket-${input.bracketType}-1to1-template.svg`,
+    svg,
+    'image/svg+xml;charset=utf-8'
+  );
+}
+
+export function exportBracketTemplateHTML(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem
+) {
+  const { svg } = buildBracketSvgMarkup(input, result, unit);
+  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet 1:1 Bracket Template — ${input.bracketType}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
+    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
+    .template-wrap svg { display:block; max-width:100%; height:auto; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+      .template-wrap { border:none; padding:0; overflow:visible; }
+      .template-wrap svg { max-width:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">
+        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
+      </div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Bracket &amp; Gusset Template (${input.bracketType.toUpperCase()})</h1>
+    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
+      Flat Blank: ${result.flatBlankWidth.toFixed(2)} × ${result.flatBlankHeight.toFixed(2)} ${unit} ·
+      Plate T: ${input.thickness.toFixed(2)} ${unit} ·
+      Qty: ${input.quantity} ·
+      Single-Bolt Tear-Out: ${result.singleBoltTearoutKN.toFixed(1)} kN ·
+      Unit Mass: ${formatMass(result.partMassKg, unit, 3)}
+    </div>
+    <div class="template-wrap">${inlineSvg}</div>
+  </div>
+</body>
+</html>`;
+  triggerDownload(
+    `bracket-${input.bracketType}-1to1-template.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportBracketCSV(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem
+) {
+  const rows = [
+    `FormMet Bracket & Gusset Cut Sheet (${unit})`,
+    `Bracket_Type,${input.bracketType}`,
+    `Plate_Thickness_${unit},${input.thickness.toFixed(3)}`,
+    `Quantity,${input.quantity}`,
+    `Flat_Blank_Width_${unit},${result.flatBlankWidth.toFixed(3)}`,
+    `Flat_Blank_Height_${unit},${result.flatBlankHeight.toFixed(3)}`,
+    `K_Factor,${result.effectiveKFactor.toFixed(3)}`,
+    `Bend_Allowance_90deg_${unit},${result.bendAllowance.toFixed(3)}`,
+    `Bend_Deduction_90deg_${unit},${result.bendDeduction.toFixed(3)}`,
+    `Bolt_Hole_Dia_${unit},${input.boltHoleDia.toFixed(3)}`,
+    `Min_Bolt_Edge_Margin_${unit},${result.minBoltEdgeMargin.toFixed(3)}`,
+    `Edge_Margin_Ratio_D,${result.edgeMarginRatio.toFixed(2)}`,
+    `Single_Bolt_Tearout_kN,${result.singleBoltTearoutKN.toFixed(1)}`,
+    `Ear_Yield_Capacity_kN,${result.earBendingCapacityKN.toFixed(1)}`,
+    `Press_Brake_Force_kN,${result.pressBrakeForceKN.toFixed(1)}`,
+    `Unit_Mass_${massUnitLabel(unit)},${convertMassFromKg(result.partMassKg, unit).toFixed(3)}`,
+    `Batch_Mass_${massUnitLabel(unit)},${convertMassFromKg(result.totalBatchMassKg, unit).toFixed(3)}`,
+  ];
+  triggerDownload(
+    `bracket-${input.bracketType}-cut-sheet.csv`,
+    rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportTorqueMatrixCSV(
+  input: FastenerTorqueInput,
+  matrix: FastenerMatrixRow[],
+  lubeLabel: string
+) {
+  const gradeHeaders =
+    matrix[0]?.cells.map((c) => `${c.gradeLabel}_Nm,${c.gradeLabel}_lbft,${c.gradeLabel}_Clamp_kN,${c.gradeLabel}_Snug_Nm,${c.gradeLabel}_Angle_deg`) ?? [];
+  const header = [
+    'Size',
+    'Pitch_mm',
+    'Hex_AF',
+    'Allen_Socket',
+    'Tap_Drill',
+    ...gradeHeaders,
+  ].join(',');
+
+  const lines = matrix.map((row) => {
+    const cellCols = row.cells.flatMap((c) => [
+      c.torqueNm.toString(),
+      c.torqueLbFt.toString(),
+      c.clampLoadKN.toString(),
+      c.snugNm.toString(),
+      `${c.angleDeg}`,
+    ]);
+    return [
+      `"${row.size.designation}"`,
+      row.size.pitchMm.toFixed(2),
+      `"${row.size.hexAcrossFlatsLabel}"`,
+      `"${row.size.allenSocketLabel}"`,
+      `"${row.size.tapDrillLabel}"`,
+      ...cellCols,
+    ].join(',');
+  });
+
+  const rows = [
+    `FormMet Fastener Torque & Angle Reference (${input.standard.toUpperCase()} ${input.coarseness.toUpperCase()})`,
+    `Lubrication,"${lubeLabel}"`,
+    `Assumed_Grip_Length_mm,${input.gripLengthMm.toFixed(1)}`,
+    header,
+    ...lines,
+  ];
+  triggerDownload(
+    `torque-spec-${input.standard}-${input.coarseness}-${input.lube}.csv`,
+    rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportTorqueShopCardHTML(
+  input: FastenerTorqueInput,
+  result: FastenerTorqueResult,
+  matrix: FastenerMatrixRow[]
+) {
+  const gradeCols = matrix[0]?.cells ?? [];
+  const stageRows = result.stages
+    .map(
+      (s) => `
+      <tr>
+        <td style="font-weight:600;">${s.title}</td>
+        <td style="font-family:monospace;font-weight:700;color:#1d4ed8;">${
+          s.actionType === 'torque'
+            ? `${s.torqueNm} N·m (${s.torqueLbFt} lb-ft)`
+            : s.actionType === 'angle'
+              ? `+${s.angleDeg}° (${s.hexFlats} hex flats)`
+              : 'Witness Mark Check'
+        }</td>
+        <td>${s.instruction}</td>
+      </tr>`
+    )
+    .join('');
+
+  const matrixRows = matrix
+    .map(
+      (row) => `
+      <tr>
+        <td style="font-weight:600;white-space:nowrap;">${row.size.designation}</td>
+        <td style="font-family:monospace;">${row.size.hexAcrossFlatsLabel}</td>
+        <td style="font-family:monospace;">${row.size.tapDrillLabel}</td>
+        ${row.cells
+          .map(
+            (c) =>
+              `<td style="font-family:monospace;text-align:right;"><strong>${c.torqueNm}</strong> N·m<br/><span style="color:#64748b;font-size:10px;">${c.torqueLbFt} lb-ft · +${c.angleDeg}°</span></td>`
+          )
+          .join('')}
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet Fastener Torque &amp; Angle Card — ${result.size.designation}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#0f172a; margin:0; padding:24px; background:#f8fafc; }
+    .sheet { max-width: 1050px; margin:0 auto; background:#fff; padding:22px; border:1px solid #cbd5e1; border-radius:8px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; margin-top:10px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:#f1f5f9; font-weight:600; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">Workshop Torque &amp; Angle Reference Card</div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet Fastener Torque &amp; Angle Sheet — ${result.size.designation} (${result.grade.shortLabel})</h1>
+    <p style="margin:4px 0 12px;font-size:12px;color:#475569;">
+      Condition: <strong>${result.lubeLabel}</strong> (&mu; = ${result.muThread.toFixed(3)}) ·
+      Final Torque: <strong>${result.finalTorqueNm} N·m / ${result.finalTorqueLbFt} lb-ft</strong> ·
+      Clamp Load: <strong>${result.clampLoadKN} kN (${result.clampLoadLbf.toLocaleString()} lbf)</strong> ·
+      Angle Turn from ${result.snugTorqueNm} N·m Snug: <strong>+${result.turnAngleDeg}° (${result.hexFlatsEquiv} hex flats)</strong>
+    </p>
+    <h2 style="font-size:14px;margin:14px 0 6px;">Tightening Sequence (${input.method === 'torque-angle' ? 'Torque + Angle' : 'Multi-Stage Torque'})</h2>
+    <table>
+      <thead><tr><th>Stage</th><th>Target Spec</th><th>Workshop Procedure</th></tr></thead>
+      <tbody>${stageRows}</tbody>
+    </table>
+    <h2 style="font-size:14px;margin:18px 0 6px;">Quick Reference Matrix — ${input.standard.toUpperCase()} ${input.coarseness.toUpperCase()} (${result.lubeLabel})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Thread Size</th>
+          <th>Hex Wrench</th>
+          <th>Tap Drill</th>
+          ${gradeCols.map((g) => `<th style="text-align:right;">${g.gradeLabel}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>${matrixRows}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+  triggerDownload(
+    `torque-card-${result.size.id}-${result.grade.id}.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+
 

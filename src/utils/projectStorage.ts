@@ -1,7 +1,11 @@
 import {
+  BracketDesignInput,
   CageAssemblyInput,
   JointProfileInput,
+  PanelFormingInput,
+  PlateRollInput,
   SheetBendInput,
+  ShrinkStretchInput,
   TubeBendInput,
   UnitSystem,
   WorkspaceTab,
@@ -18,6 +22,10 @@ export interface SavedProjectRecord {
   activeTab: WorkspaceTab;
   unit: UnitSystem;
   sheetInput: SheetBendInput;
+  rollingInput?: PlateRollInput;
+  shrinkStretchInput?: ShrinkStretchInput;
+  panelFormingInput?: PanelFormingInput;
+  bracketInput?: BracketDesignInput;
   tubeInput: TubeBendInput;
   jointInput: JointProfileInput;
   cageInput: CageAssemblyInput;
@@ -147,6 +155,10 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       activeTab: candidate.activeTab ?? 'cage',
       unit: candidate.unit === 'in' ? 'in' : 'mm',
       sheetInput: candidate.sheetInput,
+      rollingInput: candidate.rollingInput,
+      shrinkStretchInput: candidate.shrinkStretchInput,
+      panelFormingInput: candidate.panelFormingInput,
+      bracketInput: candidate.bracketInput,
       tubeInput: candidate.tubeInput,
       jointInput: candidate.jointInput,
       cageInput: candidate.cageInput,

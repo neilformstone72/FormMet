@@ -24,6 +24,10 @@ interface MaterialSpecViewProps {
   unit: UnitSystem;
   onUnitChange: (unit: UnitSystem) => void;
   onApplyMaterialToSheet: (materialId: string) => void;
+  onApplyMaterialToRolling?: (materialId: string) => void;
+  onApplyMaterialToShrinkStretch?: (materialId: string) => void;
+  onApplyMaterialToPanelForming?: (materialId: string) => void;
+  onApplyMaterialToBracket?: (materialId: string) => void;
   onApplyMaterialToTube: (materialId: string) => void;
   onApplyTubeToJoint: (presetIdx: number) => void;
   onApplyTubeToolingProfile?: (profile: TubeToolingProfile) => void;
@@ -46,6 +50,10 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
   unit,
   onUnitChange,
   onApplyMaterialToSheet,
+  onApplyMaterialToRolling,
+  onApplyMaterialToShrinkStretch,
+  onApplyMaterialToPanelForming,
+  onApplyMaterialToBracket,
   onApplyMaterialToTube,
   onApplyTubeToJoint,
   onApplyTubeToolingProfile,
@@ -201,6 +209,42 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
                     >
                       Sheet
                     </button>
+                    {onApplyMaterialToRolling && (
+                      <button
+                        type="button"
+                        onClick={() => onApplyMaterialToRolling(m.id)}
+                        className="px-2 py-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded cursor-pointer"
+                      >
+                        Roll
+                      </button>
+                    )}
+                    {onApplyMaterialToShrinkStretch && (
+                      <button
+                        type="button"
+                        onClick={() => onApplyMaterialToShrinkStretch(m.id)}
+                        className="px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded cursor-pointer"
+                      >
+                        Jaw
+                      </button>
+                    )}
+                    {onApplyMaterialToPanelForming && (
+                      <button
+                        type="button"
+                        onClick={() => onApplyMaterialToPanelForming(m.id)}
+                        className="px-2 py-1 text-[11px] font-medium text-sky-700 bg-sky-50 hover:bg-sky-100 rounded cursor-pointer"
+                      >
+                        Panel
+                      </button>
+                    )}
+                    {onApplyMaterialToBracket && (
+                      <button
+                        type="button"
+                        onClick={() => onApplyMaterialToBracket(m.id)}
+                        className="px-2 py-1 text-[11px] font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 rounded cursor-pointer"
+                      >
+                        Bracket
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onApplyMaterialToTube(m.id)}

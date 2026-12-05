@@ -17,10 +17,15 @@ interface HeaderProps {
 
 const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: 'sheet', label: 'Sheet Bending' },
+  { id: 'rolling', label: 'Metal Rolling' },
+  { id: 'shrink-stretch', label: 'Shrink & Stretch' },
+  { id: 'panel-forming', label: 'Panel Forming' },
+  { id: 'brackets', label: 'Brackets & Gussets' },
   { id: 'tube', label: 'Tube Bending' },
   { id: 'joint', label: 'Joint Profiling' },
   { id: 'cage', label: 'Cage Assembly' },
-  { id: 'materials', label: 'Material Spec' },
+  { id: 'materials', label: 'Materials' },
+  { id: 'torque', label: 'Torque Spec' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -37,9 +42,9 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-5">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-4">
         {/* Zone 1: Brand wordmark + Active Project Switcher */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => onSelectTab('sheet')}
@@ -52,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenProjects}
             title="Switch, manage, or import saved projects"
-            className="hidden sm:inline-flex items-center gap-1.5 max-w-[200px] px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-md transition-colors cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 max-w-[160px] px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-md transition-colors cursor-pointer"
           >
             <FolderOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="truncate">{activeProjectName}</span>
@@ -67,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Zone 2: Clean single-line text nav links */}
         <nav
           aria-label="Primary Workspace Navigation"
-          className="flex items-center gap-4 lg:gap-6 overflow-x-auto no-scrollbar"
+          className="flex items-center gap-2.5 xl:gap-3.5 overflow-x-auto no-scrollbar"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -76,7 +81,7 @@ export const Header: React.FC<HeaderProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`relative py-4 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                className={`relative py-4 text-xs xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
                   isActive
                     ? 'text-blue-600'
                     : 'text-slate-600 hover:text-slate-900'

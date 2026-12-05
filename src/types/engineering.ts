@@ -1,6 +1,16 @@
 export type UnitSystem = 'mm' | 'in';
 
-export type WorkspaceTab = 'sheet' | 'tube' | 'joint' | 'cage' | 'materials';
+export type WorkspaceTab =
+  | 'sheet'
+  | 'rolling'
+  | 'shrink-stretch'
+  | 'panel-forming'
+  | 'brackets'
+  | 'tube'
+  | 'joint'
+  | 'cage'
+  | 'materials'
+  | 'torque';
 
 export interface MaterialSpec {
   id: string;
@@ -686,3 +696,508 @@ export interface CageAssemblyResult {
   kitSummary?: LocostKitSummary;
   fabricatedPanels?: LocostSheetPanelSpec[];
 }
+
+export type RollingProfileType = 'cylinder' | 'arc-segment' | 'cone';
+export type RollingDiameterRef = 'od' | 'id' | 'mean';
+export type RollMachineType = 'double-pinch' | 'initial-pinch' | 'pyramid';
+
+export interface PlateRollInput {
+  materialId: string;
+  customUtsMPa: number;
+  customYieldMPa: number;
+  customModulusGPa: number;
+  profileType: RollingProfileType;
+  diameterRef: RollingDiameterRef;
+  targetDiameter: number; // Primary diameter (or Major End for cone)
+  smallEndDiameter: number; // Minor End diameter (cone only)
+  thickness: number; // Flat sheet/plate thickness T
+  length: number; // Tube/shell length (or axial height for cone)
+  sweepAngleDeg: number; // 360 for closed tube, 30..355 for partial arc/half-shell
+  weldRootGap: number; // Seam weld gap subtracted from arc circumference
+  machineType: RollMachineType;
+  topRollDiameter: number; // Physical upper forming roll OD
+  lowerRollCenterDist: number; // Center-to-center span between lower support/pinch rolls
+  includePrebendTrim: boolean; // Add sacrificial unrolled flat-end trim tabs to cut blank
+  kFactorMode: 'auto' | 'manual';
+  manualKFactor: number;
+}
+
+export interface ConeFlatLayout {
+  slantHeight: number;
+  neutralR1: number; // Inner arc radius at small end (neutral surface)
+  neutralR2: number; // Outer arc radius at large end (neutral surface)
+  outerR1: number;
+  outerR2: number;
+  sectorAngleDeg: number;
+  chordWidth: number;
+  arcDropHeight: number;
+  flatPts: Array<{ x: number; y: number }>; // Closed fan polygon in centered 2D coords
+  trimPts?: Array<{ x: number; y: number }>; // Expanded blank if prebend trim enabled
+}
+
+export interface PlateRollResult {
+  effectiveKFactor: number;
+  majorOD: number;
+  majorID: number;
+  majorMeanD: number;
+  majorNeutralD: number;
+  minorOD: number;
+  minorID: number;
+  minorMeanD: number;
+  minorNeutralD: number;
+  targetNeutralArcLength: number; // Exact rolled arc/circumference at neutral axis (minus weld gap)
+  flatSpotPerEdge: number; // Unrolled flat lead/tail length per edge on chosen roller
+  cutWidthWithTrim: number; // Blank circumferential width including optional trim tabs
+  blankWidth: number; // Rectangular bounding blank X
+  blankHeight: number; // Rectangular bounding blank Y
+  minRollableId: number;
+  minRollableWarning: boolean;
+  dOverTRatio: number;
+  outerFiberStrainPct: number;
+  crackRiskWarning: boolean;
+  springbackRatio: number; // Rf / Ri (<1 means roll tighter to compensate spring-open)
+  overRollTargetID: number; // Target ID under roll pressure before release
+  overRollTargetOD: number; // Target OD under roll pressure before release
+  springbackAngleDeg: number; // Degrees of arc opening on release
+  requiredBendingForceKN: number;
+  requiredBendingForceUS: number;
+  requiredTorqueNm: number;
+  partMassKg: number;
+  coneLayout?: ConeFlatLayout;
+  crossSectionOuter: Array<{ x: number; y: number }>;
+  crossSectionInner: Array<{ x: number; y: number }>;
+  crossSectionNeutral: Array<{ x: number; y: number }>;
+  warnings: string[];
+}
+
+export type ShrinkStretchMode = 'shrink' | 'stretch' | 's-curve';
+export type ShrinkStretchSectionType = 'l-angle' | 'u-channel';
+export type ShrinkStretchMachineClass = 'benchtop' | 'heavy-cast' | 'pneumatic';
+export type ShrinkStretchPassStrategy = 'gradual' | 'standard' | 'aggressive';
+
+export interface ShrinkStretchInput {
+  materialId: string;
+  customUtsMPa: number;
+  customYieldMPa: number;
+  customModulusGPa: number;
+  mode: ShrinkStretchMode;
+  sectionType: ShrinkStretchSectionType;
+  thickness: number; // Sheet thickness T
+  flangeWidth: number; // Horizontal formed flange width W_f gripped by jaws
+  webHeight: number; // Standing vertical web leg height H_w (outside-to-outside)
+  insideRadius: number; // Brake bend inside radius R_i before shrinking/stretching
+  kFactorMode: 'auto' | 'manual';
+  manualKFactor: number;
+  targetHeelRadius: number; // Primary sweep radius at the heel/bend line
+  sweepAngleDeg: number; // Primary arc sweep angle (10..360 deg)
+  // Secondary reverse curve parameters (used when mode === 's-curve')
+  secondaryHeelRadius: number;
+  secondarySweepAngleDeg: number;
+  trimAllowancePerEnd: number; // Optional lead-in / trim grip allowance per end
+  machineClass: ShrinkStretchMachineClass;
+  jawBiteWidth: number; // Physical width of serrated jaw contact (along strip length)
+  jawBiteDepth: number; // Radial depth of jaw engagement from outer flange edge
+  jawThroatDepth: number; // Throat depth of shrinker/stretcher frame
+  passStrategy: ShrinkStretchPassStrategy;
+}
+
+export interface ShrinkStretchStationZone {
+  label: string;
+  action: 'shrink' | 'stretch';
+  heelRadius: number;
+  edgeRadius: number;
+  sweepAngleDeg: number;
+  heelArcLength: number;
+  edgeArcLength: number;
+  edgeDeltaLength: number; // Positive for stretch, negative for shrink
+  edgeStrainPct: number;
+  overCurveHeelRadius: number;
+  recommendedPasses: number;
+  estimatedHits: number;
+  hitPitch: number;
+  centerX: number;
+  centerY: number;
+  startAngleRad: number;
+  endAngleRad: number;
+}
+
+export interface ShrinkStretchResult {
+  effectiveKFactor: number;
+  bendAllowance: number;
+  outsideSetback: number;
+  // Pre-forming flat strip dimensions (cut & bend before shrink/stretch)
+  flatStripWidth: number;
+  flatStripNetLength: number;
+  flatStripCutLength: number;
+  bendLineOffsets: number[]; // Y offsets across flatStripWidth where brake bends occur
+  // Aggregate forming metrics
+  primaryZone: ShrinkStretchStationZone;
+  secondaryZone?: ShrinkStretchStationZone;
+  totalEdgeDeltaLength: number; // Sum of absolute |ΔL| worked by jaws
+  maxAbsEdgeStrainPct: number;
+  recommendedPasses: number;
+  totalEstimatedHits: number;
+  hitPitch: number;
+  hitMarkPositions: Array<{ x: number; action: 'shrink' | 'stretch' }>;
+  // Curve verification geometry (2D plan view of formed flange & heel)
+  formedHeelPts: Array<{ x: number; y: number }>;
+  formedEdgePts: Array<{ x: number; y: number }>;
+  formedOuterFlangePts?: Array<{ x: number; y: number }>; // Second flange edge for U-channel
+  formedChordLength: number;
+  formedSagitta: number;
+  formedBoundingWidth: number;
+  formedBoundingHeight: number;
+  // Machine load & capacity checks
+  estimatedJawForceKN: number;
+  estimatedJawForceUS: number;
+  maxRatedThickness: number;
+  capacityExceeded: boolean;
+  throatClearanceWarning: boolean;
+  strainRiskWarning: boolean;
+  partMassKg: number;
+  warnings: string[];
+}
+
+export type PanelFormingMode = 'bead-roll' | 'dimple-die' | 'joggle-lap';
+export type BeadProfileType = 'half-round' | 'step-flange' | 'flat-rib';
+export type DimpleLayoutType = 'single' | 'linear-row' | 'staggered-grid';
+
+export interface PanelFormingInput {
+  materialId: string;
+  customUtsMPa: number;
+  customYieldMPa: number;
+  customModulusGPa: number;
+  mode: PanelFormingMode;
+  panelWidth: number; // Target finished width across beads/joggle
+  panelLength: number; // Panel length
+  thickness: number; // Sheet thickness T
+  // Bead Rolling parameters
+  beadProfile: BeadProfileType;
+  beadCount: number;
+  beadWidth: number;
+  beadDepth: number;
+  beadPitch: number;
+  beadEdgeMargin: number;
+  beadEndSetback: number;
+  beadDrawInRatio: number; // 0.4..0.95 fraction drawn inward vs local stretch
+  // Dimple Die parameters
+  dimpleLayout: DimpleLayoutType;
+  dimpleRows: number;
+  dimpleCols: number;
+  dimpleHoleDia: number;
+  dimpleFlareAngleDeg: number; // 37..45 deg typical
+  dimpleDepth: number;
+  dimplePitchX: number;
+  dimplePitchY: number;
+  // Joggle / Step-Flange & Plug-Weld parameters
+  joggleDepth: number;
+  joggleRampLength: number;
+  joggleLapWidth: number;
+  joggleInsideRadius: number;
+  plugHolePitch: number;
+  includePlugHoles: boolean;
+}
+
+export interface PanelBeadLine {
+  index: number;
+  centerX: number;
+  startY: number;
+  endY: number;
+  arcLength: number;
+  pullInPerBead: number;
+}
+
+export interface PanelDimpleHole {
+  id: string;
+  x: number;
+  y: number;
+  pilotDia: number;
+  bellDia: number;
+  clearDia: number;
+}
+
+export interface PanelPlugHole {
+  id: string;
+  x: number;
+  y: number;
+  dia: number;
+}
+
+export interface PanelFormingResult {
+  cutWidth: number;
+  cutLength: number;
+  finishedWidth: number;
+  finishedLength: number;
+  widthAllowance: number;
+  // Bead Rolling outputs
+  beadPullPerBead: number;
+  totalBeadPull: number;
+  stiffnessMultiplier: number;
+  equivalentFlatThickness: number;
+  recommendedBeadPasses: number;
+  beads: PanelBeadLine[];
+  // Dimple Die outputs
+  dimpleBellDia: number;
+  dimpleClearDia: number;
+  dimpleHoopStrainPct: number;
+  dimpleMaxSafeStrainPct: number;
+  dimplePressForceKN: number;
+  dimplePressTons: number;
+  dimples: PanelDimpleHole[];
+  minEdgeClearance: number;
+  minWebClearance: number;
+  // Joggle & Plug-Weld outputs
+  joggleExtraStrip: number;
+  joggleFormForceKN: number;
+  joggleStepAngleDeg: number;
+  plugHoleDia: number;
+  plugHoles: PanelPlugHole[];
+  // Cross-section curve points (bottom & top sheet surfaces)
+  crossSectionBottomPts: Array<{ x: number; y: number }>;
+  crossSectionTopPts: Array<{ x: number; y: number }>;
+  // Engineering warnings & mass
+  edgeMarginWarning: boolean;
+  strainCrackWarning: boolean;
+  distortionWarning: boolean;
+  partMassKg: number;
+  weightSavedPct: number;
+  warnings: string[];
+}
+
+export type BracketType =
+  | 'tube-tab'
+  | 'l-bracket'
+  | 'clevis-u'
+  | 'corner-gusset'
+  | 'tube-saddle-gusset';
+
+export type BracketFastenerPreset =
+  | 'custom'
+  | 'm6'
+  | 'm8'
+  | 'm10'
+  | 'm12'
+  | '3/8'
+  | '7/16'
+  | '1/2';
+
+export interface BracketDesignInput {
+  materialId: string;
+  customUtsMPa: number;
+  customYieldMPa: number;
+  customModulusGPa: number;
+  bracketType: BracketType;
+  thickness: number;
+  quantity: number;
+  insideBendRadius: number;
+  kFactorMode: 'auto' | 'manual';
+  manualKFactor: number;
+  width: number; // Base width or Gusset Leg A
+  height: number; // Upright height or Gusset Leg B
+  clevisInsideGap: number; // Inside spacing between ears for clevis-u
+  baseLegLength: number; // Horizontal mounting foot length for l-bracket
+  matingTubeOD: number; // Tube A OD for saddle cutouts
+  secondaryTubeOD: number; // Tube B OD for tube-saddle-gusset
+  jointAngleDeg: number; // Frame corner / tube-to-tube angle (45..135 deg)
+  includeTubeSaddle: boolean; // Concave base on tube-tab
+  weldReliefNotch: number; // Corner root weld relief clip size
+  scallopDepth: number; // Concave scallop depth on corner-gusset hypotenuse
+  includeFlangeLip: boolean; // Folded 90 deg stiffener lip on gusset hypotenuse
+  flangeLipWidth: number;
+  fastenerPreset: BracketFastenerPreset;
+  boltHoleDia: number;
+  holeCount: number; // 1 or 2
+  holeCenterHeight: number;
+  holeSpacing: number;
+  cornerRadius: number;
+  includeLighteningHole: boolean;
+  lighteningHoleDia: number;
+  lighteningDimpleFlare: boolean;
+}
+
+export interface BracketHole {
+  id: string;
+  x: number;
+  y: number;
+  dia: number;
+  kind: 'bolt' | 'lightening';
+}
+
+export interface BracketBendLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  angleDeg: number;
+  label: string;
+}
+
+export interface BracketDesignResult {
+  effectiveKFactor: number;
+  bendAllowance: number;
+  bendDeduction: number;
+  flatBlankWidth: number;
+  flatBlankHeight: number;
+  flatOutlinePts: Array<{ x: number; y: number }>;
+  flatHoles: BracketHole[];
+  bendLines: BracketBendLine[];
+  formedOutlinePts: Array<{ x: number; y: number }>;
+  formedHoles: BracketHole[];
+  minBoltEdgeMargin: number;
+  recommendedEdgeMargin: number;
+  edgeMarginRatio: number;
+  edgeMarginWarning: boolean;
+  minFlangeForDie: number;
+  flangeWarning: boolean;
+  singleBoltTearoutKN: number;
+  earBendingCapacityKN: number;
+  pressBrakeForceKN: number;
+  partMassKg: number;
+  totalBatchMassKg: number;
+  warnings: string[];
+}
+
+export type FastenerUnitStandard = 'metric' | 'imperial';
+
+export type FastenerThreadCoarseness = 'coarse' | 'fine';
+
+export type FastenerGradeId =
+  | '4.6'
+  | '8.8'
+  | '10.9'
+  | '12.9'
+  | 'a2-70'
+  | 'a4-80'
+  | 'gr5'
+  | 'gr8'
+  | 'arp-8740'
+  | 'arp-2000'
+  | 'ss-316';
+
+export type FastenerLubeCondition =
+  | 'dry-zinc'
+  | 'lightly-oiled'
+  | 'moly-arp'
+  | 'anti-seize'
+  | 'threadlocker';
+
+export type TighteningMethod = 'multi-stage-torque' | 'torque-angle';
+
+export interface FastenerSizeSpec {
+  id: string;
+  standard: FastenerUnitStandard;
+  coarseness: FastenerThreadCoarseness;
+  designation: string; // e.g. 'M10 × 1.5' or '3/8"-24 UNF'
+  nominalDiaMm: number;
+  pitchMm: number; // 25.4 / TPI for imperial
+  tpi?: number;
+  stressAreaMm2: number;
+  hexAcrossFlatsLabel: string;
+  hexAcrossFlatsMm: number;
+  allenSocketLabel: string;
+  tapDrillLabel: string;
+  clearanceHoleMm: number;
+}
+
+export interface FastenerGradeSpec {
+  id: FastenerGradeId;
+  standard: FastenerUnitStandard;
+  label: string;
+  shortLabel: string;
+  proofMPa: number;
+  yieldMPa: number;
+  utsMPa: number;
+  headMarking: string;
+  typicalUse: string;
+  defaultTargetUtilPct: number;
+}
+
+export interface FastenerTorqueInput {
+  standard: FastenerUnitStandard;
+  coarseness: FastenerThreadCoarseness;
+  sizeId: string;
+  gradeId: FastenerGradeId;
+  lube: FastenerLubeCondition;
+  method: TighteningMethod;
+  targetUtilPct: number; // % of proof/yield capacity (e.g., 75% standard, 90% TTY/angle)
+  gripLengthMm: number; // Clamped plate thickness (always stored in mm internally or converted cleanly)
+}
+
+export interface TorqueStageStep {
+  stepNumber: number;
+  title: string;
+  actionType: 'torque' | 'angle' | 'check';
+  torqueNm?: number;
+  torqueLbFt?: number;
+  torqueLbIn?: number;
+  angleDeg?: number;
+  hexFlats?: number;
+  instruction: string;
+}
+
+export interface FastenerTorqueResult {
+  size: FastenerSizeSpec;
+  grade: FastenerGradeSpec;
+  lubeLabel: string;
+  muThread: number;
+  muUnderhead: number;
+  nutFactorK: number;
+  finalTorqueNm: number;
+  finalTorqueLbFt: number;
+  finalTorqueLbIn: number;
+  finalTorqueKgfM: number;
+  snugTorqueNm: number;
+  snugTorqueLbFt: number;
+  snugTorqueLbIn: number;
+  clampLoadKN: number;
+  clampLoadLbf: number;
+  proofLoadKN: number;
+  yieldLoadKN: number;
+  maxSafeTorqueNm: number;
+  turnAngleDeg: number;
+  hexFlatsEquiv: number;
+  boltStretchMm: number;
+  boltStretchIn: number;
+  minAluminumEngageMm: number;
+  minSteelEngageMm: number;
+  stages: TorqueStageStep[];
+  warnings: string[];
+}
+
+export interface FastenerMatrixRow {
+  size: FastenerSizeSpec;
+  cells: Array<{
+    gradeId: FastenerGradeId;
+    gradeLabel: string;
+    torqueNm: number;
+    torqueLbFt: number;
+    torqueLbIn: number;
+    clampLoadKN: number;
+    snugNm: number;
+    angleDeg: number;
+  }>;
+}
+
+export type MotorsportPresetCategory =
+  | 'engine'
+  | 'drivetrain'
+  | 'chassis'
+  | 'wheels';
+
+export interface MotorsportTorquePreset {
+  id: string;
+  category: MotorsportPresetCategory;
+  title: string;
+  fastenerDesc: string;
+  gradeLabel: string;
+  lubeNote: string;
+  pattern: string;
+  stages: Array<{
+    label: string;
+    spec: string;
+  }>;
+  shopNote: string;
+  reusable: boolean;
+  linkedQuery?: Partial<FastenerTorqueInput>;
+}
+

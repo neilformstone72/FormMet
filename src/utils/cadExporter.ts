@@ -16,12 +16,20 @@ import {
   XYZ,
 } from '@node-projects/acad-ts';
 import {
+  BracketDesignInput,
+  BracketDesignResult,
   CageAssemblyInput,
   CageAssemblyResult,
   JointProfileInput,
   JointProfileResult,
+  PanelFormingInput,
+  PanelFormingResult,
+  PlateRollInput,
+  PlateRollResult,
   SheetBendInput,
   SheetBendResult,
+  ShrinkStretchInput,
+  ShrinkStretchResult,
   TubeBendInput,
   TubeBendResult,
   TubeSweepStation,
@@ -1557,5 +1565,711 @@ export function exportCageCAD(
     dimension === '2d'
       ? `${slug}-2d-views-and-plates.${format}`
       : `${slug}-3d-spaceframe.${format}`;
+  triggerCadDownload(name, payload, format);
+}
+
+// ============================================================================
+// 5. PLATE & SHEET ROLLING (2D FLAT BLANK / CONE FAN, 3D ROLLED SHELL)
+// ============================================================================
+
+export function buildRollingCadDocument(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem,
+  dimension: CadDimension
+): CadDocument {
+  const doc = createCadDocument(unit, `Plate Rolling - ${input.profileType.toUpperCase()}`);
+  const txtH = Math.max(
+    unit === 'in' ? 0.14 : 3.5,
+    Math.min(result.blankWidth, result.blankHeight) * 0.03
+  );
+
+  if (dimension === '2d') {
+    const lOuter = getLayer(doc, 'CUT_OUTER', 7);
+    const lTrim = getLayer(doc, 'PREBEND_TRIM', 30);
+    const lScribe = getLayer(doc, 'ROLL_SCRIBE', 5);
+    const lSection = getLayer(doc, 'ROLLED_CROSS_SECTION', 4);
+    const lNote = getLayer(doc, 'ANNOTATIONS', 3);
+
+    if (input.profileType === 'cone' && result.coneLayout) {
+      const cone = result.coneLayout;
+      const pts = input.includePrebendTrim && cone.trimPts ? cone.trimPts : cone.flatPts;
+      let minX = Infinity;
+      for (const p of pts) {
+        if (p.x < minX) minX = p.x;
+      }
+      const offX = -minX;
+      addLwPolyline(
+        doc,
+        lOuter,
+        pts.map((p) => ({ x: p.x + offX, y: p.y })),
+        true
+      );
+      if (input.includePrebendTrim && cone.trimPts) {
+        addLwPolyline(
+          doc,
+          lTrim,
+          cone.flatPts.map((p) => ({ x: p.x + offX, y: p.y })),
+          true
+        );
+      }
+      // Radial roll scribe lines across the net cone fan (25%, 50%, 75%)
+      const halfCount = Math.floor(cone.flatPts.length / 2);
+      if (halfCount > 4) {
+        for (const frac of [0.25, 0.5, 0.75]) {
+          const iOuter = Math.round(frac * (halfCount - 1));
+          const iInner = cone.flatPts.length - 1 - iOuter;
+          const pOut = cone.flatPts[iOuter];
+          const pIn = cone.flatPts[iInner];
+          if (pOut && pIn) {
+            addLine2D(
+              doc,
+              lScribe,
+              pIn.x + offX,
+              pIn.y,
+              pOut.x + offX,
+              pOut.y
+            );
+          }
+        }
+      }
+      addText(
+        doc,
+        lNote,
+        `CONE FLAT TEMPLATE: OD ${result.majorOD.toFixed(2)} -> ${result.minorOD.toFixed(2)} ${unit} | R1=${cone.neutralR1.toFixed(2)} | R2=${cone.neutralR2.toFixed(2)} | Sector ${cone.sectorAngleDeg.toFixed(2)} deg | Chord ${cone.chordWidth.toFixed(2)} ${unit}`,
+        0,
+        result.blankHeight + txtH * 1.4,
+        0,
+        txtH
+      );
+    } else {
+      const blankW = result.cutWidthWithTrim;
+      const blankH = result.blankHeight;
+      addLwPolyline(
+        doc,
+        lOuter,
+        [
+          { x: 0, y: 0 },
+          { x: blankW, y: 0 },
+          { x: blankW, y: blankH },
+          { x: 0, y: blankH },
+        ],
+        true
+      );
+
+      // Quarter-arc scribe lines along net rolled circumference
+      const trimOff = input.includePrebendTrim ? result.flatSpotPerEdge : 0;
+      if (input.includePrebendTrim) {
+        addLine2D(doc, lTrim, trimOff, 0, trimOff, blankH);
+        addLine2D(doc, lTrim, blankW - trimOff, 0, blankW - trimOff, blankH);
+      }
+      for (const frac of [0.25, 0.5, 0.75]) {
+        const sx = trimOff + result.targetNeutralArcLength * frac;
+        addLine2D(doc, lScribe, sx, 0, sx, blankH);
+      }
+      addText(
+        doc,
+        lNote,
+        `ROLLED BLANK: ${blankW.toFixed(2)} x ${blankH.toFixed(2)} ${unit} | T=${input.thickness}${unit} | OD=${result.majorOD.toFixed(2)} | ID=${result.majorID.toFixed(2)} | K=${result.effectiveKFactor.toFixed(3)}`,
+        0,
+        blankH + txtH * 1.4,
+        0,
+        txtH
+      );
+    }
+
+    // Rolled end-view cross section below flat blank
+    if (result.crossSectionOuter.length >= 2 && result.crossSectionInner.length >= 2) {
+      const rOut = result.majorOD * 0.5;
+      const cx = rOut;
+      const cy = -rOut - Math.max(txtH * 4, result.blankHeight * 0.25);
+      const poly = [
+        ...result.crossSectionOuter.map((p) => ({ x: p.x + cx, y: p.y + cy })),
+        ...result.crossSectionInner
+          .slice()
+          .reverse()
+          .map((p) => ({ x: p.x + cx, y: p.y + cy })),
+      ];
+      addLwPolyline(doc, lSection, poly, input.profileType !== 'cylinder');
+      addText(
+        doc,
+        lNote,
+        `ROLLED CROSS SECTION (OVER-ROLL TARGET ID ${result.overRollTargetID.toFixed(2)} ${unit})`,
+        0,
+        cy + rOut + txtH * 0.9,
+        0,
+        txtH * 0.9
+      );
+    }
+    return doc;
+  }
+
+  // 3D Rolled Shell Solid (Face3D outer wall, inner wall, and end caps)
+  const lOut3d = getLayer(doc, 'ROLLED_OUTER_WALL', 7);
+  const lIn3d = getLayer(doc, 'ROLLED_INNER_WALL', 4);
+  const lCap3d = getLayer(doc, 'ROLLED_END_CAPS', 3);
+
+  const sweepDeg =
+    input.profileType === 'cylinder'
+      ? 360
+      : Math.min(360, Math.max(15, input.sweepAngleDeg));
+  const gapAngleRad =
+    input.weldRootGap > 0
+      ? Math.min(0.35, input.weldRootGap / Math.max(0.5, result.majorMeanD * 0.5))
+      : 0;
+  const effRad = Math.max(0.15, sweepDeg * DEG2RAD - gapAngleRad);
+  const startRad = Math.PI * 0.5 + (Math.PI * 2 - effRad) * 0.5;
+  const steps = 64;
+
+  const rOutMajor = result.majorOD * 0.5;
+  const rInMajor = result.majorID * 0.5;
+  const rOutMinor = input.profileType === 'cone' ? result.minorOD * 0.5 : rOutMajor;
+  const rInMinor = input.profileType === 'cone' ? result.minorID * 0.5 : rInMajor;
+  const len = input.length;
+
+  for (let i = 0; i < steps; i++) {
+    const a0 = startRad + (i / steps) * effRad;
+    const a1 = startRad + ((i + 1) / steps) * effRad;
+    const c0 = Math.cos(a0);
+    const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1);
+    const s1 = Math.sin(a1);
+
+    // Outer wall along Z = 0..len
+    addFace3D(
+      doc,
+      lOut3d,
+      { x: rOutMajor * c0, y: rOutMajor * s0, z: 0 },
+      { x: rOutMajor * c1, y: rOutMajor * s1, z: 0 },
+      { x: rOutMinor * c1, y: rOutMinor * s1, z: len },
+      { x: rOutMinor * c0, y: rOutMinor * s0, z: len }
+    );
+    // Inner wall
+    addFace3D(
+      doc,
+      lIn3d,
+      { x: rInMajor * c1, y: rInMajor * s1, z: 0 },
+      { x: rInMajor * c0, y: rInMajor * s0, z: 0 },
+      { x: rInMinor * c0, y: rInMinor * s0, z: len },
+      { x: rInMinor * c1, y: rInMinor * s1, z: len }
+    );
+    // End ring faces at z=0 and z=len
+    addFace3D(
+      doc,
+      lCap3d,
+      { x: rInMajor * c0, y: rInMajor * s0, z: 0 },
+      { x: rInMajor * c1, y: rInMajor * s1, z: 0 },
+      { x: rOutMajor * c1, y: rOutMajor * s1, z: 0 },
+      { x: rOutMajor * c0, y: rOutMajor * s0, z: 0 }
+    );
+    addFace3D(
+      doc,
+      lCap3d,
+      { x: rOutMinor * c0, y: rOutMinor * s0, z: len },
+      { x: rOutMinor * c1, y: rOutMinor * s1, z: len },
+      { x: rInMinor * c1, y: rInMinor * s1, z: len },
+      { x: rInMinor * c0, y: rInMinor * s0, z: len }
+    );
+  }
+
+  return doc;
+}
+
+export function exportRollingCAD(
+  input: PlateRollInput,
+  result: PlateRollResult,
+  unit: UnitSystem,
+  dimension: CadDimension,
+  format: CadFormat
+) {
+  const doc = buildRollingCadDocument(input, result, unit, dimension);
+  const payload = serializeCadDocument(doc, format);
+  const name =
+    dimension === '2d'
+      ? `rolled-${input.profileType}-flat-blank.${format}`
+      : `rolled-${input.profileType}-3d-shell.${format}`;
+  triggerCadDownload(name, payload, format);
+}
+
+// ============================================================================
+// 6. JAW SHRINKER / STRETCHER (2D FLAT STRIP + SWEEP CHECK, 3D CURVED SECTION)
+// ============================================================================
+
+export function buildShrinkStretchCadDocument(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem,
+  dimension: CadDimension
+): CadDocument {
+  const doc = createCadDocument(unit, `Jaw Shrinker Stretcher - ${input.mode.toUpperCase()}`);
+  const txtH = Math.max(
+    unit === 'in' ? 0.14 : 3.5,
+    Math.min(result.flatStripCutLength, result.formedBoundingHeight + 40) * 0.028
+  );
+
+  if (dimension === '2d') {
+    const lStrip = getLayer(doc, 'FLAT_STRIP_OUTER', 7);
+    const lBend = getLayer(doc, 'BRAKE_BEND_LINES', 2);
+    const lTrim = getLayer(doc, 'END_TRIM_ALLOWANCE', 30);
+    const lShrink = getLayer(doc, 'JAW_SHRINK_MARKS', 1);
+    const lStretch = getLayer(doc, 'JAW_STRETCH_MARKS', 3);
+    const lSweep = getLayer(doc, 'FORMED_SWEEP_CHECK', 4);
+    const lNote = getLayer(doc, 'ANNOTATIONS', 5);
+
+    const len = result.flatStripCutLength;
+    const wid = result.flatStripWidth;
+    const trim = input.trimAllowancePerEnd;
+
+    // 1. Pre-bend Flat Strip Blank at Y = 0..wid
+    addLwPolyline(
+      doc,
+      lStrip,
+      [
+        { x: 0, y: 0 },
+        { x: len, y: 0 },
+        { x: len, y: wid },
+        { x: 0, y: wid },
+      ],
+      true
+    );
+
+    // Brake bend lines along strip length
+    for (const yOff of result.bendLineOffsets) {
+      addLine2D(doc, lBend, 0, yOff, len, yOff);
+    }
+
+    // Optional trim lines
+    if (trim > 0) {
+      addLine2D(doc, lTrim, trim, 0, trim, wid);
+      addLine2D(doc, lTrim, len - trim, 0, len - trim, wid);
+    }
+
+    // Jaw bite pitch tick marks along flange edge (Y = 0..jawBiteDepth)
+    const tickH = Math.min(wid * 0.35, input.jawBiteDepth);
+    for (const m of result.hitMarkPositions) {
+      addLine2D(
+        doc,
+        m.action === 'shrink' ? lShrink : lStretch,
+        m.x,
+        0,
+        m.x,
+        tickH
+      );
+    }
+
+    addText(
+      doc,
+      lNote,
+      `PRE-BEND FLAT STRIP: ${len.toFixed(2)} x ${wid.toFixed(2)} ${unit} | T=${input.thickness}${unit} | ${input.sectionType.toUpperCase()} | ${result.totalEstimatedHits} JAW HITS (${result.recommendedPasses} PASSES)`,
+      0,
+      wid + txtH * 1.4,
+      0,
+      txtH
+    );
+
+    // 2. 1:1 Formed Curve Verification Pattern below flat strip
+    const yOffSweep = -result.formedBoundingHeight - Math.max(txtH * 4, wid * 1.2);
+    const closedArch = [
+      ...result.formedHeelPts.map((p) => ({ x: p.x, y: p.y + yOffSweep })),
+      ...result.formedEdgePts
+        .slice()
+        .reverse()
+        .map((p) => ({ x: p.x, y: p.y + yOffSweep })),
+    ];
+    addLwPolyline(doc, lSweep, closedArch, true);
+    addText(
+      doc,
+      lNote,
+      `1:1 FORMED CURVE CHECK: R_HEEL=${result.primaryZone.heelRadius.toFixed(1)}${unit} | SWEEP ${input.sweepAngleDeg} deg | CHORD=${result.formedChordLength.toFixed(1)}${unit} | EDGE DELTA=${result.totalEdgeDeltaLength.toFixed(2)}${unit}`,
+      0,
+      yOffSweep + result.formedBoundingHeight + txtH * 1.0,
+      0,
+      txtH * 0.9
+    );
+
+    return doc;
+  }
+
+  // 3D Swept Curved L-Angle / U-Channel Shell
+  const lFlange = getLayer(doc, 'CURVED_FLANGE_3D', 4);
+  const lWeb = getLayer(doc, 'STANDING_WEB_3D', 5);
+  const t = input.thickness;
+  const hw = input.webHeight;
+  const heelPts = result.formedHeelPts;
+  const edgePts = result.formedEdgePts;
+
+  for (let i = 0; i < heelPts.length - 1; i++) {
+    const h0 = heelPts[i];
+    const h1 = heelPts[i + 1];
+    const e0 = edgePts[i];
+    const e1 = edgePts[i + 1];
+
+    // Horizontal lower flange (z = 0 and z = t)
+    addFace3D(
+      doc,
+      lFlange,
+      { x: h0.x, y: h0.y, z: 0 },
+      { x: h1.x, y: h1.y, z: 0 },
+      { x: e1.x, y: e1.y, z: 0 },
+      { x: e0.x, y: e0.y, z: 0 }
+    );
+    addFace3D(
+      doc,
+      lFlange,
+      { x: h0.x, y: h0.y, z: t },
+      { x: e0.x, y: e0.y, z: t },
+      { x: e1.x, y: e1.y, z: t },
+      { x: h1.x, y: h1.y, z: t }
+    );
+    // Outer flange lip rim
+    addFace3D(
+      doc,
+      lFlange,
+      { x: e0.x, y: e0.y, z: 0 },
+      { x: e1.x, y: e1.y, z: 0 },
+      { x: e1.x, y: e1.y, z: t },
+      { x: e0.x, y: e0.y, z: t }
+    );
+
+    // Standing vertical web along heel (z = 0..hw)
+    addFace3D(
+      doc,
+      lWeb,
+      { x: h0.x, y: h0.y, z: 0 },
+      { x: h1.x, y: h1.y, z: 0 },
+      { x: h1.x, y: h1.y, z: hw },
+      { x: h0.x, y: h0.y, z: hw }
+    );
+
+    // Optional top flange for U-Channel
+    if (input.sectionType === 'u-channel') {
+      addFace3D(
+        doc,
+        lFlange,
+        { x: h0.x, y: h0.y, z: hw },
+        { x: h1.x, y: h1.y, z: hw },
+        { x: e1.x, y: e1.y, z: hw },
+        { x: e0.x, y: e0.y, z: hw }
+      );
+      addFace3D(
+        doc,
+        lFlange,
+        { x: e0.x, y: e0.y, z: hw - t },
+        { x: e1.x, y: e1.y, z: hw - t },
+        { x: e1.x, y: e1.y, z: hw },
+        { x: e0.x, y: e0.y, z: hw }
+      );
+    }
+  }
+
+  return doc;
+}
+
+export function exportShrinkStretchCAD(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem,
+  dimension: CadDimension,
+  format: CadFormat
+) {
+  const doc = buildShrinkStretchCadDocument(input, result, unit, dimension);
+  const payload = serializeCadDocument(doc, format);
+  const name =
+    dimension === '2d'
+      ? `shrink-stretch-${input.mode}-flat-and-sweep.${format}`
+      : `shrink-stretch-${input.mode}-3d-section.${format}`;
+  triggerCadDownload(name, payload, format);
+}
+
+function addCirclePoly2D(
+  doc: CadDocument,
+  layer: Layer,
+  cx: number,
+  cy: number,
+  diameter: number,
+  segs = 36
+) {
+  const r = diameter * 0.5;
+  if (r <= 1e-4) return;
+  const pts: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+  }
+  addLwPolyline(doc, layer, pts, true);
+}
+
+// ============================================================================
+// 7. PANEL FORMING (BEAD ROLL / DIMPLE DIE / JOGGLE & PLUG WELD)
+// ============================================================================
+
+export function buildPanelFormingCadDocument(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem,
+  dimension: CadDimension
+): CadDocument {
+  const doc = createCadDocument(unit, `Panel Forming - ${input.mode.toUpperCase()}`);
+  const w = result.cutWidth;
+  const l = result.cutLength;
+  const t = input.thickness;
+  const txtH = Math.max(unit === 'in' ? 0.14 : 3.5, Math.min(w, l) * 0.032);
+
+  if (dimension === '2d') {
+    const lCut = getLayer(doc, 'PANEL_CUT_OUTER', 7);
+    const lBead = getLayer(doc, 'BEAD_CENTERLINES', 4);
+    const lBeadEdge = getLayer(doc, 'BEAD_WIDTH_ZONE', 5);
+    const lHoles = getLayer(doc, 'PILOT_AND_PLUG_HOLES', 1);
+    const lBell = getLayer(doc, 'DIMPLE_FLARE_BELL', 3);
+    const lBend = getLayer(doc, 'JOGGLE_BEND_LINES', 2);
+    const lNote = getLayer(doc, 'ANNOTATIONS', 8);
+
+    addLwPolyline(
+      doc,
+      lCut,
+      [
+        { x: 0, y: 0 },
+        { x: w, y: 0 },
+        { x: w, y: l },
+        { x: 0, y: l },
+      ],
+      true
+    );
+
+    if (input.mode === 'bead-roll') {
+      const scaleX = w / Math.max(1e-6, result.finishedWidth);
+      for (const b of result.beads) {
+        const cx = b.centerX * scaleX;
+        addLine2D(doc, lBead, cx, b.startY, cx, b.endY);
+        const hw = input.beadWidth * 0.5;
+        addLine2D(doc, lBeadEdge, cx - hw, b.startY, cx - hw, b.endY);
+        addLine2D(doc, lBeadEdge, cx + hw, b.startY, cx + hw, b.endY);
+      }
+      addText(
+        doc,
+        lNote,
+        `PRE-BEAD SHEAR BLANK: ${w.toFixed(2)} x ${l.toFixed(2)} ${unit} (TARGET FINISHED ${result.finishedWidth.toFixed(1)} ${unit} | PULL ALLOWANCE +${result.totalBeadPull.toFixed(2)} ${unit})`,
+        0,
+        l + txtH * 1.4,
+        0,
+        txtH
+      );
+    } else if (input.mode === 'dimple-die') {
+      for (const d of result.dimples) {
+        addCirclePoly2D(doc, lHoles, d.x, d.y, d.pilotDia, 36);
+        addCirclePoly2D(doc, lBell, d.x, d.y, d.bellDia, 40);
+        addLine2D(doc, lBead, d.x - d.pilotDia * 0.2, d.y, d.x + d.pilotDia * 0.2, d.y);
+        addLine2D(doc, lBead, d.x, d.y - d.pilotDia * 0.2, d.x, d.y + d.pilotDia * 0.2);
+      }
+      addText(
+        doc,
+        lNote,
+        `DIMPLE PANEL: ${w.toFixed(1)} x ${l.toFixed(1)} ${unit} | ${result.dimples.length}x PILOT ${input.dimpleHoleDia.toFixed(2)}${unit} -> BELL ${result.dimpleBellDia.toFixed(2)}${unit} (${result.dimplePressTons.toFixed(1)}T)`,
+        0,
+        l + txtH * 1.4,
+        0,
+        txtH
+      );
+    } else {
+      const xStepStart = input.joggleLapWidth;
+      const xStepEnd = input.joggleLapWidth + input.joggleRampLength + result.joggleExtraStrip;
+      addLine2D(doc, lBend, xStepStart, 0, xStepStart, l);
+      addLine2D(doc, lBend, xStepEnd, 0, xStepEnd, l);
+      for (const p of result.plugHoles) {
+        addCirclePoly2D(doc, lHoles, p.x, p.y, p.dia, 28);
+      }
+      addText(
+        doc,
+        lNote,
+        `JOGGLE & PLUG-WELD PANEL: ${w.toFixed(2)} x ${l.toFixed(2)} ${unit} | STEP=${input.joggleDepth.toFixed(2)}${unit} | PLUG DIA=${result.plugHoleDia.toFixed(2)}${unit}`,
+        0,
+        l + txtH * 1.4,
+        0,
+        txtH
+      );
+    }
+    return doc;
+  }
+
+  // 3D Formed Panel Mesh
+  const lSurf = getLayer(doc, 'PANEL_3D_SURFACE', 4);
+  const ptsBot = result.crossSectionBottomPts;
+  const ptsTop = result.crossSectionTopPts;
+  if (ptsBot.length >= 2 && ptsTop.length === ptsBot.length) {
+    for (let i = 0; i < ptsBot.length - 1; i++) {
+      const b0 = ptsBot[i];
+      const b1 = ptsBot[i + 1];
+      const t0 = ptsTop[i];
+      const t1 = ptsTop[i + 1];
+      addFace3D(
+        doc,
+        lSurf,
+        { x: b0.x, y: 0, z: b0.y },
+        { x: b1.x, y: 0, z: b1.y },
+        { x: b1.x, y: l, z: b1.y },
+        { x: b0.x, y: l, z: b0.y }
+      );
+      addFace3D(
+        doc,
+        lSurf,
+        { x: t0.x, y: 0, z: t0.y },
+        { x: t0.x, y: l, z: t0.y },
+        { x: t1.x, y: l, z: t1.y },
+        { x: t1.x, y: 0, z: t1.y }
+      );
+    }
+  } else {
+    addBox3D(doc, lSurf, 0, 0, 0, w, l, t);
+  }
+  return doc;
+}
+
+export function exportPanelFormingCAD(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem,
+  dimension: CadDimension,
+  format: CadFormat
+) {
+  const doc = buildPanelFormingCadDocument(input, result, unit, dimension);
+  const payload = serializeCadDocument(doc, format);
+  const name =
+    dimension === '2d'
+      ? `panel-${input.mode}-flat-blank.${format}`
+      : `panel-${input.mode}-3d-section.${format}`;
+  triggerCadDownload(name, payload, format);
+}
+
+// ============================================================================
+// 8. BRACKET & GUSSET DESIGNER (2D LASER/PLASMA BLANK & 3D BRACKET)
+// ============================================================================
+
+export function buildBracketCadDocument(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem,
+  dimension: CadDimension
+): CadDocument {
+  const doc = createCadDocument(unit, `Bracket - ${input.bracketType.toUpperCase()}`);
+  const txtH = Math.max(
+    unit === 'in' ? 0.1 : 2.5,
+    Math.min(result.flatBlankWidth, result.flatBlankHeight) * 0.045
+  );
+
+  if (dimension === '2d') {
+    const lCut = getLayer(doc, 'CUT_OUTER', 7);
+    const lHoles = getLayer(doc, 'HOLES', 1);
+    const lBend = getLayer(doc, 'BEND_LINES', 2);
+    const lMark = getLayer(doc, 'CENTER_MARKS', 3);
+    const lNote = getLayer(doc, 'ANNOTATIONS', 5);
+
+    addLwPolyline(doc, lCut, result.flatOutlinePts, true);
+
+    for (const h of result.flatHoles) {
+      addCirclePoly2D(doc, lHoles, h.x, h.y, h.dia, 36);
+      const rMark = h.dia * 0.25;
+      addLine2D(doc, lMark, h.x - rMark, h.y, h.x + rMark, h.y);
+      addLine2D(doc, lMark, h.x, h.y - rMark, h.x, h.y + rMark);
+    }
+
+    for (const b of result.bendLines) {
+      addLine2D(doc, lBend, b.x1, b.y1, b.x2, b.y2);
+      addText(
+        doc,
+        lNote,
+        b.label,
+        (b.x1 + b.x2) * 0.5,
+        Math.max(b.y1, b.y2) + txtH * 0.8,
+        0,
+        txtH * 0.75
+      );
+    }
+
+    addText(
+      doc,
+      lNote,
+      `FLAT BLANK: ${result.flatBlankWidth.toFixed(2)} x ${result.flatBlankHeight.toFixed(2)} ${unit} | T=${input.thickness}${unit} | QTY=${input.quantity} | K=${result.effectiveKFactor.toFixed(3)}`,
+      0,
+      result.flatBlankHeight + txtH * 2.2,
+      0,
+      txtH
+    );
+
+    return doc;
+  }
+
+  // 3D Extruded Bracket / Formed Section
+  const lPart = getLayer(doc, 'BRACKET_3D', 4);
+  const t = input.thickness;
+  if (input.bracketType === 'l-bracket' || input.bracketType === 'clevis-u') {
+    const w = input.width;
+    const pts = result.formedOutlinePts;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      addFace3D(
+        doc,
+        lPart,
+        { x: a.x, y: 0, z: a.y },
+        { x: b.x, y: 0, z: b.y },
+        { x: b.x, y: w, z: b.y },
+        { x: a.x, y: w, z: a.y }
+      );
+    }
+    addPolyline3D(
+      doc,
+      lPart,
+      pts.map((p) => ({ x: p.x, y: 0, z: p.y })),
+      true
+    );
+    addPolyline3D(
+      doc,
+      lPart,
+      pts.map((p) => ({ x: p.x, y: w, z: p.y })),
+      true
+    );
+  } else {
+    const pts = result.flatOutlinePts;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      addFace3D(
+        doc,
+        lPart,
+        { x: a.x, y: a.y, z: 0 },
+        { x: b.x, y: b.y, z: 0 },
+        { x: b.x, y: b.y, z: t },
+        { x: a.x, y: a.y, z: t }
+      );
+    }
+    addPolyline3D(
+      doc,
+      lPart,
+      pts.map((p) => ({ x: p.x, y: p.y, z: 0 })),
+      true
+    );
+    addPolyline3D(
+      doc,
+      lPart,
+      pts.map((p) => ({ x: p.x, y: p.y, z: t })),
+      true
+    );
+  }
+  return doc;
+}
+
+export function exportBracketCAD(
+  input: BracketDesignInput,
+  result: BracketDesignResult,
+  unit: UnitSystem,
+  dimension: CadDimension,
+  format: CadFormat
+) {
+  const doc = buildBracketCadDocument(input, result, unit, dimension);
+  const payload = serializeCadDocument(doc, format);
+  const name =
+    dimension === '2d'
+      ? `bracket-${input.bracketType}-flat-blank.${format}`
+      : `bracket-${input.bracketType}-3d.${format}`;
   triggerCadDownload(name, payload, format);
 }
