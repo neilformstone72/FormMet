@@ -7,12 +7,14 @@ import {
   CageNode,
   CagePlateMiterSummary,
   CageRuleCheck,
+  CageStructuredWarning,
   CageWorkbookStep,
   ComputedCageMember,
   JointProfileInput,
   LocostKitSummary,
   LocostSheetPanelSpec,
   StockStickPlan,
+  SuggestedSolutionAction,
   TubeBendInput,
   TubeToolingProfile,
   UnitSystem,
@@ -460,6 +462,7 @@ export function calculateCageAssembly(
   const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
   const fromMm = (mm: number) => (unit === 'in' ? mm / 25.4 : mm);
   const warnings: string[] = [];
+  const structuredWarnings: CageStructuredWarning[] = [];
 
   const solvedPointsMap = new Map<string, Vec3[]>();
   const computedById = new Map<string, ComputedCageMember>();
@@ -792,9 +795,23 @@ export function calculateCageAssembly(
 
     for (const m of sorted) {
       if (m.cutLength > stickLen + 1e-3) {
-        warnings.push(
-          `${m.spec.code} (${m.spec.name}) cut length (${m.cutLength.toFixed(1)} ${unit}) exceeds stick length (${stickLen.toFixed(1)} ${unit}) — requires sleeve splice or longer stock.`
-        );
+        const msg = `${m.spec.code} (${m.spec.name}) cut length (${m.cutLength.toFixed(1)} ${unit}) exceeds stick length (${stickLen.toFixed(1)} ${unit}) — requires sleeve splice or longer stock.`;
+        warnings.push(msg);
+        const neededMm = Math.max(6096, Math.ceil(toMm(m.cutLength) / 250) * 250 + 250);
+        const dispTarget = unit === 'in'
+          ? `${Math.ceil(fromMm(neededMm))}"`
+          : `${neededMm} mm`;
+        structuredWarnings.push({
+          message: msg,
+          suggestedSolution: {
+            id: `fix-stick-len-${m.spec.id}`,
+            label: `Increase Stock Stick Length to ${dispTarget}`,
+            description: `Updates stock tubing length so ${m.spec.code} nests on a single uncut length without sleeve splicing.`,
+            patch: {
+              increaseStockStickLengthToMm: neededMm,
+            },
+          },
+        });
       }
 
       let placed = false;
@@ -1022,12 +1039,34 @@ export function calculateCageAssembly(
         label: 'Art. 253.8.3.1 Main & Lateral Rollbars',
         status: fiaMainOk ? 'pass' : 'fail',
         detail: `${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} — FIA mandates min ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(50.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
+        suggestedSolution: fiaMainOk
+          ? undefined
+          : {
+              id: 'fix-fia-main-tube',
+              label: `Upgrade Primary Hoop to FIA ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit}`,
+              description:
+                'Upgrades main rollbar and lateral hoop tubes to FIA Art. 253.8.3.1 minimum 45×2.5 mm specification.',
+              patch: {
+                upgradePrimaryToMinSpec: { minOdMm: 45.0, minWallMm: 2.5 },
+              },
+            },
       },
       {
         id: 'fia-sec-tube',
         label: 'Art. 253.8.3.1 Backstays, Diagonals & Door Bars',
         status: fiaSecOk ? 'pass' : 'warn',
         detail: `${input.secondarySpec.outerDiameter.toFixed(odDec)}×${input.secondarySpec.wallThickness.toFixed(wallDec)} ${unit} — FIA mandates min ${fromMm(38.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
+        suggestedSolution: fiaSecOk
+          ? undefined
+          : {
+              id: 'fix-fia-sec-tube',
+              label: `Upgrade Bracing Tubes to FIA ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit}`,
+              description:
+                'Upgrades backstays, diagonals, harness & door bars to FIA Art. 253.8.3.1 minimum 40×2.0 mm specification.',
+              patch: {
+                upgradeSecondaryToFia: true,
+              },
+            },
       },
       {
         id: 'fia-material',
@@ -1039,6 +1078,18 @@ export function calculateCageAssembly(
             : utsOk
               ? `${primaryMat.name} (${primaryMat.utsMPa} MPa UTS) — Alloy steels require FIA homologated certificate; self-built cages mandate unalloyed CDS ≥ 350 MPa`
               : `${primaryMat.name} (${primaryMat.utsMPa} MPa UTS) is below FIA 350 MPa minimum tensile strength`,
+        suggestedSolution:
+          utsOk && isUnalloyedCds
+            ? undefined
+            : {
+                id: 'fix-fia-material',
+                label: 'Switch Cage Steel to Unalloyed CDS E355',
+                description:
+                  'Sets primary & secondary cage members to unalloyed Cold Drawn Seamless E355 steel (490 MPa UTS) per FIA Art. 253.8.3.3.',
+                patch: {
+                  upgradePrimaryMaterialToCds: true,
+                },
+              },
       },
       {
         id: 'fia-bend-clr',
@@ -1048,6 +1099,17 @@ export function calculateCageAssembly(
           bentMainMembers.length > 0
             ? `Min CLR ${minBentClrRatio.toFixed(2)}×D (req ≥ 3.0×D) · Max bend flattening ${maxOvalizationPct.toFixed(1)}% (limit ≤ 10.0%)`
             : 'No bent rollbars defined',
+        suggestedSolution: clrOk
+          ? undefined
+          : {
+              id: 'fix-fia-bend-clr',
+              label: 'Set Bent Tube CLR to ≥ 3.2×OD',
+              description:
+                'Updates rotary-draw bend centerline radius on bent hoops and lateral bars to ≥ 3.2×OD so ovalization stays ≤ 10%.',
+              patch: {
+                fixBendClr3D: true,
+              },
+            },
       },
       {
         id: 'fia-bracing',
@@ -1059,6 +1121,18 @@ export function calculateCageAssembly(
               ? 'warn'
               : 'fail',
         detail: `Main hoop: ${hasMainHoop ? 'Yes' : 'No'} · Diagonal: ${hasDiagonal ? 'Yes' : 'No'} · Roof brace: ${hasRoofBrace ? 'Yes' : 'No'} · Door bars: ${hasDoorBars ? 'Yes' : 'No'} · Backstay ${minRearAngleDeg !== null ? `${minRearAngleDeg.toFixed(1)}°` : 'N/A'} from vertical (req ≥ 30°)`,
+        suggestedSolution:
+          hasMainHoop && hasDiagonal && hasRoofBrace && hasDoorBars && rearAngleOk
+            ? undefined
+            : {
+                id: 'fix-fia-bracing',
+                label: 'Add Missing FIA Bracing & ≥ 30° Backstays',
+                description:
+                  'Automatically adds any missing diagonal, roof brace, or door bars and extends rear backstay span if angle is below 30°.',
+                patch: {
+                  addMissingCageBracing: 'fia-bracing',
+                },
+              },
       },
       {
         id: 'fia-footplates',
@@ -1083,19 +1157,27 @@ export function calculateCageAssembly(
 
     const minOdDisp = fromMm(minOdReq).toFixed(odDec);
     const minWallDisp = fromMm(minWallReq).toFixed(wallDec);
+    const tubeSpecOk = primaryOdMm >= minOdReq - 0.8 && primaryWallMm >= minWallReq - 0.1;
 
     ruleChecks = [
       {
         id: 'tube-od-wall',
         label: `${input.ruleStandard.toUpperCase()} Primary Hoop Spec`,
-        status:
-          primaryOdMm >= minOdReq - 0.8 && primaryWallMm >= minWallReq - 0.1
-            ? 'pass'
-            : 'warn',
+        status: tubeSpecOk ? 'pass' : 'warn',
         detail:
           input.ruleStandard === 'scca'
             ? `Primary ${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} (SCCA §9.4 / NASA §15.6: 1.500"×0.095" for 1,501–2,500 lb cars like Spec Miata; 1.750"×0.095" for >2,500 lb)`
             : `Primary ${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} vs ~${minOdDisp}×${minWallDisp} ${unit} baseline`,
+        suggestedSolution: tubeSpecOk
+          ? undefined
+          : {
+              id: 'fix-tube-od-wall',
+              label: `Upgrade Primary Hoop to ${minOdDisp}×${minWallDisp} ${unit}`,
+              description: `Updates primary hoop OD and wall thickness to satisfy ${input.ruleStandard.toUpperCase()} minimum sizing.`,
+              patch: {
+                upgradePrimaryToMinSpec: { minOdMm: minOdReq, minWallMm: minWallReq },
+              },
+            },
       },
       {
         id: 'hoop-continuity',
@@ -1112,6 +1194,17 @@ export function calculateCageAssembly(
         detail: hasDiagonal
           ? 'Diagonal bracing triangulates lateral hoop buckling loads'
           : 'Add a Main Hoop or Rear Bay diagonal brace for lateral rollover stiffness',
+        suggestedSolution: hasDiagonal
+          ? undefined
+          : {
+              id: 'fix-hoop-diagonal',
+              label: 'Add Main Hoop Diagonal Brace',
+              description:
+                'Adds a triangulated main hoop diagonal member between shoulder and opposite floor plinth.',
+              patch: {
+                addMissingCageBracing: 'diagonal',
+              },
+            },
       },
       {
         id: 'door-bars',
@@ -1120,6 +1213,16 @@ export function calculateCageAssembly(
         detail: hasDoorBars
           ? 'Side protection bars present across cabin openings'
           : 'No door bars defined (acceptable for 4-pt half-cage; required for full 6-pt)',
+        suggestedSolution: hasDoorBars
+          ? undefined
+          : {
+              id: 'fix-door-bars',
+              label: 'Add Side-Impact Door Bars',
+              description: 'Adds left and right door protection bars across cabin openings.',
+              patch: {
+                addMissingCageBracing: 'door-bars',
+              },
+            },
       },
       {
         id: 'harness-bar',
@@ -1128,6 +1231,16 @@ export function calculateCageAssembly(
         detail: hasHarness
           ? 'Dedicated harness crossbar triangulated inside main hoop'
           : 'Add a harness bar for 5/6-point shoulder belt mounting geometry',
+        suggestedSolution: hasHarness
+          ? undefined
+          : {
+              id: 'fix-harness-bar',
+              label: 'Add Shoulder Harness Crossbar',
+              description: 'Adds a dedicated harness crossbar inside the main hoop.',
+              patch: {
+                addMissingCageBracing: 'harness',
+              },
+            },
       },
     ];
   }
@@ -1135,7 +1248,19 @@ export function calculateCageAssembly(
   // Bubble critical tube bend warnings into cage summary
   for (const m of computedMembers) {
     if (m.tubeResult && m.tubeResult.warnings.length > 0) {
-      warnings.push(`${m.spec.code} (${m.spec.name}): ${m.tubeResult.warnings[0]}`);
+      const msg = `${m.spec.code} (${m.spec.name}): ${m.tubeResult.warnings[0]}`;
+      warnings.push(msg);
+      structuredWarnings.push({
+        message: msg,
+        suggestedSolution: {
+          id: `fix-tube-clr-${m.spec.id}`,
+          label: 'Set Bent Tube CLR ≥ 3.2×OD',
+          description: `Increases centerline bend radius on ${m.spec.code} and other bent hoops to ≥ 3.2×OD to prevent flattening/wrinkling.`,
+          patch: {
+            fixBendClr3D: true,
+          },
+        },
+      });
     }
   }
 
@@ -1337,6 +1462,12 @@ export function calculateCageAssembly(
     const sheetMass = (lMm: number, wMm: number, tMm: number, rho: number, qty = 1) =>
       Number(((lMm * 1e-3) * (wMm * 1e-3) * (tMm * 1e-3) * rho * qty).toFixed(2));
 
+    const rearSpring = input.escortRearSpring ?? 'coilover-4link';
+    const rearLinkage =
+      rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
+        ? '5-link-panhard'
+        : input.escortRearLinkage ?? '5-link-panhard';
+
     fabricatedPanels = [
       {
         id: 'escort-works-sump-guard',
@@ -1351,46 +1482,158 @@ export function calculateCageAssembly(
         weightKg: sheetMass(622, 572, 9.5, duralDensity),
         notes: '24½" × 22½" × 3/8" (9.5 mm) Dural plate tapering via 6" tail radii to 12" (305 mm) rear mount; 8° nose bend at 11½".',
       },
-      {
-        id: 'escort-4link-inside-cover',
-        name: '4-Link Inside Cockpit Arm Cover (Pair, Sec 5.11 Fig.2)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 1.6,
-        flatLengthMm: 495,
-        widthMm: 326,
-        bendsCount: 4,
-        flangesMm: [10, 127, 52, 127, 10],
-        bendAngles: [90, 90, 90, 90],
-        weightKg: sheetMass(495, 326, 1.6, steelDensity, 2),
-        notes: '16 SWG (1.6 mm) mild steel top-hat channel (52 mm top × 127→40 mm tapered cheeks × 10 mm weld flanges) boxed inside rear floor.',
-      },
-      {
-        id: 'escort-4link-front-bracket',
-        name: '4-Link Forward Cockpit Box Bracket (Pair, Sec 5.11 Fig.3)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 1.6,
-        flatLengthMm: 532,
-        widthMm: 52,
-        bendsCount: 3,
-        flangesMm: [38, 117, 157, 220],
-        bendAngles: [133, 120, 90],
-        weightKg: sheetMass(532, 52, 1.6, steelDensity, 2),
-        notes: '16 SWG mild steel bracket (157 mm top × 220 mm front × 117 mm rear × 38 mm bottom flange) for twin 23¼" radius rod pivots.',
-      },
-      {
-        id: 'escort-5link-axle-bracket',
-        name: '5-Link Axle Casing Twin-Hole Bracket (Pair, Sec 5.11 Fig.4)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 4.0,
-        flatLengthMm: 178,
-        widthMm: 196,
-        bendsCount: 2,
-        flangesMm: [68, 60, 68],
-        bendAngles: [90, 90],
-        weightKg: sheetMass(178, 196, 4.0, steelDensity, 2),
-        notes: '4.0 mm (8 SWG) U-saddle welded around Atlas/English axle tubes; 5" (127 mm) upper/lower 1/2" UNF bolt hole spacing for HD Chrome-Moly Rose joints.',
-      },
-      ...(input.escortRearLinkage === '6-link-watts'
+      ...(rearSpring === 'coilover-4link'
+        ? [
+            {
+              id: 'escort-4link-inside-cover',
+              name: '4-Link Inside Cockpit Arm Cover (Pair, Sec 5.11 Fig.2)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 1.6,
+              flatLengthMm: 495,
+              widthMm: 326,
+              bendsCount: 4,
+              flangesMm: [10, 127, 52, 127, 10],
+              bendAngles: [90, 90, 90, 90],
+              weightKg: sheetMass(495, 326, 1.6, steelDensity, 2),
+              notes: '16 SWG (1.6 mm) mild steel top-hat channel (52 mm top × 127→40 mm tapered cheeks × 10 mm weld flanges) boxed inside rear floor.',
+            },
+            {
+              id: 'escort-4link-front-bracket',
+              name: '4-Link Forward Cockpit Box Bracket (Pair, Sec 5.11 Fig.3)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 1.6,
+              flatLengthMm: 532,
+              widthMm: 52,
+              bendsCount: 3,
+              flangesMm: [38, 117, 157, 220],
+              bendAngles: [133, 120, 90],
+              weightKg: sheetMass(532, 52, 1.6, steelDensity, 2),
+              notes: '16 SWG mild steel bracket (157 mm top × 220 mm front × 117 mm rear × 38 mm bottom flange) for twin 23¼" radius rod pivots.',
+            },
+            {
+              id: 'escort-5link-axle-bracket',
+              name: '5-Link Axle Casing Twin-Hole Bracket (Pair, Sec 5.11 Fig.4)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 4.0,
+              flatLengthMm: 178,
+              widthMm: 196,
+              bendsCount: 2,
+              flangesMm: [68, 60, 68],
+              bendAngles: [90, 90],
+              weightKg: sheetMass(178, 196, 4.0, steelDensity, 2),
+              notes: '4.0 mm (8 SWG) U-saddle welded around Atlas/English axle tubes; 5" (127 mm) upper/lower 1/2" UNF bolt hole spacing for HD Chrome-Moly Rose joints.',
+            },
+          ]
+        : rearSpring === 'slipper-leaf'
+          ? [
+              {
+                id: 'escort-slipper-front-hanger',
+                name: 'Slipper Leaf Front Fixed Chassis Hanger (Pair, Gr.4)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 4.0,
+                flatLengthMm: 145,
+                widthMm: 210,
+                bendsCount: 2,
+                flangesMm: [68, 74, 68],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(145, 210, 4.0, steelDensity, 2),
+                notes: '4.0 mm (8 SWG) double-shear U-box welded under ±450 mm front leaf rail drop with Ø12.7 mm (1/2" UNF) front spring-eye pin bore.',
+              },
+              {
+                id: 'escort-slipper-roller-box',
+                name: 'Competition Slipper Leaf Rear Roller Box (Pair, Gr.4)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 4.0,
+                flatLengthMm: 140,
+                widthMm: 238,
+                bendsCount: 2,
+                flangesMm: [82, 74, 82],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(140, 238, 4.0, steelDensity, 2),
+                notes: '4.0 mm folded competition slipper box welded under rear chassis rail (±450 mm) carrying upper & lower bronze cross-rollers for flat slipper leaf tail.',
+              },
+              {
+                id: 'escort-leaf-ubolt-plates',
+                name: 'Underslung Leaf Spring Axle U-Bolt Saddle Plates (Pair)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 8.0,
+                flatLengthMm: 124,
+                widthMm: 94,
+                bendsCount: 0,
+                flangesMm: [94],
+                bendAngles: [],
+                weightKg: sheetMass(124, 94, 8.0, steelDensity, 2),
+                notes: '8.0 mm heavy steel clamping plates slotted for twin M12 U-bolts over Ø64 mm Atlas axle casing + central leaf locating dowel.',
+              },
+              {
+                id: 'escort-anti-tramp-brackets',
+                name: 'Anti-Tramp Bar Chassis & Axle Clevis Brackets (Set of 4, Gr.4)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 4.0,
+                flatLengthMm: 92,
+                widthMm: 158,
+                bendsCount: 2,
+                flangesMm: [54, 50, 54],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(92, 158, 4.0, steelDensity, 4),
+                notes: '4.0 mm forward chassis rail clevises + lower axle saddle brackets carrying twin 20½" × 1" CDS anti-tramp bars (TR1/TR2) preventing axle wind-up.',
+              },
+            ]
+          : [
+              {
+                id: 'escort-leaf-front-hanger',
+                name: 'Standard Leaf Spring Front Chassis Hanger (Pair)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 3.0,
+                flatLengthMm: 138,
+                widthMm: 204,
+                bendsCount: 2,
+                flangesMm: [65, 74, 65],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(138, 204, 3.0, steelDensity, 2),
+                notes: '3.0 mm (10 SWG) double-shear front hanger box welded under ±450 mm rear chassis rail drop carrying multi-leaf front eye bush.',
+              },
+              {
+                id: 'escort-leaf-shackle-plates',
+                name: 'Rear Leaf Spring Swinging Shackle Plates & Hangers (Set of 4)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 5.0,
+                flatLengthMm: 112,
+                widthMm: 38,
+                bendsCount: 0,
+                flangesMm: [38],
+                bendAngles: [],
+                weightKg: sheetMass(112, 38, 5.0, steelDensity, 4),
+                notes: '5.0 mm laser-profiled twin-plate rear shackles (80 mm pin-to-pin center) linking fixed rear chassis bush tube to rear rolled spring eye.',
+              },
+              {
+                id: 'escort-leaf-ubolt-plates',
+                name: 'Leaf Spring Axle U-Bolt Plate & Lower Damper Pin Mount (Pair)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 8.0,
+                flatLengthMm: 134,
+                widthMm: 96,
+                bendsCount: 1,
+                flangesMm: [96, 36],
+                bendAngles: [90],
+                weightKg: sheetMass(134, 96, 8.0, steelDensity, 2),
+                notes: '8.0 mm lower axle clamp plate with welded M12×1.5 shock absorber pin stud & M12 U-bolt slots for standard non-turreted dampers.',
+              },
+              {
+                id: 'escort-inclined-damper-mounts',
+                name: 'Underfloor Inclined Rear Damper Upper Crossmember Mounts (Pair)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 3.0,
+                flatLengthMm: 96,
+                widthMm: 132,
+                bendsCount: 2,
+                flangesMm: [42, 48, 42],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(96, 132, 3.0, steelDensity, 2),
+                notes: '3.0 mm upper shock absorber brackets bolted/welded beneath standard flat boot floor (±365 mm) eliminating inner wheelarch turret intrusion.',
+              },
+            ]),
+      ...(rearLinkage === '6-link-watts'
         ? [
             {
               id: 'escort-watts-diff-cover',
@@ -1432,73 +1675,79 @@ export function calculateCageAssembly(
               notes: '3.0 mm (10 SWG) LH/RH rear chassis rail drop towers welded at ±450 mm for twin equal-length 17¾" lateral Watts rods.',
             },
           ]
-        : [
+        : rearLinkage === '5-link-panhard'
+          ? [
+              {
+                id: 'escort-panhard-body-tower',
+                name: '5th-Link Panhard Rod Bodyshell Drop Tower (Sec 5.13)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 3.0,
+                flatLengthMm: 145,
+                widthMm: 174,
+                bendsCount: 2,
+                flangesMm: [58, 58, 58],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(145, 174, 3.0, steelDensity),
+                notes: '3.0 mm (10 SWG) 145 mm drop C-channel bracket welded & gusseted to LH rear chassis rail (+450 mm) for the 28¼" Panhard body pivot.',
+              },
+              {
+                id: 'escort-panhard-axle-clevis',
+                name: '5th-Link Panhard Axle Clevis Saddle (Sec 5.13)',
+                materialId: 'mild-steel-a36',
+                thicknessMm: 4.0,
+                flatLengthMm: 155,
+                widthMm: 162,
+                bendsCount: 2,
+                flangesMm: [54, 54, 54],
+                bendAngles: [90, 90],
+                weightKg: sheetMass(155, 162, 4.0, steelDensity),
+                notes: '4.0 mm double-shear axle-hugging saddle welded inboard of RH spring/link bracket (-265 mm), clear of the outboard ±539 mm dampers, with 1/2" UNF lateral rose-joint bore.',
+              },
+            ]
+          : []),
+      ...(rearSpring !== 'standard-leaf'
+        ? [
             {
-              id: 'escort-panhard-body-tower',
-              name: '5th-Link Panhard Rod Bodyshell Drop Tower (Sec 5.13)',
+              id: 'escort-rear-shock-turret',
+              name: 'Rear Shock Absorber Tower / Turret Box (Pair, Sec 5.4)',
               materialId: 'mild-steel-a36',
-              thicknessMm: 3.0,
-              flatLengthMm: 145,
-              widthMm: 174,
-              bendsCount: 2,
-              flangesMm: [58, 58, 58],
-              bendAngles: [90, 90],
-              weightKg: sheetMass(145, 174, 3.0, steelDensity),
-              notes: '3.0 mm (10 SWG) 145 mm drop C-channel bracket welded & gusseted to LH rear chassis rail (+450 mm) for the 28¼" Panhard body pivot.',
+              thicknessMm: 2.0,
+              flatLengthMm: 460,
+              widthMm: 360,
+              bendsCount: 4,
+              flangesMm: [16, 110, 108, 110, 16],
+              bendAngles: [90, 90, 90, 90],
+              weightKg: sheetMass(460, 360, 2.0, steelDensity, 2),
+              notes: '14 SWG (2.0 mm) 460 mm tall rear wheelarch damper turret box with 16 mm perimeter seam-weld flanges + top cap (Sec 5.4).',
             },
             {
-              id: 'escort-panhard-axle-clevis',
-              name: '5th-Link Panhard Axle Clevis Saddle (Sec 5.13)',
+              id: 'escort-turret-top-cap',
+              name: 'Shock Tower Upper Damper Cap & Washer Plate (Pair, Sec 5.4)',
+              materialId: 'mild-steel-a36',
+              thicknessMm: 3.2,
+              flatLengthMm: 112,
+              widthMm: 112,
+              bendsCount: 0,
+              flangesMm: [112],
+              bendAngles: [],
+              weightKg: sheetMass(112, 112, 3.2, steelDensity, 2),
+              notes: '3.2 mm (1/8") heavy cap welded atop each rear turret tower, fitted with twin compliant elastomer donut bushings, cupped washers, and spherical monoball sleeve for bind-free tilt.',
+            },
+            {
+              id: 'escort-lower-damper-clevis',
+              name: 'Works Lower Damper → Axle U-Clevis Bracket (Pair, Sec 5.6)',
               materialId: 'mild-steel-a36',
               thicknessMm: 4.0,
-              flatLengthMm: 155,
-              widthMm: 162,
+              flatLengthMm: 64,
+              widthMm: 158,
               bendsCount: 2,
-              flangesMm: [54, 54, 54],
+              flangesMm: [52, 54, 52],
               bendAngles: [90, 90],
-              weightKg: sheetMass(155, 162, 4.0, steelDensity),
-              notes: '4.0 mm double-shear axle-hugging saddle welded inboard of RH 4-link bracket (-265 mm), clear of the outboard ±539 mm coilovers, with 1/2" UNF lateral rose-joint bore.',
+              weightKg: sheetMass(64, 158, 4.0, steelDensity, 2),
+              notes: '4.0 mm double-shear U-clevis (46 mm inner jaw, 1/2" bolt bore) with welded damper eye, spherical Rose-joint monoball, nitrile dust seals, and billet misalignment spacers.',
             },
-          ]),
-      {
-        id: 'escort-rear-shock-turret',
-        name: 'Rear Shock Absorber Tower / Turret Box (Pair, Sec 5.4)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 2.0,
-        flatLengthMm: 460,
-        widthMm: 360,
-        bendsCount: 4,
-        flangesMm: [16, 110, 108, 110, 16],
-        bendAngles: [90, 90, 90, 90],
-        weightKg: sheetMass(460, 360, 2.0, steelDensity, 2),
-        notes: '14 SWG (2.0 mm) 460 mm tall rear wheelarch damper turret box with 16 mm perimeter seam-weld flanges + top cap (Sec 5.4).',
-      },
-      {
-        id: 'escort-turret-top-cap',
-        name: 'Shock Tower Upper Damper Cap & Washer Plate (Pair, Sec 5.4)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 3.2,
-        flatLengthMm: 112,
-        widthMm: 112,
-        bendsCount: 0,
-        flangesMm: [112],
-        bendAngles: [],
-        weightKg: sheetMass(112, 112, 3.2, steelDensity, 2),
-        notes: '3.2 mm (1/8") heavy cap welded atop each rear turret tower, fitted with twin compliant elastomer donut bushings, cupped washers, and spherical monoball sleeve for bind-free articulation.',
-      },
-      {
-        id: 'escort-lower-damper-clevis',
-        name: 'Works Lower Damper → Axle U-Clevis Bracket (Pair, Sec 5.6)',
-        materialId: 'mild-steel-a36',
-        thicknessMm: 4.0,
-        flatLengthMm: 64,
-        widthMm: 158,
-        bendsCount: 2,
-        flangesMm: [52, 54, 52],
-        bendAngles: [90, 90],
-        weightKg: sheetMass(64, 158, 4.0, steelDensity, 2),
-        notes: '4.0 mm double-shear U-clevis (46 mm inner jaw, 1/2" bolt bore) with welded damper eye, spherical Rose-joint monoball, nitrile dust seals, and billet misalignment spacers.',
-      },
+          ]
+        : []),
       {
         id: 'escort-rail-bulkhead-gusset',
         name: 'Front Chassis Rail → Bulkhead Flitch Gusset (Pair, Sec 1.1)',
@@ -1855,6 +2104,37 @@ export function calculateCageAssembly(
             : 'Inspect 1:1 Cope Wrap in Joint Profiling tab before final notch.';
         }
 
+        let jointSolution: SuggestedSolutionAction | undefined;
+        if (severity !== 'optimal') {
+          if (effectiveGapMm > 1.8 && weldGapMm > 1.5) {
+            jointSolution = {
+              id: `fix-weldgap-${m.spec.id}-${ep.end}`,
+              label: `Set Weld Root Gap to ${unit === 'in' ? '0.040"' : '1.0 mm'}`,
+              description: `Tightens cage weld root gap to ${unit === 'in' ? '0.040"' : '1.0 mm'} for proper TIG/MIG root penetration.`,
+              patch: { setWeldGapMm: 1.0 },
+            };
+          } else if (overhangRatio > 1.05) {
+            jointSolution = {
+              id: `fix-overhang-${m.spec.id}-${ep.end}`,
+              label: `Match ${m.spec.code} OD to ${ep.cope.targetMemberCode}`,
+              description: `Matches ${m.spec.code} tube diameter to host ${ep.cope.targetMemberCode} (${ep.cope.targetOD.toFixed(1)} ${unit}) to remove saddle overhang.`,
+              patch: {
+                matchBranchOdToHostMm: {
+                  memberId: m.spec.id,
+                  targetOdMm: toMm(ep.cope.targetOD),
+                },
+              },
+            };
+          } else if (alpha < 18 || extremeBevel) {
+            jointSolution = {
+              id: `fix-bevel-${m.spec.id}-${ep.end}`,
+              label: 'Open w/ 35° Weld-Prep Bevel',
+              description: `Sends ${m.spec.code} to Joint Notcher with V-groove Weld-Prep enabled for clean acute-angle root fusion.`,
+              openInJointNotcher: true,
+            };
+          }
+        }
+
         weldJoints.push({
           id: `${m.spec.id}-${ep.end}`,
           memberId: m.spec.id,
@@ -1872,6 +2152,7 @@ export function calculateCageAssembly(
           severity,
           reason,
           suggestedFix,
+          suggestedSolution: jointSolution,
         });
       } else if (ep.plateMiter) {
         const miter = ep.plateMiter;
@@ -1941,6 +2222,17 @@ export function calculateCageAssembly(
             severity: 'alert',
             reason: `Uncoped square butt against ${uncopedHost.host.code} leaves ~${uncopedGapMm.toFixed(1)} mm open saddle gap!`,
             suggestedFix: `Enable ${ep.end === 'start' ? 'Start' : 'End'} Cope onto ${uncopedHost.host.code} to profile saddle fit.`,
+            suggestedSolution: {
+              id: `fix-enable-cope-${m.spec.id}-${ep.end}`,
+              label: `Enable ${ep.end === 'start' ? 'Start' : 'End'} Cope onto ${uncopedHost.host.code}`,
+              description: `Profiles a CNC saddle cope onto ${uncopedHost.host.code} to close the ~${uncopedGapMm.toFixed(1)} mm gap.`,
+              patch: {
+                enableCopeMember: {
+                  memberId: m.spec.id,
+                  end: ep.end,
+                },
+              },
+            },
           });
         } else {
           weldJoints.push({
@@ -1990,6 +2282,7 @@ export function calculateCageAssembly(
     totalSticksNeeded: sticks.length,
     overallWastePct,
     warnings,
+    structuredWarnings,
     kitSummary,
     fabricatedPanels,
   };

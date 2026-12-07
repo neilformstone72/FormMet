@@ -3,6 +3,9 @@ import {
   BracketDesignResult,
   CageAssemblyInput,
   CageAssemblyResult,
+  DrillReferenceRow,
+  DrillSpeedInput,
+  DrillSpeedResult,
   FastenerMatrixRow,
   FastenerTorqueInput,
   FastenerTorqueResult,
@@ -16,8 +19,16 @@ import {
   SheetBendResult,
   ShrinkStretchInput,
   ShrinkStretchResult,
+  SuspensionAnalysisInput,
+  SuspensionAnalysisResult,
   TubeBendResult,
   UnitSystem,
+  WeldReferenceRow,
+  WeldingInput,
+  WeldingResult,
+  WireGaugeMatrixRow,
+  WireSpecInput,
+  WireSpecResult,
 } from '../types/engineering';
 import {
   exportBracketCAD,
@@ -52,6 +63,13 @@ export type {
   SuspensionPartCategory,
   SuspensionPartsListSummary,
 } from './suspensionPartsList';
+export {
+  buildToolMakingBlueprintSVGString,
+  exportToolMakingBlueprintSVG,
+  exportToolMakingCSV,
+  exportToolMakingDXF,
+  exportToolMakingSheetHTML,
+} from './toolMakingExporters';
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -1666,5 +1684,617 @@ export function exportTorqueShopCardHTML(
   );
 }
 
+export function exportWeldingTableCSV(
+  input: WeldingInput,
+  result: WeldingResult,
+  rows: WeldReferenceRow[]
+) {
+  const processLabel = input.process.toUpperCase();
+  const header = [
+    'Gauge',
+    'Thickness_mm',
+    'Thickness_in',
+    'Typical_Application',
+    'Filler_Dia_mm',
+    'Filler_Dia_in',
+    ...(input.process === 'tig' ? ['Tungsten_mm', 'Tungsten_in'] : []),
+    'Amps_Min',
+    'Amps_Max',
+    ...(input.process === 'mig'
+      ? ['Volts_Min', 'Volts_Max', 'WFS_m_per_min', 'WFS_IPM']
+      : ['Mode_Polarity']),
+    'Shielding_Gas',
+    'Flow_L_per_min',
+    'Flow_CFH',
+    'Pre_Flow_sec',
+    'Post_Flow_sec',
+  ].join(',');
+
+  const lines = rows.map((r) =>
+    [
+      `"${r.gaugeLabel}"`,
+      r.thicknessMm.toFixed(1),
+      `"${r.thicknessInLabel}"`,
+      `"${r.typicalApp}"`,
+      r.fillerMm.toFixed(1),
+      `"${r.fillerInLabel}"`,
+      ...(input.process === 'tig' ? [r.tungstenMm.toFixed(1), `"${r.tungstenInLabel}"`] : []),
+      r.ampsMin,
+      r.ampsMax,
+      ...(input.process === 'mig'
+        ? [
+            r.migVoltsMin.toFixed(1),
+            r.migVoltsMax.toFixed(1),
+            `"${r.wireFeedMpmMin.toFixed(1)}-${r.wireFeedMpmMax.toFixed(1)}"`,
+            `"${r.wireFeedIpmMin}-${r.wireFeedIpmMax}"`,
+          ]
+        : [`"${r.transferOrPolarity}"`]),
+      `"${r.gasMix}"`,
+      r.gasFlowLpm.toFixed(1),
+      r.gasFlowCfh,
+      r.preFlowSec.toFixed(1),
+      r.postFlowSec.toFixed(1),
+    ].join(',')
+  );
+
+  const csv = [
+    `FormMet ${processLabel} Welding Settings Reference (${result.materialSpec.label})`,
+    `Active_Filler,"${result.fillerSpec.label}"`,
+    `Active_Thickness_mm,${input.thicknessMm.toFixed(1)}`,
+    header,
+    ...lines,
+  ].join('\n');
+
+  triggerDownload(
+    `welding-${input.process}-${input.baseMaterial}-${input.fillerAlloy}.csv`,
+    csv,
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportWeldingShopCardHTML(
+  input: WeldingInput,
+  result: WeldingResult,
+  rows: WeldReferenceRow[]
+) {
+  const processLabel = input.process === 'mig' ? 'MIG (GMAW)' : 'TIG (GTAW)';
+  const tableRows = rows
+    .map(
+      (r) => `
+      <tr>
+        <td style="font-weight:600;white-space:nowrap;">${r.gaugeLabel} (${r.thicknessMm.toFixed(1)} mm / ${r.thicknessInLabel})</td>
+        <td>${r.typicalApp}</td>
+        <td style="font-family:monospace;white-space:nowrap;">${r.fillerMm.toFixed(1)} mm (${r.fillerInLabel})</td>
+        ${
+          input.process === 'tig'
+            ? `<td style="font-family:monospace;white-space:nowrap;">${r.tungstenMm.toFixed(1)} mm (${r.tungstenInLabel})</td>`
+            : ''
+        }
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.ampsMin}–${r.ampsMax} A</td>
+        ${
+          input.process === 'mig'
+            ? `<td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.migVoltsMin.toFixed(1)}–${r.migVoltsMax.toFixed(1)} V</td>
+               <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.wireFeedMpmMin.toFixed(1)}–${r.wireFeedMpmMax.toFixed(1)} m/min<br/><span style="color:#64748b;font-size:10px;">${r.wireFeedIpmMin}–${r.wireFeedIpmMax} IPM</span></td>`
+            : `<td style="font-family:monospace;white-space:nowrap;">${r.transferOrPolarity}</td>`
+        }
+        <td>${r.gasMix}</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.gasFlowLpm.toFixed(1)} L/min (${r.gasFlowCfh} CFH)</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.preFlowSec.toFixed(1)}s / ${r.postFlowSec.toFixed(1)}s</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet ${processLabel} Welding Settings Chart — ${result.materialSpec.shortLabel}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#0f172a; margin:0; padding:24px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin:0 auto; background:#fff; padding:22px; border:1px solid #cbd5e1; border-radius:8px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; margin-top:10px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:#f1f5f9; font-weight:600; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">Workshop ${processLabel} Parameter Chart</div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet ${processLabel} Setup Sheet — ${result.materialSpec.label}</h1>
+    <p style="margin:6px 0 12px;font-size:12px;color:#334155;">
+      Active Setup (${input.thicknessMm.toFixed(1)} mm): <strong>${result.fillerSpec.label}</strong> (${result.effectiveFillerMm} mm / ${result.fillerImperialLabel}) ·
+      <strong>${result.ampsMin}–${result.ampsMax} A</strong> ·
+      ${
+        input.process === 'mig'
+          ? `<strong>${result.migVoltsTarget.toFixed(1)} V</strong> · Wire Feed <strong>${result.wireFeedMpmTarget} m/min (${result.wireFeedIpmTarget} IPM)</strong> · `
+          : `Polarity <strong>${result.polarityLabel}</strong> · Tungsten <strong>${result.effectiveTungstenMm} mm (${result.tungstenColorBand})</strong> · `
+      }
+      Gas: <strong>${result.shieldingGasMix}</strong> @ <strong>${result.gasFlowLpmTarget} L/min (${result.gasFlowCfhTarget} CFH)</strong> ·
+      Pre/Post Flow: <strong>${result.preFlowSec}s / ${result.postFlowSec}s</strong>
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Thickness</th>
+          <th>Typical Joint</th>
+          <th>${input.process === 'mig' ? 'Wire Size' : 'Filler Rod'}</th>
+          ${input.process === 'tig' ? '<th>Tungsten</th>' : ''}
+          <th style="text-align:right;">Amps</th>
+          ${
+            input.process === 'mig'
+              ? '<th style="text-align:right;">Volts</th><th style="text-align:right;">Wire Feed</th>'
+              : '<th>Polarity / Mode</th>'
+          }
+          <th>Shielding Gas</th>
+          <th style="text-align:right;">Flow Rate</th>
+          <th style="text-align:right;">Pre / Post</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `welding-chart-${input.process}-${input.baseMaterial}.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportDrillingTableCSV(
+  input: DrillSpeedInput,
+  result: DrillSpeedResult,
+  rows: DrillReferenceRow[]
+) {
+  const header = [
+    'Diameter_mm',
+    'Imperial_Size',
+    'Application_Tap_Clearance',
+    'SFM',
+    'Vc_m_per_min',
+    'Ideal_RPM',
+    'Pulley_RPM',
+    'Feed_mm_per_rev',
+    'Feed_Rate_mm_per_min',
+    'Pilot_Drill_mm',
+  ].join(',');
+
+  const lines = rows.map((r) =>
+    [
+      r.diaMm.toFixed(2),
+      `"${r.imperialLabel}"`,
+      `"${r.tapOrClearanceNote}"`,
+      r.sfm,
+      r.vcMMin.toFixed(1),
+      r.idealRpm,
+      r.pulleyRpm,
+      r.feedPerRevMm.toFixed(3),
+      r.feedRateMmMin,
+      r.pilotMm !== null ? r.pilotMm.toFixed(1) : 'None',
+    ].join(',')
+  );
+
+  const csv = [
+    `FormMet Drill Press Speed & Feed Reference (${result.materialSpec.label})`,
+    `Active_Bit_Type,"${result.bitSpec.label}"`,
+    `Active_Diameter_mm,${input.drillDiaMm.toFixed(2)}`,
+    `Recommended_RPM,${result.recommendedRpm}`,
+    `Pulley_Step,${result.pulleyStepIndex}_of_12 (${result.nearestPulleyRpm}_RPM)`,
+    `Coolant,"${result.effectiveCoolantLabel}"`,
+    header,
+    ...lines,
+  ].join('\n');
+
+  triggerDownload(
+    `drill-speeds-${input.materialId}-${input.bitType}.csv`,
+    csv,
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportDrillingShopCardHTML(
+  input: DrillSpeedInput,
+  result: DrillSpeedResult,
+  rows: DrillReferenceRow[]
+) {
+  const tableRows = rows
+    .map(
+      (r) => `
+      <tr>
+        <td style="font-family:monospace;font-weight:600;white-space:nowrap;">${r.diaMm.toFixed(2)} mm (${r.imperialLabel})</td>
+        <td>${r.tapOrClearanceNote}</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.sfm} SFM (${r.vcMMin.toFixed(1)} m/min)</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.idealRpm} RPM</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;font-weight:700;color:#1d4ed8;">${r.pulleyRpm} RPM</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.feedPerRevMm.toFixed(3)} mm/rev</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.feedRateMmMin} mm/min</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.pilotMm !== null ? `Ø${r.pilotMm.toFixed(1)} mm` : '—'}</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet Drill Press Speed &amp; Feed Chart — ${result.materialSpec.shortLabel}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#0f172a; margin:0; padding:24px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin:0 auto; background:#fff; padding:22px; border:1px solid #cbd5e1; border-radius:8px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; margin-top:10px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:#f1f5f9; font-weight:600; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">Workshop Drill Press Speed, Pulley &amp; Feed Chart</div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet Drilling Speed &amp; Feed Chart — ${result.materialSpec.label}</h1>
+    <p style="margin:6px 0 12px;font-size:12px;color:#334155;">
+      Active Setup (Ø${input.drillDiaMm.toFixed(1)} mm · ${result.bitSpec.label}):
+      Target <strong>${result.recommendedRpm} RPM</strong> (Ideal ${result.idealRpm} RPM · Pulley Step #${result.pulleyStepIndex}/12) ·
+      Cutting Speed <strong>${result.effectiveSfm} SFM (${result.effectiveVcMMin} m/min)</strong> ·
+      Feed <strong>${result.feedRateMmMin} mm/min (${result.feedRateIpm} IPM)</strong> ·
+      Point: <strong>${result.pointAngleLabel}</strong> ·
+      Coolant: <strong>${result.effectiveCoolantLabel}</strong>
+      ${result.pilotRecommended ? ` · Pilot: <strong>Ø${result.pilotDiaLabel}</strong>` : ''}
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Diameter</th>
+          <th>Tap / Clearance Application</th>
+          <th style="text-align:right;">Surface Speed</th>
+          <th style="text-align:right;">Ideal RPM</th>
+          <th style="text-align:right;">Pulley RPM</th>
+          <th style="text-align:right;">Chip Load</th>
+          <th style="text-align:right;">Feed Rate</th>
+          <th style="text-align:right;">Pilot Drill</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `drill-chart-${input.materialId}-${input.bitType}.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportWiringTableCSV(
+  input: WireSpecInput,
+  result: WireSpecResult,
+  matrixRows: WireGaugeMatrixRow[]
+) {
+  const header = [
+    'AWG',
+    'Metric_mm2',
+    'Actual_Area_mm2',
+    'Stranding',
+    'Nominal_OD_mm',
+    'Derated_Ampacity_A',
+    'Voltage_Drop_V',
+    'Voltage_Drop_Pct',
+    'Max_OneWay_Length_m',
+    'Deutsch_Terminal',
+    'Passes_Current_And_Drop',
+  ].join(',');
+
+  const lines = matrixRows.map((r) =>
+    [
+      `"${r.gauge.awgLabel}"`,
+      r.gauge.metricMm2.toFixed(2),
+      r.gauge.actualAreaMm2.toFixed(3),
+      `"${r.gauge.stranding}"`,
+      r.gauge.nominalOdMm.toFixed(2),
+      r.deratedAmpacityA.toFixed(1),
+      r.voltageDropV.toFixed(3),
+      r.voltageDropPct.toFixed(2),
+      r.maxLengthForDropM.toFixed(2),
+      `"${r.gauge.deutschContact}"`,
+      r.passesCurrentAndDrop ? 'PASS' : 'UNDERSIZED',
+    ].join(',')
+  );
+
+  const csv = [
+    `FormMet Automotive & Motorsport Cable Spec (${result.circuitSpec.label})`,
+    `Recommended_Gauge,"${result.recommendedGauge.awgLabel} (${result.recommendedGauge.metricMm2} mm2)"`,
+    `Shielding,"${result.shieldRequirementLabel}"`,
+    `Wire_Standard,"${result.effectiveStandardLabel} (${result.effectiveTempRatingC}C)"`,
+    `System_Voltage_V,${input.systemVoltageV}`,
+    `Load_Current_A,${input.loadCurrentA}`,
+    `One_Way_Length_m,${input.oneWayLengthM}`,
+    `Loop_Length_m,${result.loopLengthM}`,
+    `Recommended_Fuse_A,${result.recommendedFuseA}`,
+    `Grounding_Rule,"${result.shieldTerminationRule.replace(/"/g, '""')}"`,
+    header,
+    ...lines,
+  ].join('\n');
+
+  triggerDownload(
+    `wire-spec-${input.circuitId}-${result.recommendedGauge.id}.csv`,
+    csv,
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportWiringShopCardHTML(
+  input: WireSpecInput,
+  result: WireSpecResult,
+  matrixRows: WireGaugeMatrixRow[]
+) {
+  const tableRows = matrixRows
+    .map(
+      (r) => `
+      <tr style="${r.isRecommended ? 'background:#eff6ff;font-weight:700;' : ''}">
+        <td style="font-family:monospace;white-space:nowrap;">${r.gauge.awgLabel} (${r.gauge.metricMm2.toFixed(2)} mm²)</td>
+        <td style="font-family:monospace;white-space:nowrap;">${r.gauge.stranding}</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.gauge.nominalOdMm.toFixed(2)} mm</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.deratedAmpacityA.toFixed(1)} A</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.voltageDropV.toFixed(3)} V (${r.voltageDropPct.toFixed(2)}%)</td>
+        <td style="font-family:monospace;text-align:right;white-space:nowrap;">${r.maxLengthForDropM.toFixed(2)} m</td>
+        <td>${r.gauge.deutschContact}</td>
+        <td style="font-family:monospace;text-align:center;">${r.isRecommended ? 'RECOMMENDED' : r.passesCurrentAndDrop ? 'OK' : 'NO'}</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet Cable &amp; Sensor Spec — ${result.circuitSpec.shortLabel}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#0f172a; margin:0; padding:24px; background:#f8fafc; }
+    .sheet { max-width: 1120px; margin:0 auto; background:#fff; padding:22px; border:1px solid #cbd5e1; border-radius:8px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; margin-top:12px; }
+    th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+    th { background:#f1f5f9; font-weight:600; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">Workshop Harness Cable &amp; Sensor Specification Sheet</div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet Cable &amp; Sensor Specification — ${result.circuitSpec.label}</h1>
+    <p style="margin:6px 0 8px;font-size:12px;color:#334155;">
+      Selected Gauge: <strong>${result.recommendedGauge.awgLabel} (${result.recommendedGauge.metricMm2} mm²)</strong> ·
+      Standard: <strong>${result.effectiveStandardLabel} (${result.effectiveTempRatingC}°C)</strong> ·
+      Shielding: <strong>${result.shieldRequirementLabel}</strong> ·
+      Circuit: <strong>${input.systemVoltageV}V / ${input.loadCurrentA}A / ${input.oneWayLengthM}m (Loop ${result.loopLengthM}m)</strong> ·
+      Drop: <strong>${result.actualVoltageDropV} V (${result.actualVoltageDropPct}%)</strong> ·
+      Fuse: <strong>${result.recommendedFuseA} A</strong>
+    </p>
+    <p style="margin:0 0 10px;padding:8px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+      <strong>Shield &amp; Grounding Rule:</strong> ${result.shieldTerminationRule}<br/>
+      <strong>Loom / Sleeve:</strong> ${result.sleeveSpec} · <strong>Contacts:</strong> ${result.connectorFamily}
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>Gauge (AWG / mm²)</th>
+          <th>Stranding</th>
+          <th style="text-align:right;">Nom. OD</th>
+          <th style="text-align:right;">Derated Ampacity</th>
+          <th style="text-align:right;">Drop @ ${input.loadCurrentA}A</th>
+          <th style="text-align:right;">Max 1-Way Run</th>
+          <th>Recommended Contact / Lug</th>
+          <th style="text-align:center;">Status</th>
+        </tr>
+      </thead>
+      <tbody>${tableRows}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `wiring-chart-${input.circuitId}.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+export function exportSuspensionCSV(
+  input: SuspensionAnalysisInput,
+  result: SuspensionAnalysisResult
+) {
+  const header = [
+    'Wheel_Travel_mm',
+    'Bump_Steer_deg',
+    'Bump_Steer_mm_per_m',
+    'Camber_Change_deg',
+    'Front_Roll_Center_Z_mm',
+    'Rear_Pinion_Delta_deg',
+    'Panhard_Lateral_Shift_mm',
+    'Joint_Angle_deg',
+    'Shock_Remaining_mm',
+    'Coil_Bind_Clearance_mm',
+    'Binding_Status',
+  ].join(',');
+
+  const lines = result.sweep.map((pt) =>
+    [
+      pt.wheelTravelMm,
+      pt.bumpSteerDeg.toFixed(3),
+      pt.bumpSteerMmPerM.toFixed(1),
+      pt.camberChangeDeg.toFixed(2),
+      pt.frontRollCenterZMm.toFixed(1),
+      pt.rearPinionAngleDeltaDeg.toFixed(2),
+      pt.panhardLateralShiftMm.toFixed(2),
+      pt.jointAngleDeg.toFixed(1),
+      pt.shockRemainingStrokeMm.toFixed(1),
+      pt.coilBindClearanceMm.toFixed(1),
+      pt.bindingRisk ? 'BIND_RISK' : 'CLEAR',
+    ].join(',')
+  );
+
+  const csv = [
+    `FormMet Suspension Kinematics & Dynamics Report (${input.presetName})`,
+    `Drive,${input.driveType.toUpperCase()},Mass_kg,${input.vehicleMassKg},Wheelbase_mm,${input.wheelbaseMm},CG_Height_mm,${input.cgHeightMm}`,
+    `Front_Arch,${input.frontArch},Bump_Steer_Slope_deg_per_25mm,${result.bumpSteerSlopeDegPer25Mm},Ideal_Rack_Z_mm,${result.idealTieRodInnerZMm},TieRod_Error_mm,${result.tieRodHeightErrorMm}`,
+    `Camber_Gain_deg_per_25mm,${result.camberGainDegPer25Mm},Front_RC_Z_mm,${result.staticFrontRollCenterZMm},Front_AntiDive_pct,${result.frontAntiDivePct}`,
+    `Rear_Arch,${input.rearArch},Lateral_Locate,${input.rearLateralLocate},AntiSquat_pct,${result.antiSquatPct},Behavior,"${result.antiSquatBehaviorLabel}"`,
+    `Tramp_Risk_Score,${result.trampRiskScore},Tramp_Risk,"${result.trampRiskLabel}",Pinion_Windup_deg,${result.pinionWindupDeg},Pinion_Travel_Swing_deg,${result.pinionTravelSwingDeg}`,
+    `Accel_Rear_Pitch_mm,${result.rearAccelPitchMm},Brake_Front_Dive_mm,${result.frontBrakeDiveMm},Damper_Margin_mm,${result.damperStrokeMarginMm},Coil_Bind_Margin_mm,${result.coilBindMarginMm}`,
+    header,
+    ...lines,
+  ].join('\n');
+
+  triggerDownload(
+    `suspension-kinematics-${sanitizeSlug(input.presetName)}.csv`,
+    csv,
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportSuspensionReportHTML(
+  input: SuspensionAnalysisInput,
+  result: SuspensionAnalysisResult
+) {
+  const rows = result.sweep
+    .map(
+      (pt) => `
+      <tr style="${pt.bindingRisk ? 'background:#fef2f2;' : pt.wheelTravelMm === 0 ? 'background:#eff6ff;font-weight:600;' : ''}">
+        <td style="font-family:monospace;text-align:right;">${pt.wheelTravelMm > 0 ? `+${pt.wheelTravelMm}` : pt.wheelTravelMm} mm</td>
+        <td style="font-family:monospace;text-align:right;">${pt.bumpSteerDeg >= 0 ? '+' : ''}${pt.bumpSteerDeg.toFixed(3)}°</td>
+        <td style="font-family:monospace;text-align:right;">${pt.bumpSteerMmPerM >= 0 ? '+' : ''}${pt.bumpSteerMmPerM.toFixed(1)} mm/m</td>
+        <td style="font-family:monospace;text-align:right;">${pt.camberChangeDeg >= 0 ? '+' : ''}${pt.camberChangeDeg.toFixed(2)}°</td>
+        <td style="font-family:monospace;text-align:right;">${pt.frontRollCenterZMm.toFixed(1)} mm</td>
+        <td style="font-family:monospace;text-align:right;">${pt.rearPinionAngleDeltaDeg >= 0 ? '+' : ''}${pt.rearPinionAngleDeltaDeg.toFixed(2)}°</td>
+        <td style="font-family:monospace;text-align:right;">${pt.panhardLateralShiftMm.toFixed(2)} mm</td>
+        <td style="font-family:monospace;text-align:right;">${pt.jointAngleDeg.toFixed(1)}°</td>
+        <td style="font-family:monospace;text-align:right;">${pt.shockRemainingStrokeMm.toFixed(1)} mm</td>
+        <td style="font-family:monospace;text-align:right;">${pt.coilBindClearanceMm.toFixed(1)} mm</td>
+        <td style="font-family:monospace;text-align:center;">${pt.bindingRisk ? 'BIND RISK' : 'CLEAR'}</td>
+      </tr>`
+    )
+    .join('');
+
+  const recs = result.setupRecommendations.map((r) => `<li>${r}</li>`).join('');
+  const warns = result.warnings.map((w) => `<li style="color:#92400e;">${w}</li>`).join('');
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FormMet Suspension Setup &amp; Kinematics Sheet — ${input.presetName}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#0f172a; margin:0; padding:24px; background:#f8fafc; }
+    .sheet { max-width: 1180px; margin:0 auto; background:#fff; padding:22px; border:1px solid #cbd5e1; border-radius:8px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:14px 0; }
+    .kpi { border:1px solid #cbd5e1; border-radius:6px; padding:10px; background:#f8fafc; }
+    .kpi-label { font-size:11px; color:#475569; margin-bottom:4px; }
+    .kpi-val { font-size:16px; font-weight:700; font-family:monospace; }
+    table { width:100%; border-collapse:collapse; font-size:11.5px; margin-top:12px; }
+    th, td { border:1px solid #cbd5e1; padding:5px 7px; }
+    th { background:#f1f5f9; font-weight:600; text-align:right; }
+    th:first-child, th:last-child { text-align:center; }
+    @media print {
+      body { background:#fff; padding:0; }
+      .sheet { border:none; padding:0; max-width:none; }
+      .no-print { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
+      <div style="font-size:13px;color:#334155;">Chassis Suspension Kinematics, Bump Steer &amp; Squat/Dive Setup Sheet</div>
+      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save PDF</button>
+    </div>
+    <h1 style="margin:0;font-size:18px;">FormMet Suspension Setup Sheet — ${input.presetName}</h1>
+    <p style="margin:6px 0 10px;font-size:12px;color:#334155;">
+      ${input.driveType.toUpperCase()} · ${input.vehicleMassKg} kg · WB ${input.wheelbaseMm} mm · CG Z ${input.cgHeightMm} mm ·
+      Front: <strong>${input.frontArch}</strong> · Rear: <strong>${input.rearArch}</strong> (${input.rearLateralLocate})
+    </p>
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Bump Steer &amp; Ideal Rack Z</div>
+        <div class="kpi-val">${result.bumpSteerSlopeDegPer25Mm}°/25mm (Rack ${result.idealTieRodInnerZMm} mm)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Anti-Squat &amp; Launch Pitch</div>
+        <div class="kpi-val">${result.antiSquatPct}% (${result.rearAccelPitchMm} mm)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Axle Tramp &amp; Pinion Windup</div>
+        <div class="kpi-val">${result.trampRiskLabel} (${result.pinionWindupDeg}°)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Travel Margins (Shock / Coil)</div>
+        <div class="kpi-val">${result.damperStrokeMarginMm} mm / ${result.coilBindMarginMm} mm</div>
+      </div>
+    </div>
+    ${warns ? `<div style="margin:10px 0;padding:8px 12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;font-size:12px;"><strong>Engineering Warnings:</strong><ul style="margin:4px 0 0 18px;">${warns}</ul></div>` : ''}
+    <div style="margin:10px 0;padding:8px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;font-size:12px;">
+      <strong>Setup Guidance:</strong><ul style="margin:4px 0 0 18px;">${recs}</ul>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Travel</th>
+          <th>Bump Steer</th>
+          <th>Toe mm/m</th>
+          <th>Camber Δ</th>
+          <th>Front RC Z</th>
+          <th>Pinion Δ</th>
+          <th>Panhard Scrub</th>
+          <th>Joint Angle</th>
+          <th>Shock Rem.</th>
+          <th>Coil Clear</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </div>
+</body>
+</html>`;
+
+  triggerDownload(
+    `suspension-setup-${sanitizeSlug(input.presetName)}.html`,
+    html,
+    'text/html;charset=utf-8'
+  );
+}
+
+function sanitizeSlug(str: string): string {
+  return (
+    str
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'chassis'
+  );
+}
 
 

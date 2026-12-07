@@ -11,6 +11,7 @@ import {
   CageAssemblyResult,
   EscortFrontLocateType,
   EscortRearLinkageType,
+  EscortRearSpringType,
   SheetBendInput,
   TubeBendInput,
   UnitSystem,
@@ -28,6 +29,7 @@ interface DesignDrawingsViewProps {
   unit: UnitSystem;
   input: CageAssemblyInput;
   result: CageAssemblyResult;
+  onSwitchEscortRearSpring?: (rearSpring: EscortRearSpringType) => void;
   onSwitchEscortLinkage?: (linkage: EscortRearLinkageType) => void;
   onSwitchEscortFrontLocate?: (locate: EscortFrontLocateType) => void;
   onSendToSheetBender?: (sheetInput: SheetBendInput) => void;
@@ -46,6 +48,7 @@ export const DesignDrawingsView: React.FC<DesignDrawingsViewProps> = ({
   unit,
   input,
   result,
+  onSwitchEscortRearSpring,
   onSwitchEscortLinkage,
   onSwitchEscortFrontLocate,
   onSendToSheetBender,
@@ -110,6 +113,7 @@ export const DesignDrawingsView: React.FC<DesignDrawingsViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const rearSpring: EscortRearSpringType = input.escortRearSpring ?? 'coilover-4link';
   const linkage: EscortRearLinkageType = input.escortRearLinkage ?? '5-link-panhard';
   const frontLocate: EscortFrontLocateType = input.escortFrontLocate ?? 'compression-strut';
 
@@ -128,12 +132,40 @@ export const DesignDrawingsView: React.FC<DesignDrawingsViewProps> = ({
       {/* Toolbar */}
       <div className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
         <div className="flex flex-wrap items-center gap-2">
+          {input.templateId === 'escort-gr4' && onSwitchEscortRearSpring && (
+            <div className="flex items-center bg-slate-100 p-0.5 rounded border border-slate-200 mr-1">
+              {(
+                [
+                  { id: 'coilover-4link', label: '4-Link Coilover' },
+                  { id: 'slipper-leaf', label: 'Slipper Leaf' },
+                  { id: 'standard-leaf', label: 'Standard Leaf' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSwitchEscortRearSpring(opt.id)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                    rearSpring === opt.id
+                      ? 'bg-amber-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {input.templateId === 'escort-gr4' && onSwitchEscortLinkage && (
             <div className="flex items-center bg-slate-100 p-0.5 rounded border border-slate-200 mr-1">
               {(
                 [
-                  { id: '5-link-panhard', label: '5-Link Panhard' },
-                  { id: '6-link-watts', label: '6-Link Watts' },
+                  { id: '5-link-panhard', label: 'Panhard' },
+                  { id: '6-link-watts', label: 'Watts' },
+                  ...(rearSpring !== 'coilover-4link'
+                    ? ([{ id: 'leaf-only', label: 'Leaf Only' }] as const)
+                    : []),
                 ] as const
               ).map((opt) => (
                 <button

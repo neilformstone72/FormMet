@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { EscortGearboxType } from '../types/engineering';
 
 export interface EscortLsFitmentContext {
   cageRoot: THREE.Group;
   rideHeightMm: number;
   frontAxleX: number;
   bulkheadX: number;
+  hasFullExhaust?: boolean;
+  gearboxOption?: EscortGearboxType;
   isSoftwareGl: boolean;
   disposableGeos: THREE.BufferGeometry[];
   disposableMats: THREE.Material[];
@@ -132,9 +135,9 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
 
   const floorY = rideHeightMm;
   const firewallX = bulkheadX + 45; // 1045
-  const rearBlockX = bulkheadX + 65; // 1065 (20 mm ahead of firewall face; cylinder heads sit ~1050)
-  const blockLen = 555; // Front block deck at ~1620
-  const frontBlockX = rearBlockX + blockLen; // 1620
+  const rearBlockX = frontAxleX - 285; // 1115 (straddles WCXM @ 1400; rear heads at ~1100 ahead of 1045 firewall)
+  const blockLen = 555; // Front block deck at ~1670
+  const frontBlockX = rearBlockX + blockLen; // 1670
   const crankY = floorY + 185; // Crank centerline sits cleanly above WCXM center cradle
 
   const lsGroup = new THREE.Group();
@@ -163,12 +166,22 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
   const frontCover = addMesh(new THREE.BoxGeometry(34, 215, 240), matCastAlloy);
   frontCover.position.set(frontBlockX + 17, crankY + 35, 0);
 
-  // LS-swap Rear-Sump Oil Pan: shallow front nose (clears WCXM @ x=1400), deep rear sump (x=1075..1315)
+  // LS-swap Rear-Sump Oil Pan: shallow front nose (clears WCXM @ x=1400), deep rear sump (x=1100..1340)
   const frontPan = addMesh(new THREE.BoxGeometry(285, 58, 224), matCastAlloy);
   frontPan.position.set(frontBlockX - 135, crankY - 56, 0); // bottom at crankY - 85 = floorY + 100
 
   const rearSump = addMesh(new THREE.BoxGeometry(240, 130, 232), matCastAlloy);
-  rearSump.position.set(rearBlockX + 130, crankY - 130, 0); // bottom at crankY - 195 = floorY - 10 (clashes SG2 @ 1110!)
+  rearSump.position.set(rearBlockX + 105, crankY - 130, 0); // bottom at crankY - 195 = floorY - 10 (clashes SG2 @ 1110!)
+
+  // Fabricated LS-to-WCXM Steel Engine Mount Arms bridging block pads (x=1400) to WCXM towers (z=±245)
+  for (const s of [1, -1] as const) {
+    const pBlock = new THREE.Vector3(frontAxleX, crankY + 18, s * 124);
+    const pTower = new THREE.Vector3(frontAxleX, floorY + 72, s * 245);
+    const mv = pTower.clone().sub(pBlock);
+    const arm = addMesh(new THREE.BoxGeometry(58, 28, mv.length()), matBracketSteel);
+    arm.position.copy(pBlock).add(pTower).multiplyScalar(0.5);
+    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), mv.normalize());
+  }
 
   // =========================================================================
   // 2. Angled 90° V8 Cylinder Banks, Valve Covers, Coil Packs & Spark Boots
@@ -270,32 +283,55 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
   wpPulley.rotation.z = Math.PI * 0.5;
   wpPulley.position.set(frontBlockX + 86, crankY + 145, 0);
 
-  // High-mount LH (-Z) Alternator & Bracket
+  // High-mount LH (-Z) Alternator & Cast-Alloy Mounting Bracket
   const altBody = addMesh(new THREE.CylinderGeometry(64, 64, 112, 18), matCastAlloy);
   altBody.rotation.z = Math.PI * 0.5;
   altBody.position.set(frontBlockX + 18, crankY + 235, -195);
+
+  const altBracket = addMesh(new THREE.BoxGeometry(62, 74, 128), matBilletSilver);
+  altBracket.position.set(frontBlockX - 2, crankY + 210, -142);
 
   const altPulley = addMesh(new THREE.CylinderGeometry(32, 32, 24, 16), matBilletSilver);
   altPulley.rotation.z = Math.PI * 0.5;
   altPulley.position.set(frontBlockX + 86, crankY + 235, -195);
 
-  // Idler pulley RH (+Z)
+  // Upper LH Smooth Idler + RH Upper Idler + Spring-Loaded Automatic Belt Tensioner Assembly
+  const upperIdler = addMesh(new THREE.CylinderGeometry(32, 32, 22, 16), matBilletSilver);
+  upperIdler.rotation.z = Math.PI * 0.5;
+  upperIdler.position.set(frontBlockX + 86, crankY + 216, -86);
+
   const idlerPulley = addMesh(new THREE.CylinderGeometry(38, 38, 22, 16), matBilletSilver);
   idlerPulley.rotation.z = Math.PI * 0.5;
   idlerPulley.position.set(frontBlockX + 86, crankY + 175, 145);
 
-  // Serpentine belt loop
+  // Spring-loaded LS Tensioner housing, arm & grooved pulley (lower RH)
+  const tensBase = addMesh(new THREE.CylinderGeometry(32, 32, 34, 16), matCastAlloy);
+  tensBase.rotation.z = Math.PI * 0.5;
+  tensBase.position.set(frontBlockX + 54, crankY + 86, 138);
+  const tensArm = addMesh(new THREE.BoxGeometry(18, 62, 24), matCastAlloy);
+  tensArm.position.set(frontBlockX + 68, crankY + 62, 118);
+  tensArm.rotation.x = 0.52;
+  const tensPulley = addMesh(new THREE.CylinderGeometry(34, 34, 24, 16), matBilletSilver);
+  tensPulley.rotation.z = Math.PI * 0.5;
+  tensPulley.position.set(frontBlockX + 86, crankY + 42, 102);
+
+  // External LS Pan-Rail Oil Cooler / Remote Filter Takeoff Block (-Z)
+  const oilTakeoff = addMesh(new THREE.BoxGeometry(84, 46, 38), matBilletSilver);
+  oilTakeoff.position.set(rearBlockX + 165, crankY - 46, -128);
+
+  // 6-Rib Serpentine Belt Loop wrapping Crank -> Tensioner -> RH Idler -> Water Pump -> Upper Idler -> Alternator
   const beltPts = [
-    new THREE.Vector3(frontBlockX + 86, crankY - 90, 0),
-    new THREE.Vector3(frontBlockX + 86, crankY + 35, 92),
-    new THREE.Vector3(frontBlockX + 86, crankY + 175, 180),
+    new THREE.Vector3(frontBlockX + 86, crankY - 94, 0),
+    new THREE.Vector3(frontBlockX + 86, crankY + 28, 128),
+    new THREE.Vector3(frontBlockX + 86, crankY + 175, 182),
     new THREE.Vector3(frontBlockX + 86, crankY + 216, 0),
-    new THREE.Vector3(frontBlockX + 86, crankY + 265, -195),
-    new THREE.Vector3(frontBlockX + 86, crankY + 205, -222),
-    new THREE.Vector3(frontBlockX + 86, crankY + 20, -90),
+    new THREE.Vector3(frontBlockX + 86, crankY + 245, -86),
+    new THREE.Vector3(frontBlockX + 86, crankY + 266, -195),
+    new THREE.Vector3(frontBlockX + 86, crankY + 204, -222),
+    new THREE.Vector3(frontBlockX + 86, crankY + 12, -92),
   ];
   const beltCurve = new THREE.CatmullRomCurve3(beltPts, true, 'catmullrom', 0.25);
-  addMesh(new THREE.TubeGeometry(beltCurve, 48, 7, 6, true), matBeltRubber);
+  addMesh(new THREE.TubeGeometry(beltCurve, 56, 7, 6, true), matBeltRubber);
 
   // =========================================================================
   // 5. Tight-Tuck 4-into-1 Tubular Exhaust Headers (Both Banks)
@@ -311,7 +347,7 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
       const tubeCurve = new THREE.CatmullRomCurve3([pPort, pMid1, pMid2, pEnd]);
       addMesh(new THREE.TubeGeometry(tubeCurve, 18, 21, 8, false), matHeaderStainless);
     }
-    const collector = addMesh(new THREE.CylinderGeometry(36, 32, 130, 14), matHeaderStainless);
+    const collector = addMesh(new THREE.CylinderGeometry(32, 36, 130, 14), matHeaderStainless);
     collector.rotation.z = Math.PI * 0.5;
     collector.position.copy(collectorPos);
   }
@@ -322,7 +358,7 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
   const bellFrontX = rearBlockX; // 1065
   const bellRearX = bellFrontX - 165; // 900
   const bellHousing = addMesh(
-    new THREE.CylinderGeometry(118, 198, 165, 22),
+    new THREE.CylinderGeometry(198, 118, 165, 22),
     matT5Case
   );
   bellHousing.rotation.z = -Math.PI * 0.5;
@@ -349,13 +385,13 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
 
   // T5 Extension Tailhousing (660 -> 295)
   const t5TailEndX = t5MainRearX - 365; // 295
-  const t5Tail = addMesh(new THREE.CylinderGeometry(52, 92, 365, 16), matT5Case);
+  const t5Tail = addMesh(new THREE.CylinderGeometry(92, 52, 365, 16), matT5Case);
   t5Tail.rotation.z = -Math.PI * 0.5;
   t5Tail.position.set((t5MainRearX + t5TailEndX) * 0.5, crankY, 0);
 
-  // T5 Shifter Turret Box (centered at x ≈ 385, just aft of Group 4 cutout 395..535)
+  // T5 Shifter Turret Box (centered at x ≈ 410, inside Group 4 cutout 395..535)
   const t5Turret = addMesh(new THREE.BoxGeometry(88, 62, 74), matBilletSilver);
-  t5Turret.position.set(t5TailEndX + 90, crankY + 62, 0);
+  t5Turret.position.set(t5TailEndX + 65, crankY + 62, 0);
 
   // Output Slip Yoke
   const slipYoke = addMesh(new THREE.CylinderGeometry(28, 28, 86, 14), matChrome);
@@ -387,14 +423,14 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
   // Conflict 1: SB1 Straight Strut Brace (x=1400, y=floorY+577) vs LS2 Intake Plenum (top=floorY+630)
   addHighlightZone(frontAxleX, floorY + 592, 0, 128, 86, 228, 'red');
 
-  // Conflict 2: LS Bellhousing (width ±197, x=900..1065) vs Firewall (1045) & Gr.4 Tunnel Cheeks (±124)
-  addHighlightZone(988, crankY + 12, 164, 185, 255, 86, 'red');
-  addHighlightZone(988, crankY + 12, -164, 185, 255, 86, 'red');
+  // Conflict 2: LS Bellhousing (width ±197, x=950..1115) vs Firewall (1045) & Gr.4 Tunnel Cheeks (±124)
+  addHighlightZone(firewallX - 8, crankY + 12, 164, 185, 255, 86, 'red');
+  addHighlightZone(firewallX - 8, crankY + 12, -164, 185, 255, 86, 'red');
 
-  // Conflict 3: T5 Main Gearbox Top Cover (x=660..900, top=floorY+320) vs Gr.4 Tunnel Roof (floorY+235)
-  addHighlightZone(780, floorY + 275, 0, 256, 98, 178, 'red');
+  // Conflict 3: T5 Main Gearbox Top Cover (x=710..950, top=floorY+320) vs Gr.4 Tunnel Roof (floorY+235)
+  addHighlightZone((t5MainFrontX + t5MainRearX) * 0.5, floorY + 275, 0, 256, 98, 178, 'red');
 
-  // Conflict 4: RHD Steering Intermediate Shaft (1035, +390, +345 -> rack 1350, +135, +220) vs RH Header & Starter
+  // Conflict 4: RHD Steering Intermediate Shaft (1035, +390, +345 -> rack 1352, +132, +222) vs RH Header & Starter
   const steerStart = new THREE.Vector3(bulkheadX + 35, floorY + 390, 345);
   const steerRack = new THREE.Vector3(frontAxleX - 48, floorY + 132, 222);
   const steerCurve = new THREE.LineCurve3(steerStart, steerRack);
@@ -403,12 +439,12 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
     matClashRed
   );
   lsGroup.add(steerConflictShaft);
-  addHighlightZone(1158, floorY + 252, 265, 255, 148, 138, 'red');
+  addHighlightZone(rearBlockX + 120, floorY + 252, 265, 255, 148, 138, 'red');
 
   // Conflict 5: Exhaust Header Primaries (±345..365) vs ±380 Front Chassis Rails (inner ±349) & WCXM Towers
-  addHighlightZone(1320, crankY + 18, 348, 395, 135, 68, 'amber');
-  addHighlightZone(1320, crankY + 18, -348, 395, 135, 68, 'amber');
+  addHighlightZone(rearBlockX + 265, crankY + 18, 348, 395, 135, 68, 'amber');
+  addHighlightZone(rearBlockX + 265, crankY + 18, -348, 395, 135, 68, 'amber');
 
-  // Conflict 6: Rear-Sump Swap Pan (x=1075..1315, bot=floorY-10) vs Works Sump Guard Rear Cradle SG2 (x=1110)
-  addHighlightZone(1195, floorY + 28, 0, 248, 104, 256, 'red');
+  // Conflict 6: Rear-Sump Swap Pan (x=1100..1340, bot=floorY-10) vs Works Sump Guard Rear Cradle SG2 (x=1110)
+  addHighlightZone(rearBlockX + 105, floorY + 28, 0, 248, 104, 256, 'red');
 }

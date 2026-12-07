@@ -1,11 +1,76 @@
 import * as THREE from 'three';
-import { CageNode } from '../types/engineering';
+import {
+  CageNode,
+  EscortBrakeSystemType,
+  EscortPedalBoxType,
+} from '../types/engineering';
+
+export interface EscortPedalBoxInfo {
+  id: EscortPedalBoxType;
+  label: string;
+  shortLabel: string;
+  summary: string;
+}
+
+export const ESCORT_PEDAL_BOX_OPTIONS: EscortPedalBoxInfo[] = [
+  {
+    id: 'floor-bias',
+    label: 'Floor-Mounted Pedal Box',
+    shortLabel: 'Floor Pedals',
+    summary:
+      'Standing floor-mounted steel cradle at driver footwell (x=925 mm) with bottom pivots & heel-toe pad spacing.',
+  },
+  {
+    id: 'bulkhead-hanging',
+    label: 'Bulkhead Hanging Pedal Box',
+    shortLabel: 'Bulkhead Hanging',
+    summary:
+      'Top-hung folded-alloy pedal box bolted directly to vertical steel firewall (x=1045 mm) clearing the RHD steering shaft.',
+  },
+];
+
+export interface EscortBrakeSystemInfo {
+  id: EscortBrakeSystemType;
+  label: string;
+  shortLabel: string;
+  cylindersSpec: string;
+  summary: string;
+}
+
+export const ESCORT_BRAKE_SYSTEM_OPTIONS: EscortBrakeSystemInfo[] = [
+  {
+    id: 'twin-bias-cylinders',
+    label: 'Twin Bias Master Cylinders + Balance Bar',
+    shortLabel: 'Twin Bias M/Cs',
+    cylindersSpec: '0.625" Front / 0.70" Rear + 0.75" Clutch + Remote Cable',
+    summary:
+      'Individual front/rear hydraulic cylinders linked via spherical balance bar, remote dash bias adjuster & triple bulkhead reservoirs.',
+  },
+  {
+    id: 'tandem-mc-no-servo',
+    label: 'Non-Servo Dual-Circuit Tandem M/C',
+    shortLabel: 'Tandem M/C (No Servo)',
+    cylindersSpec: '0.812" / 20.6 mm Dual-Circuit Tandem + Integral Reservoir',
+    summary:
+      'Compact cast-alloy non-servo tandem master cylinder clearing RH Weber 40/45 DCOE trumpets & plenum installations.',
+  },
+  {
+    id: 'vacuum-servo-tandem',
+    label: 'Standard 8" Vacuum Servo + Tandem M/C',
+    shortLabel: 'Vacuum Servo + M/C',
+    cylindersSpec: '8" (196 mm) Spun Booster Drum + Tandem M/C & Check Valve',
+    summary:
+      'Factory Mk2 / RS2000-style 8" vacuum brake booster & tandem cylinder protruding ~300 mm forward from bulkhead.',
+  },
+];
 
 export interface EscortCockpit3DContext {
   cageRoot: THREE.Group;
   nodeById: Map<string, CageNode>;
   unitScale: number;
   rideHeightMm: number;
+  pedalBoxType?: EscortPedalBoxType;
+  brakeSystemType?: EscortBrakeSystemType;
   isSoftwareGl: boolean;
   toSceneVec: (p: { x: number; y: number; z: number }, unitScale: number, yLift?: number) => THREE.Vector3;
   disposableGeos: THREE.BufferGeometry[];
@@ -32,6 +97,8 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     nodeById,
     unitScale,
     rideHeightMm,
+    pedalBoxType = 'floor-bias',
+    brakeSystemType = 'twin-bias-cylinders',
     isSoftwareGl,
     toSceneVec,
     disposableGeos,
@@ -92,6 +159,23 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  const matFluidReservoir = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.05,
+    roughness: 0.28,
+    transparent: true,
+    opacity: 0.82,
+  });
+  const matAnodizedBlue = new THREE.MeshStandardMaterial({
+    color: 0x1d4ed8,
+    metalness: 0.72,
+    roughness: 0.3,
+  });
+  const matBrassFitting = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    metalness: 0.84,
+    roughness: 0.28,
+  });
 
   disposableMats.push(
     matTunnelSteel,
@@ -100,7 +184,10 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     matHarnessRed,
     matMarkerYellow,
     matDashPanel,
-    matBulkheadPanel
+    matBulkheadPanel,
+    matFluidReservoir,
+    matAnodizedBlue,
+    matBrassFitting
   );
 
   // Reference datums from active Escort cage nodes
@@ -659,40 +746,387 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   }
   cageRoot.add(wheelGrp);
 
-  // C. Competition 3-Pedal Floor/Bulkhead Bias Pedal Box (Clutch, Brake, Throttle)
-  // Seated cleanly on flat floor ahead of driver feet (925 mm) with master cylinders protruding forward through toe-board
-  const pedalBoxFrameGeo = trackGeo(new THREE.BoxGeometry(130, 52, 245));
-  const pedalFrame = new THREE.Mesh(pedalBoxFrameGeo, matBracketSteel);
-  pedalFrame.position.set(bulkheadX - 75, floorY + 28, driverZ);
-  cageRoot.add(pedalFrame);
-
-  const masterCylGeo = trackGeo(new THREE.CylinderGeometry(16, 16, 115, 12));
-  masterCylGeo.rotateZ(Math.PI * 0.5);
-  for (const mz of [driverZ - 32, driverZ + 28]) {
-    const mc = new THREE.Mesh(masterCylGeo, matBilletSilver);
-    mc.position.set(bulkheadX + 45, floorY + 82, mz);
-    cageRoot.add(mc);
-  }
+  // C. RHD Pedal Box (Floor-Mounted Standing vs Bulkhead Top-Hung) & Brake Hydraulic System
+  // RHD lateral layout (facing +X): Clutch inboard near tunnel (-Z), Brake center, Throttle outboard (+Z)
+  const firewallX = bulkheadX + 45; // 1045 (matches bellhousing flange & engine-bay firewall face)
+  const zClutch = driverZ - 82; // +263 (inboard next to Gr.4 tunnel)
+  const zBrake = driverZ; // +345 (center)
+  const zThrottle = driverZ + 78; // +423 (outboard by RH footwell sill)
 
   const pedalPadGeo = trackGeo(new THREE.BoxGeometry(10, 62, 46));
   const throttlePadGeo = trackGeo(new THREE.BoxGeometry(10, 96, 36));
-  for (const [pz, isThrottle] of [
-    [driverZ + 82, false], // Clutch (outboard right)
-    [driverZ + 2, false], // Brake (center)
-    [driverZ - 76, true], // Throttle (inboard near tunnel)
-  ] as const) {
-    const pPivot = new THREE.Vector3(bulkheadX - 60, floorY + 38, pz);
-    const pPadPos = new THREE.Vector3(bulkheadX - (isThrottle ? 105 : 90), floorY + (isThrottle ? 160 : 190), pz);
-    addOrientedSpan(
-      pPivot,
-      pPadPos,
-      (len) => new THREE.BoxGeometry(14, len, 10),
+  const boltGeo = trackGeo(new THREE.CylinderGeometry(5, 5, 10, 6));
+  boltGeo.rotateZ(Math.PI * 0.5);
+
+  const addMasterCylinder = (
+    baseX: number,
+    cy: number,
+    cz: number,
+    len: number,
+    radius: number,
+    isTandem: boolean
+  ) => {
+    const flange = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(10, isTandem ? 64 : 48, isTandem ? 76 : 42)),
       matBilletSilver
     );
-    const pad = new THREE.Mesh(isThrottle ? throttlePadGeo : pedalPadGeo, matChrome);
-    pad.position.copy(pPadPos);
-    pad.rotation.z = -0.22;
-    cageRoot.add(pad);
+    flange.position.set(baseX + 5, cy, cz);
+    cageRoot.add(flange);
+
+    const body = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(radius, radius + 2, len, 14)),
+      matBilletSilver
+    );
+    body.rotation.z = -Math.PI * 0.5; // +radius -> +X front, +2 rear flange against bulkhead
+    body.position.set(baseX + 10 + len * 0.5, cy, cz);
+    cageRoot.add(body);
+
+    const noseCap = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, 12, 12)),
+      matBrassFitting
+    );
+    noseCap.rotation.z = Math.PI * 0.5;
+    noseCap.position.set(baseX + 10 + len + 6, cy, cz);
+    cageRoot.add(noseCap);
+
+    // M10 / AN-3 brass outlet fittings
+    const portCount = isTandem ? 2 : 1;
+    for (let p = 0; p < portCount; p++) {
+      const portX = baseX + 36 + p * 54;
+      const union = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(5, 5, 16, 6)),
+        matBrassFitting
+      );
+      if (isTandem) {
+        union.rotation.x = Math.PI * 0.5;
+        union.position.set(portX, cy, cz + radius + 6);
+      } else {
+        union.position.set(portX, cy + radius + 6, cz);
+      }
+      cageRoot.add(union);
+    }
+  };
+
+  if (pedalBoxType === 'bulkhead-hanging') {
+    // 1. Top-Hung Bulkhead Pedal Cradle bolted directly to upper vertical firewall (clear below steering column)
+    const pivotX = firewallX - 76; // 969
+    const pivotY = floorY + 344; // 54 mm below steering column center at x=1035 (floorY+390)
+
+    const backPlate = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(8, 124, 232)),
+      matBracketSteel
+    );
+    backPlate.position.set(firewallX - 4, floorY + 332, driverZ - 2);
+    cageRoot.add(backPlate);
+
+    for (const bz of [driverZ - 98, driverZ + 94]) {
+      for (const by of [floorY + 284, floorY + 382]) {
+        const bolt = new THREE.Mesh(boltGeo, matGoldCad);
+        bolt.position.set(firewallX + 4, by, bz);
+        cageRoot.add(bolt);
+      }
+      const cheek = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(92, 108, 8)),
+        matBracketSteel
+      );
+      cheek.position.set(firewallX - 46, floorY + 334, bz);
+      cageRoot.add(cheek);
+    }
+
+    // Upper cross-shaft & hanging pedals
+    const pivotShaft = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(8, 8, 224, 12)),
+      matChrome
+    );
+    pivotShaft.rotation.x = Math.PI * 0.5;
+    pivotShaft.position.set(pivotX, pivotY, driverZ - 2);
+    cageRoot.add(pivotShaft);
+
+    for (const [pz, isThrottle] of [
+      [zClutch, false],
+      [zBrake, false],
+      [zThrottle, true],
+    ] as const) {
+      const pPivot = new THREE.Vector3(pivotX, pivotY, pz);
+      const pKnee = new THREE.Vector3(pivotX - 18, floorY + 235, pz);
+      const pPadPos = new THREE.Vector3(
+        bulkheadX - (isThrottle ? 108 : 92),
+        floorY + (isThrottle ? 132 : 152),
+        pz
+      );
+      addOrientedSpan(
+        pPivot,
+        pKnee,
+        (len) => new THREE.BoxGeometry(16, len, 10),
+        matBilletSilver
+      );
+      addOrientedSpan(
+        pKnee,
+        pPadPos,
+        (len) => new THREE.BoxGeometry(14, len, 10),
+        matBilletSilver
+      );
+      const pad = new THREE.Mesh(isThrottle ? throttlePadGeo : pedalPadGeo, matChrome);
+      pad.position.copy(pPadPos);
+      pad.rotation.z = -0.24;
+      cageRoot.add(pad);
+    }
+  } else {
+    // 2. Floor-Mounted Standing Pedal Box seated cleanly on flat driver footwell floor
+    const pedalFrame = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(136, 48, 245)),
+      matBracketSteel
+    );
+    pedalFrame.position.set(bulkheadX - 75, floorY + 26, driverZ - 2);
+    cageRoot.add(pedalFrame);
+
+    for (const gz of [driverZ - 118, driverZ + 114]) {
+      const sideRib = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(126, 74, 8)),
+        matBracketSteel
+      );
+      sideRib.position.set(bulkheadX - 75, floorY + 46, gz);
+      cageRoot.add(sideRib);
+    }
+
+    const floorShaft = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(8, 8, 232, 12)),
+      matChrome
+    );
+    floorShaft.rotation.x = Math.PI * 0.5;
+    floorShaft.position.set(bulkheadX - 58, floorY + 42, driverZ - 2);
+    cageRoot.add(floorShaft);
+
+    for (const [pz, isThrottle] of [
+      [zClutch, false],
+      [zBrake, false],
+      [zThrottle, true],
+    ] as const) {
+      const pPivot = new THREE.Vector3(bulkheadX - 58, floorY + 42, pz);
+      const pPadPos = new THREE.Vector3(
+        bulkheadX - (isThrottle ? 108 : 92),
+        floorY + (isThrottle ? 160 : 190),
+        pz
+      );
+      addOrientedSpan(
+        pPivot,
+        pPadPos,
+        (len) => new THREE.BoxGeometry(14, len, 10),
+        matBilletSilver
+      );
+      const pad = new THREE.Mesh(isThrottle ? throttlePadGeo : pedalPadGeo, matChrome);
+      pad.position.copy(pPadPos);
+      pad.rotation.z = -0.22;
+      cageRoot.add(pad);
+    }
+  }
+
+  // Hydraulic Brake Master Cylinder / Bias Bar / Vacuum Servo Package
+  const cylY = pedalBoxType === 'bulkhead-hanging' ? floorY + 336 : floorY + 82;
+  const cylStartX = pedalBoxType === 'bulkhead-hanging' ? firewallX : bulkheadX - 10;
+
+  if (brakeSystemType === 'twin-bias-cylinders') {
+    // Spherical balance bar + pushrods
+    const barX = pedalBoxType === 'bulkhead-hanging' ? firewallX - 42 : bulkheadX - 42;
+    const balanceBar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5.5, 5.5, 86, 10)),
+      matGoldCad
+    );
+    balanceBar.rotation.x = Math.PI * 0.5;
+    balanceBar.position.set(barX, cylY, zBrake);
+    cageRoot.add(balanceBar);
+
+    const knob = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(16, 16, 22, 14)),
+      matAnodizedBlue
+    );
+    knob.rotation.z = Math.PI * 0.5;
+    knob.position.set(bulkheadX - 172, floorY + 518, driverZ - 145);
+    cageRoot.add(knob);
+
+    const biasCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(barX, cylY, zBrake - 42),
+      new THREE.Vector3(barX - 45, cylY + 120, driverZ - 95),
+      new THREE.Vector3(bulkheadX - 135, floorY + 420, driverZ - 135),
+      new THREE.Vector3(bulkheadX - 166, floorY + 518, driverZ - 145),
+    ]);
+    cageRoot.add(
+      new THREE.Mesh(
+        trackGeo(new THREE.TubeGeometry(biasCableCurve, 20, 4.5, 6, false)),
+        matSeatShell
+      )
+    );
+
+    // Individual Front Brake, Rear Brake, and Hydraulic Clutch Master Cylinders
+    addMasterCylinder(cylStartX, cylY, zBrake - 26, 114, 15, false);
+    addMasterCylinder(cylStartX, cylY, zBrake + 26, 114, 15, false);
+    addMasterCylinder(cylStartX, cylY, zClutch, 110, 14.5, false);
+
+    for (const cz of [zClutch, zBrake - 26, zBrake + 26]) {
+      const pushrod = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4, 4, 48, 8)),
+        matChrome
+      );
+      pushrod.rotation.z = Math.PI * 0.5;
+      pushrod.position.set(cylStartX - 22, cylY, cz);
+      cageRoot.add(pushrod);
+    }
+
+    // Triple bulkhead remote fluid reservoirs + anodized blue caps
+    const resShelf = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(58, 6, 174)),
+      matBracketSteel
+    );
+    resShelf.position.set(firewallX + 32, floorY + 468, driverZ - 26);
+    cageRoot.add(resShelf);
+
+    for (const rz of [driverZ - 82, driverZ - 26, driverZ + 30]) {
+      const pot = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(18, 17, 56, 14)),
+        matFluidReservoir
+      );
+      pot.position.set(firewallX + 34, floorY + 499, rz);
+      const cap = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(19, 19, 11, 14)),
+        matAnodizedBlue
+      );
+      cap.position.set(firewallX + 34, floorY + 530, rz);
+      cageRoot.add(pot, cap);
+    }
+  } else if (brakeSystemType === 'tandem-mc-no-servo') {
+    // Billet firewall/toe-board spacer block + single pushrod clevis + dual-circuit tandem M/C
+    const spacer = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(22, 68, 80)),
+      matBracketSteel
+    );
+    spacer.position.set(cylStartX + 11, cylY, zBrake);
+    cageRoot.add(spacer);
+
+    addMasterCylinder(cylStartX + 22, cylY, zBrake, 148, 21, true);
+
+    const tandemPushrod = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5, 5, 54, 8)),
+      matChrome
+    );
+    tandemPushrod.rotation.z = Math.PI * 0.5;
+    tandemPushrod.position.set(cylStartX - 24, cylY, zBrake);
+    cageRoot.add(tandemPushrod);
+
+    // Top-mounted twin-chamber translucent reservoir on the tandem M/C
+    const resBody = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(92, 42, 44)),
+      matFluidReservoir
+    );
+    resBody.position.set(cylStartX + 104, cylY + 40, zBrake);
+    cageRoot.add(resBody);
+    for (const cx of [cylStartX + 78, cylStartX + 130]) {
+      const cap = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(14, 14, 9, 12)),
+        matSeatShell
+      );
+      cap.position.set(cx, cylY + 64, zBrake);
+      cageRoot.add(cap);
+    }
+
+    // Companion clutch master cylinder
+    addMasterCylinder(cylStartX, cylY, zClutch, 108, 14.5, false);
+  } else {
+    // Standard 8" (196 mm) Bulkhead Vacuum Brake Servo + Tandem Master Cylinder
+    const servoY = floorY + 346;
+    const servoZ = driverZ - 26; // +319
+    const towerLen = 58;
+
+    const servoTower = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(towerLen, 96, 108)),
+      matBracketSteel
+    );
+    servoTower.position.set(firewallX + towerLen * 0.5, servoY, servoZ);
+    cageRoot.add(servoTower);
+
+    // If paired with floor pedals, show Escort Mk2 relay bellcrank rod rising to bulkhead servo tower
+    if (pedalBoxType === 'floor-bias') {
+      addOrientedSpan(
+        new THREE.Vector3(bulkheadX - 52, floorY + 125, zBrake),
+        new THREE.Vector3(firewallX - 6, servoY, servoZ),
+        (len) => new THREE.CylinderGeometry(5.5, 5.5, len, 8),
+        matChrome
+      );
+    }
+
+    // 8" Matte-Black Vacuum Booster Drum + crimped center bead + tapered front dish
+    const drumX = firewallX + towerLen + 43;
+    const drum = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(96, 96, 86, 24)),
+      matSeatShell
+    );
+    drum.rotation.z = Math.PI * 0.5;
+    drum.position.set(drumX, servoY, servoZ);
+    cageRoot.add(drum);
+
+    const crimpRing = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(99, 99, 8, 24)),
+      matAxleCase
+    );
+    crimpRing.rotation.z = Math.PI * 0.5;
+    crimpRing.position.set(drumX, servoY, servoZ);
+    cageRoot.add(crimpRing);
+
+    const frontDish = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(58, 96, 16, 24)),
+      matSeatShell
+    );
+    frontDish.rotation.z = -Math.PI * 0.5; // 58 faces +X front, 96 mates drum -X
+    frontDish.position.set(firewallX + towerLen + 86 + 8, servoY, servoZ);
+    cageRoot.add(frontDish);
+
+    // Vacuum check valve & hose toward engine bay
+    const checkValve = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(9, 9, 24, 10)),
+      matFluidReservoir
+    );
+    checkValve.position.set(drumX + 26, servoY + 62, servoZ - 58);
+    checkValve.rotation.z = -0.38;
+    cageRoot.add(checkValve);
+
+    const vacHoseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(drumX + 28, servoY + 74, servoZ - 58),
+      new THREE.Vector3(drumX + 42, servoY + 112, servoZ - 95),
+      new THREE.Vector3(drumX + 95, servoY + 95, servoZ - 145),
+    ]);
+    cageRoot.add(
+      new THREE.Mesh(
+        trackGeo(new THREE.TubeGeometry(vacHoseCurve, 14, 6, 8, false)),
+        matSeatShell
+      )
+    );
+
+    // Tandem Master Cylinder bolted to front of 8" servo drum (reaches x ≈ 1345 mm)
+    const mcBaseX = firewallX + towerLen + 102;
+    addMasterCylinder(mcBaseX, servoY, servoZ, 136, 21, true);
+
+    const servoRes = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(90, 42, 44)),
+      matFluidReservoir
+    );
+    servoRes.position.set(mcBaseX + 78, servoY + 40, servoZ);
+    cageRoot.add(servoRes);
+    for (const cx of [mcBaseX + 54, mcBaseX + 102]) {
+      const cap = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(14, 14, 9, 12)),
+        matSeatShell
+      );
+      cap.position.set(cx, servoY + 64, servoZ);
+      cageRoot.add(cap);
+    }
+
+    // Mechanical clutch cable bulkhead grommet & ferrule at zClutch
+    const clutchCableGrommet = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(13, 16, 26, 12)),
+      matSeatShell
+    );
+    clutchCableGrommet.rotation.z = -Math.PI * 0.5;
+    clutchCableGrommet.position.set(firewallX + 12, floorY + 265, zClutch);
+    cageRoot.add(clutchCableGrommet);
   }
 
   // D. Sec 2.6 Folded Alloy Co-Driver Footrest Brace (Left-hand floor well, clear of toe-board)
@@ -707,7 +1141,6 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   // Ties the chassis rail drop (bulkheadX - 15 -> bulkheadX + 70), bellhousing arch,
   // bias pedal box/master cylinders, steering column pass-through, and scuttle cowl together
   // =========================================================================
-  const firewallX = bulkheadX + 45; // 1045 (matches bellhousing flange & master cylinders)
   const toeRearX = bulkheadX - 15; // 985 (clear ahead of pedal box & co-driver footrest)
   const toeHeight = 230;
   const toeLen = Math.hypot(firewallX - toeRearX, toeHeight);

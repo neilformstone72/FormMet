@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AboutModal } from './components/AboutModal';
 import { CageAssemblyWorkspace } from './components/CageAssemblyWorkspace';
 import { EscortSamplesModal } from './components/EscortSamplesModal';
 import { ExportModal } from './components/ExportModal';
@@ -10,8 +11,13 @@ import { PlateRollingWorkspace } from './components/PlateRollingWorkspace';
 import { ProjectsModal, ProjectsModalMode } from './components/ProjectsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
 import { ShrinkStretchWorkspace } from './components/ShrinkStretchWorkspace';
+import { ToolMakingWorkspace } from './components/ToolMakingWorkspace';
 import { TorqueSpecWorkspace } from './components/TorqueSpecWorkspace';
 import { TubeBendingWorkspace } from './components/TubeBendingWorkspace';
+import { WeldingWorkspace } from './components/WeldingWorkspace';
+import { DrillingWorkspace } from './components/DrillingWorkspace';
+import { WiringWorkspace } from './components/WiringWorkspace';
+import { SuspensionWorkspace } from './components/SuspensionWorkspace';
 import { BracketDesignWorkspace } from './components/BracketDesignWorkspace';
 import {
   DEFAULT_TOOLING_PROFILES,
@@ -22,15 +28,20 @@ import {
   BracketDesignInput,
   CageAssemblyInput,
   CageTemplateId,
+  DrillSpeedInput,
   FastenerTorqueInput,
   JointProfileInput,
   PanelFormingInput,
   PlateRollInput,
   SheetBendInput,
   ShrinkStretchInput,
+  SuspensionAnalysisInput,
+  ToolMakingInput,
   TubeBendInput,
   TubeToolingProfile,
   UnitSystem,
+  WeldingInput,
+  WireSpecInput,
   WorkspaceTab,
 } from './types/engineering';
 import {
@@ -80,7 +91,16 @@ import {
   createDefaultShrinkStretchInput,
 } from './utils/shrinkStretchMath';
 import { calculateTubeBend } from './utils/tubeBendMath';
+import {
+  calculateToolMaking,
+  convertToolMakingInputUnits,
+  createDefaultToolMakingInput,
+} from './utils/toolMakingMath';
 import { createDefaultTorqueInput } from './utils/fastenerTorqueMath';
+import { createDefaultWeldingInput } from './utils/weldingMath';
+import { createDefaultDrillInput } from './utils/drillingMath';
+import { createDefaultWireInput } from './utils/wiringMath';
+import { createDefaultSuspensionInput } from './utils/suspensionMath';
 
 const STORAGE_KEY = 'formmet.workspace.v4';
 const TUBE_TOOLING_KEY = 'formmet.tubeTooling.v1';
@@ -103,7 +123,12 @@ interface SavedWorkspaceState {
   shrinkStretchInput?: ShrinkStretchInput;
   panelFormingInput?: PanelFormingInput;
   bracketInput?: BracketDesignInput;
+  toolMakingInput?: ToolMakingInput;
   torqueInput?: FastenerTorqueInput;
+  weldingInput?: WeldingInput;
+  drillInput?: DrillSpeedInput;
+  wireInput?: WireSpecInput;
+  suspensionInput?: SuspensionAnalysisInput;
   tubeInput?: TubeBendInput;
   jointInput?: JointProfileInput;
   cageInput?: CageAssemblyInput;
@@ -267,19 +292,46 @@ function normalizeSavedCageInput(
         n.x > axleX - 135 * s
     );
 
+    const normalizedRearSpring = cage.escortRearSpring ?? 'coilover-4link';
     const normalizedFront = cage.escortFrontLocate ?? 'compression-strut';
     const normalizedEngine = cage.escortEnginePreset ?? 'gm-ls-60-t5';
+    const normalizedGearbox = cage.escortGearboxOption ?? 'matched-default';
+    const normalizedPedalBox = cage.escortPedalBox ?? 'floor-bias';
+    const normalizedBrakeSystem = cage.escortBrakeSystem ?? 'twin-bias-cylinders';
+    const normalizedExhaustRoute = cage.escortExhaustRoute ?? 'over-axle-lh';
+    const normalizedExhaustMuffler = cage.escortExhaustMuffler ?? 'resonator-plus-rear';
+    const normalizedExhaustPlacement = cage.escortExhaustPlacement ?? 'boot-recess-lh';
+    const normalizedPropshaftSpec = cage.escortPropshaftSpec ?? 'one-piece-hd-steel';
+    const normalizedDrivelineAngle = cage.escortDrivelineAngle ?? 'matched-parallel';
     if (
       needsStrutFix ||
       needsPanhardFix ||
       needsWattsFix ||
+      cage.escortRearSpring !== normalizedRearSpring ||
       cage.escortFrontLocate !== normalizedFront ||
-      cage.escortEnginePreset !== normalizedEngine
+      cage.escortEnginePreset !== normalizedEngine ||
+      cage.escortGearboxOption !== normalizedGearbox ||
+      cage.escortPedalBox !== normalizedPedalBox ||
+      cage.escortBrakeSystem !== normalizedBrakeSystem ||
+      cage.escortExhaustRoute !== normalizedExhaustRoute ||
+      cage.escortExhaustMuffler !== normalizedExhaustMuffler ||
+      cage.escortExhaustPlacement !== normalizedExhaustPlacement ||
+      cage.escortPropshaftSpec !== normalizedPropshaftSpec ||
+      cage.escortDrivelineAngle !== normalizedDrivelineAngle
     ) {
       return {
         ...cage,
+        escortRearSpring: normalizedRearSpring,
         escortFrontLocate: normalizedFront,
         escortEnginePreset: normalizedEngine,
+        escortGearboxOption: normalizedGearbox,
+        escortPedalBox: normalizedPedalBox,
+        escortBrakeSystem: normalizedBrakeSystem,
+        escortExhaustRoute: normalizedExhaustRoute,
+        escortExhaustMuffler: normalizedExhaustMuffler,
+        escortExhaustPlacement: normalizedExhaustPlacement,
+        escortPropshaftSpec: normalizedPropshaftSpec,
+        escortDrivelineAngle: normalizedDrivelineAngle,
         nodes: cage.nodes.map((n) => {
           if (needsStrutFix && (n.id === 'STL' || n.id === 'STR')) {
             return { ...n, z: targetZ };
@@ -368,7 +420,8 @@ function createCageInputForTemplate(
     pClr,
     sClr,
     kitSpec,
-    templateId === 'escort-gr4' ? '5-link-panhard' : '5-link-panhard'
+    templateId === 'escort-gr4' ? '5-link-panhard' : '5-link-panhard',
+    templateId === 'escort-gr4' ? 'coilover-4link' : 'coilover-4link'
   );
 
   return {
@@ -384,9 +437,18 @@ function createCageInputForTemplate(
     nodes: built.nodes,
     members: built.members,
     kitSpec: built.kitSpec,
+    escortRearSpring: templateId === 'escort-gr4' ? 'coilover-4link' : undefined,
     escortRearLinkage: templateId === 'escort-gr4' ? '5-link-panhard' : undefined,
     escortFrontLocate: templateId === 'escort-gr4' ? 'compression-strut' : undefined,
     escortEnginePreset: templateId === 'escort-gr4' ? 'gm-ls-60-t5' : undefined,
+    escortGearboxOption: templateId === 'escort-gr4' ? 'matched-default' : undefined,
+    escortPedalBox: templateId === 'escort-gr4' ? 'floor-bias' : undefined,
+    escortBrakeSystem: templateId === 'escort-gr4' ? 'twin-bias-cylinders' : undefined,
+    escortExhaustRoute: templateId === 'escort-gr4' ? 'over-axle-lh' : undefined,
+    escortExhaustMuffler: templateId === 'escort-gr4' ? 'resonator-plus-rear' : undefined,
+    escortExhaustPlacement: templateId === 'escort-gr4' ? 'boot-recess-lh' : undefined,
+    escortPropshaftSpec: templateId === 'escort-gr4' ? 'one-piece-hd-steel' : undefined,
+    escortDrivelineAngle: templateId === 'escort-gr4' ? 'matched-parallel' : undefined,
   };
 }
 
@@ -405,6 +467,12 @@ function bootstrapProjectsState(): {
         proj.panelFormingInput ?? createDefaultPanelFormingInput(proj.unit),
       bracketInput:
         proj.bracketInput ?? createDefaultBracketInput(proj.unit),
+      toolMakingInput:
+        proj.toolMakingInput ?? createDefaultToolMakingInput(proj.unit),
+      weldingInput: proj.weldingInput ?? createDefaultWeldingInput(),
+      drillInput: proj.drillInput ?? createDefaultDrillInput(),
+      wireInput: proj.wireInput ?? createDefaultWireInput(),
+      suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
       cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
     }));
     const savedActiveId = loadActiveProjectId();
@@ -432,6 +500,12 @@ function bootstrapProjectsState(): {
       legacy.panelFormingInput ?? createDefaultPanelFormingInput(initialUnit),
     bracketInput:
       legacy.bracketInput ?? createDefaultBracketInput(initialUnit),
+    toolMakingInput:
+      legacy.toolMakingInput ?? createDefaultToolMakingInput(initialUnit),
+    weldingInput: legacy.weldingInput ?? createDefaultWeldingInput(),
+    drillInput: legacy.drillInput ?? createDefaultDrillInput(),
+    wireInput: legacy.wireInput ?? createDefaultWireInput(),
+    suspensionInput: legacy.suspensionInput ?? createDefaultSuspensionInput(),
     tubeInput: legacy.tubeInput ?? createDefaultTubeInput(initialUnit),
     jointInput: legacy.jointInput ?? createDefaultJointInput(initialUnit),
     cageInput: initialCage,
@@ -454,6 +528,7 @@ export default function App() {
   const [unit, setUnit] = useState<UnitSystem>(initialActive.unit);
   const [exportOpen, setExportOpen] = useState(false);
   const [escortSamplesOpen, setEscortSamplesOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
@@ -471,9 +546,32 @@ export default function App() {
   const [bracketInput, setBracketInput] = useState<BracketDesignInput>(
     initialActive.bracketInput ?? createDefaultBracketInput(initialActive.unit)
   );
+  const [toolMakingInput, setToolMakingInput] = useState<ToolMakingInput>(
+    initialActive.toolMakingInput ?? createDefaultToolMakingInput(initialActive.unit)
+  );
   const [torqueInput, setTorqueInput] = useState<FastenerTorqueInput>(() => {
     const legacy = loadSavedWorkspace();
     return legacy.torqueInput ?? createDefaultTorqueInput(initialActive.unit === 'in' ? 'imperial' : 'metric');
+  });
+  const [weldingInput, setWeldingInput] = useState<WeldingInput>(() => {
+    if (initialActive.weldingInput) return initialActive.weldingInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.weldingInput ?? createDefaultWeldingInput();
+  });
+  const [drillInput, setDrillInput] = useState<DrillSpeedInput>(() => {
+    if (initialActive.drillInput) return initialActive.drillInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.drillInput ?? createDefaultDrillInput();
+  });
+  const [wireInput, setWireInput] = useState<WireSpecInput>(() => {
+    if (initialActive.wireInput) return initialActive.wireInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.wireInput ?? createDefaultWireInput();
+  });
+  const [suspensionInput, setSuspensionInput] = useState<SuspensionAnalysisInput>(() => {
+    if (initialActive.suspensionInput) return initialActive.suspensionInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.suspensionInput ?? createDefaultSuspensionInput();
   });
   const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
@@ -499,7 +597,12 @@ export default function App() {
           shrinkStretchInput,
           panelFormingInput,
           bracketInput,
+          toolMakingInput,
           torqueInput,
+          weldingInput,
+          drillInput,
+          wireInput,
+          suspensionInput,
           tubeInput,
           jointInput,
           cageInput,
@@ -525,6 +628,11 @@ export default function App() {
               shrinkStretchInput,
               panelFormingInput,
               bracketInput,
+              toolMakingInput,
+              weldingInput,
+              drillInput,
+              wireInput,
+              suspensionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -544,7 +652,12 @@ export default function App() {
     shrinkStretchInput,
     panelFormingInput,
     bracketInput,
+    toolMakingInput,
     torqueInput,
+    weldingInput,
+    drillInput,
+    wireInput,
+    suspensionInput,
     tubeInput,
     jointInput,
     cageInput,
@@ -758,6 +871,8 @@ export default function App() {
       };
     });
 
+    setToolMakingInput((prev) => convertToolMakingInputUnits(prev, nextUnit));
+
     setUnit(nextUnit);
   };
 
@@ -780,6 +895,10 @@ export default function App() {
   const bracketResult = useMemo(
     () => calculateBracketDesign(bracketInput, unit),
     [bracketInput, unit]
+  );
+  const toolMakingResult = useMemo(
+    () => calculateToolMaking(toolMakingInput, unit),
+    [toolMakingInput, unit]
   );
   const tubeResult = useMemo(
     () => calculateTubeBend(tubeInput, unit),
@@ -810,6 +929,11 @@ export default function App() {
       shrinkStretchInput,
       panelFormingInput,
       bracketInput,
+      toolMakingInput,
+      weldingInput,
+      drillInput,
+      wireInput,
+      suspensionInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -826,6 +950,11 @@ export default function App() {
       shrinkStretchInput,
       panelFormingInput,
       bracketInput,
+      toolMakingInput,
+      weldingInput,
+      drillInput,
+      wireInput,
+      suspensionInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -866,6 +995,11 @@ export default function App() {
               shrinkStretchInput,
               panelFormingInput,
               bracketInput,
+              toolMakingInput,
+              weldingInput,
+              drillInput,
+              wireInput,
+              suspensionInput,
               tubeInput,
               jointInput,
               cageInput: nextCage,
@@ -898,6 +1032,11 @@ export default function App() {
       shrinkStretchInput: JSON.parse(JSON.stringify(shrinkStretchInput)),
       panelFormingInput: JSON.parse(JSON.stringify(panelFormingInput)),
       bracketInput: JSON.parse(JSON.stringify(bracketInput)),
+      toolMakingInput: JSON.parse(JSON.stringify(toolMakingInput)),
+      weldingInput: JSON.parse(JSON.stringify(weldingInput)),
+      drillInput: JSON.parse(JSON.stringify(drillInput)),
+      wireInput: JSON.parse(JSON.stringify(wireInput)),
+      suspensionInput: JSON.parse(JSON.stringify(suspensionInput)),
       tubeInput: JSON.parse(JSON.stringify(tubeInput)),
       jointInput: JSON.parse(JSON.stringify(jointInput)),
       cageInput: clonedCage,
@@ -925,6 +1064,11 @@ export default function App() {
     const nextShrinkStretch = createDefaultShrinkStretchInput(targetUnit);
     const nextPanelForming = createDefaultPanelFormingInput(targetUnit);
     const nextBracket = createDefaultBracketInput(targetUnit);
+    const nextToolMaking = createDefaultToolMakingInput(targetUnit);
+    const nextWelding = createDefaultWeldingInput();
+    const nextDrill = createDefaultDrillInput();
+    const nextWire = createDefaultWireInput();
+    const nextSuspension = createDefaultSuspensionInput();
     const nextTube = createDefaultTubeInput(targetUnit);
     const nextJoint = createDefaultJointInput(targetUnit);
     const nextCage = createCageInputForTemplate(templateId, targetUnit, trimmed);
@@ -941,6 +1085,11 @@ export default function App() {
       shrinkStretchInput: nextShrinkStretch,
       panelFormingInput: nextPanelForming,
       bracketInput: nextBracket,
+      toolMakingInput: nextToolMaking,
+      weldingInput: nextWelding,
+      drillInput: nextDrill,
+      wireInput: nextWire,
+      suspensionInput: nextSuspension,
       tubeInput: nextTube,
       jointInput: nextJoint,
       cageInput: nextCage,
@@ -959,6 +1108,11 @@ export default function App() {
               shrinkStretchInput,
               panelFormingInput,
               bracketInput,
+              toolMakingInput,
+              weldingInput,
+              drillInput,
+              wireInput,
+              suspensionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -977,6 +1131,11 @@ export default function App() {
     setShrinkStretchInput(nextShrinkStretch);
     setPanelFormingInput(nextPanelForming);
     setBracketInput(nextBracket);
+    setToolMakingInput(nextToolMaking);
+    setWeldingInput(nextWelding);
+    setDrillInput(nextDrill);
+    setWireInput(nextWire);
+    setSuspensionInput(nextSuspension);
     setTubeInput(nextTube);
     setJointInput(nextJoint);
     setCageInput(nextCage);
@@ -1001,6 +1160,11 @@ export default function App() {
               shrinkStretchInput,
               panelFormingInput,
               bracketInput,
+              toolMakingInput,
+              weldingInput,
+              drillInput,
+              wireInput,
+              suspensionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -1024,6 +1188,13 @@ export default function App() {
       target.panelFormingInput ?? createDefaultPanelFormingInput(target.unit)
     );
     setBracketInput(target.bracketInput ?? createDefaultBracketInput(target.unit));
+    setToolMakingInput(
+      target.toolMakingInput ?? createDefaultToolMakingInput(target.unit)
+    );
+    setWeldingInput(target.weldingInput ?? createDefaultWeldingInput());
+    setDrillInput(target.drillInput ?? createDefaultDrillInput());
+    setWireInput(target.wireInput ?? createDefaultWireInput());
+    setSuspensionInput(target.suspensionInput ?? createDefaultSuspensionInput());
     setTubeInput(target.tubeInput);
     setJointInput(target.jointInput);
     setCageInput(normalizedCage);
@@ -1061,6 +1232,23 @@ export default function App() {
       ),
       bracketInput: JSON.parse(
         JSON.stringify(source.bracketInput ?? createDefaultBracketInput(source.unit))
+      ),
+      toolMakingInput: JSON.parse(
+        JSON.stringify(
+          source.toolMakingInput ?? createDefaultToolMakingInput(source.unit)
+        )
+      ),
+      weldingInput: JSON.parse(
+        JSON.stringify(source.weldingInput ?? createDefaultWeldingInput())
+      ),
+      drillInput: JSON.parse(
+        JSON.stringify(source.drillInput ?? createDefaultDrillInput())
+      ),
+      wireInput: JSON.parse(
+        JSON.stringify(source.wireInput ?? createDefaultWireInput())
+      ),
+      suspensionInput: JSON.parse(
+        JSON.stringify(source.suspensionInput ?? createDefaultSuspensionInput())
       ),
       tubeInput: JSON.parse(JSON.stringify(source.tubeInput)),
       jointInput: JSON.parse(JSON.stringify(source.jointInput)),
@@ -1121,6 +1309,13 @@ export default function App() {
         fallback.panelFormingInput ?? createDefaultPanelFormingInput(fallback.unit)
       );
       setBracketInput(fallback.bracketInput ?? createDefaultBracketInput(fallback.unit));
+      setToolMakingInput(
+        fallback.toolMakingInput ?? createDefaultToolMakingInput(fallback.unit)
+      );
+      setWeldingInput(fallback.weldingInput ?? createDefaultWeldingInput());
+      setDrillInput(fallback.drillInput ?? createDefaultDrillInput());
+      setWireInput(fallback.wireInput ?? createDefaultWireInput());
+      setSuspensionInput(fallback.suspensionInput ?? createDefaultSuspensionInput());
       setTubeInput(fallback.tubeInput);
       setJointInput(fallback.jointInput);
       setCageInput(normalizedCage);
@@ -1138,12 +1333,24 @@ export default function App() {
       imported.panelFormingInput ?? createDefaultPanelFormingInput(imported.unit);
     const normalizedBracket =
       imported.bracketInput ?? createDefaultBracketInput(imported.unit);
+    const normalizedToolMaking =
+      imported.toolMakingInput ?? createDefaultToolMakingInput(imported.unit);
+    const normalizedWelding = imported.weldingInput ?? createDefaultWeldingInput();
+    const normalizedDrill = imported.drillInput ?? createDefaultDrillInput();
+    const normalizedWire = imported.wireInput ?? createDefaultWireInput();
+    const normalizedSuspension =
+      imported.suspensionInput ?? createDefaultSuspensionInput();
     const normalizedImported: SavedProjectRecord = {
       ...imported,
       rollingInput: normalizedRolling,
       shrinkStretchInput: normalizedShrinkStretch,
       panelFormingInput: normalizedPanelForming,
       bracketInput: normalizedBracket,
+      toolMakingInput: normalizedToolMaking,
+      weldingInput: normalizedWelding,
+      drillInput: normalizedDrill,
+      wireInput: normalizedWire,
+      suspensionInput: normalizedSuspension,
       cageInput: normalizedCage,
     };
     setProjects((prev) => {
@@ -1159,6 +1366,11 @@ export default function App() {
     setShrinkStretchInput(normalizedShrinkStretch);
     setPanelFormingInput(normalizedPanelForming);
     setBracketInput(normalizedBracket);
+    setToolMakingInput(normalizedToolMaking);
+    setWeldingInput(normalizedWelding);
+    setDrillInput(normalizedDrill);
+    setWireInput(normalizedWire);
+    setSuspensionInput(normalizedSuspension);
     setTubeInput(normalizedImported.tubeInput);
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
@@ -1178,6 +1390,9 @@ export default function App() {
       nodes: builtCage.nodes,
       members: builtCage.members,
       kitSpec: builtCage.kitSpec,
+      escortRearSpring: builtCage.escortRearSpring,
+      escortRearLinkage: builtCage.escortRearLinkage,
+      escortFrontLocate: builtCage.escortFrontLocate,
     }));
     setActiveTab('cage');
   };
@@ -1189,6 +1404,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         onOpenExport={() => setExportOpen(true)}
         onOpenEscortSamples={() => setEscortSamplesOpen(true)}
+        onOpenAbout={() => setAboutOpen(true)}
         activeProjectName={currentProjectSnapshot.name}
         projectCount={projects.length}
         justSaved={justSaved}
@@ -1380,6 +1596,16 @@ export default function App() {
             }}
           />
         )}
+        {activeTab === 'tool-making' && (
+          <ToolMakingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={toolMakingInput}
+            onChange={setToolMakingInput}
+            result={toolMakingResult}
+            onReset={() => setToolMakingInput(createDefaultToolMakingInput(unit))}
+          />
+        )}
         {activeTab === 'torque' && (
           <TorqueSpecWorkspace
             unit={unit}
@@ -1393,11 +1619,56 @@ export default function App() {
             }
           />
         )}
+        {activeTab === 'welding' && (
+          <WeldingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={weldingInput}
+            onChange={setWeldingInput}
+            onReset={() => setWeldingInput(createDefaultWeldingInput())}
+          />
+        )}
+        {activeTab === 'drilling' && (
+          <DrillingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={drillInput}
+            onChange={setDrillInput}
+            onReset={() => setDrillInput(createDefaultDrillInput())}
+          />
+        )}
+        {activeTab === 'wiring' && (
+          <WiringWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={wireInput}
+            onChange={setWireInput}
+            onReset={() => setWireInput(createDefaultWireInput())}
+          />
+        )}
+        {activeTab === 'suspension' && (
+          <SuspensionWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={suspensionInput}
+            onChange={setSuspensionInput}
+            onReset={() => setSuspensionInput(createDefaultSuspensionInput())}
+          />
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-xs text-slate-500 no-print">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <span>FormMet Fabrication Engineering Suite</span>
+          <div className="flex items-center gap-3">
+            <span>FormMet Fabrication Engineering Suite</span>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              className="text-blue-600 hover:text-blue-700 font-medium underline underline-offset-2 cursor-pointer"
+            >
+              About &amp; Disclaimer
+            </button>
+          </div>
           <span className="font-mono">
             DIN 6935 K-Factor · Rotary Draw Wall Mechanics · 3D Parametric Tube &amp; Rollcage Assembly
           </span>
@@ -1419,6 +1690,8 @@ export default function App() {
         panelFormingResult={panelFormingResult}
         bracketInput={bracketInput}
         bracketResult={bracketResult}
+        toolMakingInput={toolMakingInput}
+        toolMakingResult={toolMakingResult}
         tubeInput={tubeInput}
         tubeResult={tubeResult}
         jointInput={jointInput}
@@ -1462,6 +1735,8 @@ export default function App() {
         onDeleteProject={handleDeleteProject}
         onImportProject={handleImportProject}
       />
+
+      <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
 }

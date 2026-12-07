@@ -1,8 +1,23 @@
 import * as THREE from 'three';
-import { CageNode, EscortEnginePreset, EscortFrontLocateType } from '../types/engineering';
+import {
+  CageNode,
+  EscortBrakeSystemType,
+  EscortDrivelineAngleType,
+  EscortEnginePreset,
+  EscortExhaustMufflerType,
+  EscortExhaustPlacementType,
+  EscortExhaustRouteType,
+  EscortFrontLocateType,
+  EscortGearboxType,
+  EscortPedalBoxType,
+  EscortPropshaftSpecType,
+  EscortRearSpringType,
+} from '../types/engineering';
 import { buildEscortBrakes3D } from './escortBrakes3d';
 import { buildEscortCockpit3D } from './escortCockpit3d';
-import { buildEscortLsFitment3D } from './escortLsFitment3d';
+import { buildEscortEngineMockup3D } from './escortEngineMockups3d';
+import { buildEscortExhaust3D } from './escortExhaust3d';
+import { buildEscortPropshaft3D } from './escortPropshaft3d';
 
 export interface EscortDynamicLinkRef {
   id: string;
@@ -24,8 +39,17 @@ export interface EscortHardware3DContext {
   unitScale: number;
   rideHeightMm: number;
   isWattsLinkage: boolean;
+  rearSpringType?: EscortRearSpringType;
   frontLocateType?: EscortFrontLocateType;
   enginePreset?: EscortEnginePreset;
+  gearboxOption?: EscortGearboxType;
+  pedalBoxType?: EscortPedalBoxType;
+  brakeSystemType?: EscortBrakeSystemType;
+  exhaustRoute?: EscortExhaustRouteType;
+  exhaustMuffler?: EscortExhaustMufflerType;
+  exhaustPlacement?: EscortExhaustPlacementType;
+  propshaftSpec?: EscortPropshaftSpecType;
+  drivelineAngle?: EscortDrivelineAngleType;
   isSoftwareGl: boolean;
   toSceneVec: (p: { x: number; y: number; z: number }, unitScale: number, yLift?: number) => THREE.Vector3;
   disposableGeos: THREE.BufferGeometry[];
@@ -72,8 +96,17 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     unitScale,
     rideHeightMm,
     isWattsLinkage,
+    rearSpringType = 'coilover-4link',
     frontLocateType = 'compression-strut',
     enginePreset = 'none',
+    gearboxOption = 'matched-default',
+    pedalBoxType = 'floor-bias',
+    brakeSystemType = 'twin-bias-cylinders',
+    exhaustRoute = 'over-axle-lh',
+    exhaustMuffler = 'resonator-plus-rear',
+    exhaustPlacement = 'boot-recess-lh',
+    propshaftSpec = 'one-piece-hd-steel',
+    drivelineAngle = 'matched-parallel',
     isSoftwareGl,
     toSceneVec,
     disposableGeos,
@@ -94,6 +127,10 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
   const lkLR = nodeById.get('LK_LR');
   const lkUL = nodeById.get('LK_UL');
   const lkUR = nodeById.get('LK_UR');
+  const trAxL = nodeById.get('TR_AX_L');
+  const trAxR = nodeById.get('TR_AX_R');
+  const trChL = nodeById.get('TR_CH_L');
+  const trChR = nodeById.get('TR_CH_R');
   const prCh = nodeById.get('PR_CH');
   const prAx = nodeById.get('PR_AX');
   const wlChL = nodeById.get('WL_CH_L');
@@ -168,6 +205,16 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     metalness: 0.15,
     roughness: 0.42,
   });
+  const matLeafSteel = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    metalness: 0.78,
+    roughness: 0.36,
+  });
+  const matBronzeRoller = new THREE.MeshStandardMaterial({
+    color: 0xb45309,
+    metalness: 0.84,
+    roughness: 0.26,
+  });
 
   disposableMats.push(
     matAlloyGuard,
@@ -180,7 +227,9 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     matGoldCad,
     matBilletSilver,
     matRubberBush,
-    matPolyBump
+    matPolyBump,
+    matLeafSteel,
+    matBronzeRoller
   );
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -303,10 +352,11 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     pHighFixed: THREE.Vector3;
     group: THREE.Group;
     shaft: THREE.Mesh;
-    collarTop: THREE.Mesh;
-    topBushingGroup: THREE.Group;
-    spring: THREE.Mesh;
+    collarTop: THREE.Mesh | null;
+    topBushingGroup: THREE.Group | null;
+    spring: THREE.Mesh | null;
     springStaticLen: number;
+    shaftOffsetFromHigh: number;
   }
   const rearShocks: RearShockDyn[] = [];
 
@@ -336,6 +386,11 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     fSpring: THREE.Mesh;
     fSpringStaticLen: number;
     wheelParent: THREE.Group;
+    pTieInner: THREE.Vector3;
+    pTieOuterStatic: THREE.Vector3;
+    tieRodArm: THREE.Mesh;
+    tieRodStaticLen: number;
+    tieOuterGroup: THREE.Group;
   }
   const frontSides: FrontDyn[] = [];
 
@@ -368,6 +423,138 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     armHalf: number;
     rodSpan: number;
   } | null = null;
+
+  const antiTrampHandles: Array<{
+    axleHandle: RoseJointHandle;
+    chassisHandle: RoseJointHandle;
+    pAxleStatic: THREE.Vector3;
+    pChassisFixed: THREE.Vector3;
+  }> = [];
+
+  interface LeafPackDyn {
+    mode: 'slipper-leaf' | 'standard-leaf';
+    frontEyeX: number;
+    frontEyeY: number;
+    axlePadStaticX: number;
+    axlePadStaticY: number;
+    rearFixedX: number;
+    rearFixedY: number;
+    rearRollerY: number;
+    rearSpan: number;
+    shackleLen: number;
+    shackleGroup: THREE.Group | null;
+    rearEyeMesh: THREE.Mesh | null;
+    leaves: Array<{
+      geom: THREE.BufferGeometry;
+      uMin: number;
+      uMax: number;
+      thick: number;
+      yOffset: number;
+    }>;
+  }
+  const leafPacks: LeafPackDyn[] = [];
+
+  const LEAF_SEGMENTS = 16;
+  const createLeafRibbonGeo = (): THREE.BufferGeometry => {
+    const stations = LEAF_SEGMENTS + 1;
+    const positions = new Float32Array(stations * 4 * 3);
+    const indices: number[] = [];
+    for (let i = 0; i < LEAF_SEGMENTS; i++) {
+      const a = i * 4;
+      const b = (i + 1) * 4;
+      // Top face (0, 1)
+      indices.push(a + 0, a + 1, b + 1, a + 0, b + 1, b + 0);
+      // Bottom face (2, 3)
+      indices.push(a + 2, a + 3, b + 3, a + 2, b + 3, b + 2);
+      // Outer +Z side (0, 3)
+      indices.push(a + 3, a + 0, b + 0, a + 3, b + 0, b + 3);
+      // Inner -Z side (1, 2)
+      indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
+    }
+    // Front & rear end caps
+    indices.push(0, 3, 2, 0, 2, 1);
+    const last = LEAF_SEGMENTS * 4;
+    indices.push(last + 0, last + 1, last + 2, last + 0, last + 2, last + 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    return trackGeo(g);
+  };
+
+  const updateLeafRibbonGeo = (
+    geom: THREE.BufferGeometry,
+    x0: number,
+    y0: number,
+    xAx: number,
+    yAx: number,
+    x1: number,
+    y1: number,
+    uMin: number,
+    uMax: number,
+    thick: number,
+    yOffset: number,
+    halfW = 30
+  ) => {
+    const posAttr = geom.getAttribute('position') as THREE.BufferAttribute;
+    const arr = posAttr.array as Float32Array;
+    const spanX = Math.max(10, Math.abs(x1 - x0));
+    const uAx = THREE.MathUtils.clamp((x0 - xAx) / spanX, 0.15, 0.85);
+    const d0 = (0 - uAx) * (0 - 1);
+    const d1 = uAx * (uAx - 1);
+    const d2 = 1 * (1 - uAx);
+
+    const evalPt = (u: number): [number, number] => {
+      const x = x0 + (x1 - x0) * u;
+      const l0 = ((u - uAx) * (u - 1)) / d0;
+      const l1 = (u * (u - 1)) / d1;
+      const l2 = (u * (u - uAx)) / d2;
+      const y = y0 * l0 + yAx * l1 + y1 * l2;
+      return [x, y];
+    };
+
+    const ht = thick * 0.5;
+    for (let i = 0; i <= LEAF_SEGMENTS; i++) {
+      const frac = i / LEAF_SEGMENTS;
+      const u = uMin + (uMax - uMin) * frac;
+      const [cx, cy] = evalPt(u);
+      const uNext = Math.min(1, u + 0.01);
+      const uPrev = Math.max(0, u - 0.01);
+      const [px, py] = evalPt(uPrev);
+      const [nxPt, nyPt] = evalPt(uNext);
+      const tx = nxPt - px;
+      const ty = nyPt - py;
+      const tLen = Math.hypot(tx, ty) || 1;
+      // Curve runs +X -> -X, so upward normal is (+ty / tLen, -tx / tLen)
+      const normX = ty / tLen;
+      const normY = -tx / tLen;
+
+      const baseX = cx + normX * yOffset;
+      const baseY = cy + normY * yOffset;
+      const topX = baseX + normX * ht;
+      const topY = baseY + normY * ht;
+      const botX = baseX - normX * ht;
+      const botY = baseY - normY * ht;
+
+      const idx = i * 12;
+      arr[idx + 0] = topX;
+      arr[idx + 1] = topY;
+      arr[idx + 2] = halfW;
+
+      arr[idx + 3] = topX;
+      arr[idx + 4] = topY;
+      arr[idx + 5] = -halfW;
+
+      arr[idx + 6] = botX;
+      arr[idx + 7] = botY;
+      arr[idx + 8] = -halfW;
+
+      arr[idx + 9] = botX;
+      arr[idx + 10] = botY;
+      arr[idx + 11] = halfW;
+    }
+    posAttr.needsUpdate = true;
+    geom.computeVertexNormals();
+  };
 
   // -------------------------------------------------------------------------
   // 1. Works 3/8" Duralumin Sump Guard (Sec 10.2) — Realistic Bent Skid Plate
@@ -419,12 +606,27 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       ? toSceneVec(axLL, unitScale, rideHeightMm + 38)
       : null;
 
-  if (axLL && axLR && pAxleCenterRef) {
-    const pL = toSceneVec(axLL, unitScale, rideHeightMm);
-    const pR = toSceneVec(axLR, unitScale, rideHeightMm);
+  if (pAxleCenterRef) {
     const axleCenterX = pAxleCenterRef.x;
     const axleCenterY = pAxleCenterRef.y;
-    const axleW = Math.max(1408, Math.abs(pL.z - pR.z) * 1.9);
+    const axleW =
+      axLL && axLR
+        ? Math.max(
+            1408,
+            Math.abs(
+              toSceneVec(axLL, unitScale, rideHeightMm).z -
+                toSceneVec(axLR, unitScale, rideHeightMm).z
+            ) * 1.9
+          )
+        : axbL && axbR
+          ? Math.max(
+              1408,
+              Math.abs(
+                toSceneVec(axbL, unitScale, rideHeightMm).z -
+                  toSceneVec(axbR, unitScale, rideHeightMm).z
+              ) * 1.45
+            )
+          : 1408;
 
     const tubeGeo = trackGeo(new THREE.CylinderGeometry(32, 32, axleW, 20));
     tubeGeo.rotateX(Math.PI * 0.5);
@@ -469,191 +671,506 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       rearAxleParent.add(cradle);
     }
 
-    // Sec 5.4 Tapered Square-Top Rear Shock Turret Boxes + Bilstein Coilovers
-    // + Lower Rose-Joint U-Clevis + Upper Twin-Elastomer / Monoball Compliance Mounts
-    // Mounted outboard of the ±450 mm (±419..481 mm) rear chassis rails, welded flush to the rail outer face & aligned under RL/RR (±525 mm)
-    const shockSideZ = 539;
+    if (rearSpringType === 'coilover-4link' || rearSpringType === 'slipper-leaf') {
+      // Sec 5.4 Tapered Square-Top Rear Shock Turret Boxes + Bilstein Dampers (Coilovers OR Slipper Gas Dampers)
+      const shockSideZ = 539;
+      const hasCoilSpring = rearSpringType === 'coilover-4link';
 
-    const turretSideShape = new THREE.Shape();
-    turretSideShape.moveTo(-68, 0);
-    turretSideShape.lineTo(68, 0);
-    turretSideShape.lineTo(54, 390);
-    turretSideShape.lineTo(-54, 390);
-    turretSideShape.closePath();
+      const turretSideShape = new THREE.Shape();
+      turretSideShape.moveTo(-68, 0);
+      turretSideShape.lineTo(68, 0);
+      turretSideShape.lineTo(54, 390);
+      turretSideShape.lineTo(-54, 390);
+      turretSideShape.closePath();
 
-    const holePath = new THREE.Path();
-    holePath.moveTo(-42, 42);
-    holePath.lineTo(42, 42);
-    holePath.lineTo(32, 345);
-    holePath.lineTo(-32, 345);
-    holePath.closePath();
-    turretSideShape.holes.push(holePath);
+      const holePath = new THREE.Path();
+      holePath.moveTo(-42, 42);
+      holePath.lineTo(42, 42);
+      holePath.lineTo(32, 345);
+      holePath.lineTo(-32, 345);
+      holePath.closePath();
+      turretSideShape.holes.push(holePath);
 
-    const turretCheekGeo = trackGeo(
-      new THREE.ExtrudeGeometry(turretSideShape, { depth: 3, bevelEnabled: false })
-    );
-    const turretTopGeo = trackGeo(new THREE.BoxGeometry(114, 4, 114));
-    const turretCarrierGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 7, 16));
-    const turretFlangeGeo = trackGeo(new THREE.BoxGeometry(16, 390, 118));
-
-    // Lower U-clevis (4 mm double shear side ears wrapping axle bottom)
-    const clevisEarShape = new THREE.Shape();
-    clevisEarShape.moveTo(-36, -34);
-    clevisEarShape.lineTo(34, -34);
-    clevisEarShape.lineTo(34, 18);
-    clevisEarShape.absarc(0, 0, 34, 0, Math.PI, false);
-    clevisEarShape.lineTo(-36, -34);
-    const clevisEarGeo = trackGeo(
-      new THREE.ExtrudeGeometry(clevisEarShape, { depth: 4, bevelEnabled: false })
-    );
-    const clevisPinGeo = trackGeo(new THREE.CylinderGeometry(6.3, 6.3, 66, 12));
-    clevisPinGeo.rotateX(Math.PI * 0.5);
-    const clevisNutGeo = trackGeo(new THREE.CylinderGeometry(10, 10, 7, 6));
-    clevisNutGeo.rotateX(Math.PI * 0.5);
-    const clevisSpacerGeo = trackGeo(new THREE.CylinderGeometry(9, 9, 44, 12));
-    clevisSpacerGeo.rotateX(Math.PI * 0.5);
-    const clevisBallGeo = trackGeo(new THREE.SphereGeometry(12.5, 14, 12));
-
-    // Lower welded damper Rose-joint eye ring & nitrile seals
-    const lowerEyeGeo = trackGeo(new THREE.CylinderGeometry(17, 17, 15, 16));
-    lowerEyeGeo.rotateX(Math.PI * 0.5);
-    const lowerSealGeo = trackGeo(new THREE.CylinderGeometry(13.5, 13.5, 2.5, 14));
-    lowerSealGeo.rotateX(Math.PI * 0.5);
-
-    // Damper geometries sized for full ±80 mm travel (static span ~463 mm -> bump 383 mm, droop 543 mm)
-    const damperBodyGeo = trackGeo(new THREE.CylinderGeometry(20, 20, 235, 16));
-    const bumpStopGeo = trackGeo(new THREE.CylinderGeometry(15.5, 19, 28, 14));
-    const shaftGeo = trackGeo(new THREE.CylinderGeometry(8.5, 8.5, 340, 12));
-    const collarGeo = trackGeo(new THREE.CylinderGeometry(33, 33, 14, 16));
-    const lockGeo = trackGeo(new THREE.CylinderGeometry(31, 31, 8, 16));
-
-    // Upper turret compliant twin elastomer donut mount geometries
-    const donutBushGeo = trackGeo(new THREE.CylinderGeometry(21, 21, 12, 16));
-    const cupWasherLowGeo = trackGeo(new THREE.CylinderGeometry(24, 21, 4, 16));
-    const cupWasherTopGeo = trackGeo(new THREE.CylinderGeometry(21, 24, 4, 16));
-    const topSleeveGeo = trackGeo(new THREE.CylinderGeometry(12.5, 12.5, 28, 14));
-    const topNylocGeo = trackGeo(new THREE.CylinderGeometry(14, 14, 9, 6));
-
-    // Helical coilover spring built with unit base at Y=0 up to springStaticLen (~261 mm)
-    const springStaticLen = 261;
-    const helixPts: THREE.Vector3[] = [];
-    const turns = 8.5;
-    const springR = 30;
-    for (let i = 0; i <= 96; i++) {
-      const t = i / 96;
-      const a = t * turns * Math.PI * 2;
-      helixPts.push(
-        new THREE.Vector3(Math.cos(a) * springR, t * springStaticLen, Math.sin(a) * springR)
+      const turretCheekGeo = trackGeo(
+        new THREE.ExtrudeGeometry(turretSideShape, { depth: 3, bevelEnabled: false })
       );
+      const turretTopGeo = trackGeo(new THREE.BoxGeometry(114, 4, 114));
+      const turretCarrierGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 7, 16));
+      const turretFlangeGeo = trackGeo(new THREE.BoxGeometry(16, 390, 118));
+
+      // Lower U-clevis (4 mm double shear side ears wrapping axle bottom)
+      const clevisEarShape = new THREE.Shape();
+      clevisEarShape.moveTo(-36, -34);
+      clevisEarShape.lineTo(34, -34);
+      clevisEarShape.lineTo(34, 18);
+      clevisEarShape.absarc(0, 0, 34, 0, Math.PI, false);
+      clevisEarShape.lineTo(-36, -34);
+      const clevisEarGeo = trackGeo(
+        new THREE.ExtrudeGeometry(clevisEarShape, { depth: 4, bevelEnabled: false })
+      );
+      const clevisPinGeo = trackGeo(new THREE.CylinderGeometry(6.3, 6.3, 66, 12));
+      clevisPinGeo.rotateX(Math.PI * 0.5);
+      const clevisNutGeo = trackGeo(new THREE.CylinderGeometry(10, 10, 7, 6));
+      clevisNutGeo.rotateX(Math.PI * 0.5);
+      const clevisSpacerGeo = trackGeo(new THREE.CylinderGeometry(9, 9, 44, 12));
+      clevisSpacerGeo.rotateX(Math.PI * 0.5);
+      const clevisBallGeo = trackGeo(new THREE.SphereGeometry(12.5, 14, 12));
+
+      // Lower welded damper Rose-joint eye ring & nitrile seals
+      const lowerEyeGeo = trackGeo(new THREE.CylinderGeometry(17, 17, 15, 16));
+      lowerEyeGeo.rotateX(Math.PI * 0.5);
+      const lowerSealGeo = trackGeo(new THREE.CylinderGeometry(13.5, 13.5, 2.5, 14));
+      lowerSealGeo.rotateX(Math.PI * 0.5);
+
+      const damperBodyGeo = trackGeo(new THREE.CylinderGeometry(20, 20, 235, 16));
+      const bumpStopGeo = trackGeo(new THREE.CylinderGeometry(15.5, 19, 28, 14));
+      const shaftGeo = trackGeo(new THREE.CylinderGeometry(8.5, 8.5, 340, 12));
+      const collarGeo = trackGeo(new THREE.CylinderGeometry(33, 33, 14, 16));
+      const lockGeo = trackGeo(new THREE.CylinderGeometry(31, 31, 8, 16));
+
+      // Upper turret compliant twin elastomer donut mount geometries
+      const donutBushGeo = trackGeo(new THREE.CylinderGeometry(21, 21, 12, 16));
+      const cupWasherLowGeo = trackGeo(new THREE.CylinderGeometry(24, 21, 4, 16));
+      const cupWasherTopGeo = trackGeo(new THREE.CylinderGeometry(21, 24, 4, 16));
+      const topSleeveGeo = trackGeo(new THREE.CylinderGeometry(12.5, 12.5, 28, 14));
+      const topNylocGeo = trackGeo(new THREE.CylinderGeometry(14, 14, 9, 6));
+
+      const springStaticLen = 261;
+      let springGeo: THREE.TubeGeometry | null = null;
+      if (hasCoilSpring) {
+        const helixPts: THREE.Vector3[] = [];
+        const turns = 8.5;
+        const springR = 30;
+        for (let i = 0; i <= 96; i++) {
+          const t = i / 96;
+          const a = t * turns * Math.PI * 2;
+          helixPts.push(
+            new THREE.Vector3(Math.cos(a) * springR, t * springStaticLen, Math.sin(a) * springR)
+          );
+        }
+        springGeo = trackGeo(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 96, 5.2, 7, false)
+        );
+      }
+
+      for (const sideZ of [shockSideZ, -shockSideZ]) {
+        const turretGroup = new THREE.Group();
+        turretGroup.position.set(axleCenterX - 24, axleCenterY + 45, sideZ);
+
+        const cheekL = new THREE.Mesh(turretCheekGeo, matTurretSteel);
+        cheekL.position.z = 51;
+        const cheekR = new THREE.Mesh(turretCheekGeo, matTurretSteel);
+        cheekR.position.z = -54;
+        const topCap = new THREE.Mesh(turretTopGeo, matBracketSteel);
+        topCap.position.set(0, 392, 0);
+        const topCarrier = new THREE.Mesh(turretCarrierGeo, matBracketSteel);
+        topCarrier.position.set(0, 392, 0);
+        const rearFlange = new THREE.Mesh(turretFlangeGeo, matTurretSteel);
+        rearFlange.position.set(-60, 195, 0);
+        turretGroup.add(cheekL, cheekR, topCap, topCarrier, rearFlange);
+        cageRoot.add(turretGroup);
+
+        const pLowStatic = new THREE.Vector3(axleCenterX - 30, axleCenterY - 26, sideZ);
+        const pHighFixed = new THREE.Vector3(axleCenterX - 24, axleCenterY + 437, sideZ);
+
+        const clevisGroup = new THREE.Group();
+        clevisGroup.position.set(axleCenterX - 28, axleCenterY - 12, sideZ);
+        const earL = new THREE.Mesh(clevisEarGeo, matBracketSteel);
+        earL.position.z = 23;
+        const earR = new THREE.Mesh(clevisEarGeo, matBracketSteel);
+        earR.position.z = -27;
+        const pin = new THREE.Mesh(clevisPinGeo, matGoldCad);
+        pin.position.set(-2, -14, 0);
+        const cNut = new THREE.Mesh(clevisNutGeo, matGoldCad);
+        cNut.position.set(-2, -14, 29);
+        const cSpacers = new THREE.Mesh(clevisSpacerGeo, matBilletSilver);
+        cSpacers.position.set(-2, -14, 0);
+        const cBall = new THREE.Mesh(clevisBallGeo, matChrome);
+        cBall.position.set(-2, -14, 0);
+        clevisGroup.add(earL, earR, pin, cNut, cSpacers, cBall);
+        rearAxleParent.add(clevisGroup);
+
+        const shockGroup = new THREE.Group();
+        shockGroup.position.copy(pLowStatic);
+
+        const lowerEye = new THREE.Mesh(lowerEyeGeo, matBilletSilver);
+        const lowerSealA = new THREE.Mesh(lowerSealGeo, matRubberBush);
+        lowerSealA.position.z = 8.6;
+        const lowerSealB = new THREE.Mesh(lowerSealGeo, matRubberBush);
+        lowerSealB.position.z = -8.6;
+        shockGroup.add(lowerEye, lowerSealA, lowerSealB);
+
+        const damperBody = new THREE.Mesh(damperBodyGeo, matDamperBody);
+        damperBody.position.y = 134.5;
+        const bumpStop = new THREE.Mesh(bumpStopGeo, matPolyBump);
+        bumpStop.position.y = 266;
+        shockGroup.add(damperBody, bumpStop);
+
+        const staticDist = pHighFixed.distanceTo(pLowStatic);
+        const shaft = new THREE.Mesh(shaftGeo, matChrome);
+        shaft.position.y = staticDist - 152;
+        shockGroup.add(shaft);
+
+        let collarTop: THREE.Mesh | null = null;
+        let spring: THREE.Mesh | null = null;
+        if (hasCoilSpring && springGeo) {
+          const lockRing = new THREE.Mesh(lockGeo, matGoldCad);
+          lockRing.position.y = 136;
+          const collarBot = new THREE.Mesh(collarGeo, matGoldCad);
+          collarBot.position.y = 148;
+          collarTop = new THREE.Mesh(collarGeo, matBilletSilver);
+          collarTop.position.y = staticDist - 42;
+          spring = new THREE.Mesh(springGeo, matSpringBlue);
+          spring.position.y = 154;
+          shockGroup.add(lockRing, collarBot, collarTop, spring);
+        }
+
+        const topBushingGroup = new THREE.Group();
+        topBushingGroup.position.y = staticDist;
+        const cupLow = new THREE.Mesh(cupWasherLowGeo, matGoldCad);
+        cupLow.position.y = -22;
+        const bushLow = new THREE.Mesh(donutBushGeo, matRubberBush);
+        bushLow.position.y = -14;
+        const crushSleeve = new THREE.Mesh(topSleeveGeo, matChrome);
+        crushSleeve.position.y = -3;
+        const bushTop = new THREE.Mesh(donutBushGeo, matRubberBush);
+        bushTop.position.y = 8;
+        const cupTop = new THREE.Mesh(cupWasherTopGeo, matGoldCad);
+        cupTop.position.y = 15;
+        const nyloc = new THREE.Mesh(topNylocGeo, matGoldCad);
+        nyloc.position.y = 21;
+        topBushingGroup.add(cupLow, bushLow, crushSleeve, bushTop, cupTop, nyloc);
+        shockGroup.add(topBushingGroup);
+
+        cageRoot.add(shockGroup);
+        rearShocks.push({
+          pLowStatic,
+          pHighFixed,
+          group: shockGroup,
+          shaft,
+          collarTop,
+          topBushingGroup,
+          spring,
+          springStaticLen,
+          shaftOffsetFromHigh: 152,
+        });
+      }
+    } else {
+      // Standard Escort Mk1/Mk2 Inclined Non-Coilover Rear Telescopic Dampers (no turrets)
+      const stdTubeGeo = trackGeo(new THREE.CylinderGeometry(17, 17, 178, 14));
+      const stdBumpGeo = trackGeo(new THREE.CylinderGeometry(13, 16, 18, 12));
+      const stdShaftGeo = trackGeo(new THREE.CylinderGeometry(7.5, 7.5, 215, 10));
+      const stdEyeGeo = trackGeo(new THREE.CylinderGeometry(14, 14, 24, 14));
+      stdEyeGeo.rotateX(Math.PI * 0.5);
+      const stdEyeBushGeo = trackGeo(new THREE.CylinderGeometry(10, 10, 26, 12));
+      stdEyeBushGeo.rotateX(Math.PI * 0.5);
+      const stdStudGeo = trackGeo(new THREE.CylinderGeometry(6.5, 6.5, 34, 10));
+      stdStudGeo.rotateX(Math.PI * 0.5);
+      const stdNutGeo = trackGeo(new THREE.CylinderGeometry(10, 10, 7, 6));
+      stdNutGeo.rotateX(Math.PI * 0.5);
+      const stdBootMountGeo = trackGeo(new THREE.BoxGeometry(62, 16, 62));
+      const stdBootCheekGeo = trackGeo(new THREE.BoxGeometry(58, 36, 4));
+      const donutBushGeo = trackGeo(new THREE.CylinderGeometry(18, 18, 10, 14));
+      const topNylocGeo = trackGeo(new THREE.CylinderGeometry(12, 12, 8, 6));
+
+      for (const sign of [1, -1] as const) {
+        const pLowStatic = new THREE.Vector3(axleCenterX - 28, axleCenterY - 54, sign * 415);
+        const pHighFixed = new THREE.Vector3(axleCenterX - 75, rideHeightMm + 415, sign * 365);
+
+        // Underfloor / boot crossmember upper damper bracket
+        const bootMount = new THREE.Group();
+        bootMount.position.copy(pHighFixed);
+        const topPlate = new THREE.Mesh(stdBootMountGeo, matBracketSteel);
+        topPlate.position.y = 8;
+        const cheekA = new THREE.Mesh(stdBootCheekGeo, matBracketSteel);
+        cheekA.position.set(0, -10, 28);
+        const cheekB = new THREE.Mesh(stdBootCheekGeo, matBracketSteel);
+        cheekB.position.set(0, -10, -28);
+        bootMount.add(topPlate, cheekA, cheekB);
+        cageRoot.add(bootMount);
+
+        // Lower shock stud welded on axle leaf-spring U-bolt plate
+        const stud = new THREE.Mesh(stdStudGeo, matGoldCad);
+        stud.position.set(pLowStatic.x, pLowStatic.y, pLowStatic.z + sign * 8);
+        const studNut = new THREE.Mesh(stdNutGeo, matGoldCad);
+        studNut.position.set(pLowStatic.x, pLowStatic.y, pLowStatic.z - sign * 15);
+        rearAxleParent.add(stud, studNut);
+
+        const shockGroup = new THREE.Group();
+        shockGroup.position.copy(pLowStatic);
+        const eye = new THREE.Mesh(stdEyeGeo, matDamperBody);
+        const eyeBush = new THREE.Mesh(stdEyeBushGeo, matRubberBush);
+        const body = new THREE.Mesh(stdTubeGeo, matDamperBody);
+        body.position.y = 103;
+        const bump = new THREE.Mesh(stdBumpGeo, matPolyBump);
+        bump.position.y = 201;
+
+        const staticDist = pHighFixed.distanceTo(pLowStatic);
+        const shaft = new THREE.Mesh(stdShaftGeo, matChrome);
+        shaft.position.y = staticDist - 108;
+
+        const topBushingGroup = new THREE.Group();
+        topBushingGroup.position.y = staticDist;
+        const bushLow = new THREE.Mesh(donutBushGeo, matRubberBush);
+        bushLow.position.y = -8;
+        const bushTop = new THREE.Mesh(donutBushGeo, matRubberBush);
+        bushTop.position.y = 16;
+        const nyloc = new THREE.Mesh(topNylocGeo, matGoldCad);
+        nyloc.position.y = 24;
+        topBushingGroup.add(bushLow, bushTop, nyloc);
+
+        shockGroup.add(eye, eyeBush, body, bump, shaft, topBushingGroup);
+        cageRoot.add(shockGroup);
+
+        rearShocks.push({
+          pLowStatic,
+          pHighFixed,
+          group: shockGroup,
+          shaft,
+          collarTop: null,
+          topBushingGroup,
+          spring: null,
+          springStaticLen: 1,
+          shaftOffsetFromHigh: 108,
+        });
+      }
     }
-    const springGeo = trackGeo(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), 96, 5.2, 7, false)
-    );
 
-    for (const sideZ of [shockSideZ, -shockSideZ]) {
-      // A. Fixed Chassis Turret Box (topCap at axleCenterY + 437)
-      const turretGroup = new THREE.Group();
-      turretGroup.position.set(axleCenterX - 24, axleCenterY + 45, sideZ);
+    // Sec 5.5 Rear Semi-Elliptic Leaf Springs OR Rally Parabolic Slipper Springs + Roller Boxes + Anti-Tramp Bars
+    if (rearSpringType === 'slipper-leaf' || rearSpringType === 'standard-leaf') {
+      const isSlipper = rearSpringType === 'slipper-leaf';
+      const frontEyeX = axleCenterX + 515;
+      const frontEyeY = rideHeightMm + 125;
+      const axlePadStaticX = axleCenterX;
+      const axlePadStaticY = axleCenterY - 46;
+      const rearSpan = 650;
+      const rearEndX = axleCenterX - rearSpan;
+      const rearRollerY = rideHeightMm + 216;
+      const rearShackleTopX = axleCenterX - 650;
+      const rearShackleTopY = rideHeightMm + 238;
+      const shackleLen = 80;
 
-      const cheekL = new THREE.Mesh(turretCheekGeo, matTurretSteel);
-      cheekL.position.z = 51;
-      const cheekR = new THREE.Mesh(turretCheekGeo, matTurretSteel);
-      cheekR.position.z = -54;
-      const topCap = new THREE.Mesh(turretTopGeo, matBracketSteel);
-      topCap.position.set(0, 392, 0);
-      const topCarrier = new THREE.Mesh(turretCarrierGeo, matBracketSteel);
-      topCarrier.position.set(0, 392, 0);
-      const rearFlange = new THREE.Mesh(turretFlangeGeo, matTurretSteel);
-      rearFlange.position.set(-60, 195, 0);
-      turretGroup.add(cheekL, cheekR, topCap, topCarrier, rearFlange);
-      cageRoot.add(turretGroup);
+      const fHangerCheekShape = new THREE.Shape();
+      fHangerCheekShape.moveTo(-42, 46);
+      fHangerCheekShape.lineTo(42, 46);
+      fHangerCheekShape.lineTo(28, -22);
+      fHangerCheekShape.absarc(0, 0, 24, Math.PI * 1.8, Math.PI * 1.2, true);
+      fHangerCheekShape.lineTo(-42, 46);
+      const fHangerCheekGeo = trackGeo(
+        new THREE.ExtrudeGeometry(fHangerCheekShape, { depth: 4, bevelEnabled: false })
+      );
+      const fHangerTopGeo = trackGeo(new THREE.BoxGeometry(92, 5, 76));
+      const springEyeGeo = trackGeo(new THREE.CylinderGeometry(19, 19, 60, 16));
+      springEyeGeo.rotateX(Math.PI * 0.5);
+      const eyeBushGeo = trackGeo(new THREE.CylinderGeometry(12, 12, 64, 14));
+      eyeBushGeo.rotateX(Math.PI * 0.5);
+      const eyeBoltGeo = trackGeo(new THREE.CylinderGeometry(6.5, 6.5, 92, 10));
+      eyeBoltGeo.rotateX(Math.PI * 0.5);
+      const eyeNutGeo = trackGeo(new THREE.CylinderGeometry(10.5, 10.5, 8, 6));
+      eyeNutGeo.rotateX(Math.PI * 0.5);
 
-      // B. Axle-mounted Double-Shear U-Clevis centered on lower spherical pin (axleCenterX - 30, axleCenterY - 26, sideZ)
-      const pLowStatic = new THREE.Vector3(axleCenterX - 30, axleCenterY - 26, sideZ);
-      const pHighFixed = new THREE.Vector3(axleCenterX - 24, axleCenterY + 437, sideZ);
+      const uBoltSaddleGeo = trackGeo(new THREE.BoxGeometry(104, 12, 92));
+      const uBoltTopCapGeo = trackGeo(new THREE.BoxGeometry(84, 14, 78));
+      const uBoltLegGeo = trackGeo(new THREE.CylinderGeometry(5.5, 5.5, 96, 10));
+      const uBoltNutGeo = trackGeo(new THREE.CylinderGeometry(9.5, 9.5, 7, 6));
+      const clipStrapGeo = trackGeo(new THREE.BoxGeometry(20, 44, 68));
 
-      const clevisGroup = new THREE.Group();
-      clevisGroup.position.set(axleCenterX - 28, axleCenterY - 12, sideZ);
-      const earL = new THREE.Mesh(clevisEarGeo, matBracketSteel);
-      earL.position.z = 23;
-      const earR = new THREE.Mesh(clevisEarGeo, matBracketSteel);
-      earR.position.z = -27;
-      const pin = new THREE.Mesh(clevisPinGeo, matGoldCad);
-      pin.position.set(-2, -14, 0);
-      const cNut = new THREE.Mesh(clevisNutGeo, matGoldCad);
-      cNut.position.set(-2, -14, 29);
-      const cSpacers = new THREE.Mesh(clevisSpacerGeo, matBilletSilver);
-      cSpacers.position.set(-2, -14, 0);
-      const cBall = new THREE.Mesh(clevisBallGeo, matChrome);
-      cBall.position.set(-2, -14, 0);
-      clevisGroup.add(earL, earR, pin, cNut, cSpacers, cBall);
-      rearAxleParent.add(clevisGroup);
+      // Slipper roller box geometries
+      const slipperSideGeo = trackGeo(new THREE.BoxGeometry(132, 76, 4));
+      const slipperTopGeo = trackGeo(new THREE.BoxGeometry(136, 5, 74));
+      const slipperRollerGeo = trackGeo(new THREE.CylinderGeometry(15, 15, 62, 16));
+      slipperRollerGeo.rotateX(Math.PI * 0.5);
+      const rollerPinGeo = trackGeo(new THREE.CylinderGeometry(6, 6, 84, 10));
+      rollerPinGeo.rotateX(Math.PI * 0.5);
 
-      // C. Articulating Bilstein Coilover Assembly spanning moving pLow -> fixed pHigh
-      const shockGroup = new THREE.Group();
-      shockGroup.position.copy(pLowStatic);
+      // Standard rear shackle geometries
+      const shackleCheekGeo = trackGeo(new THREE.BoxGeometry(28, shackleLen + 26, 4));
+      const shackleTopEarGeo = trackGeo(new THREE.BoxGeometry(58, 42, 4));
 
-      // Lower forged damper eye + nitrile compliance seals around spherical ball
-      const lowerEye = new THREE.Mesh(lowerEyeGeo, matBilletSilver);
-      const lowerSealA = new THREE.Mesh(lowerSealGeo, matRubberBush);
-      lowerSealA.position.z = 8.6;
-      const lowerSealB = new THREE.Mesh(lowerSealGeo, matRubberBush);
-      lowerSealB.position.z = -8.6;
-      shockGroup.add(lowerEye, lowerSealA, lowerSealB);
+      for (const sign of [1, -1] as const) {
+        const springZ = sign * 450;
 
-      // Damper body (y = 17..252), progressive yellow poly bump stop (y = 252..280), lock ring & lower perch
-      const damperBody = new THREE.Mesh(damperBodyGeo, matDamperBody);
-      damperBody.position.y = 134.5;
-      const bumpStop = new THREE.Mesh(bumpStopGeo, matPolyBump);
-      bumpStop.position.y = 266;
-      const lockRing = new THREE.Mesh(lockGeo, matGoldCad);
-      lockRing.position.y = 136;
-      const collarBot = new THREE.Mesh(collarGeo, matGoldCad);
-      collarBot.position.y = 148;
-      shockGroup.add(damperBody, bumpStop, lockRing, collarBot);
+        // A. Welded Front Chassis Spring Hanger Box + Eye + M12 Bolt
+        const fhGrp = new THREE.Group();
+        fhGrp.position.set(frontEyeX, frontEyeY, springZ);
+        const fEarOut = new THREE.Mesh(fHangerCheekGeo, matBracketSteel);
+        fEarOut.position.z = 34;
+        const fEarIn = new THREE.Mesh(fHangerCheekGeo, matBracketSteel);
+        fEarIn.position.z = -38;
+        const fTop = new THREE.Mesh(fHangerTopGeo, matBracketSteel);
+        fTop.position.set(0, 46, 0);
+        const fEye = new THREE.Mesh(springEyeGeo, matLeafSteel);
+        const fBush = new THREE.Mesh(eyeBushGeo, matRubberBush);
+        const fBolt = new THREE.Mesh(eyeBoltGeo, matGoldCad);
+        const fNut = new THREE.Mesh(eyeNutGeo, matGoldCad);
+        fNut.position.z = sign * 43;
+        fhGrp.add(fEarOut, fEarIn, fTop, fEye, fBush, fBolt, fNut);
+        cageRoot.add(fhGrp);
 
-      // Piston shaft & upper spring collar (anchored to pHigh so piston never unseats on droop)
-      const staticDist = pHighFixed.distanceTo(pLowStatic);
-      const shaft = new THREE.Mesh(shaftGeo, matChrome);
-      shaft.position.y = staticDist - 152;
-      const collarTop = new THREE.Mesh(collarGeo, matBilletSilver);
-      collarTop.position.y = staticDist - 42;
-      shockGroup.add(shaft, collarTop);
+        // B. Axle Underslung U-Bolt Saddle Plate + Top Pad + 4x M12 U-Bolt Legs (inside rearAxleParent)
+        const saddle = new THREE.Mesh(uBoltSaddleGeo, matBracketSteel);
+        saddle.position.set(axleCenterX, axlePadStaticY - 20, springZ);
+        const topPad = new THREE.Mesh(uBoltTopCapGeo, matBracketSteel);
+        topPad.position.set(axleCenterX, axleCenterY + 34, springZ);
+        rearAxleParent.add(saddle, topPad);
+        for (const ux of [-36, 36]) {
+          for (const uz of [-36, 36]) {
+            const leg = new THREE.Mesh(uBoltLegGeo, matGoldCad);
+            leg.position.set(axleCenterX + ux, axleCenterY + 2, springZ + uz);
+            const uNut = new THREE.Mesh(uBoltNutGeo, matGoldCad);
+            uNut.position.set(axleCenterX + ux, axlePadStaticY - 29, springZ + uz);
+            rearAxleParent.add(leg, uNut);
+          }
+        }
 
-      // Upper twin compliant elastomer donut bushings + cupped gold washers + spherical crush sleeve + Nyloc nut
-      const topBushingGroup = new THREE.Group();
-      topBushingGroup.position.y = staticDist;
-      const cupLow = new THREE.Mesh(cupWasherLowGeo, matGoldCad);
-      cupLow.position.y = -22;
-      const bushLow = new THREE.Mesh(donutBushGeo, matRubberBush);
-      bushLow.position.y = -14;
-      const crushSleeve = new THREE.Mesh(topSleeveGeo, matChrome);
-      crushSleeve.position.y = -3;
-      const bushTop = new THREE.Mesh(donutBushGeo, matRubberBush);
-      bushTop.position.y = 8;
-      const cupTop = new THREE.Mesh(cupWasherTopGeo, matGoldCad);
-      cupTop.position.y = 15;
-      const nyloc = new THREE.Mesh(topNylocGeo, matGoldCad);
-      nyloc.position.y = 21;
-      topBushingGroup.add(cupLow, bushLow, crushSleeve, bushTop, cupTop, nyloc);
-      shockGroup.add(topBushingGroup);
+        // C. Rear Chassis Mount: Slipper Roller Box OR Twin-Plate Shackle Hanger
+        let shackleGroup: THREE.Group | null = null;
+        let rearEyeMesh: THREE.Mesh | null = null;
+        if (isSlipper) {
+          const boxGrp = new THREE.Group();
+          boxGrp.position.set(rearEndX, rearRollerY, springZ);
+          const sOut = new THREE.Mesh(slipperSideGeo, matTurretSteel);
+          sOut.position.z = 34;
+          const sIn = new THREE.Mesh(slipperSideGeo, matTurretSteel);
+          sIn.position.z = -34;
+          const sTop = new THREE.Mesh(slipperTopGeo, matBracketSteel);
+          sTop.position.set(0, 38, 0);
+          boxGrp.add(sOut, sIn, sTop);
 
-      // Coilover spring seated between collarBot top (y = 154) and collarTop bottom (y = dist - 48)
-      const spring = new THREE.Mesh(springGeo, matSpringBlue);
-      spring.position.y = 154;
-      shockGroup.add(spring);
+          for (const rx of [-22, 22]) {
+            const roller = new THREE.Mesh(slipperRollerGeo, matBronzeRoller);
+            roller.position.set(rx, 0, 0);
+            const rPin = new THREE.Mesh(rollerPinGeo, matGoldCad);
+            rPin.position.set(rx, 0, 0);
+            const rNut = new THREE.Mesh(eyeNutGeo, matGoldCad);
+            rNut.position.set(rx, 0, sign * 40);
+            boxGrp.add(roller, rPin, rNut);
+          }
+          cageRoot.add(boxGrp);
+        } else {
+          const topHanger = new THREE.Group();
+          topHanger.position.set(rearShackleTopX, rearShackleTopY, springZ);
+          const hOut = new THREE.Mesh(shackleTopEarGeo, matBracketSteel);
+          hOut.position.z = 35;
+          const hIn = new THREE.Mesh(shackleTopEarGeo, matBracketSteel);
+          hIn.position.z = -35;
+          const hBush = new THREE.Mesh(eyeBushGeo, matRubberBush);
+          const hBolt = new THREE.Mesh(eyeBoltGeo, matGoldCad);
+          const hNut = new THREE.Mesh(eyeNutGeo, matGoldCad);
+          hNut.position.z = sign * 43;
+          topHanger.add(hOut, hIn, hBush, hBolt, hNut);
+          cageRoot.add(topHanger);
 
-      cageRoot.add(shockGroup);
-      rearShocks.push({
-        pLowStatic,
-        pHighFixed,
-        group: shockGroup,
-        shaft,
-        collarTop,
-        topBushingGroup,
-        spring,
-        springStaticLen,
-      });
+          shackleGroup = new THREE.Group();
+          shackleGroup.position.set(rearShackleTopX, rearShackleTopY, springZ);
+          const plOut = new THREE.Mesh(shackleCheekGeo, matBilletSilver);
+          plOut.position.set(0, -shackleLen * 0.5, 34);
+          const plIn = new THREE.Mesh(shackleCheekGeo, matBilletSilver);
+          plIn.position.set(0, -shackleLen * 0.5, -34);
+          const botBolt = new THREE.Mesh(eyeBoltGeo, matGoldCad);
+          botBolt.position.set(0, -shackleLen, 0);
+          const botNut = new THREE.Mesh(eyeNutGeo, matGoldCad);
+          botNut.position.set(0, -shackleLen, sign * 43);
+          const botBush = new THREE.Mesh(eyeBushGeo, matRubberBush);
+          botBush.position.set(0, -shackleLen, 0);
+          shackleGroup.add(plOut, plIn, botBolt, botNut, botBush);
+          cageRoot.add(shackleGroup);
+
+          rearEyeMesh = new THREE.Mesh(springEyeGeo, matLeafSteel);
+          rearEyeMesh.position.set(rearShackleTopX, rearShackleTopY - shackleLen, springZ);
+          cageRoot.add(rearEyeMesh);
+        }
+
+        // D. Multi-Leaf / 2-Leaf Parabolic Spring Pack Ribbons (Zero-GC in-place BufferGeometry)
+        const leafDefs = isSlipper
+          ? [
+              { uMin: 0, uMax: 1, thick: 9.5, yOffset: 0 },
+              { uMin: 0.14, uMax: 0.78, thick: 8.5, yOffset: -9.8 },
+            ]
+          : [
+              { uMin: 0, uMax: 1, thick: 8.0, yOffset: 0 },
+              { uMin: 0.1, uMax: 0.9, thick: 7.5, yOffset: -8.6 },
+              { uMin: 0.22, uMax: 0.78, thick: 7.0, yOffset: -16.6 },
+              { uMin: 0.34, uMax: 0.64, thick: 7.0, yOffset: -24.4 },
+            ];
+
+        const leaves: LeafPackDyn['leaves'] = [];
+        for (const ld of leafDefs) {
+          const lGeo = createLeafRibbonGeo();
+          const lMesh = new THREE.Mesh(lGeo, matLeafSteel);
+          lMesh.position.z = springZ;
+          lMesh.castShadow = !isSoftwareGl;
+          cageRoot.add(lMesh);
+          leaves.push({ geom: lGeo, ...ld });
+        }
+
+        // Rebound strap clip on standard multi-leaf pack
+        if (!isSlipper) {
+          const clip = new THREE.Mesh(clipStrapGeo, matBilletSilver);
+          clip.position.set(axleCenterX + 190, axlePadStaticY - 12, springZ);
+          rearAxleParent.add(clip);
+        }
+
+        leafPacks.push({
+          mode: isSlipper ? 'slipper-leaf' : 'standard-leaf',
+          frontEyeX,
+          frontEyeY,
+          axlePadStaticX,
+          axlePadStaticY,
+          rearFixedX: isSlipper ? rearEndX : rearShackleTopX,
+          rearFixedY: isSlipper ? rearRollerY - 19 : rearShackleTopY,
+          rearRollerY: rearRollerY - 19,
+          rearSpan,
+          shackleLen,
+          shackleGroup,
+          rearEyeMesh,
+          leaves,
+        });
+      }
+
+      // E. Slipper Anti-Tramp Bars (TR1/TR2) Brackets & Articulating Rose-Joints
+      if (isSlipper && trAxL && trAxR && trChL && trChR) {
+        const trampPairs: Array<[CageNode, CageNode]> = [
+          [trAxL, trChL],
+          [trAxR, trChR],
+        ];
+        const chBrkGeo = trackGeo(new THREE.BoxGeometry(58, 52, 4));
+        const axEarGeo = trackGeo(new THREE.BoxGeometry(54, 44, 4));
+
+        for (const [aNode, cNode] of trampPairs) {
+          const pA = toSceneVec(aNode, unitScale, rideHeightMm);
+          const pC = toSceneVec(cNode, unitScale, rideHeightMm);
+
+          // Forward chassis anti-tramp bracket hanging from chassis rail
+          const cGrp = new THREE.Group();
+          cGrp.position.copy(pC);
+          const cOut = new THREE.Mesh(chBrkGeo, matBracketSteel);
+          cOut.position.set(0, 12, 23);
+          const cIn = new THREE.Mesh(chBrkGeo, matBracketSteel);
+          cIn.position.set(0, 12, -23);
+          cGrp.add(cOut, cIn);
+          cageRoot.add(cGrp);
+
+          // Axle lower anti-tramp bracket ears on U-bolt saddle
+          const aGrp = new THREE.Group();
+          aGrp.position.copy(pA);
+          const aOut = new THREE.Mesh(axEarGeo, matBracketSteel);
+          aOut.position.set(0, 6, 23);
+          const aIn = new THREE.Mesh(axEarGeo, matBracketSteel);
+          aIn.position.set(0, 6, -23);
+          aGrp.add(aOut, aIn);
+          rearAxleParent.add(aGrp);
+
+          const axleHandle = addRoseJointEnd(pA, pC.clone().sub(pA), 'z', 44, cageRoot, 'standard');
+          const chassisHandle = addRoseJointEnd(pC, pA.clone().sub(pC), 'z', 44, cageRoot, 'standard');
+          antiTrampHandles.push({
+            axleHandle,
+            chassisHandle,
+            pAxleStatic: pA,
+            pChassisFixed: pC,
+          });
+        }
+      }
     }
   }
 
@@ -1684,6 +2201,64 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     hub.position.set(frontAxleX, rideHeightMm + 175, sign * 712);
     wheelParent.add(hub);
 
+    // Forged/Billet Group 4 Strut Steering Arm (sweeping rearward & inboard for Ackermann)
+    const rackX = frontAxleX - 58;
+    const rackY = rideHeightMm + 64;
+    const pSteerRoot = new THREE.Vector3(frontAxleX, rideHeightMm + 122, sign * 675);
+    const pTieOuterStatic = new THREE.Vector3(rackX - 36, rideHeightMm + 92, sign * 628);
+    const steerArmVec = pTieOuterStatic.clone().sub(pSteerRoot);
+    const steerArmLen = steerArmVec.length();
+    const steerArm = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(20, 18, steerArmLen)),
+      matAxleCase
+    );
+    steerArm.position.copy(pSteerRoot).add(pTieOuterStatic).multiplyScalar(0.5);
+    steerArm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), steerArmVec.normalize());
+    const steerArmBoss = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(16, 16, 20, 14)),
+      matAxleCase
+    );
+    steerArmBoss.position.copy(pTieOuterStatic);
+    wheelParent.add(steerArm, steerArmBoss);
+
+    // Inner Steering Rack Balljoint -> Outer Track Rod End (articulates with bump/droop)
+    const pTieInner = new THREE.Vector3(rackX, rackY, sign * 295);
+    const tieVec = pTieOuterStatic.clone().sub(pTieInner);
+    const tieRodStaticLen = tieVec.length();
+    const tieRodArm = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(8.5, 8.5, tieRodStaticLen, 12)),
+      matChrome
+    );
+    tieRodArm.position.copy(pTieInner).add(pTieOuterStatic).multiplyScalar(0.5);
+    tieRodArm.quaternion.setFromUnitVectors(_upY, tieVec.clone().normalize());
+    cageRoot.add(tieRodArm);
+
+    const tieOuterGroup = new THREE.Group();
+    tieOuterGroup.position.copy(pTieOuterStatic);
+    const treHead = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(16, 15, 22, 14)),
+      matBilletSilver
+    );
+    treHead.position.y = -12;
+    const treBoot = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(11, 16, 12, 14)),
+      matRubberBush
+    );
+    treBoot.position.y = -3;
+    const treNut = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(10, 10, 10, 6)),
+      matGoldCad
+    );
+    treNut.position.y = 14;
+    const treLockNut = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(12, 12, 14, 6)),
+      matGoldCad
+    );
+    treLockNut.rotation.x = Math.PI * 0.5;
+    treLockNut.position.set(0, -12, -sign * 28);
+    tieOuterGroup.add(treHead, treBoot, treNut, treLockNut);
+    cageRoot.add(tieOuterGroup);
+
     frontSides.push({
       sign,
       pTcaIn,
@@ -1710,8 +2285,125 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       fSpring,
       fSpringStaticLen,
       wheelParent,
+      pTieInner,
+      pTieOuterStatic,
+      tieRodArm,
+      tieRodStaticLen,
+      tieOuterGroup,
     });
   }
+
+  // -------------------------------------------------------------------------
+  // 8a. WCXM Quick-Ratio Steering Rack, Pinion Tower, Gaiters & RHD Intermediate Shaft
+  // -------------------------------------------------------------------------
+  const rackX = frontAxleX - 58; // 1342 (nestled behind WCXM beam @ 1400)
+  const rackY = rideHeightMm + 64;
+
+  const rackBarrel = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(19, 19, 480, 16)),
+    matBilletSilver
+  );
+  rackBarrel.rotation.x = Math.PI * 0.5;
+  rackBarrel.position.set(rackX, rackY, 0);
+  cageRoot.add(rackBarrel);
+
+  // Twin Billet WCXM Steering Rack Clamp Saddles & U-Bolt Bridges (z = ±175)
+  for (const cz of [-175, 175]) {
+    const clampRing = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(25, 25, 32, 14)),
+      matBracketSteel
+    );
+    clampRing.rotation.x = Math.PI * 0.5;
+    clampRing.position.set(rackX, rackY, cz);
+
+    const bridge = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(58, 34, 30)),
+      matBracketSteel
+    );
+    bridge.position.set(rackX + 28, rackY - 12, cz);
+
+    const clampBolt = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5, 5, 52, 8)),
+      matGoldCad
+    );
+    clampBolt.position.set(rackX + 18, rackY - 10, cz);
+    cageRoot.add(clampRing, bridge, clampBolt);
+  }
+
+  // Convoluted Black Rubber Steering Rack Gaiter Boots (LH & RH)
+  for (const sign of [1, -1] as const) {
+    for (let b = 0; b < 4; b++) {
+      const bz = sign * (248 + b * 16);
+      const rB = 22 - b * 2.8;
+      const bellows = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(rB, rB - 2, 13, 14)),
+        matRubberBush
+      );
+      bellows.rotation.x = sign * (Math.PI * 0.5);
+      bellows.position.set(rackX, rackY, bz);
+      cageRoot.add(bellows);
+    }
+  }
+
+  // RHD Steering Pinion Housing (+Z side @ z=+222), Lower U-Joint, Intermediate Shaft & Upper U-Joint
+  const pRackBase = new THREE.Vector3(rackX, rackY, 222);
+  const pRackPinionJoint = new THREE.Vector3(frontAxleX - 78, rideHeightMm + 124, 234);
+  const pFirewallExit = new THREE.Vector3(bulkheadX + 35, rideHeightMm + 390, 345);
+  const pUpperUJ = new THREE.Vector3(bulkheadX + 74, rideHeightMm + 372, 336);
+
+  const pinionVec = pRackPinionJoint.clone().sub(pRackBase);
+  const pinionGeo = trackGeo(new THREE.CylinderGeometry(18, 25, pinionVec.length(), 14));
+  const pinionHousing = new THREE.Mesh(pinionGeo, matBilletSilver);
+  pinionHousing.position.copy(pRackBase).add(pRackPinionJoint).multiplyScalar(0.5);
+  pinionHousing.quaternion.setFromUnitVectors(_upY, pinionVec.clone().normalize());
+  cageRoot.add(pinionHousing);
+
+  const preloadNut = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(16, 16, 14, 6)),
+    matGoldCad
+  );
+  preloadNut.position.set(rackX + 4, rackY - 24, 220);
+  cageRoot.add(preloadNut);
+
+  const addSteeringUJ = (pos: THREE.Vector3, dir: THREE.Vector3) => {
+    const uj = new THREE.Group();
+    uj.position.copy(pos);
+    uj.quaternion.setFromUnitVectors(_upY, dir.clone().normalize());
+    const yoke = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(26, 36, 22)), matAxleCase);
+    const spider = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(12, 10, 10)), matGoldCad);
+    uj.add(yoke, spider);
+    cageRoot.add(uj);
+  };
+
+  // Stub shaft exiting firewall boot -> Upper U-Joint
+  const stubVec = pUpperUJ.clone().sub(pFirewallExit);
+  const stubShaft = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(11, 11, stubVec.length(), 12)),
+    matChrome
+  );
+  stubShaft.position.copy(pFirewallExit).add(pUpperUJ).multiplyScalar(0.5);
+  stubShaft.quaternion.setFromUnitVectors(_upY, stubVec.clone().normalize());
+  cageRoot.add(stubShaft);
+
+  // 3/4" Chromoly Intermediate Shaft + Collapsible Slip Collar
+  const interVec = pRackPinionJoint.clone().sub(pUpperUJ);
+  const interDir = interVec.clone().normalize();
+  const interShaft = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(10.5, 10.5, interVec.length(), 12)),
+    matChrome
+  );
+  interShaft.position.copy(pUpperUJ).add(pRackPinionJoint).multiplyScalar(0.5);
+  interShaft.quaternion.setFromUnitVectors(_upY, interDir);
+  const slipCollar = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(15, 15, 72, 12)),
+    matAxleCase
+  );
+  slipCollar.position.copy(pUpperUJ).lerp(pRackPinionJoint, 0.45);
+  slipCollar.quaternion.copy(interShaft.quaternion);
+  cageRoot.add(interShaft, slipCollar);
+
+  addSteeringUJ(pUpperUJ, interDir);
+  addSteeringUJ(pRackPinionJoint, interDir);
 
   // -------------------------------------------------------------------------
   // 8b. Sec 7 Group 4 Brake Discs & AP Racing 4-Pot / 2-Pot Calipers
@@ -1742,6 +2434,8 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     nodeById,
     unitScale,
     rideHeightMm,
+    pedalBoxType,
+    brakeSystemType,
     isSoftwareGl,
     toSceneVec,
     disposableGeos,
@@ -1753,12 +2447,14 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     matBilletSilver,
   });
 
-  if (enginePreset === 'gm-ls-60-t5') {
-    buildEscortLsFitment3D({
+  if (enginePreset && enginePreset !== 'none') {
+    buildEscortEngineMockup3D(enginePreset, {
       cageRoot,
       rideHeightMm,
       frontAxleX,
       bulkheadX,
+      hasFullExhaust: exhaustRoute !== 'none',
+      gearboxOption,
       isSoftwareGl,
       disposableGeos,
       disposableMats,
@@ -1769,10 +2465,49 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     });
   }
 
+  buildEscortExhaust3D({
+    cageRoot,
+    rideHeightMm,
+    frontAxleX,
+    rearAxleX,
+    bulkheadX,
+    enginePreset: enginePreset ?? 'none',
+    exhaustRoute,
+    exhaustMuffler,
+    exhaustPlacement,
+    isWattsLinkage,
+    isSoftwareGl,
+    disposableGeos,
+    disposableMats,
+    matBracketSteel,
+    matBilletSilver,
+    matChrome,
+  });
+
+  const propshaftDyn = buildEscortPropshaft3D({
+    cageRoot,
+    rearAxleParent,
+    rideHeightMm,
+    frontAxleX,
+    rearAxleX,
+    enginePreset: enginePreset ?? 'none',
+    gearboxOption,
+    propshaftSpec,
+    drivelineAngle,
+    isSoftwareGl,
+    disposableGeos,
+    disposableMats,
+    matBracketSteel,
+    matAxleCase,
+    matBilletSilver,
+    matChrome,
+    matGoldCad,
+  });
+
   // -------------------------------------------------------------------------
   // Live Kinematic Travel Solver (-80 mm droop .. +80 mm bump)
   // -------------------------------------------------------------------------
-  const L_4LINK = 620;
+  const L_REAR_ARC = rearSpringType === 'coilover-4link' ? 620 : 515;
   const _pLowNow = new THREE.Vector3();
   const _pAxNow = new THREE.Vector3();
   const _pTopNow = new THREE.Vector3();
@@ -1781,7 +2516,14 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
   const _pStubNow = new THREE.Vector3();
   const _pCompNow = new THREE.Vector3();
 
-  const updateDynamicNodePos = (nodeId: string, staticPos: THREE.Vector3, dxRear: number, travelMm: number, dzRear: number, out: THREE.Vector3) => {
+  const updateDynamicNodePos = (
+    nodeId: string,
+    staticPos: THREE.Vector3,
+    dxRear: number,
+    travelMm: number,
+    dzRear: number,
+    out: THREE.Vector3
+  ) => {
     if (wattsDyn && nodeId === 'WL_TOP') {
       const angle = wattsDyn.rockerPivot.rotation.x;
       out.set(
@@ -1805,6 +2547,8 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       nodeId === 'AX_LR' ||
       nodeId === 'AX_UL' ||
       nodeId === 'AX_UR' ||
+      nodeId === 'TR_AX_L' ||
+      nodeId === 'TR_AX_R' ||
       nodeId === 'PR_AX'
     ) {
       out.set(staticPos.x + dxRear, staticPos.y + travelMm, staticPos.z + dzRear);
@@ -1817,7 +2561,8 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     const travelMm = THREE.MathUtils.clamp(rawTravelMm, -80, 80);
 
     // 1. Rear Axle Arc & Lateral Track Kinematics
-    const dxRear = Math.sqrt(Math.max(1000, L_4LINK * L_4LINK - travelMm * travelMm)) - L_4LINK;
+    const dxRear =
+      Math.sqrt(Math.max(1000, L_REAR_ARC * L_REAR_ARC - travelMm * travelMm)) - L_REAR_ARC;
     let dzRear = 0;
 
     if (wattsDyn) {
@@ -1838,6 +2583,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     for (const grp of rearAxleOffsetGroups) {
       grp.position.set(dxRear, travelMm, dzRear);
     }
+    propshaftDyn?.updateTravel(dxRear, travelMm, dzRear);
 
     // 2. Update Watts or Panhard Rose-Joint Rod Ends
     if (wattsDyn) {
@@ -1874,7 +2620,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       panhardHandles.axHandle.update(_pAxNow, _tmpDir);
     }
 
-    // 3. Update 4-Link Rose-Joint Rod Ends
+    // 3. Update 4-Link & Anti-Tramp Rose-Joint Rod Ends
     for (const fl of fourLinkHandles) {
       _pAxNow.set(
         fl.pAxleStatic.x + dxRear,
@@ -1886,8 +2632,60 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       _tmpDir.negate();
       fl.chassisHandle.update(fl.pChassisFixed, _tmpDir);
     }
+    for (const tr of antiTrampHandles) {
+      _pAxNow.set(
+        tr.pAxleStatic.x + dxRear,
+        tr.pAxleStatic.y + travelMm,
+        tr.pAxleStatic.z + dzRear
+      );
+      _tmpDir.subVectors(tr.pChassisFixed, _pAxNow);
+      tr.axleHandle.update(_pAxNow, _tmpDir);
+      _tmpDir.negate();
+      tr.chassisHandle.update(tr.pChassisFixed, _tmpDir);
+    }
 
-    // 4. Update Structural Suspension Tube Links (L1..L4, PR1, WL1..WL2) in Cage3DViewport
+    // 3b. Update Multi-Leaf & Rally Slipper Spring Camber + Rear Shackle Articulation
+    for (const lp of leafPacks) {
+      const axX = lp.axlePadStaticX + dxRear;
+      const axY = lp.axlePadStaticY + travelMm;
+      let rearX = lp.rearFixedX;
+      let rearY = lp.rearFixedY;
+
+      if (lp.mode === 'slipper-leaf') {
+        const dyRear = rearY - axY;
+        const projX = Math.sqrt(Math.max(10000, lp.rearSpan * lp.rearSpan - dyRear * dyRear));
+        rearX = axX - projX;
+      } else if (lp.shackleGroup && lp.rearEyeMesh) {
+        const dyEst = lp.rearFixedY - lp.shackleLen - axY;
+        const projX = Math.sqrt(Math.max(10000, lp.rearSpan * lp.rearSpan - dyEst * dyEst));
+        const targetEyeX = axX - projX;
+        const dxSh = THREE.MathUtils.clamp(targetEyeX - lp.rearFixedX, -lp.shackleLen * 0.72, lp.shackleLen * 0.72);
+        const dySh = -Math.sqrt(Math.max(100, lp.shackleLen * lp.shackleLen - dxSh * dxSh));
+        rearX = lp.rearFixedX + dxSh;
+        rearY = lp.rearFixedY + dySh;
+        lp.shackleGroup.rotation.z = Math.atan2(dxSh, -dySh);
+        lp.rearEyeMesh.position.x = rearX;
+        lp.rearEyeMesh.position.y = rearY;
+      }
+
+      for (const leaf of lp.leaves) {
+        updateLeafRibbonGeo(
+          leaf.geom,
+          lp.frontEyeX,
+          lp.frontEyeY,
+          axX,
+          axY,
+          rearX,
+          rearY,
+          leaf.uMin,
+          leaf.uMax,
+          leaf.thick,
+          leaf.yOffset
+        );
+      }
+    }
+
+    // 4. Update Structural Suspension Tube Links (L1..L4, TR1..TR2, PR1, WL1..WL2) in Cage3DViewport
     for (const link of dynamicLinks) {
       updateDynamicNodePos(link.startNodeId, link.startStatic, dxRear, travelMm, dzRear, _tmpA);
       updateDynamicNodePos(link.endNodeId, link.endStatic, dxRear, travelMm, dzRear, _tmpB);
@@ -1900,7 +2698,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       link.mesh.scale.set(1, len / Math.max(1, link.staticLen), 1);
     }
 
-    // 5. Update Rear Bilstein Coilovers & Upper Twin-Elastomer / Lower Rose-Joint Alignment
+    // 5. Update Rear Dampers (Coilovers, Slipper Gas Dampers, or Standard Inclined Dampers)
     for (const rs of rearShocks) {
       _pLowNow.set(
         rs.pLowStatic.x + dxRear,
@@ -1915,11 +2713,15 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       _tmpDir.normalize();
       rs.group.quaternion.setFromUnitVectors(_upY, _tmpDir);
 
-      rs.shaft.position.y = dist - 152;
-      rs.collarTop.position.y = dist - 42;
-      rs.topBushingGroup.position.y = dist;
-      const curSpringLen = Math.max(40, dist - 48 - 154);
-      rs.spring.scale.set(1, curSpringLen / rs.springStaticLen, 1);
+      rs.shaft.position.y = dist - rs.shaftOffsetFromHigh;
+      if (rs.topBushingGroup) {
+        rs.topBushingGroup.position.y = dist;
+      }
+      if (rs.collarTop && rs.spring) {
+        rs.collarTop.position.y = dist - 42;
+        const curSpringLen = Math.max(40, dist - 48 - 154);
+        rs.spring.scale.set(1, curSpringLen / rs.springStaticLen, 1);
+      }
     }
 
     // 6. Update Front McPherson Struts, TCAs, Compression Struts, Balljoints & Hub/Brakes
@@ -1992,6 +2794,20 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       fs.wheelParent.quaternion.copy(_tmpQuat);
       _tmpVec.copy(fs.pStubStatic).applyQuaternion(_tmpQuat);
       fs.wheelParent.position.copy(_pStubNow).sub(_tmpVec);
+
+      // Articulating Steering Track Rod & Outer Track Rod End track the knuckle steering arm
+      _tmpVec
+        .copy(fs.pTieOuterStatic)
+        .sub(fs.pStubStatic)
+        .applyQuaternion(_tmpQuat)
+        .add(_pStubNow);
+      _tmpDir.subVectors(_tmpVec, fs.pTieInner);
+      const curTieLen = _tmpDir.length();
+      fs.tieRodArm.position.copy(fs.pTieInner).add(_tmpVec).multiplyScalar(0.5);
+      _tmpDir.normalize();
+      fs.tieRodArm.quaternion.setFromUnitVectors(_upY, _tmpDir);
+      fs.tieRodArm.scale.set(1, curTieLen / Math.max(1, fs.tieRodStaticLen), 1);
+      fs.tieOuterGroup.position.copy(_tmpVec);
     }
 
     void _tmpMat4;

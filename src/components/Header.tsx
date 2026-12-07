@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Check, FilePlus2, FolderOpen, Save } from 'lucide-react';
+import { BookOpen, Check, FilePlus2, FolderOpen, Info, Save } from 'lucide-react';
 import { WorkspaceTab } from '../types/engineering';
 
 interface HeaderProps {
@@ -7,6 +7,7 @@ interface HeaderProps {
   onSelectTab: (tab: WorkspaceTab) => void;
   onOpenExport: () => void;
   onOpenEscortSamples: () => void;
+  onOpenAbout: () => void;
   activeProjectName: string;
   projectCount: number;
   justSaved: boolean;
@@ -24,6 +25,11 @@ const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: 'tube', label: 'Tube Bending' },
   { id: 'joint', label: 'Joint Profiling' },
   { id: 'cage', label: 'Cage Assembly' },
+  { id: 'suspension', label: 'Suspension' },
+  { id: 'tool-making', label: 'Tool Making' },
+  { id: 'welding', label: 'Welding' },
+  { id: 'drilling', label: 'Drilling' },
+  { id: 'wiring', label: 'Wiring' },
   { id: 'materials', label: 'Materials' },
   { id: 'torque', label: 'Torque Spec' },
 ];
@@ -33,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   onOpenExport,
   onOpenEscortSamples,
+  onOpenAbout,
   activeProjectName,
   projectCount,
   justSaved,
@@ -140,6 +147,15 @@ export const Header: React.FC<HeaderProps> = ({
             <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="hidden xl:inline">Build Guides &amp; Samples</span>
             <span className="xl:hidden">Samples</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAbout}
+            title="Software info & engineering disclaimer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+          >
+            <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            <span className="hidden sm:inline">About</span>
           </button>
           <button
             type="button"

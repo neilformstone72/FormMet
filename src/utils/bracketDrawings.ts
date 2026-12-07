@@ -3,6 +3,7 @@ import {
   CageAssemblyResult,
   EscortFrontLocateType,
   EscortRearLinkageType,
+  EscortRearSpringType,
   SheetBendInput,
   TubeBendInput,
   UnitSystem,
@@ -34,6 +35,7 @@ export interface FabricationDrawingSpec {
   material: string;
   qtyPerCar: string;
   linkageTag?: EscortRearLinkageType | 'both';
+  rearSpringTag?: EscortRearSpringType | 'all' | 'turreted';
   frontLocateTag?: EscortFrontLocateType | 'both';
   toleranceNote: string;
   fastenersAndHardware: string;
@@ -47,6 +49,9 @@ export interface FabricationDrawingSpec {
     | '4link-cockpit-box'
     | '4link-inside-cover'
     | '4link-radius-rod'
+    | 'slipper-roller-box'
+    | 'anti-tramp-brackets'
+    | 'leaf-hanger-shackle'
     | 'watts-bellcrank'
     | 'watts-diff-cover'
     | 'watts-chassis-tower'
@@ -132,7 +137,11 @@ export function getFabricationDrawingsForAssembly(
   const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
 
   if (input.templateId === 'escort-gr4') {
-    const linkage: EscortRearLinkageType = input.escortRearLinkage ?? '5-link-panhard';
+    const rearSpring: EscortRearSpringType = input.escortRearSpring ?? 'coilover-4link';
+    const linkage: EscortRearLinkageType =
+      rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
+        ? '5-link-panhard'
+        : input.escortRearLinkage ?? '5-link-panhard';
     const frontLocate: EscortFrontLocateType = input.escortFrontLocate ?? 'compression-strut';
     // Measure live strut-top span STL -> STR from the current model
     const stl = input.nodes.find((n) => n.id === 'STL');
@@ -154,6 +163,7 @@ export function getFabricationDrawingsForAssembly(
         material: '8 SWG (4.0 mm / 0.157") Mild Steel Plate (BS 1449 CR4 / A36)',
         qtyPerCar: '2 Assemblies (LH & RH)',
         linkageTag: 'both',
+        rearSpringTag: 'coilover-4link',
         toleranceNote: 'Pin hole concentricity ±0.2 mm across cheek pair; Ø64 mm saddle fit ±0.3 mm',
         fastenersAndHardware: '2× 1/2" UNF × 3" Grade 8 / AN8 bolts, Nyloc nuts & machined aluminum spacers',
         fabricationNotes: [
@@ -184,6 +194,7 @@ export function getFabricationDrawingsForAssembly(
         material: '14 SWG (2.03 mm / 0.080") Mild Steel Sheet',
         qtyPerCar: '2 Assemblies (LH & RH)',
         linkageTag: 'both',
+        rearSpringTag: 'coilover-4link',
         toleranceNote: 'Vertical pin pitch 127.0 ± 0.25 mm; 52.0 mm jaw parallel ±0.5°',
         fastenersAndHardware: '2× 1/2" UNF Grade 8 / AN8 clevis bolts; 16 SWG top-hat cockpit seal cover',
         fabricationNotes: [
@@ -213,6 +224,7 @@ export function getFabricationDrawingsForAssembly(
         material: '16 SWG (1.63 mm / 0.064") Mild Steel Sheet',
         qtyPerCar: '2 Covers (LH & RH)',
         linkageTag: 'both',
+        rearSpringTag: 'coilover-4link',
         toleranceNote: 'Overall ±1.0 mm; trim rear face on car to seat flush against rear seat bulkhead',
         fastenersAndHardware: 'Continuous MIG stitch / seam weld + seam sealer to floor pan',
         fabricationNotes: [
@@ -240,6 +252,7 @@ export function getFabricationDrawingsForAssembly(
         material: 'Upper: 1.00"×10ga (25.4×3.25 mm) CDS · Lower: 1⅛"×10ga (28.58×3.25 mm) CDS + 1/2" UNF Inserts',
         qtyPerCar: '4 Complete Arms (2 Upper, 2 HD Lower)',
         linkageTag: 'both',
+        rearSpringTag: 'coilover-4link',
         toleranceNote: 'Installed pin-to-pin 590.5 ± 1.0 mm (23.25"); LH/RH threads for in-situ adjustment',
         fastenersAndHardware: '8× Heavy-duty 1/2"×1/2" UNF Chrome-Moly Teflon-lined Rose joints + jam nuts + high-misalignment spacers',
         fabricationNotes: [
@@ -256,6 +269,86 @@ export function getFabricationDrawingsForAssembly(
           { label: 'Spacer Stack Width', value: `${fmt(52.0, unit)} total (to match jaw)` },
         ],
         kind: '4link-radius-rod',
+      },
+      // 4b. Competition Slipper Leaf Rear Roller Box (Rally Slipper Spec)
+      {
+        id: 'dwg-slipper-roller-box',
+        partNumber: '905-514-01',
+        title: 'Competition Slipper Leaf Rear Roller Box & Cross-Rollers',
+        subtitle: 'Welded chassis box with twin phosphor-bronze rollers replacing rear shackles',
+        category: 'rear-linkage',
+        manualRef: 'Ford Escort Rally Prep (Slipper Leaf Spec)',
+        material: '8 SWG (4.0 mm) Mild Steel Box + Ø22 mm Bronze/Delrin Rollers',
+        qtyPerCar: '2 Boxes + 4 Cross-Rollers (LH & RH @ ±450 mm)',
+        linkageTag: 'both',
+        rearSpringTag: 'slipper-leaf',
+        toleranceNote: 'Inner box width 66.0 mm (clearing 60 mm leaf width); rollers parallel ±0.3°',
+        fastenersAndHardware: '4× Ø12.7 mm hardened cross-pins + circlips + front hanger 1/2" UNF bolt',
+        fabricationNotes: [
+          'Fold 4.0 mm mild steel channel (82 / 74 / 82 mm, 140 mm long) and weld flush under ±450 mm rear longitudinal rail.',
+          'Bore twin Ø12.7 mm cross-pin holes spaced vertically to trap the upturned 2-leaf parabolic slipper tail.',
+          'Grease bronze/Delrin rollers lightly so the flat slipper leaf slides freely fore-aft without shackle lateral sway.',
+        ],
+        dimensionsTable: [
+          { label: 'Box Length × Internal Jaw', value: `${fmt(140, unit)} × ${fmt(66, unit)} ID` },
+          { label: 'Plate Thickness', value: `8 SWG (${fmt(4.0, unit)})` },
+          { label: 'Cross-Roller Diameter', value: `Ø${fmt(22, unit)} Bronze / Delrin` },
+          { label: 'Leaf Spring Width', value: fmtDual(60.0, unit) },
+        ],
+        kind: 'slipper-roller-box',
+      },
+      // 4c. Anti-Tramp Bar Brackets & 20½" CDS Bars (Rally Slipper Spec)
+      {
+        id: 'dwg-anti-tramp-brackets',
+        partNumber: '905-514-02',
+        title: 'Group 4 Anti-Tramp Bar Brackets & 20½" CDS Rods',
+        subtitle: 'Twin forward axle-windup reaction rods with 1/2" Rose joints (TR1 / TR2)',
+        category: 'rear-linkage',
+        manualRef: 'Ford Escort Rally Prep (Slipper Anti-Tramp Spec)',
+        material: '1.00" × 12 SWG (25.4 × 2.64 mm) CDS + 4.0 mm Clevis Brackets',
+        qtyPerCar: '2 Complete Bars + 4 Weld-On Clevises (LH & RH)',
+        linkageTag: 'both',
+        rearSpringTag: 'slipper-leaf',
+        toleranceNote: 'Installed pin-to-pin 520.0 ± 1.0 mm (20½"); clevis jaw 44.0 mm ID',
+        fastenersAndHardware: '4× 1/2" UNF PTFE Rose joints (2 LH, 2 RH) + Gr.8 clevis bolts + Nyloc nuts',
+        fabricationNotes: [
+          'Weld 4.0 mm forward double-shear brackets onto ±450 mm chassis rails 495 mm ahead of rear axle.',
+          'Weld lower axle clevises directly beneath/ahead of Atlas leaf saddle plates.',
+          'Adjust Rose-joint turnbuckles so bars hold neutral zero-preload at rally ride height, preventing leaf S-windup under launch & braking.',
+        ],
+        dimensionsTable: [
+          { label: 'Pin-to-Pin Length', value: fmtDual(520.0, unit) },
+          { label: 'Tube Section', value: `${fmt(25.4, unit)} OD × ${fmt(2.64, unit)} wall CDS` },
+          { label: 'Bracket Wall / Jaw', value: `${fmt(4.0, unit)} / ${fmt(44, unit)} ID` },
+        ],
+        kind: 'anti-tramp-brackets',
+      },
+      // 4d. Standard Escort Leaf Spring Front Hanger, Rear Shackle & U-Bolt Plate
+      {
+        id: 'dwg-leaf-hanger-shackle',
+        partNumber: '905-515-01',
+        title: 'Standard Escort Leaf Front Hanger, Shackle Plates & U-Bolt Mount',
+        subtitle: 'Multi-leaf semi-elliptic chassis mounts & under-axle inclined shock pin plate',
+        category: 'rear-linkage',
+        manualRef: 'Ford Escort Mk1/Mk2 Standard / RS2000 Spec',
+        material: '3.0 mm Front Hanger / 5.0 mm Shackle Plates / 8.0 mm Axle Clamp Plate',
+        qtyPerCar: '2 Front Hangers + 4 Shackle Plates + 2 Lower U-Bolt Plates',
+        linkageTag: 'both',
+        rearSpringTag: 'standard-leaf',
+        toleranceNote: 'Shackle pin pitch 80.0 ± 0.3 mm; leaf spring rail centers ±450.0 mm',
+        fastenersAndHardware: '4× M12 U-bolts, 6× PU/rubber eye bushes, 2× 1/2" front pins + 4× shackle pins',
+        fabricationNotes: [
+          'Mount 3.0 mm front fixed hanger bracket at ±450 mm under rear rail kick-up ahead of leaf pack.',
+          'Assemble 5.0 mm twin-plate swinging rear shackle (80 mm pin pitch) from rear frame rail tube to rear rolled spring eye.',
+          'Clamp 4-leaf semi-elliptic pack beneath Atlas casing using 8.0 mm lower saddle plate with integrated M12 inclined shock pin stud.',
+        ],
+        dimensionsTable: [
+          { label: 'Shackle Pin Pitch', value: fmtDual(80.0, unit) },
+          { label: 'Shackle Plate Gauge', value: fmtDual(5.0, unit) },
+          { label: 'U-Bolt Clamp Plate', value: `${fmt(134, unit)} × ${fmt(96, unit)} × ${fmt(8.0, unit)}` },
+          { label: 'Leaf Spring Width', value: fmtDual(60.0, unit) },
+        ],
+        kind: 'leaf-hanger-shackle',
       },
       // 5. 6-LINK WATTS: Billet/Profiled Bellcrank Rocker
       {
@@ -454,6 +547,7 @@ export function getFabricationDrawingsForAssembly(
         material: '14 SWG (2.03 mm) Mild Steel Box + 1/8" (3.2 mm) Top Cap',
         qtyPerCar: '2 Complete Turrets (LH & RH)',
         linkageTag: 'both',
+        rearSpringTag: 'turreted',
         toleranceNote: 'Vertical plumb 0° fore-aft, 4°–6° inward cant matching damper axis; cap center Ø12.5 mm',
         fastenersAndHardware: '2× M12 / 1/2" UNF coilover top pins, twin elastomer donut bushes, cupped washers & Nyloc stiffnuts',
         fabricationNotes: [
@@ -476,12 +570,13 @@ export function getFabricationDrawingsForAssembly(
         id: 'dwg-lower-damper-clevis',
         partNumber: '905-506-01',
         title: 'Works Lower Damper → Atlas Axle U-Clevis',
-        subtitle: 'Double-shear lower Bilstein coilover mount welded to axle casing',
+        subtitle: 'Double-shear lower Bilstein damper mount welded to axle casing',
         category: 'suspension-struts',
         manualRef: 'Ford Escort Rally Prep Sec 5.6',
         material: '8 SWG (4.0 mm / 0.157") Mild Steel Plate',
         qtyPerCar: '2 Clevises (LH & RH)',
         linkageTag: 'both',
+        rearSpringTag: 'turreted',
         toleranceNote: 'Inner jaw 46.0 ± 0.3 mm (for 1/2" Bilstein spherical Rose-joint + misalignment spacers)',
         fastenersAndHardware: '2× 1/2" UNF × 3" Grade 8 bolts + spherical monoball + nitrile seals + billet spacers + Nyloc nuts',
         fabricationNotes: [
@@ -844,10 +939,14 @@ export function getFabricationDrawingsForAssembly(
       },
     ];
 
-    // Order the active rear linkage & front TCA location drawings cleanly
+    // Order the active rear linkage, rear spring & front TCA location drawings cleanly
     return allEscort.filter(
       (d) =>
         (d.linkageTag === 'both' || d.linkageTag === linkage || !d.linkageTag) &&
+        (!d.rearSpringTag ||
+          d.rearSpringTag === 'all' ||
+          d.rearSpringTag === rearSpring ||
+          (d.rearSpringTag === 'turreted' && rearSpring !== 'standard-leaf')) &&
         (d.frontLocateTag === 'both' || d.frontLocateTag === frontLocate || !d.frontLocateTag)
     );
   }
@@ -1859,6 +1958,93 @@ export function renderFabricationDrawingSvg(
         <line x1="${px}" y1="${py + 55}" x2="${px + 220}" y2="${py + 55}" stroke="${p.center}" stroke-width="0.9" stroke-dasharray="8 3 2 3"/>
         ${svgDimH(px, px + 220, py + 110, py + 110, py + 132, `${fmt(108, unit)} SADDLE WIDTH`, p)}
         ${svgDimV(py, py + 110, px, px, px - 28, fmt(78, unit), p)}
+      `;
+      break;
+    }
+
+    case 'slipper-roller-box': {
+      viewsBody += svgViewLabel(42, 46, 'SIDE ELEVATION — SLIPPER ROLLER BOX & TWIN BRONZE ROLLERS', p);
+      const bx = 110;
+      const by = 92;
+      viewsBody += `
+        <rect x="${bx - 35}" y="${by}" width="255" height="40" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.5" stroke-dasharray="6 3"/>
+        <text x="${bx + 90}" y="${by + 24}" font-size="9" fill="${p.inkMuted}">REAR CHASSIS RAIL (±450 MM)</text>
+        <rect x="${bx}" y="${by + 40}" width="186" height="110" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <!-- Twin bronze cross-rollers -->
+        <circle cx="${bx + 68}" cy="${by + 68}" r="14" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.7"/>
+        <circle cx="${bx + 68}" cy="${by + 68}" r="5.5" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.4"/>
+        <circle cx="${bx + 118}" cy="${by + 122}" r="14" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.7"/>
+        <circle cx="${bx + 118}" cy="${by + 122}" r="5.5" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.4"/>
+        <!-- Upturned slipper leaf tail sliding between rollers -->
+        <path d="M ${bx + 235},${by + 116} L ${bx + 100},${by + 102} Q ${bx + 62},${by + 98} ${bx + 36},${by + 74}"
+              fill="none" stroke="${p.ink}" stroke-width="7.5" stroke-linecap="round"/>
+        ${svgDimH(bx, bx + 186, by + 150, by + 150, by + 174, `BOX ${fmt(140, unit)}`, p)}
+        ${svgDimV(by + 40, by + 150, bx, bx, bx - 28, fmt(82, unit), p)}
+        ${svgLeader(bx + 68, by + 68, bx + 20, by + 24, bx - 10, 'Ø22 BRONZE ROLLER', p)}
+      `;
+
+      viewsBody += svgViewLabel(495, 46, 'END CHANNEL SECTION (66 MM ID FOR 60 MM LEAF)', p);
+      const ex = 585;
+      const ey = 104;
+      viewsBody += `
+        <rect x="${ex}" y="${ey}" width="8" height="120" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.6"/>
+        <rect x="${ex + 76}" y="${ey}" width="8" height="120" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.6"/>
+        <rect x="${ex}" y="${ey}" width="84" height="8" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.6"/>
+        <rect x="${ex + 12}" y="${ey + 24}" width="60" height="22" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.5"/>
+        ${svgDimH(ex + 8, ex + 76, ey + 120, ey + 120, ey + 144, `${fmt(66, unit)} ID (${fmt(60, unit)} LEAF)`, p)}
+      `;
+      break;
+    }
+
+    case 'anti-tramp-brackets': {
+      viewsBody += svgViewLabel(42, 46, 'SIDE ASSEMBLY — 20½" ANTI-TRAMP BAR (TR1 / TR2)', p);
+      const lx = 115;
+      const rx = 770;
+      const cy = 170;
+      viewsBody += `
+        <line x1="${lx - 30}" y1="${cy}" x2="${rx + 30}" y2="${cy}" stroke="${p.center}" stroke-width="0.9" stroke-dasharray="10 3 2 3"/>
+        <rect x="${lx + 52}" y="${cy - 12}" width="${rx - lx - 104}" height="24" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <circle cx="${lx}" cy="${cy}" r="18" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <circle cx="${lx}" cy="${cy}" r="7.5" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        <circle cx="${rx}" cy="${cy}" r="18" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <circle cx="${rx}" cy="${cy}" r="7.5" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        ${svgCenterCross(lx, cy, 24, p)}
+        ${svgCenterCross(rx, cy, 24, p)}
+        ${svgDimH(lx, rx, cy - 18, cy - 18, cy - 48, `PIN-TO-PIN ${fmt(520, unit)} (20½")`, p)}
+        ${svgLeader(442, cy - 12, 470, cy - 64, 515, `Ø${fmt(25.4, unit)} × ${fmt(2.64, unit)} CDS E355`, p)}
+        ${svgLeader(lx, cy - 14, lx + 26, cy - 64, lx + 65, '1/2" UNF ROSE + CHASSIS CLEVIS', p)}
+      `;
+      break;
+    }
+
+    case 'leaf-hanger-shackle': {
+      viewsBody += svgViewLabel(42, 46, 'SIDE VIEW — REAR SWINGING SHACKLE (80 MM PIN PITCH)', p);
+      const sx = 175;
+      const sy = 96;
+      viewsBody += `
+        <rect x="${sx - 35}" y="${sy}" width="110" height="36" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.5" stroke-dasharray="6 3"/>
+        <rect x="${sx - 18}" y="${sy + 26}" width="36" height="128" rx="16" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <circle cx="${sx}" cy="${sy + 44}" r="7" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.6"/>
+        <circle cx="${sx}" cy="${sy + 136}" r="7" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.6"/>
+        ${svgCenterCross(sx, sy + 44, 15, p)}
+        ${svgCenterCross(sx, sy + 136, 15, p)}
+        ${svgDimV(sy + 44, sy + 136, sx - 18, sx - 18, sx - 44, `PITCH ${fmt(80, unit)}`, p)}
+        ${svgLeader(sx + 18, sy + 90, sx + 58, sy + 72, sx + 96, '2× 5.0 MM SHACKLE PLATES', p)}
+      `;
+
+      viewsBody += svgViewLabel(495, 46, 'AXLE U-BOLT PLATE & INCLINED SHOCK PIN STUD', p);
+      const ux = 565;
+      const uy = 112;
+      viewsBody += `
+        <rect x="${ux}" y="${uy}" width="175" height="96" fill="${p.fillLight}" stroke="${p.ink}" stroke-width="1.8"/>
+        <circle cx="${ux + 28}" cy="${uy + 20}" r="6" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        <circle cx="${ux + 147}" cy="${uy + 20}" r="6" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        <circle cx="${ux + 28}" cy="${uy + 76}" r="6" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        <circle cx="${ux + 147}" cy="${uy + 76}" r="6" fill="${p.bg}" stroke="${p.ink}" stroke-width="1.5"/>
+        <circle cx="${ux + 87}" cy="${uy + 48}" r="5.5" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.4"/>
+        <rect x="${ux + 175}" y="${uy + 36}" width="32" height="24" fill="${p.fillAccent}" stroke="${p.ink}" stroke-width="1.6"/>
+        ${svgDimH(ux, ux + 175, uy, uy, uy - 20, `${fmt(134, unit)} × ${fmt(8, unit)} PLATE`, p)}
+        ${svgLeader(ux + 191, uy + 36, ux + 218, uy + 14, ux + 245, 'M12 SHOCK STUD', p)}
       `;
       break;
     }

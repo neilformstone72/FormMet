@@ -3,9 +3,22 @@ import {
   CageDimensions,
   CageTemplateId,
   ComputedCageMember,
+  EscortBrakeSystemType,
+  EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustMufflerType,
+  EscortExhaustPlacementType,
+  EscortExhaustRouteType,
+  EscortGearboxType,
+  EscortPedalBoxType,
+  EscortPropshaftSpecType,
+  EscortRearLinkageType,
+  EscortRearSpringType,
+  SuggestedSolutionAction,
   UnitSystem,
 } from '../types/engineering';
+import { resolveEscortGearboxType } from './escortEngineMockups3d';
+import { calculateEscortPropshaftAnalysis } from './escortPropshaft3d';
 
 export type VehicleWireframeModel =
   | 'escort-mk1'
@@ -82,6 +95,7 @@ export interface ClearanceZoneReport {
   clearanceIn: number;
   status: 'clear' | 'tight' | 'interference';
   note: string;
+  suggestedSolution?: SuggestedSolutionAction;
 }
 
 export interface VehicleClearanceReport {
@@ -1543,6 +1557,16 @@ export function calculateVehicleClearance(
   unit: UnitSystem = 'mm',
   options?: {
     escortEnginePreset?: EscortEnginePreset;
+    escortGearboxOption?: EscortGearboxType;
+    escortPedalBox?: EscortPedalBoxType;
+    escortBrakeSystem?: EscortBrakeSystemType;
+    escortExhaustRoute?: EscortExhaustRouteType;
+    escortExhaustMuffler?: EscortExhaustMufflerType;
+    escortExhaustPlacement?: EscortExhaustPlacementType;
+    escortPropshaftSpec?: EscortPropshaftSpecType;
+    escortDrivelineAngle?: EscortDrivelineAngleType;
+    escortRearSpring?: EscortRearSpringType;
+    escortRearLinkage?: EscortRearLinkageType;
     isEscortPrep?: boolean;
   }
 ): VehicleClearanceReport {
@@ -1639,6 +1663,20 @@ export function calculateVehicleClearance(
         : roofClearanceMm >= 10
           ? 'Tight fit to inner roof panel — use SCCA/FIA high-density padding'
           : 'INTERFERENCE ALERT: Hoop contacts inner roof skin',
+      suggestedSolution:
+        roofClearanceMm < 25
+          ? {
+              id: 'fix-roof-clearance',
+              label: `Drop Roof Bars ${Math.ceil(28 - roofClearanceMm)} mm`,
+              description: `Lowers upper hoop/roof bar nodes by ${Math.ceil(28 - roofClearanceMm)} mm inside the shell skin to achieve ≥25 mm FIA helmet/padding clearance.`,
+              patch: {
+                tuckEnvelopeNodes: {
+                  zone: 'roof',
+                  deltaMm: Math.ceil(28 - roofClearanceMm),
+                },
+              },
+            }
+          : undefined,
     },
     {
       zone: 'A-Pillar / Windshield Glass',
@@ -1651,6 +1689,19 @@ export function calculateVehicleClearance(
         : aPillarClearanceMm >= 10
           ? 'Close proximity to windshield pillar — verify dash pad clearance'
           : 'INTERFERENCE ALERT: Front leg hits windshield glass rake',
+      suggestedSolution:
+        aPillarClearanceMm < 25
+          ? {
+              id: 'fix-apillar-rake',
+              label: `Align Windshield Rake to ${refRakeDeg}°`,
+              description: `Matches cage A-pillar windshield rake to the ${opt.name} factory screen angle (${refRakeDeg}°).`,
+              patch: {
+                dimensionsMmPatch: {
+                  windshieldRakeDeg: refRakeDeg,
+                },
+              },
+            }
+          : undefined,
     },
     {
       zone: 'Outer Door Skin & Rocker Sill',
@@ -1663,6 +1714,20 @@ export function calculateVehicleClearance(
         : doorBarClearanceMm >= 8
           ? 'NASCAR / X-bar sits inside door hollow — gutting door skin recommended'
           : 'INTERFERENCE ALERT: Door bar prevents door closure',
+      suggestedSolution:
+        doorBarClearanceMm < 20
+          ? {
+              id: 'fix-door-bar-tuck',
+              label: `Tuck Door Bars Inward ${Math.ceil(22 - doorBarClearanceMm)} mm`,
+              description: `Pulls door-bar nodes inboard by ${Math.ceil(22 - doorBarClearanceMm)} mm inside the rocker sill envelope so door skins & latches close cleanly.`,
+              patch: {
+                tuckEnvelopeNodes: {
+                  zone: 'door',
+                  deltaMm: Math.ceil(22 - doorBarClearanceMm),
+                },
+              },
+            }
+          : undefined,
     },
     {
       zone: 'Rear Window & Backstay Angle',
@@ -1673,75 +1738,946 @@ export function calculateVehicleClearance(
       note: rearBackstayClearanceMm >= 20
         ? 'Clean run from main hoop down to rear wheel arch / turret tops'
         : 'Tight clearance to rear hatch or package shelf glass',
+      suggestedSolution:
+        rearBackstayClearanceMm < 20
+          ? {
+              id: 'fix-rear-backstay-tuck',
+              label: `Tuck Rear Struts ${Math.ceil(22 - rearBackstayClearanceMm)} mm`,
+              description: `Adjusts rear backstay landing nodes inboard/downward for ≥22 mm rear window & parcel shelf clearance.`,
+              patch: {
+                tuckEnvelopeNodes: {
+                  zone: 'rear',
+                  deltaMm: Math.ceil(22 - rearBackstayClearanceMm),
+                },
+              },
+            }
+          : undefined,
     },
   ];
 
   if (options?.isEscortPrep) {
+    const pedalBox = options.escortPedalBox ?? 'floor-bias';
+    const brakeSys = options.escortBrakeSystem ?? 'twin-bias-cylinders';
+    const eng = options.escortEnginePreset ?? 'none';
+
     zones.push({
       zone: 'Cockpit Bucket Seats vs Rollcage & Pedal Box',
-      targetTube: 'M1 / M2 / M3 / Toe-Board',
+      targetTube:
+        pedalBox === 'bulkhead-hanging'
+          ? 'M1 / M2 / M3 / Bulkhead Pedal Box'
+          : 'M1 / M2 / M3 / Toe-Board',
       clearanceMm: 28,
       clearanceIn: Number((28 / 25.4).toFixed(2)),
       status: 'clear',
-      note: 'Bucket seats (x=230/235 mm) clear M2 harness bar (~60 mm), M3 diagonal (28–73 mm), M1 hoop (~28.5 mm), and M9/M10 door bars (27–38 mm); pedal box & footrest clear sloped toe-board.',
+      note:
+        pedalBox === 'bulkhead-hanging'
+          ? 'Bucket seats (x=230/235 mm) clear cage bars; bulkhead-mounted top-hung pedal cradle bolts at y=+270..385 mm cleanly below the RHD steering column (y=+390 mm).'
+          : 'Bucket seats (x=230/235 mm) clear M2 harness bar (~60 mm), M3 diagonal (28–73 mm), M1 hoop (~28.5 mm), and M9/M10 door bars (27–38 mm); floor pedal box & footrest clear sloped toe-board.',
     });
+
+    const isDcoeOrCarbRh =
+      eng === 'ford-xflow-rocket' ||
+      eng === 'ford-pinto-t9' ||
+      eng === 'ford-bda-zf' ||
+      eng === 'ford-duratec-nc6' ||
+      eng === 'ford-millington-qbe60g' ||
+      eng === 'vauxhall-c20xe-t9';
+    const isRhHeaderEngine =
+      eng === 'ford-pinto-t9' ||
+      eng === 'ford-zetec-t9' ||
+      eng === 'ford-st170-t9';
+
+    let brakeClearMm = 54;
+    let brakeStatus: 'clear' | 'tight' | 'interference' = 'clear';
+    let brakeNote =
+      'Individual front/rear bias cylinders & hydraulic clutch clear RHD column and engine-bay accessories.';
+    let brakeSolution: SuggestedSolutionAction | undefined;
+
+    if (brakeSys === 'vacuum-servo-tandem') {
+      if (eng === 'gm-ls-60-t5') {
+        brakeClearMm = -42;
+        brakeStatus = 'interference';
+        brakeNote =
+          '8" bulkhead vacuum servo & tandem M/C (x=1049..1349, z=+223..+415) clash directly with GM LS RH cylinder head, valve cover & header primaries. Switch to floor/bulkhead non-servo bias cylinders.';
+        brakeSolution = {
+          id: 'fix-brake-ls-floor-bias',
+          label: 'Switch to Floor Bias Pedal Box & Twin Cylinders',
+          description:
+            'Deletes the bulky 8" bulkhead servo tower and fits a floor-mounted twin bias cylinder pedal box (+64 mm clear).',
+          patch: {
+            escortBrakeSystem: 'twin-bias-cylinders',
+            escortPedalBox: 'floor-bias',
+          },
+        };
+      } else if (isDcoeOrCarbRh) {
+        brakeClearMm = -24;
+        brakeStatus = 'interference';
+        brakeNote =
+          '8" vacuum servo drum & tandem M/C (x=1107..1349, z=+223..+415) intrude into the RH #4 Weber DCOE / ITB trumpet & airbox envelope. Delete servo (twin bias or non-servo tandem M/C) or fit remote under-wing booster.';
+        brakeSolution = {
+          id: 'fix-brake-delete-servo-bias',
+          label: 'Delete Vacuum Servo → Twin Bias Cylinders',
+          description:
+            'Removes the 8" servo drum and switches to compact twin balance-bar master cylinders, clearing RH DCOE/ITB trumpets.',
+          patch: {
+            escortBrakeSystem: 'twin-bias-cylinders',
+          },
+        };
+      } else if (isRhHeaderEngine) {
+        brakeClearMm = 14;
+        brakeStatus = 'tight';
+        brakeNote =
+          '8" vacuum servo drum clears RH Zetec/ST170/Pinto exhaust header vertically, but requires exhaust heatshielding beside the bulkhead servo tower.';
+        brakeSolution = {
+          id: 'fix-brake-header-twin-bias',
+          label: 'Delete Servo → Twin Bias Cylinders',
+          description:
+            'Replaces the bulkhead vacuum servo drum with compact twin bias master cylinders for full exhaust-header heat & bay clearance.',
+          patch: {
+            escortBrakeSystem: 'twin-bias-cylinders',
+          },
+        };
+      } else if (eng === 'ford-yb-t5') {
+        brakeClearMm = 10;
+        brakeStatus = 'tight';
+        brakeNote =
+          '8" bulkhead vacuum servo & tandem M/C pass tightly behind/below the Cosworth YB RH inlet plenum (10 mm reserve); heatshield and angled vacuum check valve advised.';
+        brakeSolution = {
+          id: 'fix-brake-yb-twin-bias',
+          label: 'Delete Servo → Twin Bias Cylinders',
+          description:
+            'Removes the bulkhead servo drum behind the Cosworth YB plenum and installs twin bias cylinders (+42–64 mm reserve).',
+          patch: {
+            escortBrakeSystem: 'twin-bias-cylinders',
+          },
+        };
+      } else {
+        brakeClearMm = 45;
+        brakeStatus = 'clear';
+        brakeNote =
+          'Standard Mk2 8" vacuum brake booster & tandem M/C bolt onto bulkhead servo tower (x=1049..1349) with relay rod (if floor pedals) or direct pushrod (if hanging).';
+      }
+    } else if (brakeSys === 'tandem-mc-no-servo') {
+      if (eng === 'gm-ls-60-t5' && pedalBox === 'bulkhead-hanging') {
+        brakeClearMm = 14;
+        brakeStatus = 'tight';
+        brakeNote =
+          'Compact bulkhead non-servo tandem M/C (x=1045..1219) squeezes behind LS RH rocker cover with ~14 mm reserve.';
+        brakeSolution = {
+          id: 'fix-brake-ls-tandem-floor',
+          label: 'Switch to Floor-Mounted Bias Pedal Box',
+          description:
+            'Moves master cylinders down onto a floor-mounted bias cradle, leaving the upper RH LS firewall completely clear.',
+          patch: {
+            escortPedalBox: 'floor-bias',
+            escortBrakeSystem: 'twin-bias-cylinders',
+          },
+        };
+      } else {
+        brakeClearMm = isDcoeOrCarbRh && pedalBox === 'bulkhead-hanging' ? 24 : 58;
+        brakeStatus = 'clear';
+        brakeNote =
+          pedalBox === 'bulkhead-hanging'
+            ? 'Compact bulkhead-mounted non-servo tandem M/C (x=1045..1219) clears RH DCOE trumpets and YB plenum cleanly.'
+            : 'Floor-mounted non-servo tandem M/C clears toe-board, steering intermediate shaft, and all engine intake configurations.';
+      }
+    } else {
+      if (eng === 'gm-ls-60-t5' && pedalBox === 'bulkhead-hanging') {
+        brakeClearMm = 18;
+        brakeStatus = 'tight';
+        brakeNote =
+          'Bulkhead-mounted twin bias cylinders (x=1045..1173) sit ~18 mm aft of LS RH cylinder head; keep remote fluid reservoirs on upper scuttle.';
+        brakeSolution = {
+          id: 'fix-brake-ls-floor-pedalbox',
+          label: 'Switch to Floor-Mounted Bias Pedal Box',
+          description:
+            'Mounts twin bias cylinders inside the cockpit footwell (+64 mm clear from the LS RH cylinder head).',
+          patch: {
+            escortPedalBox: 'floor-bias',
+          },
+        };
+      } else {
+        brakeClearMm = pedalBox === 'bulkhead-hanging' ? 42 : 64;
+        brakeStatus = 'clear';
+        brakeNote =
+          pedalBox === 'bulkhead-hanging'
+            ? 'Bulkhead hanging bias box puts all 3 individual cylinders (x=1045..1173) high on the firewall, clearing steering shaft and RH DCOE trumpets.'
+            : 'Floor-mounted twin bias cylinders + balance bar keep the upper RH bulkhead open for DCOE airboxes, YB plenum, or heatshielding.';
+      }
+    }
+
+    zones.push({
+      zone: 'Bulkhead / Pedal Box & Brake Master Cylinder Clearance',
+      targetTube:
+        brakeSys === 'vacuum-servo-tandem'
+          ? '8" Servo & Tandem M/C (x=1049..1349)'
+          : brakeSys === 'tandem-mc-no-servo'
+            ? 'Tandem M/C (No Servo)'
+            : 'Twin Bias M/Cs & Reservoirs',
+      clearanceMm: brakeClearMm,
+      clearanceIn: Number((brakeClearMm / 25.4).toFixed(2)),
+      status: brakeStatus,
+      note: brakeNote,
+      suggestedSolution: brakeSolution,
+    });
+
+    const rearSpring = options.escortRearSpring ?? 'coilover-4link';
+    const rawRearLinkage = options.escortRearLinkage ?? '5-link-panhard';
+    const rearLinkage =
+      rearSpring === 'coilover-4link' && rawRearLinkage === 'leaf-only'
+        ? '5-link-panhard'
+        : rawRearLinkage;
+
+    if (rearSpring === 'standard-leaf') {
+      const leafLateralClearMm = rearLinkage === 'leaf-only' ? 12 : 34;
+      zones.push({
+        zone: 'Standard Leaf Springs, Shackles & Boot Floor Clearance',
+        targetTube:
+          rearLinkage === 'leaf-only'
+            ? '±450 Leaf Rails / Inclined Dampers'
+            : `±450 Leaf Rails / ${rearLinkage === '6-link-watts' ? 'Watts' : 'Panhard'}`,
+        clearanceMm: leafLateralClearMm,
+        clearanceIn: Number((leafLateralClearMm / 25.4).toFixed(2)),
+        status: rearLinkage === 'leaf-only' ? 'tight' : 'clear',
+        note:
+          rearLinkage === 'leaf-only'
+            ? 'Flat boot floor preserved (no rear shock turrets); 4-leaf packs and inclined underfloor shocks clear arches cleanly, though rear shackles allow ~12 mm lateral compliance under rally cornering and axle wrap without anti-tramp bars.'
+            : 'Flat boot floor preserved (no rear shock turrets); 4-leaf semi-elliptics, swinging shackles, inclined dampers, and lateral axle locator clear ±450 mm chassis rails cleanly.',
+        suggestedSolution:
+          rearLinkage === 'leaf-only'
+            ? {
+                id: 'fix-standard-leaf-slipper-panhard',
+                label: 'Upgrade to Rally Slipper Leaf + Anti-Tramp + Panhard',
+                description:
+                  'Replaces swinging rear shackles with welded slipper roller boxes, adds TR1/TR2 anti-tramp bars, and adds a Panhard rod for zero rear steer.',
+                patch: {
+                  escortRearSpring: 'slipper-leaf',
+                  escortRearLinkage: '5-link-panhard',
+                },
+              }
+            : undefined,
+      });
+    } else if (rearSpring === 'slipper-leaf') {
+      const slipperClearMm = rearLinkage === 'leaf-only' ? 14 : 30;
+      zones.push({
+        zone: 'Rally Slipper Springs, Roller Boxes, Anti-Tramp & Turrets',
+        targetTube:
+          rearLinkage === 'leaf-only'
+            ? 'TR1/TR2 + Slipper Boxes / Sec 5.4 Turrets'
+            : `TR1/TR2 + ${rearLinkage === '6-link-watts' ? 'Watts' : 'Panhard'} + Sec 5.4 Turrets`,
+        clearanceMm: slipperClearMm,
+        clearanceIn: Number((slipperClearMm / 25.4).toFixed(2)),
+        status: rearLinkage === 'leaf-only' ? 'tight' : 'clear',
+        note:
+          rearLinkage === 'leaf-only'
+            ? '2-leaf parabolic slippers slide smoothly in ±450 mm roller boxes and TR1/TR2 anti-tramp bars stop axle wrap, while ±539 mm turreted Bilstein dampers clear inner arches; add a Panhard or Watts linkage to eliminate lateral leaf flex on high-grip tarmac.'
+            : '2-leaf parabolic slippers + ±450 mm welded roller boxes, TR1/TR2 anti-tramp bars, Sec 5.4 turrets, and lateral locator clear ±539 mm arches & Atlas axle throughout ±80 mm travel.',
+        suggestedSolution:
+          rearLinkage === 'leaf-only'
+            ? {
+                id: 'fix-slipper-add-panhard',
+                label: 'Add 5th-Link Panhard Rod Locator',
+                description:
+                  'Adds a 28¼" Rose-jointed Panhard rod to lock Atlas axle lateral centering while keeping the slipper leaf + anti-tramp setup.',
+                patch: {
+                  escortRearLinkage: '5-link-panhard',
+                },
+              }
+            : undefined,
+      });
+    } else {
+      zones.push({
+        zone: 'Gr.4 4-Link Boxes, Coilovers & Rear Arch Turrets',
+        targetTube:
+          rearLinkage === '6-link-watts'
+            ? 'L1–L4 / WL1–WL2 / ±539 Turrets'
+            : 'L1–L4 / PR1 / ±539 Turrets',
+        clearanceMm: 28,
+        clearanceIn: Number((28 / 25.4).toFixed(2)),
+        status: 'clear',
+        note: '23¼" parallel 4-link arms, cockpit boxes, Sec 5.4 ±539 mm coilover turrets, and lateral locator clear inner arches and Atlas casing across ±80 mm travel.',
+      });
+    }
+
+    const exRoute = options.escortExhaustRoute ?? 'over-axle-lh';
+    const exMuffler = options.escortExhaustMuffler ?? 'resonator-plus-rear';
+    const exPlacement = options.escortExhaustPlacement ?? 'boot-recess-lh';
+    if (exRoute !== 'none') {
+      const isWatts = members.some((m) => m.spec.id === 'wl1' || m.spec.id === 'wl2');
+      let exClearMm = 32;
+      let exStatus: 'clear' | 'tight' | 'interference' = 'clear';
+      let exNote =
+        rearSpring === 'coilover-4link'
+          ? 'Underfloor exhaust channel (z=-225 mm) clears Gr.4 tunnel, ±380 mm floor rail & 4-link boxes with heatshielding.'
+          : 'Underfloor exhaust channel (z=-225 mm) clears Gr.4 tunnel, ±380 mm floor rail & leaf spring hangers with extra floor space (no 4-link pockets).';
+      let exSolution: SuggestedSolutionAction | undefined;
+
+      if (exRoute === 'under-axle-lh') {
+        exClearMm = 14;
+        exStatus = 'tight';
+        exNote =
+          'Under-axle straight pipe passes beneath Atlas axle tube (y=+76 mm above sill, ~182 mm ground clearance; leaves ~38 mm to axle at full 80 mm droop/stand drop).';
+        exSolution = {
+          id: 'fix-exhaust-route-under',
+          label: isWatts ? 'Switch to LH Pre-Arch Side-Exit' : 'Switch to LH Over-Axle Swan Neck',
+          description: isWatts
+            ? 'Routes exhaust to a LH pre-arch side-exit, bypassing the rear axle & Watts linkage completely.'
+            : 'Routes exhaust over the Atlas axle via a Gr.4 swan-neck bend, protecting ground clearance on droop.',
+          patch: {
+            escortExhaustRoute: isWatts ? 'side-exit-lh' : 'over-axle-lh',
+          },
+        };
+      } else if (exRoute === 'dual-over-axle') {
+        exClearMm = 11;
+        exStatus = 'tight';
+        exNote = isWatts
+          ? 'Twin dual over-axle pipes (z=±235 mm) pass tightly above horizontal Watts upper/lower linkage rods at full +80 mm axle bump.'
+          : rearLinkage === 'leaf-only'
+            ? 'Twin dual over-axle pipes (z=±235 mm) clear the leaf-only Atlas axle cleanly with no Panhard or Watts rod obstruction.'
+            : 'Twin dual over-axle pipes (z=±235 mm) pass ~15 mm above the RH end of the Panhard rod near PR_AX (+265 mm); check bump clearance on axle compression.';
+        if (rearLinkage === 'leaf-only') {
+          exClearMm = 26;
+          exStatus = 'clear';
+        }
+        exSolution =
+          exStatus !== 'clear'
+            ? {
+                id: 'fix-exhaust-route-dual',
+                label: isWatts ? 'Switch to LH Pre-Arch Side-Exit' : 'Switch to Single LH Over-Axle Pipe',
+                description: isWatts
+                  ? 'Eliminates rear axle & Watts linkage pinch by routing to a LH pre-arch side-exit.'
+                  : 'Consolidates into a single LH over-axle system, avoiding the RH Panhard rod arch pinch.',
+                patch: {
+                  escortExhaustRoute: isWatts ? 'side-exit-lh' : 'over-axle-lh',
+                },
+              }
+            : undefined;
+      } else if (exRoute === 'side-exit-lh') {
+        exClearMm = 34;
+        exStatus = 'clear';
+        exNote =
+          'LH pre-rear-arch side-exit (x=-460 mm, z=-692 mm) eliminates all rear axle, suspension & boot-floor clearance constraints; ground clearance ~63 mm at sill tip.';
+      } else if (isWatts) {
+        exClearMm = 16;
+        exStatus = 'tight';
+        exNote =
+          'LH over-axle swan neck (y=+305 mm peak at z=-235 mm) clears Atlas tube by ~65 mm and static Watts upper rod WL1 by ~24 mm; verify boot-floor arch clearance at +80 mm full bump.';
+        exSolution = {
+          id: 'fix-exhaust-watts-side-exit',
+          label: 'Switch to LH Pre-Arch Side-Exit',
+          description:
+            'Exits forward of the LH rear wheel arch, completely clearing the 6-link Watts linkage at full bump.',
+          patch: {
+            escortExhaustRoute: 'side-exit-lh',
+          },
+        };
+      } else if (exPlacement === 'transverse-rear') {
+        exClearMm = 28;
+        exStatus = 'clear';
+        exNote =
+          'Transverse RS2000-style rear box (x=-1535 mm) sits cleanly inboard of ±450 mm rear frame rails and clears rear shackles / slipper boxes.';
+      } else if (exPlacement === 'mid-floor-shifted') {
+        exClearMm = 24;
+        exStatus = 'clear';
+        exNote =
+          'Primary silencer shifted forward into underfloor channel (x=-35 mm) with 71 mm road clearance (matching sump guard plane) and open boot valance.';
+      }
+
+      zones.push({
+        zone: 'Exhaust Pipe Routing, Resonator & Silencer Clearance',
+        targetTube:
+          exRoute === 'side-exit-lh'
+            ? 'LH Sill & Pre-Arch Floor'
+            : `${exRoute === 'under-axle-lh' ? 'Under-Axle' : 'Over-Axle Arch'} / ${exMuffler}`,
+        clearanceMm: exClearMm,
+        clearanceIn: Number((exClearMm / 25.4).toFixed(2)),
+        status: exStatus,
+        note: exNote,
+        suggestedSolution: exSolution,
+      });
+    }
+
+    const propSpec = options.escortPropshaftSpec ?? 'one-piece-hd-steel';
+    const drivelineAng = options.escortDrivelineAngle ?? 'matched-parallel';
+    const gearboxOpt = options.escortGearboxOption ?? 'matched-default';
+    if (propSpec !== 'none') {
+      const isWatts = members.some((m) => m.spec.id === 'wl1' || m.spec.id === 'wl2');
+      const propReport = calculateEscortPropshaftAnalysis({
+        enginePreset: eng,
+        gearboxOption: gearboxOpt,
+        propshaftSpec: propSpec,
+        drivelineAngle: drivelineAng,
+        isWattsLinkage: isWatts,
+      });
+      const propClearVal =
+        propReport.criticalSpeedMarginPct < 0
+          ? -Math.round(Math.abs(propReport.criticalSpeedMarginPct))
+          : propReport.ujMismatchDeg > 1.5
+            ? -Math.round((propReport.ujMismatchDeg - 1.5) * 10)
+            : propReport.tunnelClearanceMm;
+      zones.push({
+        zone: 'Propshaft Length, UJ Angles & Critical Speed',
+        targetTube: `${propReport.spec.shortLabel} (${propReport.ujToUjLengthMm} mm UJ-UJ)`,
+        clearanceMm: propClearVal,
+        clearanceIn: Number((propClearVal / 25.4).toFixed(2)),
+        status: propReport.status,
+        note: `${propReport.ujToUjLengthMm} mm (${propReport.ujToUjLengthIn}") UJ-UJ, Front/Rear UJ ${propReport.frontUjDeg}° / ${propReport.rearUjDeg}° (mismatch ${propReport.ujMismatchDeg}°, peak ±80 mm travel ${propReport.peakTravelUjDeg}°), ${propReport.slipYokePlungeMm} mm plunge, Crit ${propReport.criticalSpeedRpm.toLocaleString()} RPM (80% safe ${propReport.safeContinuousRpm.toLocaleString()} vs ${propReport.maxDrivelineRpm.toLocaleString()} peak, ${propReport.spec.balanceGrade}). ${propReport.criticalNotes[0] ?? ''}`,
+        suggestedSolution: propReport.suggestedSolution,
+      });
+    }
   }
 
-  if (options?.isEscortPrep && options?.escortEnginePreset === 'gm-ls-60-t5') {
-    const lsZones: Array<{
+  if (options?.isEscortPrep && options?.escortEnginePreset && options.escortEnginePreset !== 'none') {
+    const activeGearbox = resolveEscortGearboxType(
+      options.escortEnginePreset,
+      options.escortGearboxOption ?? 'matched-default'
+    );
+    const sb1Member = members.find((m) => m.spec.code === 'SB1');
+    const sb1CenterZMm =
+      sb1Member && sb1Member.points3D.length > 0
+        ? sb1Member.points3D[0].z * unitScale
+        : 577;
+    const sb1RadiusMm = sb1Member ? sb1Member.spec.outerDiameter * unitScale * 0.5 : 19;
+    const sb1BottomZMm = sb1CenterZMm - sb1RadiusMm;
+    const sb1RaiseDeltaMm = Math.max(0, Math.min(35, Math.round(622 - sb1CenterZMm)));
+
+    const presetZones: Array<{
       zone: string;
       targetTube: string;
       clearanceMm: number;
       status: 'clear' | 'tight' | 'interference';
       note: string;
-    }> = [
-      {
-        zone: 'LS2 Intake Plenum vs Front Strut Brace',
-        targetTube: 'SB1 · Front Strut Brace (x=1400)',
-        clearanceMm: -66,
-        status: 'interference',
-        note: 'LS2 intake crest sits at +630 mm above floor vs straight SB1 bottom at +564 mm (-66 mm clash). Escort bonnet crown (+686 mm) clears car intake by ~56 mm, whereas tall LQ4 truck intake (+745 mm) protrudes ~59 mm above bonnet. Needs cranked/arched strut brace.',
-      },
-      {
-        zone: 'LS Bellhousing & Heads vs Firewall / Tunnel Mouth',
-        targetTube: 'Firewall (x=1045) & Gr.4 Bell Tunnel',
-        clearanceMm: -73.5,
-        status: 'interference',
-        note: '395 mm LS-to-T5 bellhousing (±197.5 mm) exceeds Group 4 tunnel mouth (±124 mm) by 73.5 mm/side and +120 mm height, with <5 mm behind rear cylinder heads at x=1045. Requires 50–75 mm recessed bulkhead & widened bellhousing tunnel.',
-      },
-      {
-        zone: 'Tremec T5 Main Case vs Gr.4 Tunnel Roof',
-        targetTube: 'Gr.4 Tunnel Spine (x=660..900)',
-        clearanceMm: -85,
-        status: 'interference',
-        note: 'T5 top shift cover reaches +320 mm above floor vs +235 mm sloped Group 4 tunnel spine (-85 mm clash). T5 shifter turret (x=385) aligns ~10 mm aft of cutout (395..535 mm). Raise forward tunnel spine +95 mm.',
-      },
-      {
-        zone: 'RHD Steering Shaft & Starter vs RH Header',
-        targetTube: 'RHD Column & Lower RH Starter (z=+186)',
-        clearanceMm: -25,
-        status: 'interference',
-        note: 'RHD steering intermediate shaft descending from firewall (z=+345) to WCXM rack crosses through RH (+Z) exhaust primaries and lower RH LS starter pocket. Requires multi-U-joint shaft routed along +380 mm chassis rail & compact starter.',
-      },
-      {
-        zone: 'LS Exhaust Headers vs ±380 mm Frame Rails & WCXM',
-        targetTube: 'Front Chassis Rails (±349 Inner) & WCXM',
-        clearanceMm: -18,
-        status: 'interference',
-        note: 'Standard LS manifolds (±345..375 mm) foul inner ±349 mm frame rail faces by ~18 mm/side and pass above WCXM towers (x=1400, z=±245). Requires tight-tuck block-hugger headers (≤ ±315 mm) & offset LS swap WCXM mounts.',
-      },
-      {
-        zone: 'Rear-Sump Swap Pan vs Sump Guard Cradle SG2',
-        targetTube: 'SG2 · Sump Guard Rear Cradle (x=1110)',
-        clearanceMm: -45,
-        status: 'interference',
-        note: 'Deep rear sump bowl (x=1075..1315, bottom -10 mm below floor datum) hits SG2 rear cradle (x=1110, z=±152). Front shallow sump (+100 mm) clears WCXM (+21 mm) & Fwd ARB; radiator needs recessed slim electric pusher fans.',
-      },
-    ];
-    for (const lz of lsZones) {
+      suggestedSolution?: SuggestedSolutionAction;
+    }> =
+      options.escortEnginePreset === 'gm-ls-60-t5'
+        ? [
+            {
+              zone: 'LS2 Intake Plenum vs Front Strut Brace',
+              targetTube: 'SB1 · Front Strut Brace (x=1400)',
+              clearanceMm: Number((sb1BottomZMm - 630).toFixed(1)),
+              status: sb1BottomZMm - 630 >= 20 ? 'clear' : sb1BottomZMm - 630 >= 8 ? 'tight' : 'interference',
+              note: 'LS2 intake crest sits at +630 mm above floor vs straight SB1 bottom at +564 mm (-66 mm clash). Escort bonnet crown (+686 mm) clears car intake by ~56 mm, whereas tall LQ4 truck intake (+745 mm) protrudes ~59 mm above bonnet. Needs cranked/arched strut brace or drop-in Ford Gr.4 engine.',
+              suggestedSolution: {
+                id: 'fix-ls-dropin-millington',
+                label: 'Switch to Drop-In Millington + QBE60G Gr.4 Spec',
+                description:
+                  'Replaces the LS V8 swap with a drop-in all-alloy Millington Diamond + Quaife QBE60G 6-speed sequential that clears the standard Gr.4 shell, SB1 brace & WCXM.',
+                patch: {
+                  escortEnginePreset: 'ford-millington-qbe60g',
+                  escortGearboxOption: 'quaife-qbe60g-6seq',
+                  escortBrakeSystem: 'twin-bias-cylinders',
+                },
+              },
+            },
+            {
+              zone: 'LS Bellhousing & Heads vs Firewall / Tunnel Mouth',
+              targetTube: 'Firewall (x=1045) & Gr.4 Bell Tunnel',
+              clearanceMm: -73.5,
+              status: 'interference',
+              note: '395 mm LS-to-T5 bellhousing (±197.5 mm, x=950..1115) exceeds Group 4 tunnel mouth (±124 mm) by 73.5 mm/side and +120 mm height, with tight access behind rear heads (x=1100 vs firewall x=1045). Requires recessed/widened bellhousing tunnel.',
+              suggestedSolution: {
+                id: 'fix-ls-bell-millington',
+                label: 'Switch to Drop-In Millington + QBE60G Gr.4 Spec',
+                description:
+                  'Uses a compact Ford Group 4 alloy bellhousing & Millington engine that clears the standard firewall & tunnel mouth.',
+                patch: {
+                  escortEnginePreset: 'ford-millington-qbe60g',
+                  escortGearboxOption: 'quaife-qbe60g-6seq',
+                },
+              },
+            },
+            ...(activeGearbox === 't5'
+              ? [
+                  {
+                    zone: 'Tremec T5 Main Case vs Gr.4 Tunnel Roof',
+                    targetTube: 'Gr.4 Tunnel Spine (x=710..950)',
+                    clearanceMm: -85,
+                    status: 'interference' as const,
+                    note: 'T5 top shift cover reaches +320 mm above floor vs +235 mm sloped Group 4 tunnel spine (-85 mm clash). T5 shifter turret (x=410) lands inside cutout (395..535 mm). Raise forward tunnel spine +95 mm or fit Quaife QBE60G 6-Seq.',
+                    suggestedSolution: {
+                      id: 'fix-ls-t5-qbe60g',
+                      label: 'Fit Quaife QBE60G 6-Spd Sequential',
+                      description:
+                        'Replaces the tall T5 case with a Quaife QBE60G 6-speed sequential (500 bhp rated), clearing the Gr.4 tunnel spine cleanly.',
+                      patch: {
+                        escortGearboxOption: 'quaife-qbe60g-6seq' as const,
+                      },
+                    },
+                  },
+                ]
+              : []),
+            {
+              zone: 'RHD Steering Shaft & Starter vs RH Header',
+              targetTube: 'RHD Column & Lower RH Starter (z=+186)',
+              clearanceMm: -25,
+              status: 'interference',
+              note: 'RHD steering intermediate shaft descending from firewall (z=+345) to WCXM rack crosses through RH (+Z) exhaust primaries and lower RH LS starter pocket. Requires multi-U-joint shaft routed along +380 mm chassis rail & compact starter.',
+              suggestedSolution: {
+                id: 'fix-ls-rhd-duratec',
+                label: 'Switch to Reverse-Port Duratec HE (LH Exhaust)',
+                description:
+                  'All-alloy Duratec HE exits exhaust on the LH side, leaving the RHD steering column completely unobstructed.',
+                patch: {
+                  escortEnginePreset: 'ford-duratec-nc6',
+                  escortGearboxOption: 'matched-default',
+                },
+              },
+            },
+            {
+              zone: 'LS Exhaust Headers vs ±380 mm Frame Rails & WCXM',
+              targetTube: 'Front Chassis Rails (±349 Inner) & WCXM',
+              clearanceMm: -18,
+              status: 'interference',
+              note: 'Standard LS manifolds (±345..375 mm) foul inner ±349 mm frame rail faces by ~18 mm/side and pass above WCXM towers (x=1400, z=±245). Requires tight-tuck block-hugger headers (≤ ±315 mm) & offset LS swap WCXM mounts.',
+              suggestedSolution: {
+                id: 'fix-ls-rails-millington',
+                label: 'Switch to Drop-In Millington + QBE60G Gr.4 Spec',
+                description:
+                  'Bolts onto standard Escort WCXM mounts with 4-2-1 rally headers inside the ±349 mm chassis rails.',
+                patch: {
+                  escortEnginePreset: 'ford-millington-qbe60g',
+                  escortGearboxOption: 'quaife-qbe60g-6seq',
+                },
+              },
+            },
+            {
+              zone: 'Rear-Sump Swap Pan vs Sump Guard Cradle SG2',
+              targetTube: 'SG2 · Sump Guard Rear Cradle (x=1110)',
+              clearanceMm: -45,
+              status: 'interference',
+              note: 'Deep rear sump bowl (x=1100..1340, bottom -10 mm below floor datum) fouls SG2 rear cradle (x=1110, z=±152). Front shallow sump (+100 mm) clears WCXM (+21 mm) & Fwd ARB; radiator needs recessed slim electric pusher fans.',
+              suggestedSolution: {
+                id: 'fix-ls-sump-millington',
+                label: 'Switch to Dry-Sump Millington Gr.4 Spec',
+                description:
+                  'Uses a shallow alloy dry-sump tray that clears the SG2 sump guard cradle by +48 mm.',
+                patch: {
+                  escortEnginePreset: 'ford-millington-qbe60g',
+                  escortGearboxOption: 'quaife-qbe60g-6seq',
+                },
+              },
+            },
+          ]
+        : options.escortEnginePreset === 'ford-xflow-rocket'
+          ? [
+              {
+                zone: 'Kent OHV Rocker Cover vs Front Strut Brace',
+                targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                clearanceMm: 50,
+                status: 'clear',
+                note: 'Crossflow rocker cover top (+514 mm) sits comfortably below straight SB1 strut brace (+564 mm) and bonnet.',
+              },
+              {
+                zone: 'Kent Bellhousing & Type-E Rocket 4-Spd vs Gr.4 Tunnel',
+                targetTube: 'Gr.4 Tunnel Mouth & Shifter Cutout (x=395..535)',
+                clearanceMm: 28,
+                status: 'clear',
+                note: 'Compact Kent bellhousing (±148 mm max ear) straddles firewall cleanly; slim Type-E Rocket 4-speed fits inside Gr.4 tunnel with shifter turret (x=493) centered in the factory cutout.',
+              },
+              {
+                zone: 'RH Twin 40 DCOE & LH Header vs Steering & Sump',
+                targetTube: 'RHD Steering Column & WCXM Front Bowl',
+                clearanceMm: 22,
+                status: 'clear',
+                note: 'Block sits centered on WCXM towers (x=1400) with front-bowl Kent sump dropping cleanly ahead of WCXM and LH exhaust completely clear of RHD steering shaft.',
+              },
+            ]
+          : options.escortEnginePreset === 'ford-pinto-t9'
+            ? (() => {
+                const pintoSb1ClearMm = Number((sb1BottomZMm - 540).toFixed(1));
+                const pintoSb1Status: 'clear' | 'tight' | 'interference' =
+                  pintoSb1ClearMm >= 25 ? 'clear' : pintoSb1ClearMm >= 10 ? 'tight' : 'interference';
+                return [
+                  {
+                    zone: 'Pinto OHC Cam Cover vs Front Strut Brace',
+                    targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                    clearanceMm: pintoSb1ClearMm,
+                    status: pintoSb1Status,
+                    note: 'Tall OHC cam cover (+546 mm) clears straight SB1 strut brace (+564 mm) by ~18 mm; watch engine mount rock under hard rally landings.',
+                    suggestedSolution:
+                      pintoSb1Status !== 'clear' && sb1RaiseDeltaMm >= 8
+                        ? {
+                            id: 'fix-pinto-sb1-raise',
+                            label: `Raise SB1 Strut Brace +${Math.min(20, sb1RaiseDeltaMm)} mm`,
+                            description: `Elevates SB1 strut tower brace nodes within the 686 mm bonnet envelope for ≥30 mm OHC cam cover clearance.`,
+                            patch: { raiseStrutBraceMm: Math.min(20, sb1RaiseDeltaMm) },
+                          }
+                        : undefined,
+                  },
+                  {
+                    zone: 'RH 4-2-1 Exhaust Manifold vs RHD Steering Shaft',
+                    targetTube: 'RHD Intermediate Shaft (z=+220..345)',
+                    clearanceMm: 9,
+                    status: 'tight',
+                    note: 'Pinto exhaust exits on the RH (+Z) driver side directly beside the RHD steering column. Use dedicated Escort RHD 4-2-1 primaries & heatshield.',
+                    suggestedSolution: {
+                      id: 'fix-pinto-rhd-duratec',
+                      label: 'Switch to Reverse-Port Duratec HE (LH Exhaust)',
+                      description:
+                        'All-alloy Duratec HE moves the 4-2-1 exhaust header to the LH side, giving +36 mm clear around the RHD steering column.',
+                      patch: {
+                        escortEnginePreset: 'ford-duratec-nc6',
+                        escortGearboxOption: 'matched-default',
+                      },
+                    },
+                  },
+                  {
+                    zone: 'RS2000 Alloy Bellhousing & Type-9 vs Gr.4 Tunnel',
+                    targetTube: 'Gr.4 Tunnel & SG2 Sump Guard',
+                    clearanceMm: 22,
+                    status: 'clear',
+                    note: 'RS2000 alloy bellhousing (±156 mm) and Type-9 5-speed fit inside Group 4 tunnel with shifter at x=426 mm; RS2000 rear sump bowl sits cleanly between SG2 (x=1110) and WCXM (x=1400).',
+                  },
+                ];
+              })()
+            : options.escortEnginePreset === 'ford-bda-zf'
+              ? [
+                  {
+                    zone: 'BDA 16V Twin-Cam Cover vs Front Strut Brace',
+                    targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                    clearanceMm: 39,
+                    status: 'clear',
+                    note: 'BDA twin-cam covers (+525 mm) clear straight SB1 strut brace (+564 mm) with ample room for 48 DCOE linkage & alloy airbox.',
+                  },
+                  {
+                    zone: 'Gr.4 Alloy Bellhousing & ZF S5-18/3 vs Gr.4 Tunnel',
+                    targetTube: 'Gr.4 Works Tunnel & Direct Turret',
+                    clearanceMm: 20,
+                    status: 'clear',
+                    note: 'Block sits squarely on WCXM towers (x=1400); Gr.4 alloy bellhousing straddles firewall and finned ZF S5-18/3 5-speed dog-leg turret aligns inside the shifter cutout (x=504).',
+                  },
+                  {
+                    zone: 'Alloy Dry-Sump Pan & LH Exhaust vs WCXM / SG2',
+                    targetTube: 'WCXM (x=1400) & SG2 Cradle (x=1110)',
+                    clearanceMm: 48,
+                    status: 'clear',
+                    note: 'Shallow dry-sump pan (+149 mm above floor) maximizes sump guard clearance; LH exhaust keeps RHD steering shaft completely clear.',
+                  },
+                ]
+              : options.escortEnginePreset === 'ford-yb-t5'
+                ? [
+                    {
+                      zone: 'Cosworth YB Bellhousing vs Gr.4 Tunnel Mouth',
+                      targetTube: 'Firewall (x=1045) & Gr.4 Bell Tunnel',
+                      clearanceMm: activeGearbox === 't5' ? -44 : 14,
+                      status: activeGearbox === 't5' ? 'interference' : 'tight',
+                      note:
+                        activeGearbox === 't5'
+                          ? 'Cosworth YB-to-T5 bellhousing (±168 mm, x=985..1155) exceeds standard Gr.4 tunnel cheeks (±124 mm) by ~44 mm/side at the firewall mouth. Requires widened YB bellhousing tunnel or Type-9 bellhousing + QBE60G.'
+                          : 'Compact alloy Type-9 bellhousing pattern fits Gr.4 tunnel mouth with mild flange dressing (~14 mm).',
+                      suggestedSolution:
+                        activeGearbox === 't5'
+                          ? {
+                              id: 'fix-yb-bell-qbe60g',
+                              label: 'Fit Quaife QBE60G 6-Seq (Type-9 Bellhousing)',
+                              description:
+                                'Pairs the Cosworth YB with a Type-9 pattern bellhousing & Quaife QBE60G 6-speed sequential (500 bhp rated), eliminating the wide T5 bellhousing & tunnel roof clash.',
+                              patch: {
+                                escortGearboxOption: 'quaife-qbe60g-6seq',
+                              },
+                            }
+                          : undefined,
+                    },
+                    ...(activeGearbox === 't5'
+                      ? [
+                          {
+                            zone: 'BorgWarner T5 Main Case vs Gr.4 Tunnel Roof',
+                            targetTube: 'Gr.4 Tunnel Spine (x=745..985)',
+                            clearanceMm: -85,
+                            status: 'interference' as const,
+                            note: '2WD T5 top cover (+320 mm above floor) exceeds the sloped Group 4 tunnel spine (+235 mm) by ~85 mm; shifter turret (x=435) aligns in cutout. Raise forward tunnel spine or fit Quaife QBE60G 6-Seq.',
+                            suggestedSolution: {
+                              id: 'fix-yb-t5-qbe60g',
+                              label: 'Fit Quaife QBE60G 6-Spd Sequential',
+                              description:
+                                'Replaces the tall T5 transmission with a Quaife QBE60G 6-speed sequential (375–500 bhp capacity) that drops straight under the standard Gr.4 tunnel spine.',
+                              patch: {
+                                escortGearboxOption: 'quaife-qbe60g-6seq' as const,
+                              },
+                            },
+                          },
+                        ]
+                      : []),
+                    {
+                      zone: 'LH Garrett T3/T34 Turbo & 3" Downpipe vs Bulkhead / Rail',
+                      targetTube: 'LH (-380) Chassis Rail & Bulkhead Corner',
+                      clearanceMm: 10,
+                      status: 'tight',
+                      note: '3" turbo downpipe sweeps tightly past the LH bulkhead footwell corner (x=1090) and -349 mm inner rail face; fit Inconel/nimbus heatshielding.',
+                      suggestedSolution: {
+                        id: 'fix-yb-turbo-millington',
+                        label: 'Switch to NA Millington Diamond + QBE60G',
+                        description:
+                          'Replaces turbocharged downpipe & FMIC packaging with a naturally aspirated 300+ bhp Millington Diamond alloy twin-cam (+48 mm rail & guard clearance).',
+                        patch: {
+                          escortEnginePreset: 'ford-millington-qbe60g',
+                          escortGearboxOption: 'quaife-qbe60g-6seq',
+                        },
+                      },
+                    },
+                    {
+                      zone: 'YB Red-Top Cam Cover & RH Plenum vs SB1 Strut Brace',
+                      targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                      clearanceMm: 26,
+                      status: 'clear',
+                      note: 'YB twin-cam cover (+538 mm) and RH Cosworth inlet plenum clear SB1 strut brace (+564 mm); twin 10" puller fan cowl leaves ~155 mm to timing cover.',
+                    },
+                    {
+                      zone: 'RS500 Front-Mount Intercooler & 63 mm Boost Pipes vs Slam Panel',
+                      targetTube: 'Front Grille / Slam Panel & ±380 Chassis Rails',
+                      clearanceMm: 12,
+                      status: 'tight',
+                      note: '540×246×64 mm bar-and-plate FMIC (x=2002) and cast end tanks (±314 mm) tuck cleanly inside ±349 mm front rails ahead of radiator (x=1905); trim inner grille/spotlight brackets for 63 mm cold-side pipe.',
+                      suggestedSolution: {
+                        id: 'fix-yb-fmic-millington',
+                        label: 'Switch to NA Millington Diamond (No FMIC)',
+                        description:
+                          'Eliminates front-mount intercooler & 63 mm boost pipe grille trimming by switching to the NA Millington Diamond package.',
+                        patch: {
+                          escortEnginePreset: 'ford-millington-qbe60g',
+                          escortGearboxOption: 'quaife-qbe60g-6seq',
+                        },
+                      },
+                    },
+                  ]
+                : options.escortEnginePreset === 'ford-zetec-t9'
+                  ? [
+                      {
+                        zone: 'Zetec Blacktop Cam Cover & Water Rail vs Firewall / SB1',
+                        targetTube: 'Firewall (x=1045) & SB1 Strut Brace',
+                        clearanceMm: 34,
+                        status: 'clear',
+                        note: 'Zetec cam cover (+520 mm) clears SB1 (+564 mm); Retroford rear water rail blanks the stock FWD thermostat port so rear head clears Escort firewall (~113 mm to block).',
+                      },
+                      {
+                        zone: 'RH 4-2-1 Exhaust Manifold vs RHD Steering Shaft',
+                        targetTube: 'RHD Intermediate Shaft (z=+220..345)',
+                        clearanceMm: 10,
+                        status: 'tight',
+                        note: 'Zetec exhaust exits RH (+Z) driver side right beside the RHD steering column. Use dedicated Escort Zetec RHD primaries & heatwrap.',
+                        suggestedSolution: {
+                          id: 'fix-zetec-rhd-duratec',
+                          label: 'Switch to Reverse-Port Duratec HE (LH Exhaust)',
+                          description:
+                            'Duratec HE mirrors the ports so exhaust exits on the LH side, giving +36 mm clear around the RHD steering shaft.',
+                          patch: {
+                            escortEnginePreset: 'ford-duratec-nc6',
+                            escortGearboxOption: 'matched-default',
+                          },
+                        },
+                      },
+                      {
+                        zone: 'LH Twin Webers/ITBs, Retroford Sump & LH Starter vs WCXM',
+                        targetTube: 'WCXM (x=1400) & SG2 Cradle (x=1110)',
+                        clearanceMm: 24,
+                        status: 'clear',
+                        note: 'Shallow-bowl alloy RWD sump sits cleanly behind WCXM and ahead of SG2; LH-mounted starter clears RH exhaust primaries cleanly.',
+                      },
+                    ]
+                  : options.escortEnginePreset === 'ford-st170-t9'
+                    ? [
+                        {
+                          zone: 'ST170 VVT Cam Phaser Head vs SB1 Strut Brace & Firewall',
+                          targetTube: 'SB1 Strut Brace & Water Rail',
+                          clearanceMm: 22,
+                          status: 'clear',
+                          note: 'Front VVT cam-phaser & oil solenoid sit neatly under SB1 strut brace (+564 mm); rear water rail avoids bulkhead clash.',
+                        },
+                        {
+                          zone: 'RH Big-Bore 4-2-1 Header vs RHD Steering Shaft',
+                          targetTube: 'RHD Intermediate Shaft (z=+224..345)',
+                          clearanceMm: 8,
+                          status: 'tight',
+                          note: 'High-flow ST170 RH 4-2-1 manifold passes tightly (~8 mm) beside the RHD steering shaft; requires custom Escort ST170 primaries & column heatshield.',
+                          suggestedSolution: {
+                            id: 'fix-st170-rhd-duratec',
+                            label: 'Switch to Reverse-Port Duratec HE (LH Exhaust)',
+                            description:
+                              'Switches to the all-alloy Duratec HE with LH exhaust routing, completely clearing the RHD steering shaft (+36 mm).',
+                            patch: {
+                              escortEnginePreset: 'ford-duratec-nc6',
+                              escortGearboxOption: 'matched-default',
+                            },
+                          },
+                        },
+                        {
+                          zone: 'LH 45 mm Jenvey ITBs & Shallow RWD Sump vs Bay',
+                          targetTube: 'LH Inner Wing & WCXM',
+                          clearanceMm: 24,
+                          status: 'clear',
+                          note: '45 mm Jenvey ITBs on LH (-Z) stay clear of steering and brake master cylinders; shallow RWD sump clears WCXM.',
+                        },
+                      ]
+                    : options.escortEnginePreset === 'ford-duratec-nc6'
+                      ? (() => {
+                          const duratecSb1ClearMm = Number((sb1BottomZMm - 529).toFixed(1));
+                          const duratecSb1Status: 'clear' | 'tight' | 'interference' =
+                            duratecSb1ClearMm >= 25 ? 'clear' : duratecSb1ClearMm >= 10 ? 'tight' : 'interference';
+                          return [
+                            {
+                              zone: 'Duratec HE Tall Deck & Cover vs SB1 Strut Brace / Bonnet',
+                              targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                              clearanceMm: duratecSb1ClearMm,
+                              status: duratecSb1Status,
+                              note: 'All-alloy Duratec HE saves ~20 kg over iron blocks; taller deck puts cam cover at +529 mm (~24–29 mm under SB1 strut brace / generous bonnet clearance).',
+                              suggestedSolution:
+                                duratecSb1Status !== 'clear' && sb1RaiseDeltaMm >= 6
+                                  ? {
+                                      id: 'fix-duratec-sb1-raise',
+                                      label: `Raise SB1 Strut Brace +${Math.min(16, sb1RaiseDeltaMm)} mm`,
+                                      description: `Lifts SB1 strut brace nodes safely beneath the Escort bonnet to open ≥35 mm above the Duratec cam cover.`,
+                                      patch: { raiseStrutBraceMm: Math.min(16, sb1RaiseDeltaMm) },
+                                    }
+                                  : undefined,
+                            },
+                            {
+                              zone: 'LH 4-2-1 Exhaust vs RHD Steering & RH ITBs vs Brake Cylinders',
+                              targetTube: 'RHD Steering Shaft & RH Footwell',
+                              clearanceMm: 36,
+                              status: 'clear',
+                              note: 'Reversed Duratec ports exit exhaust on LH (-Z), leaving RHD steering completely free; RH ITBs sit above twin bias cylinders cleanly.',
+                            },
+                            {
+                              zone: 'Side Water Rail & Raceline Shallow Wet Sump vs WCXM',
+                              targetTube: 'WCXM (x=1400) & SG2 Cradle (x=1110)',
+                              clearanceMm: 30,
+                              status: 'clear',
+                              note: 'Compact 468 mm chain-driven block clears firewall by 120 mm; shallow wet sump drops rear bowl between SG2 and WCXM.',
+                            },
+                          ];
+                        })()
+                      : options.escortEnginePreset === 'ford-millington-qbe60g'
+                        ? [
+                            {
+                              zone: 'Millington All-Alloy Cam Covers & 50 mm Slide ITBs vs SB1',
+                              targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                              clearanceMm: 32,
+                              status: 'clear',
+                              note: 'Clean-sheet billet/alloy Gr.4 block drops directly onto WCXM mounts; RH slide-throttle ITBs and tapered trumpets clear straight strut brace.',
+                            },
+                            {
+                              zone: 'LH 4-2-1 Rally Header & Dry-Sump Tray vs WCXM / SG2',
+                              targetTube: 'WCXM, SG2 Cradle & RHD Column',
+                              clearanceMm: 48,
+                              status: 'clear',
+                              note: 'Shallow billet dry-sump tray + LH 3-stage scavenge pump maximize sump guard clearance; LH exhaust keeps RHD steering completely unobstructed.',
+                            },
+                          ]
+                        : [
+                            {
+                              zone: 'C20XE Rear Cam Distributor vs Escort Bulkhead',
+                              targetTube: 'Firewall Bulkhead (x=1045..1095)',
+                              clearanceMm: -38,
+                              status: 'interference',
+                              note: 'Stock Vauxhall C20XE rear-mounted distributor & cap protrude ~95 mm aft from head (x=1145 -> x=1050) straight into Escort firewall/heater bowl (-38 mm clash). Convert to crank-triggered coilpack or fit rear-clearance Ford Duratec / Zetec.',
+                              suggestedSolution: {
+                                id: 'fix-c20xe-duratec',
+                                label: 'Switch to Coilpack Duratec HE (Clear Firewall)',
+                                description:
+                                  'Replaces the rear-distributor C20XE with a distributor-less Ford Duratec HE (+120 mm firewall clearance, 0 shell cutting).',
+                                patch: {
+                                  escortEnginePreset: 'ford-duratec-nc6',
+                                  escortGearboxOption: 'matched-default',
+                                },
+                              },
+                            },
+                            {
+                              zone: '7° Upright C20XE Bellhousing vs Gr.4 Tunnel Mouth',
+                              targetTube: 'Gr.4 Tunnel Mouth & Type-9 Case',
+                              clearanceMm: -34,
+                              status: 'interference',
+                              note: 'SBD/Yukspeed 7° upright C20XE-to-Ford bellhousing (±158 mm) is tight/foul on lower Gr.4 tunnel cheeks (±124 mm); massage tunnel mouth lip ~25–35 mm/side. Type-9 5-speed clears tunnel.',
+                              suggestedSolution: {
+                                id: 'fix-c20xe-bell-zetec',
+                                label: 'Switch to Ford Zetec + Type-9 (Clean Tunnel Fit)',
+                                description:
+                                  'Uses a compact Zetec-to-Type-9 alloy bellhousing that fits standard Gr.4 tunnel cheeks without panel beating.',
+                                patch: {
+                                  escortEnginePreset: 'ford-zetec-t9',
+                                  escortGearboxOption: 'matched-default',
+                                },
+                              },
+                            },
+                            {
+                              zone: 'RH Twin 45s / Jenveys vs RHD Steering & LH 4-2-1 Exhaust',
+                              targetTube: 'RHD Column & WCXM Front Bowl',
+                              clearanceMm: 16,
+                              status: 'tight',
+                              note: 'C20XE exhaust exits LH (-Z) completely clear of RHD steering shaft; RH carbs/throttle bodies sit ~16 mm above RHD column, Baffled RWD sump clears WCXM, and alloy rad + 12" puller fan cowl fit cleanly up front.',
+                              suggestedSolution: {
+                                id: 'fix-c20xe-itb-duratec',
+                                label: 'Switch to Duratec HE (+36 mm RHD Reserve)',
+                                description:
+                                  'Provides clean LH exhaust & high-clearance RH ITBs/bias layout with +36 mm RHD column reserve.',
+                                patch: {
+                                  escortEnginePreset: 'ford-duratec-nc6',
+                                  escortGearboxOption: 'matched-default',
+                                },
+                              },
+                            },
+                          ];
+
+    for (const pz of presetZones) {
       zones.push({
-        ...lz,
-        clearanceIn: Number((lz.clearanceMm / 25.4).toFixed(2)),
+        ...pz,
+        clearanceIn: Number((pz.clearanceMm / 25.4).toFixed(2)),
+      });
+    }
+
+    // Dynamic selected gearbox tunnel audit (especially for selectable MX-5 NC 6-Spd, Quaife QBE60G 6-Seq, T5)
+    if (activeGearbox === 'quaife-qbe60g') {
+      zones.push({
+        zone: 'Quaife QBE60G 6-Spd Sequential vs Gr.4 Tunnel',
+        targetTube: 'Gr.4 Tunnel Spine & Shifter Cutout',
+        clearanceMm: 18,
+        clearanceIn: Number((18 / 25.4).toFixed(2)),
+        status: 'clear',
+        note: 'Quaife QBE60G (80 mm shaft centers, Type-9 pattern) clears a standard Mk1/Mk2 Gr.4 tunnel cleanly without spine cutting; sequential lever lands inside shifter cutout.',
+      });
+    } else if (activeGearbox === 'mx5-nc6') {
+      zones.push({
+        zone: 'Mazda MX-5 NC 6-Spd & Vertical Adapter vs Gr.4 Tunnel',
+        targetTube: 'Gr.4 Tunnel Cheeks & Extension Frame',
+        clearanceMm: 8,
+        clearanceIn: Number((8 / 25.4).toFixed(2)),
+        status: 'tight',
+        note: '30 mm CNC vertical adapter & ribbed MX-5 NC (AZ6) 6-speed case (±104 mm radius) are snug inside a standard Gr.4 tunnel; wide/automatic tunnel or QBE60G / BGH Type-9 gives extra clearance.',
+        suggestedSolution: {
+          id: 'fix-mx5-qbe60g',
+          label: 'Fit Quaife QBE60G 6-Spd Sequential',
+          description:
+            'Keeps 6 speeds while slimming the main case to 80 mm shaft centers for +18 mm Gr.4 tunnel clearance.',
+          patch: {
+            escortGearboxOption: 'quaife-qbe60g-6seq',
+          },
+        },
+      });
+    } else if (activeGearbox === 't5' && options.escortEnginePreset !== 'ford-yb-t5' && options.escortEnginePreset !== 'gm-ls-60-t5') {
+      zones.push({
+        zone: 'Selected T5 5-Spd Case vs Gr.4 Tunnel Roof',
+        targetTube: 'Gr.4 Tunnel Spine',
+        clearanceMm: -85,
+        clearanceIn: Number((-85 / 25.4).toFixed(2)),
+        status: 'interference',
+        note: 'Overridden BorgWarner/Tremec T5 top shift cover (+320 mm above floor) clashes with sloped Gr.4 tunnel spine (+235 mm). Raise forward tunnel +95 mm or pick QBE60G / BGH Type-9.',
+        suggestedSolution: {
+          id: 'fix-override-t5-qbe60g',
+          label: 'Fit Quaife QBE60G 6-Spd Sequential',
+          description:
+            'Swaps the tall T5 override for a high-strength Quaife QBE60G 6-speed sequential that fits a standard Gr.4 tunnel.',
+          patch: {
+            escortGearboxOption: 'quaife-qbe60g-6seq',
+          },
+        },
+      });
+    } else if (activeGearbox === 'bgh-type9') {
+      zones.push({
+        zone: 'BGH Heavy-Duty Type-9 5-Spd vs Gr.4 Tunnel',
+        targetTube: 'Gr.4 Tunnel & Alloy Top Cover',
+        clearanceMm: 20,
+        clearanceIn: Number((20 / 25.4).toFixed(2)),
+        status: 'clear',
+        note: 'BGH E6/E7 HD Type-9 retains standard Ford Type-9 tunnel clearance with upgraded billet alloy top lid and closer 1st–3rd ratios (~250 lb-ft rating).',
       });
     }
   }

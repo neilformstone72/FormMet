@@ -1,13 +1,18 @@
 import {
   BracketDesignInput,
   CageAssemblyInput,
+  DrillSpeedInput,
   JointProfileInput,
   PanelFormingInput,
   PlateRollInput,
   SheetBendInput,
   ShrinkStretchInput,
+  SuspensionAnalysisInput,
+  ToolMakingInput,
   TubeBendInput,
   UnitSystem,
+  WeldingInput,
+  WireSpecInput,
   WorkspaceTab,
 } from '../types/engineering';
 
@@ -26,6 +31,11 @@ export interface SavedProjectRecord {
   shrinkStretchInput?: ShrinkStretchInput;
   panelFormingInput?: PanelFormingInput;
   bracketInput?: BracketDesignInput;
+  toolMakingInput?: ToolMakingInput;
+  weldingInput?: WeldingInput;
+  drillInput?: DrillSpeedInput;
+  wireInput?: WireSpecInput;
+  suspensionInput?: SuspensionAnalysisInput;
   tubeInput: TubeBendInput;
   jointInput: JointProfileInput;
   cageInput: CageAssemblyInput;
@@ -159,6 +169,11 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       shrinkStretchInput: candidate.shrinkStretchInput,
       panelFormingInput: candidate.panelFormingInput,
       bracketInput: candidate.bracketInput,
+      toolMakingInput: candidate.toolMakingInput,
+      weldingInput: candidate.weldingInput,
+      drillInput: candidate.drillInput,
+      wireInput: candidate.wireInput,
+      suspensionInput: candidate.suspensionInput,
       tubeInput: candidate.tubeInput,
       jointInput: candidate.jointInput,
       cageInput: candidate.cageInput,

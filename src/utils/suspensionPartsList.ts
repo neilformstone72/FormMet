@@ -64,15 +64,24 @@ function fmtMmInUnit(valMm: number, unit: UnitSystem, decimalsMetric = 1): strin
 
 function getConfigSummary(input: CageAssemblyInput): string {
   if (input.templateId === 'escort-gr4') {
+    const rearSpring = input.escortRearSpring ?? 'coilover-4link';
+    const springLabel =
+      rearSpring === 'slipper-leaf'
+        ? 'Rally Slipper Leaf'
+        : rearSpring === 'standard-leaf'
+          ? 'Standard Multi-Leaf'
+          : 'Gr.4 4-Link Coilover';
     const rearLabel =
-      input.escortRearLinkage === '6-link-watts'
-        ? '6-Link Watts Linkage'
-        : '5-Link Panhard Rod';
+      input.escortRearLinkage === 'leaf-only' && rearSpring !== 'coilover-4link'
+        ? 'Leaf-Located Only'
+        : input.escortRearLinkage === '6-link-watts'
+          ? '6-Link Watts Linkage'
+          : '5-Link Panhard Rod';
     const frontLabel =
       input.escortFrontLocate === 'double-width-arb'
         ? 'Fwd Double-Width Anti-Dive ARB'
         : 'Compression Struts';
-    return `Ford Escort Mk1/Mk2 Group 4 · ${rearLabel} · ${frontLabel}`;
+    return `Ford Escort Mk1/Mk2 Group 4 · ${springLabel} · ${rearLabel} · ${frontLabel}`;
   }
   if (input.templateId === 'locost-chassis' || input.templateId === 'haynes-roadster') {
     const base =
@@ -103,6 +112,12 @@ function isSuspensionPanel(id: string, name: string): boolean {
     hay.includes('turret') ||
     hay.includes('damper') ||
     hay.includes('clevis') ||
+    hay.includes('leaf') ||
+    hay.includes('slipper') ||
+    hay.includes('tramp') ||
+    hay.includes('shackle') ||
+    hay.includes('ubolt') ||
+    hay.includes('hanger') ||
     hay.includes('wcxm') ||
     hay.includes('arb') ||
     hay.includes('compression') ||
@@ -173,112 +188,204 @@ export function buildSuspensionPartsList(
   });
 
   if (input.templateId === 'escort-gr4') {
-    const isWatts = input.escortRearLinkage === '6-link-watts';
+    const rearSpring = input.escortRearSpring ?? 'coilover-4link';
+    const rearLinkage =
+      rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
+        ? '5-link-panhard'
+        : input.escortRearLinkage ?? '5-link-panhard';
+    const isWatts = rearLinkage === '6-link-watts';
+    const isPanhard = rearLinkage === '5-link-panhard';
     const isArb = input.escortFrontLocate === 'double-width-arb';
 
-    // --- Rear 4-Link Weld Bungs, Rose Joints & Fasteners (Upgraded 1/2" UNF Chrome-Moly + 1-1/8" Lower Tubes) ---
-    push({
-      partCode: '4LK-BG-01',
-      category: 'links-arms-brackets',
-      subAssembly: 'Rear 4-Link (Upper 1" Arms)',
-      partName: 'TIG Weld-In Tube Adaptors — 1" × 10 SWG (0.744" ID) to 1/2"-20 UNF',
-      specification: '4130 Chrome-Moly (2× RH, 2× LH) for L1 / L3 upper radius arms',
-      qty: 4,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: '4LK-BG-02',
-      category: 'links-arms-brackets',
-      subAssembly: 'Rear 4-Link (Lower 1-1/8" HD Arms)',
-      partName: 'TIG Weld-In Tube Adaptors — 1-1/8" × 10 SWG (0.870" ID) to 1/2"-20 UNF',
-      specification: '4130 Chrome-Moly HD stepped bung (2× RH, 2× LH) for L2 / L4 lower arms',
-      qty: 4,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: '4LK-RJ-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear 4-Link Rod Ends',
-      partName: 'Heavy-Duty Chrome-Moly Rose Joint (1/2" Bore × 1/2"-20 UNF Male, RH)',
-      specification: 'PTFE-lined Motorsport XMR/XM-8 series (radial load >72 kN)',
-      qty: 4,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: '4LK-RJ-02',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear 4-Link Rod Ends',
-      partName: 'Heavy-Duty Chrome-Moly Rose Joint (1/2" Bore × 1/2"-20 UNF Male, LH)',
-      specification: 'PTFE-lined Motorsport XML-8 series (left-hand turnbuckle adjust)',
-      qty: 4,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: '4LK-SP-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear 4-Link Rod Ends',
-      partName: 'High-Misalignment Billet Spacers (1/2" ID)',
-      specification: 'CNC 7075-T6 / stainless (8× for 46 mm axle jaw, 8× for 50 mm box jaw)',
-      qty: 16,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: '4LK-SL-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear 4-Link Rod Ends',
-      partName: 'Nitrile Rod-End Dust Seals (1/2" Bore)',
-      specification: 'Vulcanized steel-ring elastomer seals (2× per Rose joint)',
-      qty: 16,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: 'FST-4LK-01',
-      category: 'fasteners',
-      subAssembly: 'Rear 4-Link Hardware',
-      partName: '1/2"-20 UNF × 3.0" Hex Head Clevis Bolts',
-      specification: 'SAE Grade 8 / AN8 alloy steel, yellow zinc, unthreaded shank grip',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: true,
-    });
-    push({
-      partCode: 'FST-4LK-02',
-      category: 'fasteners',
-      subAssembly: 'Rear 4-Link Hardware',
-      partName: '1/2"-20 UNF Nyloc Lock Nuts',
-      specification: 'SAE Grade 8 / AN365 high-tensile nylon-insert lock nut',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: true,
-    });
-    push({
-      partCode: 'FST-4LK-03',
-      category: 'fasteners',
-      subAssembly: 'Rear 4-Link Hardware',
-      partName: '1/2" Hardened Flat Washers (AN960-816)',
-      specification: 'Hardened structural washer (2× per clevis bolt)',
-      qty: 16,
-      unitLabel: 'pcs',
-      isFastener: true,
-    });
-    push({
-      partCode: 'FST-4LK-04',
-      category: 'fasteners',
-      subAssembly: 'Rear 4-Link Hardware',
-      partName: '1/2"-20 UNF Half Jam Nuts (RH & LH)',
-      specification: '4× Right-Hand + 4× Left-Hand thin lock nuts for rod-end shanks',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: true,
-    });
+    if (rearSpring === 'coilover-4link') {
+      // --- Rear 4-Link Weld Bungs, Rose Joints & Fasteners (Upgraded 1/2" UNF Chrome-Moly + 1-1/8" Lower Tubes) ---
+      push({
+        partCode: '4LK-BG-01',
+        category: 'links-arms-brackets',
+        subAssembly: 'Rear 4-Link (Upper 1" Arms)',
+        partName: 'TIG Weld-In Tube Adaptors — 1" × 10 SWG (0.744" ID) to 1/2"-20 UNF',
+        specification: '4130 Chrome-Moly (2× RH, 2× LH) for L1 / L3 upper radius arms',
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: '4LK-BG-02',
+        category: 'links-arms-brackets',
+        subAssembly: 'Rear 4-Link (Lower 1-1/8" HD Arms)',
+        partName: 'TIG Weld-In Tube Adaptors — 1-1/8" × 10 SWG (0.870" ID) to 1/2"-20 UNF',
+        specification: '4130 Chrome-Moly HD stepped bung (2× RH, 2× LH) for L2 / L4 lower arms',
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: '4LK-RJ-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear 4-Link Rod Ends',
+        partName: 'Heavy-Duty Chrome-Moly Rose Joint (1/2" Bore × 1/2"-20 UNF Male, RH)',
+        specification: 'PTFE-lined Motorsport XMR/XM-8 series (radial load >72 kN)',
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: '4LK-RJ-02',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear 4-Link Rod Ends',
+        partName: 'Heavy-Duty Chrome-Moly Rose Joint (1/2" Bore × 1/2"-20 UNF Male, LH)',
+        specification: 'PTFE-lined Motorsport XML-8 series (left-hand turnbuckle adjust)',
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: '4LK-SP-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear 4-Link Rod Ends',
+        partName: 'High-Misalignment Billet Spacers (1/2" ID)',
+        specification: 'CNC 7075-T6 / stainless (8× for 46 mm axle jaw, 8× for 50 mm box jaw)',
+        qty: 16,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: '4LK-SL-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear 4-Link Rod Ends',
+        partName: 'Nitrile Rod-End Dust Seals (1/2" Bore)',
+        specification: 'Vulcanized steel-ring elastomer seals (2× per Rose joint)',
+        qty: 16,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'FST-4LK-01',
+        category: 'fasteners',
+        subAssembly: 'Rear 4-Link Hardware',
+        partName: '1/2"-20 UNF × 3.0" Hex Head Clevis Bolts',
+        specification: 'SAE Grade 8 / AN8 alloy steel, yellow zinc, unthreaded shank grip',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+      push({
+        partCode: 'FST-4LK-02',
+        category: 'fasteners',
+        subAssembly: 'Rear 4-Link Hardware',
+        partName: '1/2"-20 UNF Nyloc Lock Nuts',
+        specification: 'SAE Grade 8 / AN365 high-tensile nylon-insert lock nut',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+      push({
+        partCode: 'FST-4LK-03',
+        category: 'fasteners',
+        subAssembly: 'Rear 4-Link Hardware',
+        partName: '1/2" Hardened Flat Washers (AN960-816)',
+        specification: 'Hardened structural washer (2× per clevis bolt)',
+        qty: 16,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+      push({
+        partCode: 'FST-4LK-04',
+        category: 'fasteners',
+        subAssembly: 'Rear 4-Link Hardware',
+        partName: '1/2"-20 UNF Half Jam Nuts (RH & LH)',
+        specification: '4× Right-Hand + 4× Left-Hand thin lock nuts for rod-end shanks',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+    } else if (rearSpring === 'slipper-leaf') {
+      // --- Rally Competition Slipper Leaf Springs & Anti-Tramp Bars ---
+      push({
+        partCode: 'SLP-LF-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Rally Slipper Leaf Springs',
+        partName: 'Group 4 2-Leaf Parabolic Competition Slipper Spring Packs (60 mm Wide)',
+        specification: 'EN45 tempered spring steel, reverse front eye + flat upturned rear slipper tail (160–200 lb/in rally rate)',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'SLP-RL-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear Slipper Roller Boxes',
+        partName: 'Phosphor-Bronze / Delrin Slipper Cross-Rollers & Hardened Pins',
+        specification: '4× Ø22 mm bronze load/keeper rollers (2/box) + 4× EN24T stepped cross-pins',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'SLP-BU-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rally Slipper Leaf Springs',
+        partName: 'Shore 90A Polyurethane Front Spring-Eye Bushes & Steel Crush Tubes',
+        specification: '2× split rally PU bushes + 2× 60 mm hardened crush tubes (1/2" bore)',
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'TRP-RJ-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Anti-Tramp Bars (TR1 / TR2)',
+        partName: 'Anti-Tramp Bar 1/2" UNF Chrome-Moly Rose Joints & Weld Bungs',
+        specification: '2× RH + 2× LH PTFE Rose joints, 4× 1"×12ga TIG weld bungs, 4× jam nuts & 8× spacers',
+        qty: 16,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'FST-SLP-01',
+        category: 'fasteners',
+        subAssembly: 'Slipper Leaf & Anti-Tramp Fasteners',
+        partName: 'M12 High-Tensile Axle U-Bolts, Saddle Nuts, Front Eye & Anti-Tramp Gr.8 Bolts',
+        specification: '4× M12 U-bolts + 8× deep Nyloc nuts/washers + 6× 1/2" UNF Gr.8 clevis bolts/Nylocs (front eyes + TR1/TR2) + 4× roller pin circlips',
+        qty: 34,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+    } else {
+      // --- Standard Escort Semi-Elliptic Leaf Springs ---
+      push({
+        partCode: 'LF-ST-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Standard Escort Leaf Springs',
+        partName: '4-Leaf Semi-Elliptic Rear Spring Packs with Rolled Eyes (60 mm Wide)',
+        specification: 'OEM / RS2000 4-leaf progressive steel spring pack (115–145 lb/in) with steel rebound clips',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'LF-BU-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Standard Leaf & Rear Shackles',
+        partName: 'Leaf Spring Front/Rear Eye & Chassis Shackle Bushes (Poly / Void Rubber)',
+        specification: '6× bush sets (2× front spring eyes, 2× rear spring eyes, 2× upper chassis shackle bushes) + 6× crush sleeves',
+        qty: 12,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'FST-LF-01',
+        category: 'fasteners',
+        subAssembly: 'Standard Leaf & Shackle Fasteners',
+        partName: 'M12 Axle U-Bolts, Front Spring Eye Bolts & Twin-Plate Shackle Pins/Nuts',
+        specification: '4× M12 U-bolts + 8× heavy nuts/washers + 2× 1/2" front eye bolts + 4× shackle cross-pins/Nylocs',
+        qty: 26,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+    }
 
-    // --- Rear Lateral Linkage: 6-Link Watts OR 5-Link Panhard ---
+    // --- Rear Lateral Linkage: 6-Link Watts OR 5-Link Panhard (skipped if Leaf-Only) ---
     if (isWatts) {
       push({
         partCode: 'WAT-BG-01',
@@ -380,7 +487,7 @@ export function buildSuspensionPartsList(
         unitLabel: 'pcs',
         isFastener: true,
       });
-    } else {
+    } else if (isPanhard) {
       push({
         partCode: 'PAN-BG-01',
         category: 'links-arms-brackets',
@@ -433,57 +540,115 @@ export function buildSuspensionPartsList(
       });
     }
 
-    // --- Rear Coilovers, Turret Mounts & Atlas Axle Saddles ---
-    push({
-      partCode: 'RCV-DM-01',
-      category: 'dampers-springs-arb',
-      subAssembly: 'Rear Coilovers & Turrets',
-      partName: 'Bilstein Group 4 Rear Coilover Damper Units (2.25" Threaded Body)',
-      specification: 'Inverted/monotube gas damper, 463 mm static eye-to-top pin, ±80 mm travel, welded lower Rose-joint eye',
-      qty: 2,
-      unitLabel: 'ea',
-      isFastener: false,
-    });
-    push({
-      partCode: 'RCV-SP-01',
-      category: 'dampers-springs-arb',
-      subAssembly: 'Rear Coilovers & Turrets',
-      partName: '2.25" ID Rear Helical Coil Springs + Perches, Lock Rings & Top Hats',
-      specification: '2× 10.5"–12" coil springs (160–225 lb/in rally tarmac/forest), 2× alloy perches, 2× lock rings, 2× top collars',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: 'RCV-BM-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear Coilovers & Turrets',
-      partName: 'Progressive Polyurethane Damper Bump Stops',
-      specification: '28 mm progressive yellow PU shaft bumpers (Ø38 mm OD)',
-      qty: 2,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: 'RCV-BU-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear Coilovers & Turrets',
-      partName: 'Upper Turret Compliant Twin Elastomer Donut Bushes & Crush Sleeves',
-      specification: '4× EPDM/nitrile stepped donuts (2/side) + 2× spherical steel crush sleeves for bind-free tilt',
-      qty: 6,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
-    push({
-      partCode: 'RCV-RJ-01',
-      category: 'joints-bushes-bearings',
-      subAssembly: 'Rear Coilovers & Turrets',
-      partName: 'Lower Damper Spherical Monoballs, Misalignment Spacers & Nitrile Seals',
-      specification: '2× 1/2" ID spherical bearings + 4× billet spacers (46 mm jaw) + 4× nitrile dust seals',
-      qty: 10,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
+    // --- Rear Dampers, Springs (if Coilover), Turrets & Atlas Axle Saddles ---
+    if (rearSpring === 'coilover-4link') {
+      push({
+        partCode: 'RCV-DM-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Rear Coilovers & Turrets',
+        partName: 'Bilstein Group 4 Rear Coilover Damper Units (2.25" Threaded Body)',
+        specification: 'Inverted/monotube gas damper, 463 mm static eye-to-top pin, ±80 mm travel, welded lower Rose-joint eye',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'RCV-SP-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Rear Coilovers & Turrets',
+        partName: '2.25" ID Rear Helical Coil Springs + Perches, Lock Rings & Top Hats',
+        specification: '2× 10.5"–12" coil springs (160–225 lb/in rally tarmac/forest), 2× alloy perches, 2× lock rings, 2× top collars',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+    } else if (rearSpring === 'slipper-leaf') {
+      push({
+        partCode: 'RDM-GS-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Turreted Gas Dampers (Slipper Spec)',
+        partName: 'Bilstein Group 4 Turreted Monotube Rear Gas Dampers (Non-Coilover)',
+        specification: 'Upright Ø46 mm monotube gas damper (no helical coil/perches), 463 mm eye-to-top pin, welded 1/2" Rose lower eye',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+    } else {
+      push({
+        partCode: 'RDM-ST-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Standard Underfloor Rear Dampers',
+        partName: 'Bilstein / Spax Inclined Non-Coilover Rear Telescopic Dampers',
+        specification: 'Underfloor angled rear shock absorbers (no boot turrets), mounting between under-arch studs & lower leaf U-bolt plate pins',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'RDM-BU-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Standard Underfloor Rear Dampers',
+        partName: 'Inclined Damper Poly / Rubber Eye Bushes & Upper Stem Donuts',
+        specification: '4× lower eye bushes + 4× upper boot-floor mounting donuts & cupped washers',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+    }
+
+    if (rearSpring !== 'standard-leaf') {
+      push({
+        partCode: 'RCV-BM-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear Turreted Dampers',
+        partName: 'Progressive Polyurethane Damper Bump Stops',
+        specification: '28 mm progressive yellow PU shaft bumpers (Ø38 mm OD)',
+        qty: 2,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'RCV-BU-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear Turreted Dampers',
+        partName: 'Upper Turret Compliant Twin Elastomer Donut Bushes & Crush Sleeves',
+        specification: '4× EPDM/nitrile stepped donuts (2/side) + 2× spherical steel crush sleeves for bind-free tilt',
+        qty: 6,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'RCV-RJ-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Rear Turreted Dampers',
+        partName: 'Lower Damper Spherical Monoballs, Misalignment Spacers & Nitrile Seals',
+        specification: '2× 1/2" ID spherical bearings + 4× billet spacers (46 mm jaw) + 4× nitrile dust seals',
+        qty: 10,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'FST-RCV-01',
+        category: 'fasteners',
+        subAssembly: 'Rear Turreted Damper Fasteners',
+        partName: '1/2"-20 UNF × 3.0" Lower Damper Clevis Bolts, Nylocs & Washers',
+        specification: '2× Gr. 8 bolts, 2× Nyloc nuts, 4× AN960-816 hardened washers',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+      push({
+        partCode: 'FST-RCV-02',
+        category: 'fasteners',
+        subAssembly: 'Rear Turreted Damper Fasteners',
+        partName: 'Upper Turret Gold-Cad Cupped Washers & Stem Nyloc Top Nuts',
+        specification: '4× heavy cupped retaining washers (2/side) + 2× M12×1.25 / 1/2" UNF Nyloc nuts',
+        qty: 6,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+    }
+
     push({
       partCode: 'AXL-SD-01',
       category: 'links-arms-brackets',
@@ -493,26 +658,6 @@ export function buildSuspensionPartsList(
       qty: 3,
       unitLabel: 'pcs',
       isFastener: false,
-    });
-    push({
-      partCode: 'FST-RCV-01',
-      category: 'fasteners',
-      subAssembly: 'Rear Coilover Fasteners',
-      partName: '1/2"-20 UNF × 3.0" Lower Damper Clevis Bolts, Nylocs & Washers',
-      specification: '2× Gr. 8 bolts, 2× Nyloc nuts, 4× AN960-816 hardened washers',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: true,
-    });
-    push({
-      partCode: 'FST-RCV-02',
-      category: 'fasteners',
-      subAssembly: 'Rear Coilover Fasteners',
-      partName: 'Upper Turret Gold-Cad Cupped Washers & Stem Nyloc Top Nuts',
-      specification: '4× heavy cupped retaining washers (2/side) + 2× M12×1.25 / 1/2" UNF Nyloc nuts',
-      qty: 6,
-      unitLabel: 'pcs',
-      isFastener: true,
     });
 
     // --- Front Suspension: WCXM, TCAs, McPherson Struts & Top Mounts ---

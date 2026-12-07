@@ -9,8 +9,13 @@ export type WorkspaceTab =
   | 'tube'
   | 'joint'
   | 'cage'
+  | 'tool-making'
   | 'materials'
-  | 'torque';
+  | 'torque'
+  | 'welding'
+  | 'drilling'
+  | 'wiring'
+  | 'suspension';
 
 export interface MaterialSpec {
   id: string;
@@ -438,9 +443,70 @@ export type CageTemplateId =
 
 export type CageRuleStandard = 'scca' | 'fia-appj' | 'nhra' | 'ultra4' | 'custom';
 
-export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts';
+export type EscortRearSpringType =
+  | 'coilover-4link'
+  | 'slipper-leaf'
+  | 'standard-leaf';
+export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts' | 'leaf-only';
 export type EscortFrontLocateType = 'compression-strut' | 'double-width-arb';
-export type EscortEnginePreset = 'none' | 'gm-ls-60-t5';
+export type EscortEnginePreset =
+  | 'none'
+  | 'ford-xflow-rocket'
+  | 'ford-pinto-t9'
+  | 'ford-bda-zf'
+  | 'ford-yb-t5'
+  | 'ford-zetec-t9'
+  | 'ford-st170-t9'
+  | 'ford-duratec-nc6'
+  | 'ford-millington-qbe60g'
+  | 'vauxhall-c20xe-t9'
+  | 'gm-ls-60-t5';
+
+export type EscortGearboxType =
+  | 'matched-default'
+  | 'type-e-rocket'
+  | 'type-9-5spd'
+  | 'bgh-type9-hd'
+  | 'zf-s5-18-3'
+  | 'mx5-nc-6spd'
+  | 'borgwarner-t5'
+  | 'quaife-qbe60g-6seq';
+
+export type EscortPedalBoxType = 'floor-bias' | 'bulkhead-hanging';
+export type EscortBrakeSystemType =
+  | 'twin-bias-cylinders'
+  | 'tandem-mc-no-servo'
+  | 'vacuum-servo-tandem';
+
+export type EscortExhaustRouteType =
+  | 'over-axle-lh'
+  | 'under-axle-lh'
+  | 'side-exit-lh'
+  | 'dual-over-axle'
+  | 'none';
+
+export type EscortExhaustMufflerType =
+  | 'resonator-plus-rear'
+  | 'rear-silencer-only'
+  | 'twin-bullet-resonators'
+  | 'straight-pipe';
+
+export type EscortExhaustPlacementType =
+  | 'boot-recess-lh'
+  | 'transverse-rear'
+  | 'mid-floor-shifted';
+
+export type EscortPropshaftSpecType =
+  | 'one-piece-hd-steel'
+  | 'one-piece-3in-steel'
+  | 'one-piece-alloy'
+  | 'two-piece-centre-bearing'
+  | 'none';
+
+export type EscortDrivelineAngleType =
+  | 'matched-parallel'
+  | 'anti-squat-nose-down'
+  | 'zero-inline';
 
 export type CageMemberRole =
   | 'hoop'
@@ -562,9 +628,18 @@ export interface CageAssemblyInput {
   nodes: CageNode[];
   members: CageMemberSpec[];
   kitSpec?: LocostKitSpec;
+  escortRearSpring?: EscortRearSpringType;
   escortRearLinkage?: EscortRearLinkageType;
   escortFrontLocate?: EscortFrontLocateType;
   escortEnginePreset?: EscortEnginePreset;
+  escortGearboxOption?: EscortGearboxType;
+  escortPedalBox?: EscortPedalBoxType;
+  escortBrakeSystem?: EscortBrakeSystemType;
+  escortExhaustRoute?: EscortExhaustRouteType;
+  escortExhaustMuffler?: EscortExhaustMufflerType;
+  escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortPropshaftSpec?: EscortPropshaftSpecType;
+  escortDrivelineAngle?: EscortDrivelineAngleType;
 }
 
 export interface CageEndCopeSummary {
@@ -592,6 +667,47 @@ export interface CagePlateMiterSummary {
 
 export type WeldJointSeverity = 'optimal' | 'caution' | 'alert';
 
+export interface SuggestedSolutionPatch {
+  ruleStandard?: CageRuleStandard;
+  applyRulebookTubeSpecs?: 'fia-appj' | 'scca';
+  upgradeSecondaryToFia?: boolean;
+  upgradePrimaryToMinSpec?: { minOdMm: number; minWallMm: number };
+  upgradePrimaryMaterialToCds?: boolean;
+  fixBendClr3D?: boolean;
+  addMissingCageBracing?: 'diagonal' | 'door-bars' | 'harness' | 'fia-bracing';
+  increaseStockStickLengthToMm?: number;
+  enableCopeMember?: { memberId: string; end: 'start' | 'end' };
+  matchBranchOdToHostMm?: { memberId: string; targetOdMm: number };
+  setWeldGapMm?: number;
+  dimensionsMmPatch?: Partial<CageDimensions>;
+  tuckEnvelopeNodes?: { zone: 'roof' | 'door' | 'rear'; deltaMm: number };
+  raiseStrutBraceMm?: number;
+  escortRearSpring?: EscortRearSpringType;
+  escortRearLinkage?: EscortRearLinkageType;
+  escortEnginePreset?: EscortEnginePreset;
+  escortGearboxOption?: EscortGearboxType;
+  escortPedalBox?: EscortPedalBoxType;
+  escortBrakeSystem?: EscortBrakeSystemType;
+  escortExhaustRoute?: EscortExhaustRouteType;
+  escortExhaustMuffler?: EscortExhaustMufflerType;
+  escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortPropshaftSpec?: EscortPropshaftSpecType;
+  escortDrivelineAngle?: EscortDrivelineAngleType;
+}
+
+export interface SuggestedSolutionAction {
+  id: string;
+  label: string;
+  description: string;
+  patch?: SuggestedSolutionPatch;
+  openInJointNotcher?: boolean;
+}
+
+export interface CageStructuredWarning {
+  message: string;
+  suggestedSolution?: SuggestedSolutionAction;
+}
+
 export interface WeldJointAuditPoint {
   id: string;
   memberId: string;
@@ -609,6 +725,7 @@ export interface WeldJointAuditPoint {
   severity: WeldJointSeverity;
   reason: string;
   suggestedFix: string;
+  suggestedSolution?: SuggestedSolutionAction;
 }
 
 export interface ComputedCageMember {
@@ -672,6 +789,7 @@ export interface CageRuleCheck {
   label: string;
   status: 'pass' | 'warn' | 'fail';
   detail: string;
+  suggestedSolution?: SuggestedSolutionAction;
 }
 
 export interface CageAssemblyResult {
@@ -693,6 +811,7 @@ export interface CageAssemblyResult {
   totalSticksNeeded: number;
   overallWastePct: number;
   warnings: string[];
+  structuredWarnings?: CageStructuredWarning[];
   kitSummary?: LocostKitSummary;
   fabricatedPanels?: LocostSheetPanelSpec[];
 }
@@ -1200,4 +1319,797 @@ export interface MotorsportTorquePreset {
   reusable: boolean;
   linkedQuery?: Partial<FastenerTorqueInput>;
 }
+
+export type ToolMakingToolId =
+  | 'shrinker-stretcher-jaws'
+  | 'joggling-dies'
+  | 'bead-forming-dies'
+  | 'broaching-guide'
+  | 't-slot-clamps';
+
+export type JawToolAction = 'shrink' | 'stretch' | 'paired-set';
+
+export type JawFrameStandard =
+  | 'lancaster-standard'
+  | 'heavy-cast-48'
+  | 'custom-cartridge';
+
+export type JawFaceStyle =
+  | 'serrated-steel'
+  | 'smooth-radius'
+  | 'polyurethane-95a';
+
+export type JawMaterialId =
+  | 'o1-tool-steel'
+  | 'd2-tool-steel'
+  | 'chromoly-4140'
+  | 'bronze-sae660';
+
+export type JoggleDieStyle = 'straight-lap' | 'curved-flange-walk';
+
+export type BeadDieProfileType =
+  | 'round-rib'
+  | 'flat-top-hat'
+  | 'edge-flute';
+
+export type BroachType = 'square-hole' | 'keyway' | 'hex-hole';
+export type SquarePilotMode = 'precision-full-flat' | 'commercial-relieved';
+export type BroachWorkpieceAlloy =
+  | 'mild-steel'
+  | 'chromoly-4140'
+  | 'stainless-304'
+  | 'aluminum-6061'
+  | 'brass-c360';
+
+export type TSlotClampStyle =
+  | 'swivel-toe-dog'
+  | 'eccentric-cam-edge'
+  | 'articulating-v-strap'
+  | 'step-finger-wedge';
+
+export type TSlotTableStandard =
+  | 'din650-10mm'
+  | 'din650-12mm-bport'
+  | 'din650-14mm'
+  | 'din650-16mm'
+  | 'din650-18mm'
+  | 'custom-tslot';
+
+export type TSlotWorkpieceShape =
+  | 'round-tube-bar'
+  | 'tapered-wedge-casting'
+  | 'irregular-bracket-flange'
+  | 'stepped-plate';
+
+export type TSlotWorkpieceAlloy =
+  | 'mild-steel'
+  | 'chromoly-4140'
+  | 'aluminum-6061'
+  | 'cast-iron'
+  | 'stainless-304';
+
+export interface ToolMakingInput {
+  toolId: ToolMakingToolId;
+  jawAction: JawToolAction;
+  frameStandard: JawFrameStandard;
+  faceStyle: JawFaceStyle;
+  materialId: JawMaterialId;
+  housingMaterialId: 'o1-tool-steel' | 'chromoly-4140' | 'd2-tool-steel';
+  // Shared Cartridge Frame Envelope (in active unit: mm or in)
+  cartridgeWidth: number; // Overall X width of housing/die block
+  cartridgeDepth: number; // Front-to-back Y thickness of cartridge
+  cartridgeHeight: number; // Stacked closed height of 1 cartridge pair (upper + lower)
+  jawBiteWidth: number; // Active gripping X width
+  jawBiteDepth: number; // Throat/bite engagement depth Y
+  wedgeRampAngleDeg: number; // Slope angle from vertical (e.g. 26..30 deg)
+  verticalStroke: number; // Press stroke per cycle (mm or in)
+  targetSheetThickness: number; // Max sheet gauge intended (mm or in)
+  partingGap: number; // Center resting gap between split jaw halves
+  serrationPitch: number; // Tooth pitch along slide direction
+  serrationDepth: number; // Tooth height
+  drivePinDia: number; // Clevis / plunger retaining pin diameter
+  springPocketDia: number; // Return spring bore diameter
+  // Joggling Die specific geometry (uses same frame standard)
+  joggleStyle: JoggleDieStyle;
+  joggleOffsetDepth: number; // Step offset depth (typically 1.0..1.5x sheet thickness)
+  joggleRampLength: number; // Transition ramp run across step
+  joggleLapWidth: number; // Step shelf land width
+  joggleEdgeRadius: number; // Corner blend radius on step shoulders
+  // Bead Forming Die specific geometry (uses same frame standard)
+  beadProfileType: BeadDieProfileType;
+  beadWidth: number; // Male nose bead width
+  beadDepth: number; // Female channel / punch draw depth
+  beadCornerRadius: number; // Female shoulder / male crown blend radius
+  beadLeadCrownRadius: number; // Front/back longitudinal entry crown for walking beads
+  // Broaching Guide parameters
+  broachType?: BroachType;
+  broachFlatSize?: number; // Square or Hex A/F flat size
+  squarePilotMode?: SquarePilotMode;
+  broachPilotOverride?: number; // 0 = auto recommended drill
+  broachBoreDia?: number; // Bore diameter for keyway
+  broachKeyWidth?: number; // Keyway width b
+  broachKeyDepth?: number; // Keyway depth t2 from bore crest
+  broachBossLength?: number; // Part thickness / cut length
+  broachHubOD?: number; // Outer hub/boss diameter for wall clearance check
+  broachShimThickness?: number; // Standard shim step thickness per pass
+  broachToothPitch?: number; // Broach tooth pitch
+  broachRisePerTooth?: number; // Chip load per tooth
+  broachWorkAlloy?: BroachWorkpieceAlloy;
+  // T-Slot Awkward-Work Clamping parameters
+  tslotClampStyle?: TSlotClampStyle;
+  tslotTableStandard?: TSlotTableStandard;
+  tslotWidthA?: number; // Table T-slot throat width a
+  tslotPocketWidthB?: number; // Undercut T-pocket width b
+  tslotLandHeightC?: number; // Upper shoulder land thickness c
+  tslotTotalDepthH?: number; // Total table T-slot depth h
+  tslotStudDia?: number; // Stud / cap bolt nominal diameter
+  tslotReachArmA?: number; // Distance from bolt CL to clamping nose
+  tslotHeelArmB?: number; // Distance from bolt CL to rear heel support
+  tslotBodyLength?: number; // Overall clamp body length
+  tslotBodyWidth?: number; // Clamp body width
+  tslotWorkpieceHeight?: number; // Clamp step height above machine table
+  tslotWorkpieceShape?: TSlotWorkpieceShape;
+  tslotWorkpieceAlloy?: TSlotWorkpieceAlloy;
+  tslotTorqueNm?: number; // Applied wrench torque on clamp nut/cam
+}
+
+export interface HeatTreatSpec {
+  alloyName: string;
+  targetHrc: string;
+  preheatC: string;
+  austenitizeC: string;
+  quenchMedium: string;
+  temperSchedule: string;
+  distortionNote: string;
+}
+
+export interface ToolBillItem {
+  itemNo: number;
+  partName: string;
+  qty: number;
+  material: string;
+  rawStockSize: string;
+  finishedSize: string;
+  toleranceSpec: string;
+  notes: string;
+}
+
+export interface MachiningStepSpec {
+  opNumber: string;
+  operation: string;
+  machine: string;
+  workholding: string;
+  datumAndTolerance: string;
+  instruction: string;
+}
+
+export interface BroachPassStep {
+  passNumber: number;
+  label: string;
+  shimAdded: number;
+  cumulativeShim: number;
+  cutDepthThisPass: number;
+  cumulativeDepth: number;
+  caliperCheckDim: number;
+  passForceKN: number;
+  passForceTons: number;
+  shimStackLabel: string;
+}
+
+export interface BroachEngineeringSummary {
+  broachType: BroachType;
+  flatSize: number;
+  diagonalSize: number;
+  recommendedPilotDia: number;
+  nearestMetricDrill: string;
+  nearestFractionalDrill: string;
+  cornerCutDepth: number;
+  leadChamferDia: number;
+  minHubWallAtCorner: number;
+  chordSagittaDrop: number;
+  caliperBoreToKeyRoof: number;
+  activeTeethEngaged: number;
+  totalPasses: number;
+  recommendedBaseCutPerPass: number;
+  peakArborForceKN: number;
+  peakArborForceTons: number;
+  bushingSizeLabel: string;
+  passes: BroachPassStep[];
+}
+
+export interface TSlotClampEngineeringSummary {
+  clampStyle: TSlotClampStyle;
+  tableStandardLabel: string;
+  slotThroatA: number;
+  slotUndercutWidthB: number;
+  slotLandHeightC: number;
+  slotTotalDepthH: number;
+  tnutNeckWidth: number;
+  tnutWingWidth: number;
+  tnutWingHeight: number;
+  tnutTotalHeight: number;
+  tnutLength: number;
+  tnutShoulderClearance: number;
+  studThreadLabel: string;
+  minThreadEngagement: number;
+  leverageRatio: number;
+  studAxialTensionKN: number;
+  noseClampForceKN: number;
+  horizontalEdgeBiteKN: number;
+  verticalPulldownForceKN: number;
+  downwardToeAngleDeg: number;
+  recommendedTighteningTorqueNm: number;
+  recommendedTighteningTorqueFtLb: number;
+  safeCuttingResistanceKN: number;
+  safetyFactorVsCut: number;
+  recommendedStepHeelHeight: number;
+  antiLiftCheckNote: string;
+  marProtectionNote: string;
+}
+
+export interface ToolMakingResult {
+  toolId: ToolMakingToolId;
+  cartridgeCount: number; // 1 for single die/jaw set, 2 for paired-set
+  totalSlidingBlocks: number; // 4 per jaw cartridge, 0 for solid dies
+  housingBlockWidth: number;
+  housingBlockHeight: number;
+  housingBlockDepth: number;
+  jawHalfWidth: number;
+  jawHalfHeight: number;
+  jawHalfDepth: number;
+  wedgeRampRun: number;
+  wedgeRampRise: number;
+  wedgeSlopeRatio: number;
+  mechanicalAdvantage: number;
+  horizontalSlidePerStroke: number;
+  recommendedRamForceKN: number;
+  recommendedRamForceTons: number;
+  effectiveJawClampKN: number;
+  serrationToothCountPerHalf: number;
+  springWireDia: number;
+  springFreeLength: number;
+  springSolidLength: number;
+  springCompressionTravel: number;
+  springBindClearance: number;
+  slidingFitClearance: string;
+  pinFitSpec: string;
+  // Joggle Die computed parameters
+  joggleHorizontalClearance: number; // Gap between upper & lower step shoulders (T + relief)
+  joggleTransitionAngleDeg: number; // Effective step transition angle
+  joggleArcAllowance: number; // Material draw delta across step
+  // Bead Forming Die computed parameters
+  beadFemaleWidth: number; // Male width + 2*(T + clearance)
+  beadFemaleDepth: number; // Bead depth + bottom relief
+  beadDrawStrainPct: number; // Sheet elongation % across bead profile
+  beadGuidePinDia: number; // Alignment guide dowel dia
+  // Broaching computed summary
+  broachSummary?: BroachEngineeringSummary;
+  // T-Slot Workholding Clamp computed summary
+  tslotSummary?: TSlotClampEngineeringSummary;
+  totalFinishedMassKg: number;
+  totalRawStockMassKg: number;
+  heatTreatJaw: HeatTreatSpec;
+  heatTreatHousing: HeatTreatSpec;
+  bom: ToolBillItem[];
+  machiningOps: MachiningStepSpec[];
+  warnings: string[];
+}
+
+export type WeldProcess = 'mig' | 'tig';
+
+export type WeldBaseMaterialId =
+  | 'mild-steel'
+  | 'chromoly-4130'
+  | 'stainless-304'
+  | 'aluminum-6061'
+  | 'sheet-bronze-braze';
+
+export type WeldWireRodAlloyId =
+  | 'er70s-6'
+  | 'er70s-2'
+  | 'er80s-d2'
+  | 'er308l'
+  | 'er316l'
+  | 'er4043'
+  | 'er5356'
+  | 'ercusi-a';
+
+export type WeldFillerDiaMm = 0.6 | 0.8 | 0.9 | 1.0 | 1.2 | 1.6 | 2.4 | 3.2;
+
+export type WeldTungstenDiaMm = 1.0 | 1.6 | 2.4 | 3.2;
+
+export type WeldJointType =
+  | 'butt'
+  | 'fillet-t'
+  | 'lap'
+  | 'outside-corner'
+  | 'tube-cope';
+
+export type WeldPosition =
+  | 'flat-1g'
+  | 'horizontal-2f'
+  | 'vertical-up-3f'
+  | 'overhead-4f';
+
+export type MigTransferMode = 'auto' | 'short-circuit' | 'spray' | 'pulse';
+
+export type TigPulseMode =
+  | 'off'
+  | 'manual-pedal'
+  | 'low-freq-pulse'
+  | 'high-freq-pulse';
+
+export interface WeldingBaseMaterialSpec {
+  id: WeldBaseMaterialId;
+  label: string;
+  shortLabel: string;
+  typicalSpecs: string;
+  recommendedFillers: WeldWireRodAlloyId[];
+  defaultFiller: WeldWireRodAlloyId;
+  migGasMix: string;
+  migSprayGasMix: string;
+  tigGasMix: string;
+  polarityTig: 'DCEN' | 'AC';
+  postFlowFactor: number;
+  preheatNote: string;
+}
+
+export interface WeldingFillerSpec {
+  id: WeldWireRodAlloyId;
+  awsClass: string;
+  label: string;
+  compatibleMaterials: WeldBaseMaterialId[];
+  tensileMPa: number;
+  migDensityFactor: number;
+  tigNote: string;
+  migNote: string;
+}
+
+export interface WeldingInput {
+  process: WeldProcess;
+  baseMaterial: WeldBaseMaterialId;
+  fillerAlloy: WeldWireRodAlloyId;
+  thicknessMm: number;
+  autoFillerSize: boolean;
+  fillerSizeMm: WeldFillerDiaMm;
+  tungstenDiaMm: WeldTungstenDiaMm;
+  jointType: WeldJointType;
+  position: WeldPosition;
+  migTransferMode: MigTransferMode;
+  tigPulseMode: TigPulseMode;
+  cupOrNozzleSize: number;
+  useGasLens: boolean;
+  draftyShop: boolean;
+}
+
+export interface WeldingResult {
+  process: WeldProcess;
+  materialSpec: WeldingBaseMaterialSpec;
+  fillerSpec: WeldingFillerSpec;
+  effectiveFillerMm: WeldFillerDiaMm;
+  fillerImperialLabel: string;
+  effectiveTungstenMm: WeldTungstenDiaMm;
+  tungstenImperialLabel: string;
+  tungstenTypeLabel: string;
+  tungstenColorBand: string;
+  tungstenPrepNote: string;
+  ampsMin: number;
+  ampsMax: number;
+  ampsTarget: number;
+  migVoltsMin: number;
+  migVoltsMax: number;
+  migVoltsTarget: number;
+  wireFeedMpmMin: number;
+  wireFeedMpmMax: number;
+  wireFeedMpmTarget: number;
+  wireFeedIpmMin: number;
+  wireFeedIpmMax: number;
+  wireFeedIpmTarget: number;
+  activeTransferMode: 'Short-Circuit' | 'Spray' | 'Synergic Pulse' | 'MIG Brazing';
+  migDriveRoll: string;
+  migInductanceLabel: string;
+  migStickoutMm: number;
+  migStickoutIn: number;
+  polarityLabel: string;
+  tigAcBalanceEnPct: number | null;
+  tigAcFreqHz: number | null;
+  tigPulseSpec: string;
+  tigMaxStickoutMm: number;
+  shieldingGasMix: string;
+  gasFlowLpmMin: number;
+  gasFlowLpmMax: number;
+  gasFlowLpmTarget: number;
+  gasFlowCfhMin: number;
+  gasFlowCfhMax: number;
+  gasFlowCfhTarget: number;
+  preFlowSec: number;
+  postFlowSec: number;
+  cupNozzleLabel: string;
+  travelSpeedMmMin: number;
+  heatInputNote: string;
+  setupNotes: string[];
+  warnings: string[];
+}
+
+export interface WeldReferenceRow {
+  id: string;
+  thicknessMm: number;
+  thicknessInLabel: string;
+  gaugeLabel: string;
+  typicalApp: string;
+  fillerMm: WeldFillerDiaMm;
+  fillerInLabel: string;
+  tungstenMm: WeldTungstenDiaMm;
+  tungstenInLabel: string;
+  ampsMin: number;
+  ampsMax: number;
+  migVoltsMin: number;
+  migVoltsMax: number;
+  wireFeedMpmMin: number;
+  wireFeedMpmMax: number;
+  wireFeedIpmMin: number;
+  wireFeedIpmMax: number;
+  transferOrPolarity: string;
+  gasMix: string;
+  gasFlowLpm: number;
+  gasFlowCfh: number;
+  preFlowSec: number;
+  postFlowSec: number;
+}
+
+export type DrillMaterialId =
+  | 'mild-steel'
+  | 'chromoly-4130'
+  | 'stainless-304'
+  | 'cast-iron'
+  | 'aluminum-6061'
+  | 'brass-bronze'
+  | 'titanium-gr5'
+  | 'plastics-acrylic';
+
+export type DrillBitType =
+  | 'twist-hss'
+  | 'cobalt-m35'
+  | 'tin-coated'
+  | 'solid-carbide'
+  | 'step-drill'
+  | 'hole-saw'
+  | 'annular-rotacut'
+  | 'spade-countersink';
+
+export type DrillMachineType =
+  | 'bench-drill-press'
+  | 'knee-mill'
+  | 'hand-drill'
+  | 'cnc-machining-center';
+
+export type DrillCoolantType =
+  | 'auto'
+  | 'cutting-oil'
+  | 'flood-mist'
+  | 'kerosene-wd40'
+  | 'dry';
+
+export interface DrillMaterialSpec {
+  id: DrillMaterialId;
+  label: string;
+  shortLabel: string;
+  baseSfmHss: number; // Surface feet/min for standard HSS twist drill
+  vcMinMMin: number;
+  vcMaxMMin: number;
+  feedMultiplier: number;
+  pointAngleDeg: number;
+  recommendedCoolant: Exclude<DrillCoolantType, 'auto'>;
+  coolantNote: string;
+  chipNote: string;
+}
+
+export interface DrillBitSpec {
+  id: DrillBitType;
+  label: string;
+  shortLabel: string;
+  sfmMultiplier: number;
+  feedMultiplier: number;
+  maxRecommendedRpm: number;
+  notes: string;
+}
+
+export interface DrillSpeedInput {
+  materialId: DrillMaterialId;
+  bitType: DrillBitType;
+  machineType: DrillMachineType;
+  drillDiaMm: number; // Active bit diameter in mm
+  holeDepthMm: number; // Plate/boss thickness or hole depth in mm
+  coolantMode: DrillCoolantType;
+  machineMinRpm: number;
+  machineMaxRpm: number;
+}
+
+export interface DrillSpeedResult {
+  materialSpec: DrillMaterialSpec;
+  bitSpec: DrillBitSpec;
+  effectiveSfm: number;
+  effectiveVcMMin: number;
+  idealRpm: number;
+  safeRpmMin: number;
+  safeRpmMax: number;
+  recommendedRpm: number;
+  nearestPulleyRpm: number;
+  pulleyStepIndex: number; // 1..12
+  pulleyLadderRpms: number[];
+  feedPerRevMm: number;
+  feedPerRevIn: number;
+  feedRateMmMin: number;
+  feedRateIpm: number;
+  aspectRatioLD: number;
+  peckRequired: boolean;
+  initialPeckMm: number;
+  subsequentPeckMm: number;
+  pilotRecommended: boolean;
+  pilotDiaMm: number;
+  pilotDiaLabel: string;
+  effectiveCoolantLabel: string;
+  pointAngleLabel: string;
+  estTorqueNm: number;
+  estThrustN: number;
+  warnings: string[];
+  shopTips: string[];
+}
+
+export interface DrillReferenceRow {
+  id: string;
+  diaMm: number;
+  imperialLabel: string;
+  tapOrClearanceNote: string;
+  sfm: number;
+  vcMMin: number;
+  idealRpm: number;
+  pulleyRpm: number;
+  feedPerRevMm: number;
+  feedRateMmMin: number;
+  pilotMm: number | null;
+}
+
+export type WireCircuitId =
+  | 'vr-crank-cam'
+  | 'hall-crank-cam'
+  | 'knock-sensor'
+  | 'can-bus'
+  | 'wideband-o2'
+  | 'analog-5v-sensor'
+  | 'egt-thermocouple'
+  | 'dbw-throttle'
+  | 'injectors-coils'
+  | 'fuel-pump-fan'
+  | 'lighting-pdm'
+  | 'starter-alternator';
+
+export type WireInsulationStandard =
+  | 'auto'
+  | 'm22759-32-tefzel'
+  | 'm27500-shielded'
+  | 'txl-sae'
+  | 'gxl-sae'
+  | 'flry-din'
+  | 'sgx-battery';
+
+export type WireEnvironmentZone =
+  | 'engine-bay'
+  | 'exhaust-turbo'
+  | 'cockpit-dash'
+  | 'underbody-chassis';
+
+export type WireShieldType =
+  | 'none'
+  | 'twisted-unshielded'
+  | 'twisted-foil-braid'
+  | 'twisted-double-braid'
+  | 'thermocouple-shielded';
+
+export interface WireGaugeSpec {
+  id: string;
+  awgLabel: string;
+  metricMm2: number;
+  actualAreaMm2: number;
+  stranding: string;
+  nominalOdMm: number;
+  baseAmpacity105C: number;
+  baseAmpacity150C: number;
+  massGramsPerM: number;
+  deutschContact: string;
+}
+
+export interface WireCircuitSpec {
+  id: WireCircuitId;
+  category: 'sensor-signal' | 'actuator-efi' | 'power-chassis';
+  label: string;
+  shortLabel: string;
+  defaultVoltageV: number;
+  defaultCurrentA: number;
+  maxVoltageDropPct: number;
+  conductorCount: number;
+  shieldType: WireShieldType;
+  shieldLabel: string;
+  groundingRule: string;
+  recommendedStandard: Exclude<WireInsulationStandard, 'auto'>;
+  minAreaMm2: number;
+  signalNature: string;
+  sleeveRecommendation: string;
+  routingRule: string;
+  pinoutSummary: string;
+}
+
+export interface WireSpecInput {
+  circuitId: WireCircuitId;
+  systemVoltageV: number;
+  loadCurrentA: number;
+  oneWayLengthM: number;
+  includeGroundReturnInCalc: boolean;
+  maxVoltageDropPct: number;
+  insulationStandard: WireInsulationStandard;
+  environmentZone: WireEnvironmentZone;
+  bundleWireCount: number; // Number of current-carrying wires in same loom
+}
+
+export interface WireSpecResult {
+  circuitSpec: WireCircuitSpec;
+  recommendedGauge: WireGaugeSpec;
+  nextSizeUpGauge: WireGaugeSpec | null;
+  governingConstraint: 'Voltage Drop' | 'Thermal Ampacity' | 'Sensor Mechanical Floor';
+  effectiveStandardLabel: string;
+  effectiveTempRatingC: number;
+  ambientTempC: number;
+  effectiveAmpacityA: number;
+  bundleDeratingFactor: number;
+  requiredAreaVdropMm2: number;
+  loopLengthM: number;
+  actualVoltageDropV: number;
+  actualVoltageDropPct: number;
+  voltageAtLoadV: number;
+  powerLossW: number;
+  recommendedFuseA: number;
+  shieldRequirementLabel: string;
+  shieldTerminationRule: string;
+  conductorLayoutLabel: string;
+  sleeveSpec: string;
+  connectorFamily: string;
+  harnessWeightGrams: number;
+  warnings: string[];
+  shopNotes: string[];
+}
+
+export interface WireGaugeMatrixRow {
+  gauge: WireGaugeSpec;
+  deratedAmpacityA: number;
+  voltageDropV: number;
+  voltageDropPct: number;
+  maxLengthForDropM: number;
+  isRecommended: boolean;
+  passesCurrentAndDrop: boolean;
+}
+
+export type SuspensionFrontArch = 'macpherson-strut' | 'double-wishbone';
+
+export type SuspensionRearArch =
+  | '4-link-coilover'
+  | 'leaf-spring'
+  | 'slipper-leaf'
+  | 'leaf-plus-tramp-bars'
+  | 'irs-wishbone';
+
+export type SuspensionLateralLocate = 'panhard-rod' | 'watts-linkage' | 'leaf-shackle' | 'wishbone-irs';
+
+export interface SuspensionAnalysisInput {
+  presetName: string;
+  // Vehicle Mass & Dynamics
+  wheelbaseMm: number;
+  cgHeightMm: number;
+  vehicleMassKg: number;
+  frontWeightPct: number;
+  tireRadiusMm: number;
+  driveType: 'rwd' | 'fwd' | 'awd';
+  accelG: number;
+  brakeDecelG: number;
+  frontBrakeBiasPct: number;
+  // Front Geometry (mm relative to front hub center & ground)
+  frontArch: SuspensionFrontArch;
+  frontLcaLengthMm: number; // Inner pivot to ball joint
+  frontLcaInnerZMm: number; // Inner LCA pivot height above ground
+  frontLcaOuterZMm: number; // Ball joint height above ground
+  frontUpperMountYOffsetMm: number; // Top mount/UCA pivot Y inward from ball joint
+  frontUpperMountZMm: number; // Top strut mount or UCA inner Z
+  frontUcaLengthMm: number; // Used in double wishbone mode
+  frontRackInnerZMm: number; // Steering rack inner tie rod height
+  frontRackInnerYOffsetMm: number; // Inward from ball joint X/Y plane
+  frontTieRodOuterZMm: number; // Outer tie-rod steering arm height
+  frontTieRodLengthMm: number; // Tie-rod length (0 = auto-matched to neutral)
+  frontSteeringArmMm: number; // Arm radius from kingpin to tie-rod end for deg calc
+  frontAntiDiveAngleDeg: number; // Side-view brake anti-dive caster/LCA incline angle
+  frontWheelRateNmm: number; // Effective wheel rate N/mm per corner
+  // Rear Geometry (mm relative to rear axle center = x:0, ground = z:0)
+  rearArch: SuspensionRearArch;
+  rearLateralLocate: SuspensionLateralLocate;
+  rearPanhardLengthMm: number; // Lateral panhard rod length
+  rearUpperLinkLengthMm: number; // Axle to chassis length
+  rearUpperAxleZMm: number; // Above ground
+  rearUpperChassisZMm: number; // Above ground
+  rearLowerLinkLengthMm: number;
+  rearLowerAxleZMm: number;
+  rearLowerChassisZMm: number;
+  rearWheelRateNmm: number; // Effective wheel rate N/mm per corner
+  // Travel, Damper & Binding Envelope
+  bumpTravelMm: number;
+  droopTravelMm: number;
+  testTravelMm: number; // Interactive sweep position (-droop .. +bump)
+  damperStrokeMm: number; // Physical shock shaft stroke
+  motionRatio: number; // Damper travel / wheel travel (0.6..1.0)
+  coilFreeLengthMm: number;
+  coilSolidLengthMm: number;
+  springPreloadMm: number;
+  jointMaxAngleDeg: number; // Ball joint / Heim articulation limit
+}
+
+export interface SuspensionTravelPoint {
+  wheelTravelMm: number; // Negative = droop, Positive = bump
+  bumpSteerDeg: number; // Positive = toe-in, Negative = toe-out
+  bumpSteerMmPerM: number;
+  camberChangeDeg: number; // Negative = more negative camber in bump
+  frontRollCenterZMm: number;
+  rearPinionAngleDeltaDeg: number;
+  panhardLateralShiftMm: number;
+  jointAngleDeg: number;
+  shockRemainingStrokeMm: number;
+  coilBindClearanceMm: number;
+  bindingRisk: boolean;
+}
+
+export interface SuspensionAnalysisResult {
+  // Bump Steer & Front Kinematics
+  bumpSteerSlopeDegPer25Mm: number;
+  bumpSteerRangeDeg: number;
+  maxBumpSteerDeg: number;
+  camberGainDegPer25Mm: number;
+  staticFrontRollCenterZMm: number;
+  effectiveTieRodLengthMm: number;
+  idealTieRodInnerZMm: number;
+  tieRodHeightErrorMm: number;
+  frontAntiDivePct: number;
+  // Rear Anti-Squat, Squat/Rise & Braking
+  svicXFromRearAxleMm: number | null;
+  svicZMm: number | null;
+  antiSquatPct: number;
+  antiSquatBehaviorLabel: 'Squats Under Power' | 'Neutral (<5% Pitch)' | 'Anti-Squat Lift (Separates Tire)';
+  longitudinalTransferKg: number;
+  brakeTransferKg: number;
+  rearAccelPitchMm: number; // Negative = squat, Positive = rise/separation
+  frontAccelPitchMm: number; // Positive = nose rise
+  frontBrakeDiveMm: number; // Negative = dive
+  rearBrakeLiftMm: number; // Positive = rear lift
+  // Axle Tramp & Link Binding
+  trampRiskScore: number; // 0..100 (lower is better)
+  trampRiskLabel: 'Low (Controlled)' | 'Moderate' | 'High (Wheel Hop Risk)';
+  pinionWindupDeg: number;
+  pinionTravelSwingDeg: number;
+  maxLinkBindConflictMm: number;
+  maxPanhardScrubMm: number;
+  maxJointAngleDeg: number;
+  jointArticulationMarginDeg: number;
+  // Travel & Coil/Damper Envelope
+  totalWheelTravelMm: number;
+  requiredDamperStrokeMm: number;
+  damperStrokeMarginMm: number;
+  coilBindMarginMm: number;
+  safeUsableBumpMm: number;
+  safeUsableDroopMm: number;
+  travelBindWarning: boolean;
+  // Full Sweep Curve + Active Test Point
+  sweep: SuspensionTravelPoint[];
+  activePoint: SuspensionTravelPoint;
+  warnings: string[];
+  setupRecommendations: string[];
+}
+
+
+
+
 

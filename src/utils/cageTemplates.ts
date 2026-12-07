@@ -7,6 +7,7 @@ import {
   CageTemplateId,
   CageTubeGroupSpec,
   EscortRearLinkageType,
+  EscortRearSpringType,
   LocostKitSpec,
   UnitSystem,
 } from '../types/engineering';
@@ -348,6 +349,13 @@ export function buildEscortRearLinkageItems(
     };
   }
 
+  if (linkage === 'leaf-only') {
+    return {
+      nodes: [],
+      members: [],
+    };
+  }
+
   // Place Panhard rod 155 mm aft of axle centerline to clear the Atlas differential housing;
   // body tower sits centered under LH rear chassis rail (y = +450 mm) and axle clevis sits inboard of RH 4-link at -265 mm (715 mm / 28¼" rod), clearing the outboard ±539 mm coilover turrets
   const panhardX = roundVal(axleX - 155 * s);
@@ -378,39 +386,291 @@ export function buildEscortRearLinkageItems(
   };
 }
 
-export function switchEscortRearLinkage(
+export function buildEscortRearSpringItems(
+  axleX: number,
+  axleZ: number,
+  halfWidth: number,
+  unit: UnitSystem,
+  rearSpring: EscortRearSpringType
+): {
+  nodes: CageNode[];
+  members: CageMemberSpec[];
+} {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const tube1InOd = roundVal(25.4 * s);
+  const tube1_125InOd = roundVal(28.58 * s);
+  const cds12gaWall = roundVal(2.64 * s);
+  const cds10gaWall = roundVal(3.25 * s);
+
+  if (rearSpring === 'standard-leaf') {
+    return { nodes: [], members: [] };
+  }
+
+  if (rearSpring === 'slipper-leaf') {
+    const trampY = roundVal(450 * s);
+    const axTrX = roundVal(axleX - 24 * s);
+    const axTrZ = roundVal(axleZ - 58 * s);
+    const chTrX = roundVal(axleX + 495 * s);
+    const chTrZ = roundVal(axleZ - 85 * s);
+
+    return {
+      nodes: [
+        { id: 'TR_AX_L', label: 'TR_AX_L', x: axTrX, y: trampY, z: axTrZ, note: 'Slipper axle U-bolt anti-tramp clevis L' },
+        { id: 'TR_AX_R', label: 'TR_AX_R', x: axTrX, y: -trampY, z: axTrZ, note: 'Slipper axle U-bolt anti-tramp clevis R' },
+        { id: 'TR_CH_L', label: 'TR_CH_L', x: chTrX, y: trampY, z: chTrZ, note: 'Chassis rail anti-tramp forward bracket L' },
+        { id: 'TR_CH_R', label: 'TR_CH_R', x: chTrX, y: -trampY, z: chTrZ, note: 'Chassis rail anti-tramp forward bracket R' },
+      ],
+      members: [
+        {
+          id: 'es24',
+          code: 'TR1',
+          name: 'Rally Slipper Anti-Tramp Bar L (20½" × 1"×12ga CDS)',
+          role: 'suspension',
+          kind: 'straight',
+          nodeIds: ['TR_CH_L', 'TR_AX_L'],
+          outerDiameter: tube1InOd,
+          wallThickness: cds12gaWall,
+          materialId: 'cds-e355',
+          clr: roundVal(tube1InOd * 3),
+          stepOrder: 4,
+          stepTitle: 'Stage 4: Rally Slipper Springs, Anti-Tramp Bars, Locator & Works Guard',
+          tackInstruction:
+            'Weld rear slipper roller boxes under ±450 mm chassis rails, seat anti-tramp forward brackets cleanly ahead of spring hangers, and verify axle wrap control.',
+          copeStart: false,
+          copeEnd: false,
+        },
+        {
+          id: 'es25',
+          code: 'TR2',
+          name: 'Rally Slipper Anti-Tramp Bar R (20½" × 1"×12ga CDS)',
+          role: 'suspension',
+          kind: 'straight',
+          nodeIds: ['TR_CH_R', 'TR_AX_R'],
+          outerDiameter: tube1InOd,
+          wallThickness: cds12gaWall,
+          materialId: 'cds-e355',
+          clr: roundVal(tube1InOd * 3),
+          stepOrder: 4,
+          copeStart: false,
+          copeEnd: false,
+        },
+      ],
+    };
+  }
+
+  // Default: Gr.4 23¼" Long-Arm 4-Link
+  const linkLen = roundVal(620 * s);
+  const axlePickY = roundVal(halfWidth * 0.58);
+  const axLL = { x: axleX, y: axlePickY, z: roundVal(axleZ - 38 * s) };
+  const axLR = { x: axleX, y: -axlePickY, z: roundVal(axleZ - 38 * s) };
+  const axUL = { x: axleX, y: axlePickY, z: roundVal(axleZ + 89 * s) };
+  const axUR = { x: axleX, y: -axlePickY, z: roundVal(axleZ + 89 * s) };
+  const lkLL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ - 50 * s) };
+  const lkLR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ - 50 * s) };
+  const lkUL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ + 77 * s) };
+  const lkUR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ + 77 * s) };
+
+  return {
+    nodes: [
+      { id: 'AX_LL', label: 'AX_LL', ...axLL, note: 'Atlas axle 4-link bracket lower L' },
+      { id: 'AX_LR', label: 'AX_LR', ...axLR, note: 'Atlas axle 4-link bracket lower R' },
+      { id: 'AX_UL', label: 'AX_UL', ...axUL, note: 'Atlas axle 4-link bracket upper L (5" ctr)' },
+      { id: 'AX_UR', label: 'AX_UR', ...axUR, note: 'Atlas axle 4-link bracket upper R (5" ctr)' },
+      { id: 'LK_LL', label: 'LK_LL', ...lkLL, note: '4-link floor box lower L (23¼" forward)' },
+      { id: 'LK_LR', label: 'LK_LR', ...lkLR, note: '4-link floor box lower R (23¼" forward)' },
+      { id: 'LK_UL', label: 'LK_UL', ...lkUL, note: '4-link cockpit box upper L (Sec 5.11)' },
+      { id: 'LK_UR', label: 'LK_UR', ...lkUR, note: '4-link cockpit box upper R (Sec 5.11)' },
+    ],
+    members: [
+      {
+        id: 'es16',
+        code: 'L1',
+        name: '4-Link Radius Arm Upper L (23¼" / 1"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_UL', 'AX_UL'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 4,
+        stepTitle: 'Stage 4: Group 4 4-Link Arms, Panhard, Axle Brace & Works Guard',
+        tackInstruction:
+          'TIG 1/2" UNF Chrome-Moly Rose inserts into 1" upper & 1⅛" lower 23¼" CDS arms; check cross-diagonals for zero axle skew (p.46) and bend 1⅛" sq guard cradles.',
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es17',
+        code: 'L2',
+        name: '4-Link Radius Arm Lower L (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_LL', 'AX_LL'],
+        outerDiameter: tube1_125InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1_125InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es18',
+        code: 'L3',
+        name: '4-Link Radius Arm Upper R (23¼" / 1"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_UR', 'AX_UR'],
+        outerDiameter: tube1InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+      {
+        id: 'es19',
+        code: 'L4',
+        name: '4-Link Radius Arm Lower R (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
+        role: 'suspension',
+        kind: 'straight',
+        nodeIds: ['LK_LR', 'AX_LR'],
+        outerDiameter: tube1_125InOd,
+        wallThickness: cds10gaWall,
+        materialId: 'cds-e355',
+        clr: roundVal(tube1_125InOd * 3),
+        stepOrder: 4,
+        copeStart: false,
+        copeEnd: false,
+      },
+    ],
+  };
+}
+
+export function switchEscortRearSetup(
   nodes: CageNode[],
   members: CageMemberSpec[],
+  rearSpring: EscortRearSpringType,
   linkage: EscortRearLinkageType,
   unit: UnitSystem,
   dims: CageDimensions
-): { nodes: CageNode[]; members: CageMemberSpec[] } {
+): {
+  nodes: CageNode[];
+  members: CageMemberSpec[];
+  escortRearSpring: EscortRearSpringType;
+  escortRearLinkage: EscortRearLinkageType;
+} {
   const s = unit === 'in' ? 1 / 25.4 : 1;
   const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
   const axRef = nodes.find((n) => n.id === 'AXB_L');
   const axleX = axRef ? axRef.x : roundVal(-dims.rearLength);
   const axleZ = axRef ? axRef.z : roundVal(175 * s);
+  const halfWidth = dims.width * 0.5;
 
-  const lateralNodeIds = new Set(['PR_CH', 'PR_AX', 'WL_CH_L', 'WL_CH_R', 'WL_PIV', 'WL_TOP', 'WL_BOT']);
-  const lateralMemberIds = new Set(['es20', 'wl1', 'wl2']);
+  const effectiveLinkage: EscortRearLinkageType =
+    rearSpring === 'coilover-4link' && linkage === 'leaf-only'
+      ? '5-link-panhard'
+      : linkage;
 
-  const filteredNodes = nodes.filter((n) => !lateralNodeIds.has(n.id));
-  const filteredMembers = members.filter((m) => !lateralMemberIds.has(m.id));
-  const nextItems = buildEscortRearLinkageItems(axleX, axleZ, unit, linkage);
+  const rearSwapNodeIds = new Set([
+    'AX_LL',
+    'AX_LR',
+    'AX_UL',
+    'AX_UR',
+    'LK_LL',
+    'LK_LR',
+    'LK_UL',
+    'LK_UR',
+    'TR_AX_L',
+    'TR_AX_R',
+    'TR_CH_L',
+    'TR_CH_R',
+    'PR_CH',
+    'PR_AX',
+    'WL_CH_L',
+    'WL_CH_R',
+    'WL_PIV',
+    'WL_TOP',
+    'WL_BOT',
+  ]);
+  const rearSwapMemberIds = new Set([
+    'es16',
+    'es17',
+    'es18',
+    'es19',
+    'es20',
+    'es24',
+    'es25',
+    'wl1',
+    'wl2',
+  ]);
+
+  const filteredNodes = nodes.filter((n) => !rearSwapNodeIds.has(n.id));
+  const filteredMembers = members.filter((m) => !rearSwapMemberIds.has(m.id));
+  const springItems = buildEscortRearSpringItems(
+    axleX,
+    axleZ,
+    halfWidth,
+    unit,
+    rearSpring
+  );
+  const lateralItems = buildEscortRearLinkageItems(
+    axleX,
+    axleZ,
+    unit,
+    effectiveLinkage
+  );
 
   const axIdx = filteredNodes.findIndex((n) => n.id === 'AXB_L');
   const nextNodes =
     axIdx >= 0
-      ? [...filteredNodes.slice(0, axIdx), ...nextItems.nodes, ...filteredNodes.slice(axIdx)]
-      : [...filteredNodes, ...nextItems.nodes];
+      ? [
+          ...filteredNodes.slice(0, axIdx),
+          ...springItems.nodes,
+          ...lateralItems.nodes,
+          ...filteredNodes.slice(axIdx),
+        ]
+      : [...filteredNodes, ...springItems.nodes, ...lateralItems.nodes];
 
-  const l4Idx = filteredMembers.findIndex((m) => m.id === 'es19');
+  const axBraceIdx = filteredMembers.findIndex((m) => m.id === 'es21');
   const nextMembers =
-    l4Idx >= 0
-      ? [...filteredMembers.slice(0, l4Idx + 1), ...nextItems.members, ...filteredMembers.slice(l4Idx + 1)]
-      : [...filteredMembers, ...nextItems.members];
+    axBraceIdx >= 0
+      ? [
+          ...filteredMembers.slice(0, axBraceIdx),
+          ...springItems.members,
+          ...lateralItems.members,
+          ...filteredMembers.slice(axBraceIdx),
+        ]
+      : [...filteredMembers, ...springItems.members, ...lateralItems.members];
 
-  return { nodes: nextNodes, members: nextMembers };
+  return {
+    nodes: nextNodes,
+    members: nextMembers,
+    escortRearSpring: rearSpring,
+    escortRearLinkage: effectiveLinkage,
+  };
+}
+
+export function switchEscortRearLinkage(
+  nodes: CageNode[],
+  members: CageMemberSpec[],
+  linkage: EscortRearLinkageType,
+  unit: UnitSystem,
+  dims: CageDimensions,
+  rearSpring: EscortRearSpringType = 'coilover-4link'
+): { nodes: CageNode[]; members: CageMemberSpec[] } {
+  const switched = switchEscortRearSetup(
+    nodes,
+    members,
+    rearSpring,
+    linkage,
+    unit,
+    dims
+  );
+  return { nodes: switched.nodes, members: switched.members };
 }
 
 export function buildCageGeometryFromTemplate(
@@ -422,7 +682,8 @@ export function buildCageGeometryFromTemplate(
   primaryClrMm = 139.7,
   secondaryClrMm = 114.3,
   kitSpec?: LocostKitSpec,
-  escortRearLinkage: EscortRearLinkageType = '5-link-panhard'
+  escortRearLinkage: EscortRearLinkageType = '5-link-panhard',
+  escortRearSpring: EscortRearSpringType = 'coilover-4link'
 ): {
   nodes: CageNode[];
   members: CageMemberSpec[];
@@ -1786,22 +2047,22 @@ export function buildCageGeometryFromTemplate(
     // Sec 5.11–5.13 Group 4 23¼" Long-Arm 4-Link + 36½" Works Panhard Rod + Sec 6.2 Axle Brace
     // Wheel center is 310 mm above road; sill datum (z=0) is 135 mm above road -> axle centerline = 175 mm above sill
     const axleZ = roundVal(175 * s);
-    const linkLen = roundVal(620 * s); // 23.25" tube + Rose joints = 620 mm eye-to-eye to rear seat crossmember
-    const axlePickY = roundVal(W2 * 0.58);
-    const axLL = { x: axleX, y: axlePickY, z: roundVal(axleZ - 38 * s) }; // Lower lug welded under axle tube
-    const axLR = { x: axleX, y: -axlePickY, z: roundVal(axleZ - 38 * s) };
-    const axUL = { x: axleX, y: axlePickY, z: roundVal(axleZ + 89 * s) }; // Exact 5" (127 mm) vertical pin spacing
-    const axUR = { x: axleX, y: -axlePickY, z: roundVal(axleZ + 89 * s) };
-    const lkLL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ - 50 * s) }; // ~1.1 deg nose-down (level at static ride height)
-    const lkLR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ - 50 * s) };
-    const lkUL = { x: roundVal(axleX + linkLen), y: axlePickY, z: roundVal(axleZ + 77 * s) }; // Exact 5" (127 mm) box pin spacing
-    const lkUR = { x: roundVal(axleX + linkLen), y: -axlePickY, z: roundVal(axleZ + 77 * s) };
-
+    const effectiveLinkage: EscortRearLinkageType =
+      escortRearSpring === 'coilover-4link' && escortRearLinkage === 'leaf-only'
+        ? '5-link-panhard'
+        : escortRearLinkage;
+    const rearSpringItems = buildEscortRearSpringItems(
+      axleX,
+      axleZ,
+      W2,
+      unit,
+      escortRearSpring
+    );
     const rearLateralItems = buildEscortRearLinkageItems(
       axleX,
       axleZ,
       unit,
-      escortRearLinkage
+      effectiveLinkage
     );
 
     const axbL = { x: axleX, y: roundVal(W2 * 0.76), z: axleZ };
@@ -1848,14 +2109,7 @@ export function buildCageGeometryFromTemplate(
       { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear turret crossbar & diagonal node R' },
       { id: 'STL', label: 'STL', ...stl, note: 'Front McPherson strut top L (Sec 1.7)' },
       { id: 'STR', label: 'STR', ...str, note: 'Front McPherson strut top R (Sec 1.7)' },
-      { id: 'AX_LL', label: 'AX_LL', ...axLL, note: 'Atlas axle 4-link bracket lower L' },
-      { id: 'AX_LR', label: 'AX_LR', ...axLR, note: 'Atlas axle 4-link bracket lower R' },
-      { id: 'AX_UL', label: 'AX_UL', ...axUL, note: 'Atlas axle 4-link bracket upper L (5" ctr)' },
-      { id: 'AX_UR', label: 'AX_UR', ...axUR, note: 'Atlas axle 4-link bracket upper R (5" ctr)' },
-      { id: 'LK_LL', label: 'LK_LL', ...lkLL, note: '4-link floor box lower L (23¼" forward)' },
-      { id: 'LK_LR', label: 'LK_LR', ...lkLR, note: '4-link floor box lower R (23¼" forward)' },
-      { id: 'LK_UL', label: 'LK_UL', ...lkUL, note: '4-link cockpit box upper L (Sec 5.11)' },
-      { id: 'LK_UR', label: 'LK_UR', ...lkUR, note: '4-link cockpit box upper R (Sec 5.11)' },
+      ...rearSpringItems.nodes,
       ...rearLateralItems.nodes,
       { id: 'AXB_L', label: 'AXB_L', ...axbL, note: 'Axle casing spring-seat weld L' },
       { id: 'AXB_D', label: 'AXB_D', ...axbD, note: 'Underslung diff brace apex (Sec 6.2)' },
@@ -1871,9 +2125,7 @@ export function buildCageGeometryFromTemplate(
     ];
 
     const tube1InOd = roundVal(25.4 * s);
-    const tube1_125InOd = roundVal(28.58 * s); // 1⅛" × 10ga HD Lower 4-Link
     const cds12gaWall = roundVal(2.64 * s);
-    const cds10gaWall = roundVal(3.25 * s);
     const axleTubeOd = roundVal(31.75 * s); // 1¼" × 14ga Sec 6.2
     const axleTubeWall = roundVal(2.03 * s);
     const sgSqOd = roundVal(28.58 * s); // 1⅛" Sq Tube Sec 10.2
@@ -2117,69 +2369,7 @@ export function buildCageGeometryFromTemplate(
         copeStart: false,
         copeEnd: false,
       },
-      {
-        id: 'es16',
-        code: 'L1',
-        name: '4-Link Radius Arm Upper L (23¼" / 1"×10ga CDS — 1/2" Rose)',
-        role: 'suspension',
-        kind: 'straight',
-        nodeIds: ['LK_UL', 'AX_UL'],
-        outerDiameter: tube1InOd,
-        wallThickness: cds10gaWall,
-        materialId: 'cds-e355',
-        clr: roundVal(tube1InOd * 3),
-        stepOrder: 4,
-        stepTitle: 'Stage 4: Group 4 4-Link Arms, Panhard, Axle Brace & Works Guard',
-        tackInstruction:
-          'TIG 1/2" UNF Chrome-Moly Rose inserts into 1" upper & 1⅛" lower 23¼" CDS arms; check cross-diagonals for zero axle skew (p.46) and bend 1⅛" sq guard cradles.',
-        copeStart: false,
-        copeEnd: false,
-      },
-      {
-        id: 'es17',
-        code: 'L2',
-        name: '4-Link Radius Arm Lower L (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
-        role: 'suspension',
-        kind: 'straight',
-        nodeIds: ['LK_LL', 'AX_LL'],
-        outerDiameter: tube1_125InOd,
-        wallThickness: cds10gaWall,
-        materialId: 'cds-e355',
-        clr: roundVal(tube1_125InOd * 3),
-        stepOrder: 4,
-        copeStart: false,
-        copeEnd: false,
-      },
-      {
-        id: 'es18',
-        code: 'L3',
-        name: '4-Link Radius Arm Upper R (23¼" / 1"×10ga CDS — 1/2" Rose)',
-        role: 'suspension',
-        kind: 'straight',
-        nodeIds: ['LK_UR', 'AX_UR'],
-        outerDiameter: tube1InOd,
-        wallThickness: cds10gaWall,
-        materialId: 'cds-e355',
-        clr: roundVal(tube1InOd * 3),
-        stepOrder: 4,
-        copeStart: false,
-        copeEnd: false,
-      },
-      {
-        id: 'es19',
-        code: 'L4',
-        name: '4-Link Radius Arm Lower R (23¼" / 1⅛"×10ga CDS — 1/2" Rose)',
-        role: 'suspension',
-        kind: 'straight',
-        nodeIds: ['LK_LR', 'AX_LR'],
-        outerDiameter: tube1_125InOd,
-        wallThickness: cds10gaWall,
-        materialId: 'cds-e355',
-        clr: roundVal(tube1_125InOd * 3),
-        stepOrder: 4,
-        copeStart: false,
-        copeEnd: false,
-      },
+      ...rearSpringItems.members,
       ...rearLateralItems.members,
       {
         id: 'es21',
@@ -3806,8 +3996,10 @@ export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
     dimensions: dims,
     nodes: built.nodes,
     members: built.members,
+    escortRearSpring: 'coilover-4link',
     escortRearLinkage: '5-link-panhard',
     escortFrontLocate: 'compression-strut',
     escortEnginePreset: 'gm-ls-60-t5',
+    escortGearboxOption: 'matched-default',
   };
 }

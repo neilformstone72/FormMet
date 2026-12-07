@@ -17,6 +17,7 @@ import {
   Printer,
   RotateCcw,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import {
   CAGE_STICK_PRESETS,
@@ -35,9 +36,18 @@ import {
   CageRuleStandard,
   CageTemplateId,
   ComputedCageMember,
+  EscortBrakeSystemType,
+  EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustMufflerType,
+  EscortExhaustPlacementType,
+  EscortExhaustRouteType,
   EscortFrontLocateType,
+  EscortGearboxType,
+  EscortPedalBoxType,
+  EscortPropshaftSpecType,
   EscortRearLinkageType,
+  EscortRearSpringType,
   JointProfileInput,
   LocostAxleType,
   LocostEnginePreset,
@@ -46,11 +56,31 @@ import {
   LocostScreenStyle,
   LocostSheetPanelSpec,
   SheetBendInput,
+  SuggestedSolutionAction,
   TubeBendInput,
   TubeToolingProfile,
   UnitSystem,
 } from '../types/engineering';
 import { buildStepIsometricSvgString } from '../utils/cageStepDiagram';
+import {
+  ESCORT_BRAKE_SYSTEM_OPTIONS,
+  ESCORT_PEDAL_BOX_OPTIONS,
+} from '../utils/escortCockpit3d';
+import {
+  ESCORT_ENGINE_PRESET_OPTIONS,
+  ESCORT_GEARBOX_OPTIONS,
+  resolveEscortGearboxType,
+} from '../utils/escortEngineMockups3d';
+import {
+  ESCORT_EXHAUST_MUFFLER_OPTIONS,
+  ESCORT_EXHAUST_PLACEMENT_OPTIONS,
+  ESCORT_EXHAUST_ROUTE_OPTIONS,
+} from '../utils/escortExhaust3d';
+import {
+  calculateEscortPropshaftAnalysis,
+  ESCORT_DRIVELINE_ANGLE_OPTIONS,
+  ESCORT_PROPSHAFT_SPEC_OPTIONS,
+} from '../utils/escortPropshaft3d';
 import {
   buildCageGeometryFromTemplate,
   CAGE_TEMPLATE_LIST,
@@ -69,7 +99,7 @@ import {
   createDefaultPrimarySpec,
   createDefaultSecondarySpec,
   createDefaultSpecMiataDimensions,
-  switchEscortRearLinkage,
+  switchEscortRearSetup,
 } from '../utils/cageTemplates';
 import {
   exportCageCAD,
@@ -210,6 +240,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     const defaultSClr = isFiaTemplate
       ? 120
       : 114.3;
+    const escortRearSpring: EscortRearSpringType =
+      input.escortRearSpring ?? 'coilover-4link';
     const escortLinkage: EscortRearLinkageType =
       input.escortRearLinkage ?? '5-link-panhard';
     const built = buildCageGeometryFromTemplate(
@@ -221,12 +253,29 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       pProf?.clrMm ?? defaultPClr,
       sProf?.clrMm ?? defaultSClr,
       nextKit,
-      escortLinkage
+      escortLinkage,
+      escortRearSpring
     );
     const escortFrontLocate: EscortFrontLocateType =
       input.escortFrontLocate ?? 'compression-strut';
     const escortEnginePreset: EscortEnginePreset =
       input.escortEnginePreset ?? 'gm-ls-60-t5';
+    const escortGearboxOption: EscortGearboxType =
+      input.escortGearboxOption ?? 'matched-default';
+    const escortPedalBox: EscortPedalBoxType =
+      input.escortPedalBox ?? 'floor-bias';
+    const escortBrakeSystem: EscortBrakeSystemType =
+      input.escortBrakeSystem ?? 'twin-bias-cylinders';
+    const escortExhaustRoute: EscortExhaustRouteType =
+      input.escortExhaustRoute ?? 'over-axle-lh';
+    const escortExhaustMuffler: EscortExhaustMufflerType =
+      input.escortExhaustMuffler ?? 'resonator-plus-rear';
+    const escortExhaustPlacement: EscortExhaustPlacementType =
+      input.escortExhaustPlacement ?? 'boot-recess-lh';
+    const escortPropshaftSpec: EscortPropshaftSpecType =
+      input.escortPropshaftSpec ?? 'one-piece-hd-steel';
+    const escortDrivelineAngle: EscortDrivelineAngleType =
+      input.escortDrivelineAngle ?? 'matched-parallel';
     onChange({
       ...input,
       templateId,
@@ -238,27 +287,66 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       nodes: built.nodes,
       members: built.members,
       kitSpec: built.kitSpec,
+      escortRearSpring:
+        templateId === 'escort-gr4' ? escortRearSpring : input.escortRearSpring,
       escortRearLinkage: templateId === 'escort-gr4' ? escortLinkage : input.escortRearLinkage,
       escortFrontLocate: templateId === 'escort-gr4' ? escortFrontLocate : input.escortFrontLocate,
       escortEnginePreset: templateId === 'escort-gr4' ? escortEnginePreset : input.escortEnginePreset,
+      escortGearboxOption:
+        templateId === 'escort-gr4' ? escortGearboxOption : input.escortGearboxOption,
+      escortPedalBox: templateId === 'escort-gr4' ? escortPedalBox : input.escortPedalBox,
+      escortBrakeSystem: templateId === 'escort-gr4' ? escortBrakeSystem : input.escortBrakeSystem,
+      escortExhaustRoute: templateId === 'escort-gr4' ? escortExhaustRoute : input.escortExhaustRoute,
+      escortExhaustMuffler:
+        templateId === 'escort-gr4' ? escortExhaustMuffler : input.escortExhaustMuffler,
+      escortExhaustPlacement:
+        templateId === 'escort-gr4' ? escortExhaustPlacement : input.escortExhaustPlacement,
+      escortPropshaftSpec:
+        templateId === 'escort-gr4' ? escortPropshaftSpec : input.escortPropshaftSpec,
+      escortDrivelineAngle:
+        templateId === 'escort-gr4' ? escortDrivelineAngle : input.escortDrivelineAngle,
     });
     setActiveStep(null);
     setSelectedWeldJointId(null);
   };
 
+  const handleEscortRearSpringChange = (nextSpring: EscortRearSpringType) => {
+    const current = input.escortRearSpring ?? 'coilover-4link';
+    if (current === nextSpring && input.templateId === 'escort-gr4') return;
+    const currentLinkage = input.escortRearLinkage ?? '5-link-panhard';
+    const swapped = switchEscortRearSetup(
+      input.nodes,
+      input.members,
+      nextSpring,
+      currentLinkage,
+      unit,
+      input.dimensions
+    );
+    onChange({
+      ...input,
+      escortRearSpring: swapped.escortRearSpring,
+      escortRearLinkage: swapped.escortRearLinkage,
+      nodes: swapped.nodes,
+      members: swapped.members,
+    });
+  };
+
   const handleEscortLinkageChange = (nextLinkage: EscortRearLinkageType) => {
     const current = input.escortRearLinkage ?? '5-link-panhard';
     if (current === nextLinkage && input.templateId === 'escort-gr4') return;
-    const swapped = switchEscortRearLinkage(
+    const currentSpring = input.escortRearSpring ?? 'coilover-4link';
+    const swapped = switchEscortRearSetup(
       input.nodes,
       input.members,
+      currentSpring,
       nextLinkage,
       unit,
       input.dimensions
     );
     onChange({
       ...input,
-      escortRearLinkage: nextLinkage,
+      escortRearSpring: swapped.escortRearSpring,
+      escortRearLinkage: swapped.escortRearLinkage,
       nodes: swapped.nodes,
       members: swapped.members,
     });
@@ -279,6 +367,78 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     onChange({
       ...input,
       escortEnginePreset: nextPreset,
+    });
+  };
+
+  const handleEscortGearboxChange = (nextGearbox: EscortGearboxType) => {
+    const current = input.escortGearboxOption ?? 'matched-default';
+    if (current === nextGearbox && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortGearboxOption: nextGearbox,
+    });
+  };
+
+  const handleEscortPedalBoxChange = (nextPedalBox: EscortPedalBoxType) => {
+    const current = input.escortPedalBox ?? 'floor-bias';
+    if (current === nextPedalBox && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortPedalBox: nextPedalBox,
+    });
+  };
+
+  const handleEscortBrakeSystemChange = (nextBrakeSystem: EscortBrakeSystemType) => {
+    const current = input.escortBrakeSystem ?? 'twin-bias-cylinders';
+    if (current === nextBrakeSystem && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortBrakeSystem: nextBrakeSystem,
+    });
+  };
+
+  const handleEscortExhaustRouteChange = (nextRoute: EscortExhaustRouteType) => {
+    const current = input.escortExhaustRoute ?? 'over-axle-lh';
+    if (current === nextRoute && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortExhaustRoute: nextRoute,
+    });
+  };
+
+  const handleEscortExhaustMufflerChange = (nextMuffler: EscortExhaustMufflerType) => {
+    const current = input.escortExhaustMuffler ?? 'resonator-plus-rear';
+    if (current === nextMuffler && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortExhaustMuffler: nextMuffler,
+    });
+  };
+
+  const handleEscortExhaustPlacementChange = (nextPlacement: EscortExhaustPlacementType) => {
+    const current = input.escortExhaustPlacement ?? 'boot-recess-lh';
+    if (current === nextPlacement && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortExhaustPlacement: nextPlacement,
+    });
+  };
+
+  const handleEscortPropshaftSpecChange = (nextSpec: EscortPropshaftSpecType) => {
+    const current = input.escortPropshaftSpec ?? 'one-piece-hd-steel';
+    if (current === nextSpec && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortPropshaftSpec: nextSpec,
+    });
+  };
+
+  const handleEscortDrivelineAngleChange = (nextAngle: EscortDrivelineAngleType) => {
+    const current = input.escortDrivelineAngle ?? 'matched-parallel';
+    if (current === nextAngle && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortDrivelineAngle: nextAngle,
     });
   };
 
@@ -413,6 +573,471 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       secondarySpec: nextSecondary,
       members: updatedMembers,
     });
+  };
+
+  const applySolutionPatchToInput = (
+    base: CageAssemblyInput,
+    action: SuggestedSolutionAction
+  ): CageAssemblyInput => {
+    const p = action.patch;
+    if (!p) return base;
+
+    const s = unit === 'in' ? 1 / 25.4 : 1;
+    const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
+    const rv = (v: number) => Number(v.toFixed(dec));
+    const allProfiles = [...toolingProfiles, ...DEFAULT_TOOLING_PROFILES];
+
+    let next: CageAssemblyInput = {
+      ...base,
+      dimensions: { ...base.dimensions },
+      primarySpec: { ...base.primarySpec },
+      secondarySpec: { ...base.secondarySpec },
+      nodes: base.nodes.map((n) => ({ ...n })),
+      members: base.members.map((m) => ({ ...m, nodeIds: [...m.nodeIds] })),
+    };
+
+    if (p.ruleStandard !== undefined) next.ruleStandard = p.ruleStandard;
+    if (p.escortRearSpring !== undefined || p.escortRearLinkage !== undefined) {
+      const switched = switchEscortRearSetup(
+        next.nodes,
+        next.members,
+        p.escortRearSpring ?? next.escortRearSpring ?? 'coilover-4link',
+        p.escortRearLinkage ?? next.escortRearLinkage ?? '5-link-panhard',
+        unit,
+        next.dimensions
+      );
+      next.nodes = switched.nodes;
+      next.members = switched.members;
+      next.escortRearSpring = switched.escortRearSpring;
+      next.escortRearLinkage = switched.escortRearLinkage;
+    }
+    if (p.escortEnginePreset !== undefined) next.escortEnginePreset = p.escortEnginePreset;
+    if (p.escortGearboxOption !== undefined) next.escortGearboxOption = p.escortGearboxOption;
+    if (p.escortPedalBox !== undefined) next.escortPedalBox = p.escortPedalBox;
+    if (p.escortBrakeSystem !== undefined) next.escortBrakeSystem = p.escortBrakeSystem;
+    if (p.escortExhaustRoute !== undefined) next.escortExhaustRoute = p.escortExhaustRoute;
+    if (p.escortExhaustMuffler !== undefined) next.escortExhaustMuffler = p.escortExhaustMuffler;
+    if (p.escortExhaustPlacement !== undefined)
+      next.escortExhaustPlacement = p.escortExhaustPlacement;
+    if (p.escortPropshaftSpec !== undefined) next.escortPropshaftSpec = p.escortPropshaftSpec;
+    if (p.escortDrivelineAngle !== undefined) next.escortDrivelineAngle = p.escortDrivelineAngle;
+
+    if (p.increaseStockStickLengthToMm !== undefined) {
+      next.stockStickLength = Number((p.increaseStockStickLengthToMm * s).toFixed(unit === 'in' ? 1 : 0));
+    }
+
+    if (p.setWeldGapMm !== undefined) {
+      next.weldGap = Number((p.setWeldGapMm * s).toFixed(unit === 'in' ? 3 : 2));
+    }
+
+    if (p.enableCopeMember) {
+      const { memberId, end } = p.enableCopeMember;
+      next.members = next.members.map((m) =>
+        m.id === memberId
+          ? { ...m, ...(end === 'start' ? { copeStart: true } : { copeEnd: true }) }
+          : m
+      );
+    }
+
+    if (p.matchBranchOdToHostMm) {
+      const { memberId, targetOdMm } = p.matchBranchOdToHostMm;
+      const targetOd = rv(targetOdMm * s);
+      next.members = next.members.map((m) =>
+        m.id === memberId
+          ? {
+              ...m,
+              outerDiameter: targetOd,
+              clr: Math.max(m.clr, rv(targetOd * 3.2)),
+            }
+          : m
+      );
+    }
+
+    if (p.upgradePrimaryMaterialToCds) {
+      next.primarySpec = { ...next.primarySpec, materialId: 'cds-e355' };
+      next.secondarySpec = { ...next.secondarySpec, materialId: 'cds-e355' };
+      next.members = next.members.map((m) =>
+        m.role === 'suspension' || m.role === 'chassis-rail'
+          ? m
+          : { ...m, materialId: 'cds-e355' }
+      );
+    }
+
+    if (p.upgradePrimaryToMinSpec) {
+      const prevOd = next.primarySpec.outerDiameter;
+      const prevWall = next.primarySpec.wallThickness;
+      const newOd = rv(Math.max(toMm(prevOd), p.upgradePrimaryToMinSpec.minOdMm) * s);
+      const newWall = rv(Math.max(toMm(prevWall), p.upgradePrimaryToMinSpec.minWallMm) * s);
+      const matchingProf = allProfiles.find(
+        (prof) => Math.abs(prof.clrMm - toMm(newOd) * 3.25) < 40
+      );
+      const nextClr = matchingProf
+        ? rv(Math.max(matchingProf.clrMm * s, newOd * 3.1))
+        : rv(newOd * 3.25);
+      next.primarySpec = {
+        ...next.primarySpec,
+        outerDiameter: newOd,
+        wallThickness: newWall,
+        toolingProfileId: matchingProf?.id ?? next.primarySpec.toolingProfileId,
+      };
+      next.members = next.members.map((m) => {
+        if (m.shape === 'square' || m.role === 'suspension' || m.role === 'chassis-rail') return m;
+        const isPrimary =
+          m.role === 'hoop' ||
+          m.role === 'pillar' ||
+          (Math.abs(m.outerDiameter - prevOd) < 0.05 && Math.abs(m.wallThickness - prevWall) < 0.05);
+        if (!isPrimary) return m;
+        return {
+          ...m,
+          outerDiameter: newOd,
+          wallThickness: newWall,
+          clr: m.kind === 'bent' ? Math.max(m.clr, nextClr) : m.clr,
+          toolingProfileId: matchingProf?.id ?? m.toolingProfileId,
+        };
+      });
+    }
+
+    if (p.upgradeSecondaryToFia) {
+      const prevOd = next.secondarySpec.outerDiameter;
+      const prevWall = next.secondarySpec.wallThickness;
+      const fiaSec = createDefaultFiaSecondarySpec(unit);
+      const newOd = rv(Math.max(toMm(prevOd), toMm(fiaSec.outerDiameter)) * s);
+      const newWall = rv(Math.max(toMm(prevWall), toMm(fiaSec.wallThickness)) * s);
+      next.secondarySpec = {
+        ...next.secondarySpec,
+        outerDiameter: newOd,
+        wallThickness: newWall,
+        toolingProfileId: fiaSec.toolingProfileId ?? next.secondarySpec.toolingProfileId,
+      };
+      next.members = next.members.map((m) => {
+        if (
+          m.shape === 'square' ||
+          m.role === 'suspension' ||
+          m.role === 'chassis-rail' ||
+          m.role === 'hoop' ||
+          m.role === 'pillar'
+        ) {
+          return m;
+        }
+        return {
+          ...m,
+          outerDiameter: newOd,
+          wallThickness: newWall,
+        };
+      });
+    }
+
+    if (p.fixBendClr3D) {
+      next.members = next.members.map((m) => {
+        if (m.kind !== 'bent') return m;
+        const minClr = rv(m.outerDiameter * 3.25);
+        return m.clr < minClr ? { ...m, clr: minClr } : m;
+      });
+    }
+
+    if (p.addMissingCageBracing) {
+      const nodeSet = new Set(next.nodes.map((n) => n.id));
+      const sec = next.secondarySpec;
+      const sClr = rv(sec.outerDiameter * 3.2);
+      const nextStep = Math.max(2, ...next.members.map((m) => m.stepOrder));
+      const addBracingKind = p.addMissingCageBracing;
+
+      const hasDiag = next.members.some(
+        (m) => m.name.toLowerCase().includes('diagonal') || m.role === 'brace'
+      );
+      const hasDoor = next.members.some((m) => m.role === 'door-bar');
+      const hasHarness = next.members.some((m) => m.role === 'harness');
+      const hasRoof = next.members.some(
+        (m) =>
+          m.name.toLowerCase().includes('roof') ||
+          m.name.toLowerCase().includes('halo') ||
+          m.name.toLowerCase().includes('header')
+      );
+
+      if ((addBracingKind === 'diagonal' || addBracingKind === 'fia-bracing') && !hasDiag) {
+        const pair =
+          nodeSet.has('TML') && nodeSet.has('MR')
+            ? ['TML', 'MR']
+            : nodeSet.has('TMR') && nodeSet.has('ML')
+              ? ['TMR', 'ML']
+              : null;
+        if (pair) {
+          next.members.push({
+            id: `auto-diag-${Date.now()}`,
+            code: `M${next.members.length + 1}`,
+            name: 'Main Hoop Diagonal Brace',
+            role: 'brace',
+            kind: 'straight',
+            nodeIds: pair,
+            outerDiameter: sec.outerDiameter,
+            wallThickness: sec.wallThickness,
+            materialId: sec.materialId,
+            clr: sClr,
+            stepOrder: nextStep,
+            copeStart: true,
+            copeEnd: true,
+          });
+        }
+      }
+
+      if (addBracingKind === 'fia-bracing' && !hasRoof) {
+        const roofPair =
+          nodeSet.has('FTL') && nodeSet.has('TMR')
+            ? ['FTL', 'TMR']
+            : nodeSet.has('FTR') && nodeSet.has('TML')
+              ? ['FTR', 'TML']
+              : null;
+        if (roofPair) {
+          next.members.push({
+            id: `auto-roof-${Date.now()}`,
+            code: `M${next.members.length + 1}`,
+            name: 'Roof Diagonal Reinforcement',
+            role: 'brace',
+            kind: 'straight',
+            nodeIds: roofPair,
+            outerDiameter: sec.outerDiameter,
+            wallThickness: sec.wallThickness,
+            materialId: sec.materialId,
+            clr: sClr,
+            stepOrder: nextStep,
+            copeStart: true,
+            copeEnd: true,
+          });
+        }
+      }
+
+      if ((addBracingKind === 'door-bars' || addBracingKind === 'fia-bracing') && !hasDoor) {
+        const leftPair =
+          nodeSet.has('HML') && nodeSet.has('FL')
+            ? ['HML', 'FL']
+            : nodeSet.has('ML') && nodeSet.has('FL')
+              ? ['ML', 'FL']
+              : null;
+        const rightPair =
+          nodeSet.has('HMR') && nodeSet.has('FR')
+            ? ['HMR', 'FR']
+            : nodeSet.has('MR') && nodeSet.has('FR')
+              ? ['MR', 'FR']
+              : null;
+        if (leftPair && rightPair) {
+          next.members.push(
+            {
+              id: `auto-doorL-${Date.now()}`,
+              code: `M${next.members.length + 1}`,
+              name: 'Door Bar (Left)',
+              role: 'door-bar',
+              kind: 'straight',
+              nodeIds: leftPair,
+              outerDiameter: sec.outerDiameter,
+              wallThickness: sec.wallThickness,
+              materialId: sec.materialId,
+              clr: sClr,
+              stepOrder: nextStep,
+              copeStart: true,
+              copeEnd: true,
+            },
+            {
+              id: `auto-doorR-${Date.now() + 1}`,
+              code: `M${next.members.length + 2}`,
+              name: 'Door Bar (Right)',
+              role: 'door-bar',
+              kind: 'straight',
+              nodeIds: rightPair,
+              outerDiameter: sec.outerDiameter,
+              wallThickness: sec.wallThickness,
+              materialId: sec.materialId,
+              clr: sClr,
+              stepOrder: nextStep,
+              copeStart: true,
+              copeEnd: true,
+            }
+          );
+        }
+      }
+
+      if (addBracingKind === 'harness' && !hasHarness) {
+        if (!nodeSet.has('HML') && nodeSet.has('ML') && nodeSet.has('TML')) {
+          const mlN = next.nodes.find((n) => n.id === 'ML')!;
+          const tmlN = next.nodes.find((n) => n.id === 'TML')!;
+          const frac = Math.min(0.75, Math.max(0.25, next.dimensions.harnessHeight / Math.max(1, next.dimensions.height)));
+          next.nodes.push({
+            id: 'HML',
+            label: 'HML',
+            x: rv(mlN.x + (tmlN.x - mlN.x) * frac),
+            y: rv(mlN.y + (tmlN.y - mlN.y) * frac),
+            z: rv(mlN.z + (tmlN.z - mlN.z) * frac),
+          });
+          nodeSet.add('HML');
+        }
+        if (!nodeSet.has('HMR') && nodeSet.has('MR') && nodeSet.has('TMR')) {
+          const mrN = next.nodes.find((n) => n.id === 'MR')!;
+          const tmrN = next.nodes.find((n) => n.id === 'TMR')!;
+          const frac = Math.min(0.75, Math.max(0.25, next.dimensions.harnessHeight / Math.max(1, next.dimensions.height)));
+          next.nodes.push({
+            id: 'HMR',
+            label: 'HMR',
+            x: rv(mrN.x + (tmrN.x - mrN.x) * frac),
+            y: rv(mrN.y + (tmrN.y - mrN.y) * frac),
+            z: rv(mrN.z + (tmrN.z - mrN.z) * frac),
+          });
+          nodeSet.add('HMR');
+        }
+        if (nodeSet.has('HML') && nodeSet.has('HMR')) {
+          next.members.push({
+            id: `auto-harness-${Date.now()}`,
+            code: `M${next.members.length + 1}`,
+            name: 'Shoulder Harness Crossbar',
+            role: 'harness',
+            kind: 'straight',
+            nodeIds: ['HML', 'HMR'],
+            outerDiameter: sec.outerDiameter,
+            wallThickness: sec.wallThickness,
+            materialId: sec.materialId,
+            clr: sClr,
+            stepOrder: nextStep,
+            copeStart: true,
+            copeEnd: true,
+          });
+        }
+      }
+
+      if (addBracingKind === 'fia-bracing') {
+        const rearStruts = next.members.filter((m) => m.role === 'rear-strut');
+        const nodeMap = new Map(next.nodes.map((n) => [n.id, n]));
+        for (const rs of rearStruts) {
+          const p0 = nodeMap.get(rs.nodeIds[0]);
+          const p1 = nodeMap.get(rs.nodeIds[rs.nodeIds.length - 1]);
+          if (p0 && p1) {
+            const dz = Math.abs(p1.z - p0.z);
+            const horiz = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+            const angDeg = (Math.atan2(horiz, Math.max(1e-3, dz)) * 180) / Math.PI;
+            if (angDeg < 30 && dz > 0) {
+              const targetHoriz = dz * Math.tan((32 * Math.PI) / 180);
+              const lowerNode = p1.z < p0.z ? p1 : p0;
+              const upperNode = p1.z < p0.z ? p0 : p1;
+              const dy = lowerNode.y - upperNode.y;
+              const reqDx = Math.sqrt(Math.max(0, targetHoriz * targetHoriz - dy * dy));
+              lowerNode.x = rv(upperNode.x - reqDx);
+            }
+          }
+        }
+      }
+    }
+
+    if (p.tuckEnvelopeNodes) {
+      const { zone, deltaMm } = p.tuckEnvelopeNodes;
+      const d = deltaMm * s;
+      if (zone === 'roof') {
+        const roofIds = new Set<string>(['TML', 'TMR', 'FTL', 'FTR', 'RGL', 'RGR']);
+        const topThresh = next.dimensions.height * 0.88;
+        next.nodes = next.nodes.map((n) =>
+          roofIds.has(n.id) || n.z >= topThresh ? { ...n, z: rv(Math.max(0, n.z - d)) } : n
+        );
+      } else if (zone === 'door') {
+        const doorNodeIds = new Set<string>();
+        const sharedWithHoop = new Set<string>();
+        for (const m of next.members) {
+          if (m.role === 'door-bar') {
+            for (const nid of m.nodeIds) doorNodeIds.add(nid);
+          } else if (m.role === 'hoop' || m.role === 'pillar') {
+            for (const nid of m.nodeIds) sharedWithHoop.add(nid);
+          }
+        }
+        const exclusiveDoorIds = new Set(
+          [...doorNodeIds].filter((nid) => !sharedWithHoop.has(nid))
+        );
+        const targetIds = exclusiveDoorIds.size > 0 ? exclusiveDoorIds : doorNodeIds;
+        next.nodes = next.nodes.map((n) => {
+          if (!targetIds.has(n.id) || Math.abs(n.y) < 1e-3) return n;
+          const sign = n.y >= 0 ? 1 : -1;
+          return { ...n, y: rv(sign * Math.max(0, Math.abs(n.y) - d)) };
+        });
+      } else if (zone === 'rear') {
+        const rearIds = new Set<string>(['RL', 'RR', 'RLD', 'RRD']);
+        next.nodes = next.nodes.map((n) => {
+          if (!rearIds.has(n.id) || Math.abs(n.y) < 1e-3) return n;
+          const sign = n.y >= 0 ? 1 : -1;
+          return { ...n, y: rv(sign * Math.max(0, Math.abs(n.y) - d)) };
+        });
+      }
+    }
+
+    if (p.raiseStrutBraceMm) {
+      const sb1Member = next.members.find((m) => m.code === 'SB1');
+      const sb1Ids = new Set(sb1Member ? sb1Member.nodeIds : ['STL', 'STR']);
+      const delta = p.raiseStrutBraceMm * s;
+      const maxZ = 625 * s;
+      next.nodes = next.nodes.map((n) =>
+        sb1Ids.has(n.id) ? { ...n, z: rv(Math.min(maxZ, n.z + delta)) } : n
+      );
+    }
+
+    if (p.dimensionsMmPatch) {
+      const dm = p.dimensionsMmPatch;
+      const nextDims: CageDimensions = {
+        ...next.dimensions,
+        ...(dm.width !== undefined ? { width: rv(dm.width * s) } : {}),
+        ...(dm.roofWidth !== undefined ? { roofWidth: rv(dm.roofWidth * s) } : {}),
+        ...(dm.height !== undefined ? { height: rv(dm.height * s) } : {}),
+        ...(dm.cabinLength !== undefined ? { cabinLength: rv(dm.cabinLength * s) } : {}),
+        ...(dm.frontLength !== undefined ? { frontLength: rv(dm.frontLength * s) } : {}),
+        ...(dm.rearLength !== undefined ? { rearLength: rv(dm.rearLength * s) } : {}),
+        ...(dm.harnessHeight !== undefined ? { harnessHeight: rv(dm.harnessHeight * s) } : {}),
+        ...(dm.windshieldRakeDeg !== undefined ? { windshieldRakeDeg: dm.windshieldRakeDeg } : {}),
+      };
+      const isFiaTemplate =
+        next.templateId === 'fia-6pt' ||
+        next.templateId === 'escort-gr4' ||
+        next.templateId === 'peugeot-205-pts';
+      const pProf = allProfiles.find((prof) => prof.id === next.primarySpec.toolingProfileId);
+      const sProf = allProfiles.find((prof) => prof.id === next.secondarySpec.toolingProfileId);
+      const rebuilt = buildCageGeometryFromTemplate(
+        next.templateId,
+        nextDims,
+        next.primarySpec,
+        next.secondarySpec,
+        unit,
+        pProf?.clrMm ?? (isFiaTemplate ? 135 : 139.7),
+        sProf?.clrMm ?? (isFiaTemplate ? 120 : 114.3),
+        next.kitSpec,
+        next.escortRearLinkage,
+        next.escortRearSpring ?? 'coilover-4link'
+      );
+      next = {
+        ...next,
+        dimensions: nextDims,
+        nodes: rebuilt.nodes,
+        members: rebuilt.members,
+      };
+    }
+
+    return next;
+  };
+
+  const handleApplySuggestedSolution = (
+    action: SuggestedSolutionAction,
+    contextDualJoint?: JointProfileInput
+  ) => {
+    if (action.openInJointNotcher && contextDualJoint) {
+      onSendToJointNotcher({
+        ...contextDualJoint,
+        cutMode: 'weld-prep',
+        weldBevelDeg: 35,
+      });
+      return;
+    }
+    const updated = applySolutionPatchToInput(input, action);
+    onChange(updated);
+  };
+
+  const handleApplyAllSuggestedSolutions = (actions: SuggestedSolutionAction[]) => {
+    let draft = input;
+    for (const act of actions) {
+      if (act.patch) {
+        draft = applySolutionPatchToInput(draft, act);
+      }
+    }
+    onChange(draft);
   };
 
   const updateKitSpec = (patch: Partial<LocostKitSpec>, rebuildChassis = false) => {
@@ -767,18 +1392,68 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               <div className="pt-1 space-y-2.5">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-                    <span>Rear Axle Lateral Linkage</span>
+                    <span>Rear Suspension Springing</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortRearSpring ?? 'coilover-4link') === 'slipper-leaf'
+                        ? 'Sec 5.5 + TR1/2'
+                        : (input.escortRearSpring ?? 'coilover-4link') === 'standard-leaf'
+                          ? 'Mk1/2 Leaf'
+                          : 'Sec 5.4 / 5.11'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {(
+                      [
+                        { id: 'coilover-4link', label: '4-Link Coil' },
+                        { id: 'slipper-leaf', label: 'Slipper Leaf' },
+                        { id: 'standard-leaf', label: 'Std Leaf' },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        (input.escortRearSpring ?? 'coilover-4link') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortRearSpringChange(opt.id)}
+                          className={`px-1.5 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Rear Axle Lateral Locator</span>
                     <span className="font-mono text-[10px] text-slate-500">
                       {(input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts'
                         ? 'Sec 5.12'
-                        : 'Sec 5.13'}
+                        : (input.escortRearLinkage ?? '5-link-panhard') === 'leaf-only'
+                          ? 'Leaf Springs'
+                          : 'Sec 5.13'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                  <div
+                    className={`grid gap-1 bg-slate-100 p-0.5 rounded border border-slate-200 ${
+                      (input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
+                        ? 'grid-cols-3'
+                        : 'grid-cols-2'
+                    }`}
+                  >
                     {(
                       [
-                        { id: '5-link-panhard', label: '5-Link Panhard' },
-                        { id: '6-link-watts', label: '6-Link Watts' },
+                        { id: '5-link-panhard', label: 'Panhard' },
+                        { id: '6-link-watts', label: 'Watts Link' },
+                        ...((input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
+                          ? ([{ id: 'leaf-only', label: 'Leaf Only' }] as const)
+                          : []),
                       ] as const
                     ).map((opt) => {
                       const active =
@@ -837,39 +1512,460 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
                     <span>Engine &amp; Gearbox Bay Mockup</span>
                     <span className="font-mono text-[10px] text-slate-500">
-                      {(input.escortEnginePreset ?? 'none') === 'gm-ls-60-t5'
-                        ? 'Fitment Study'
-                        : 'Empty Bay'}
+                      {(input.escortEnginePreset ?? 'none') === 'none'
+                        ? 'Empty Bay'
+                        : ESCORT_ENGINE_PRESET_OPTIONS.find(
+                            (o) => o.id === (input.escortEnginePreset ?? 'none')
+                          )?.shortLabel ?? 'Fitment Study'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
-                    {(
-                      [
-                        { id: 'none', label: 'Chassis Only' },
-                        { id: 'gm-ls-60-t5', label: '6.0L LS + T5 5-Spd' },
-                      ] as const
-                    ).map((opt) => {
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded border border-slate-200">
+                    {ESCORT_ENGINE_PRESET_OPTIONS.map((opt) => {
                       const active = (input.escortEnginePreset ?? 'none') === opt.id;
+                      const isNone = opt.id === 'none';
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => handleEscortEngineChange(opt.id)}
-                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                          title={`${opt.label} — ${opt.bellhousing} / ${opt.gearbox}`}
+                          className={`${isNone ? 'col-span-2 ' : ''}px-2 py-1 text-[11px] font-semibold rounded cursor-pointer truncate text-left transition-colors ${
                             active
                               ? 'bg-red-600 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
                           }`}
                         >
-                          {opt.label}
+                          {opt.shortLabel}
                         </button>
                       );
                     })}
                   </div>
+                  {(() => {
+                    const activeInfo =
+                      ESCORT_ENGINE_PRESET_OPTIONS.find(
+                        (o) => o.id === (input.escortEnginePreset ?? 'none')
+                      ) ?? ESCORT_ENGINE_PRESET_OPTIONS[0];
+                    if (activeInfo.id === 'none') return null;
+                    const gboxOptId = input.escortGearboxOption ?? 'matched-default';
+                    const resolvedGbox = resolveEscortGearboxType(activeInfo.id, gboxOptId);
+                    const gboxInfo =
+                      gboxOptId === 'matched-default'
+                        ? ESCORT_GEARBOX_OPTIONS.find((g) => {
+                            if (resolvedGbox === 'rocket') return g.id === 'type-e-rocket';
+                            if (resolvedGbox === 'type9') return g.id === 'type-9-5spd';
+                            if (resolvedGbox === 'bgh-type9') return g.id === 'bgh-type9-hd';
+                            if (resolvedGbox === 'zf-s5') return g.id === 'zf-s5-18-3';
+                            if (resolvedGbox === 'mx5-nc6') return g.id === 'mx5-nc-6spd';
+                            if (resolvedGbox === 'quaife-qbe60g') return g.id === 'quaife-qbe60g-6seq';
+                            return g.id === 'borgwarner-t5';
+                          }) ?? ESCORT_GEARBOX_OPTIONS[0]
+                        : ESCORT_GEARBOX_OPTIONS.find((g) => g.id === gboxOptId) ??
+                          ESCORT_GEARBOX_OPTIONS[0];
+
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-600 space-y-0.5">
+                          <div className="font-semibold text-slate-800">{activeInfo.label}</div>
+                          <div>
+                            <span className="text-slate-500">Bellhousing:</span>{' '}
+                            <span className="font-medium text-slate-800">{activeInfo.bellhousing}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">Active Gearbox:</span>{' '}
+                            <span className="font-medium text-slate-800">
+                              {gboxOptId === 'matched-default' ? activeInfo.gearbox : gboxInfo.label}
+                            </span>
+                          </div>
+                          <div className="text-slate-500 pt-0.5">{activeInfo.summary}</div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                            <span>Gearbox Option</span>
+                            <span className="font-mono text-[10px] text-slate-500">
+                              {gboxInfo.speeds}-Spd · {gboxInfo.torqueRating}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded border border-slate-200">
+                            {ESCORT_GEARBOX_OPTIONS.map((opt) => {
+                              const active = gboxOptId === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => handleEscortGearboxChange(opt.id)}
+                                  title={`${opt.label} (${opt.torqueRating}, ${opt.topRatioLabel}) — ${opt.summary}`}
+                                  className={`px-2 py-1 text-[10.5px] font-semibold rounded cursor-pointer truncate text-left transition-colors ${
+                                    active
+                                      ? opt.id === 'quaife-qbe60g-6seq'
+                                        ? 'bg-sky-700 text-white shadow-xs'
+                                        : 'bg-slate-900 text-white shadow-xs'
+                                      : 'text-slate-700 hover:text-slate-900 hover:bg-white/70'
+                                  }`}
+                                >
+                                  {opt.shortLabel}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="rounded border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] text-slate-600 space-y-0.5">
+                            <div className="flex items-center justify-between font-mono text-[9.5px] text-slate-500">
+                              <span>{gboxInfo.pattern}</span>
+                              <span>Top {gboxInfo.topRatioLabel}</span>
+                            </div>
+                            <div className="text-[10px] font-medium text-slate-800">
+                              Tunnel: {gboxInfo.tunnelFit}
+                            </div>
+                            <div className="text-slate-500">{gboxInfo.summary}</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Pedal Box Mounting</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortPedalBox ?? 'floor-bias') === 'bulkhead-hanging'
+                        ? 'Top-Hung'
+                        : 'Floor Cradle'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded border border-slate-200">
+                    {ESCORT_PEDAL_BOX_OPTIONS.map((opt) => {
+                      const active = (input.escortPedalBox ?? 'floor-bias') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortPedalBoxChange(opt.id)}
+                          title={opt.summary}
+                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-sky-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Brake Master &amp; Servo</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {ESCORT_BRAKE_SYSTEM_OPTIONS.find(
+                        (o) => o.id === (input.escortBrakeSystem ?? 'twin-bias-cylinders')
+                      )?.shortLabel ?? 'Twin Bias M/Cs'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded border border-slate-200">
+                    {ESCORT_BRAKE_SYSTEM_OPTIONS.map((opt) => {
+                      const active =
+                        (input.escortBrakeSystem ?? 'twin-bias-cylinders') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortBrakeSystemChange(opt.id)}
+                          title={`${opt.label} — ${opt.cylindersSpec}`}
+                          className={`px-1.5 py-1 text-[10px] font-semibold rounded cursor-pointer transition-colors truncate ${
+                            active
+                              ? 'bg-sky-700 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(() => {
+                    const pedalOpt =
+                      ESCORT_PEDAL_BOX_OPTIONS.find(
+                        (o) => o.id === (input.escortPedalBox ?? 'floor-bias')
+                      ) ?? ESCORT_PEDAL_BOX_OPTIONS[0];
+                    const brakeOpt =
+                      ESCORT_BRAKE_SYSTEM_OPTIONS.find(
+                        (o) => o.id === (input.escortBrakeSystem ?? 'twin-bias-cylinders')
+                      ) ?? ESCORT_BRAKE_SYSTEM_OPTIONS[0];
+                    return (
+                      <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-600 space-y-0.5">
+                        <div className="font-semibold text-slate-800">
+                          {pedalOpt.label} · {brakeOpt.shortLabel}
+                        </div>
+                        <div className="text-slate-700 font-mono text-[9.5px]">
+                          {brakeOpt.cylindersSpec}
+                        </div>
+                        <div className="text-slate-500 pt-0.5">{brakeOpt.summary}</div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Exhaust Pipe Routing, Resonator & Silencer Placement */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Exhaust Pipe Routing</span>
+                    <span className="font-mono text-[10px] text-amber-700">
+                      {ESCORT_EXHAUST_ROUTE_OPTIONS.find(
+                        (o) => o.id === (input.escortExhaustRoute ?? 'over-axle-lh')
+                      )?.shortLabel ?? 'Over-Axle Rear'}
+                    </span>
+                  </div>
+                  <select
+                    value={input.escortExhaustRoute ?? 'over-axle-lh'}
+                    onChange={(e) =>
+                      handleEscortExhaustRouteChange(e.target.value as EscortExhaustRouteType)
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                  >
+                    {ESCORT_EXHAUST_ROUTE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {(input.escortExhaustRoute ?? 'over-axle-lh') !== 'none' && (
+                    <>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div>
+                          <div className="text-[10px] font-medium text-slate-600 mb-1">
+                            Resonator &amp; Silencer
+                          </div>
+                          <select
+                            value={input.escortExhaustMuffler ?? 'resonator-plus-rear'}
+                            onChange={(e) =>
+                              handleEscortExhaustMufflerChange(
+                                e.target.value as EscortExhaustMufflerType
+                              )
+                            }
+                            className="w-full px-2 py-1 text-[11px] bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                          >
+                            {ESCORT_EXHAUST_MUFFLER_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-medium text-slate-600 mb-1">
+                            Silencer Placement
+                          </div>
+                          <select
+                            value={input.escortExhaustPlacement ?? 'boot-recess-lh'}
+                            onChange={(e) =>
+                              handleEscortExhaustPlacementChange(
+                                e.target.value as EscortExhaustPlacementType
+                              )
+                            }
+                            className="w-full px-2 py-1 text-[11px] bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                          >
+                            {ESCORT_EXHAUST_PLACEMENT_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                      {(() => {
+                        const rOpt =
+                          ESCORT_EXHAUST_ROUTE_OPTIONS.find(
+                            (o) => o.id === (input.escortExhaustRoute ?? 'over-axle-lh')
+                          ) ?? ESCORT_EXHAUST_ROUTE_OPTIONS[0];
+                        const mOpt =
+                          ESCORT_EXHAUST_MUFFLER_OPTIONS.find(
+                            (o) => o.id === (input.escortExhaustMuffler ?? 'resonator-plus-rear')
+                          ) ?? ESCORT_EXHAUST_MUFFLER_OPTIONS[0];
+                        const pOpt =
+                          ESCORT_EXHAUST_PLACEMENT_OPTIONS.find(
+                            (o) => o.id === (input.escortExhaustPlacement ?? 'boot-recess-lh')
+                          ) ?? ESCORT_EXHAUST_PLACEMENT_OPTIONS[0];
+                        return (
+                          <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-600 space-y-0.5">
+                            <div className="font-semibold text-slate-800">
+                              {rOpt.shortLabel} · {pOpt.shortLabel}
+                            </div>
+                            <div className="font-mono text-[9.5px] text-slate-700">
+                              {mOpt.spec}
+                            </div>
+                            <div className="text-slate-500 pt-0.5">{rOpt.summary}</div>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+                </div>
+
+                {/* Propshaft Assembly, UJ / Yoke Angles, Length & Critical Whirling Speed */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-200">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Propshaft &amp; Driveline Spec</span>
+                    <span className="font-mono text-[10px] text-emerald-700">
+                      {ESCORT_PROPSHAFT_SPEC_OPTIONS.find(
+                        (o) => o.id === (input.escortPropshaftSpec ?? 'one-piece-hd-steel')
+                      )?.shortLabel ?? '1-Pc 2.5" Steel'}
+                    </span>
+                  </div>
+                  <select
+                    value={input.escortPropshaftSpec ?? 'one-piece-hd-steel'}
+                    onChange={(e) =>
+                      handleEscortPropshaftSpecChange(e.target.value as EscortPropshaftSpecType)
+                    }
+                    className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                  >
+                    {ESCORT_PROPSHAFT_SPEC_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {(input.escortPropshaftSpec ?? 'one-piece-hd-steel') !== 'none' && (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] font-medium text-slate-600 mb-1">
+                          <span>Gearbox / Pinion UJ Alignment</span>
+                          <span className="font-mono text-slate-500">Yokes 0° In-Phase</span>
+                        </div>
+                        <select
+                          value={input.escortDrivelineAngle ?? 'matched-parallel'}
+                          onChange={(e) =>
+                            handleEscortDrivelineAngleChange(
+                              e.target.value as EscortDrivelineAngleType
+                            )
+                          }
+                          className="w-full px-2 py-1 text-[11px] bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                        >
+                          {ESCORT_DRIVELINE_ANGLE_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {(() => {
+                        const prop = calculateEscortPropshaftAnalysis({
+                          enginePreset: input.escortEnginePreset ?? 'none',
+                          gearboxOption: input.escortGearboxOption ?? 'matched-default',
+                          propshaftSpec: input.escortPropshaftSpec ?? 'one-piece-hd-steel',
+                          drivelineAngle: input.escortDrivelineAngle ?? 'matched-parallel',
+                          isWattsLinkage: (input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts',
+                        });
+                        const badgeClass =
+                          prop.status === 'clear'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : prop.status === 'tight'
+                              ? 'bg-amber-100 text-amber-800 border-amber-300'
+                              : 'bg-red-100 text-red-800 border-red-300';
+                        return (
+                          <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-2 text-[10px] text-slate-600 space-y-1.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-semibold text-slate-800 truncate">
+                                {prop.gearboxLabel}
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold uppercase ${badgeClass}`}
+                              >
+                                {prop.status === 'clear'
+                                  ? 'Balanced OK'
+                                  : prop.status === 'tight'
+                                    ? 'Check Spec'
+                                    : 'Action Req'}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-mono text-[9.5px] bg-white border border-slate-200 rounded p-1.5">
+                              <div>
+                                <span className="text-slate-400 block">UJ–UJ Length</span>
+                                <span className="text-slate-900 font-semibold">
+                                  {prop.ujToUjLengthMm} mm ({prop.ujToUjLengthIn}")
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block">Tube (Weld–Weld)</span>
+                                <span className="text-slate-900 font-semibold">
+                                  {prop.weldToWeldTubeMm} mm ({prop.spec.tubeOdMm} OD)
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block">Front / Rear UJ</span>
+                                <span className="text-slate-900 font-semibold">
+                                  {prop.frontUjDeg}° / {prop.rearUjDeg}° (Δ{prop.ujMismatchDeg}°)
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block">±80 mm Peak / Plunge</span>
+                                <span className="text-slate-900 font-semibold">
+                                  {prop.peakTravelUjDeg}° / {prop.slipYokePlungeMm} mm
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block">Critical / 80% Safe</span>
+                                <span
+                                  className={`font-semibold ${
+                                    prop.criticalSpeedMarginPct < 0
+                                      ? 'text-red-700'
+                                      : prop.criticalSpeedMarginPct < 15
+                                        ? 'text-amber-700'
+                                        : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {prop.criticalSpeedRpm.toLocaleString()} /{' '}
+                                  {prop.safeContinuousRpm.toLocaleString()} RPM
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block">Peak Shaft / Balance</span>
+                                <span className="text-slate-900 font-semibold">
+                                  {prop.maxDrivelineRpm.toLocaleString()} RPM · G6.3
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="space-y-0.5 text-[9.5px] leading-snug text-slate-600">
+                              {prop.criticalNotes.map((note, idx) => (
+                                <div key={idx}>• {note}</div>
+                              ))}
+                            </div>
+                            {prop.status !== 'clear' && prop.suggestedSolution && (
+                              <div className="pt-1.5 border-t border-slate-200 space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplySuggestedSolution(prop.suggestedSolution!)}
+                                  title={prop.suggestedSolution.description}
+                                  className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-semibold text-white cursor-pointer transition-colors ${
+                                    prop.status === 'interference'
+                                      ? 'bg-red-600 hover:bg-red-700'
+                                      : 'bg-amber-600 hover:bg-amber-700'
+                                  }`}
+                                >
+                                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Implement Suggested Solution</span>
+                                </button>
+                                <div className="text-[9.5px] text-slate-500 text-center">
+                                  {prop.suggestedSolution.label}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -1734,21 +2830,24 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                             )}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {j.jointType === 'butt-unjoined' && j.hostMemberCode && (
+                            {j.suggestedSolution && (
                               <button
                                 type="button"
                                 onClick={() =>
-                                  updateMember(
-                                    j.memberId,
-                                    j.end === 'start' ? { copeStart: true } : { copeEnd: true }
-                                  )
+                                  handleApplySuggestedSolution(j.suggestedSolution!, mem?.dualJointInput)
                                 }
-                                className="px-2 py-0.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                                title={j.suggestedSolution.description}
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold text-white rounded cursor-pointer transition-colors ${
+                                  j.severity === 'alert'
+                                    ? 'bg-red-600 hover:bg-red-700'
+                                    : 'bg-amber-600 hover:bg-amber-700'
+                                }`}
                               >
-                                Enable Cope
+                                <Wrench className="w-3 h-3 shrink-0" />
+                                <span>Implement Suggested Solution</span>
                               </button>
                             )}
-                            {mem?.dualJointInput && (
+                            {mem?.dualJointInput && !j.suggestedSolution?.openInJointNotcher && (
                               <button
                                 type="button"
                                 onClick={() => onSendToJointNotcher(mem.dualJointInput!)}
@@ -1768,13 +2867,34 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
 
           {/* Warnings */}
           {result.warnings.length > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 text-xs text-amber-900 space-y-1 no-print">
-              {result.warnings.slice(0, 3).map((w, idx) => (
-                <div key={idx} className="flex items-start gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{w}</span>
-                </div>
-              ))}
+            <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 text-xs text-amber-900 space-y-2 no-print">
+              {(
+                result.structuredWarnings ??
+                result.warnings.map((w) => ({ message: w, suggestedSolution: undefined }))
+              )
+                .slice(0, 3)
+                .map((w, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{w.message}</span>
+                    </div>
+                    {w.suggestedSolution && (
+                      <button
+                        type="button"
+                        onClick={() => handleApplySuggestedSolution(w.suggestedSolution!)}
+                        title={w.suggestedSolution.description}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded cursor-pointer shrink-0 transition-colors"
+                      >
+                        <Wrench className="w-3 h-3 shrink-0" />
+                        <span>Implement Suggested Solution</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
             </div>
           )}
 
@@ -1978,9 +3098,29 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 activeStep={activeStep}
                 kitSpec={input.kitSpec}
                 dimensions={input.dimensions}
+                escortRearSpring={input.escortRearSpring}
+                onEscortRearSpringChange={handleEscortRearSpringChange}
+                escortRearLinkage={input.escortRearLinkage}
+                onEscortRearLinkageChange={handleEscortLinkageChange}
                 escortFrontLocate={input.escortFrontLocate}
                 escortEnginePreset={input.escortEnginePreset}
                 onEscortEngineChange={handleEscortEngineChange}
+                escortGearboxOption={input.escortGearboxOption}
+                onEscortGearboxChange={handleEscortGearboxChange}
+                escortPedalBox={input.escortPedalBox}
+                onEscortPedalBoxChange={handleEscortPedalBoxChange}
+                escortBrakeSystem={input.escortBrakeSystem}
+                onEscortBrakeSystemChange={handleEscortBrakeSystemChange}
+                escortExhaustRoute={input.escortExhaustRoute}
+                onEscortExhaustRouteChange={handleEscortExhaustRouteChange}
+                escortExhaustMuffler={input.escortExhaustMuffler}
+                onEscortExhaustMufflerChange={handleEscortExhaustMufflerChange}
+                escortExhaustPlacement={input.escortExhaustPlacement}
+                escortPropshaftSpec={input.escortPropshaftSpec}
+                onEscortPropshaftSpecChange={handleEscortPropshaftSpecChange}
+                escortDrivelineAngle={input.escortDrivelineAngle}
+                onApplySuggestedSolution={handleApplySuggestedSolution}
+                onApplyAllSuggestedSolutions={handleApplyAllSuggestedSolutions}
               />
 
               {/* Selected Member Engineering Card */}
@@ -2055,18 +3195,24 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                             <span>{j.reason}</span>
                             <span className="ml-2 text-slate-600">{j.suggestedFix}</span>
                           </div>
-                          {j.jointType === 'butt-unjoined' && j.hostMemberCode && (
+                          {j.suggestedSolution && (
                             <button
                               type="button"
                               onClick={() =>
-                                updateMember(
-                                  j.memberId,
-                                  j.end === 'start' ? { copeStart: true } : { copeEnd: true }
+                                handleApplySuggestedSolution(
+                                  j.suggestedSolution!,
+                                  selectedMember.dualJointInput
                                 )
                               }
-                              className="px-2 py-1 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                              title={j.suggestedSolution.description}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-white rounded cursor-pointer transition-colors ${
+                                j.severity === 'alert'
+                                  ? 'bg-red-600 hover:bg-red-700'
+                                  : 'bg-amber-600 hover:bg-amber-700'
+                              }`}
                             >
-                              Enable Cope
+                              <Wrench className="w-3 h-3 shrink-0" />
+                              <span>Implement Suggested Solution</span>
                             </button>
                           )}
                         </div>
@@ -2717,7 +3863,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               {/* Structural Rule Audit & Center of Gravity */}
               <div className="space-y-4">
                 <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-slate-900">
                       {input.ruleStandard === 'fia-appj'
                         ? 'FIA APPENDIX J (ART. 253)'
@@ -2730,30 +3876,71 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                               : 'CUSTOM FRAME'}{' '}
                       Structural Compliance Audit
                     </h2>
-                    <span className="text-xs font-mono tabular-nums text-slate-600">
-                      {passedRulesCount}/{result.ruleChecks.length} Passed
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {result.ruleChecks.some((rc) => rc.status !== 'pass' && rc.suggestedSolution) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleApplyAllSuggestedSolutions(
+                              result.ruleChecks
+                                .filter((rc) => rc.status !== 'pass' && rc.suggestedSolution)
+                                .map((rc) => rc.suggestedSolution!)
+                            )
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded cursor-pointer"
+                          title="Apply all recommended compliance fixes"
+                        >
+                          <Wrench className="w-3 h-3 shrink-0" />
+                          <span>Implement All Solutions</span>
+                        </button>
+                      )}
+                      <span className="text-xs font-mono tabular-nums text-slate-600">
+                        {passedRulesCount}/{result.ruleChecks.length} Passed
+                      </span>
+                    </div>
                   </div>
                   <div className="divide-y divide-slate-200">
                     {result.ruleChecks.map((rc) => (
-                      <div key={rc.id} className="py-2.5 flex items-start gap-2.5">
-                        <CheckCircle2
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            rc.status === 'pass'
-                              ? 'text-emerald-600'
-                              : rc.status === 'warn'
-                                ? 'text-amber-600'
-                                : 'text-red-600'
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                            <span>{rc.label}</span>
-                            <span className="font-mono text-[11px] text-slate-500">
-                              [{rc.status.toUpperCase()}]
-                            </span>
+                      <div key={rc.id} className="py-2.5 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <CheckCircle2
+                            className={`w-4 h-4 shrink-0 mt-0.5 ${
+                              rc.status === 'pass'
+                                ? 'text-emerald-600'
+                                : rc.status === 'warn'
+                                  ? 'text-amber-600'
+                                  : 'text-red-600'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                              <span>{rc.label}</span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                [{rc.status.toUpperCase()}]
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-0.5">{rc.detail}</p>
+                            {rc.status !== 'pass' && rc.suggestedSolution && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleApplySuggestedSolution(rc.suggestedSolution!)}
+                                  title={rc.suggestedSolution.description}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-white rounded cursor-pointer transition-colors ${
+                                    rc.status === 'fail'
+                                      ? 'bg-red-600 hover:bg-red-700'
+                                      : 'bg-amber-600 hover:bg-amber-700'
+                                  }`}
+                                >
+                                  <Wrench className="w-3 h-3 shrink-0" />
+                                  <span>Implement Suggested Solution</span>
+                                </button>
+                                <span className="text-[11px] text-slate-500">
+                                  {rc.suggestedSolution.label}
+                                </span>
+                              </div>
+                            )}
                           </div>
-                          <p className="text-xs text-slate-600 mt-0.5">{rc.detail}</p>
                         </div>
                       </div>
                     ))}
@@ -3043,6 +4230,9 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               unit={unit}
               input={input}
               result={result}
+              onSwitchEscortRearSpring={
+                input.templateId === 'escort-gr4' ? handleEscortRearSpringChange : undefined
+              }
               onSwitchEscortLinkage={
                 input.templateId === 'escort-gr4' ? handleEscortLinkageChange : undefined
               }

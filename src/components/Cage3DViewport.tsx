@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   AlertTriangle,
+  Box,
   Camera,
   Car,
   CheckCircle2,
@@ -13,10 +14,13 @@ import {
   Grid,
   Info,
   Layers,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
   ShieldCheck,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -25,16 +29,40 @@ import {
   CageNode,
   CageTemplateId,
   ComputedCageMember,
+  EscortBrakeSystemType,
+  EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustMufflerType,
+  EscortExhaustPlacementType,
+  EscortExhaustRouteType,
   EscortFrontLocateType,
+  EscortGearboxType,
+  EscortPedalBoxType,
+  EscortPropshaftSpecType,
+  EscortRearLinkageType,
+  EscortRearSpringType,
   LocostKitSpec,
+  SuggestedSolutionAction,
   UnitSystem,
 } from '../types/engineering';
+import {
+  ESCORT_BRAKE_SYSTEM_OPTIONS,
+  ESCORT_PEDAL_BOX_OPTIONS,
+} from '../utils/escortCockpit3d';
 import {
   buildEscortHardware3D,
   EscortDynamicLinkRef,
   EscortHardwareController,
 } from '../utils/escortHardware3d';
+import {
+  ESCORT_ENGINE_PRESET_OPTIONS,
+  ESCORT_GEARBOX_OPTIONS,
+} from '../utils/escortEngineMockups3d';
+import {
+  ESCORT_EXHAUST_MUFFLER_OPTIONS,
+  ESCORT_EXHAUST_ROUTE_OPTIONS,
+} from '../utils/escortExhaust3d';
+import { ESCORT_PROPSHAFT_SPEC_OPTIONS } from '../utils/escortPropshaft3d';
 import { buildLocostSubAssemblies } from '../utils/locost3dBuilder';
 import {
   buildVehicleWireframe,
@@ -43,6 +71,7 @@ import {
   VEHICLE_WIREFRAME_OPTIONS,
   VehicleWireframeModel,
 } from '../utils/vehicleWireframes';
+import { buildVehicleInternalPanels3D } from '../utils/vehicleInternalPanels3d';
 
 interface Cage3DViewportProps {
   result: CageAssemblyResult;
@@ -55,13 +84,33 @@ interface Cage3DViewportProps {
   activeStep: number | null; // null = show all steps finished; number = assembly step scrubbing
   kitSpec?: LocostKitSpec;
   dimensions?: CageDimensions;
+  escortRearSpring?: EscortRearSpringType;
+  onEscortRearSpringChange?: (spring: EscortRearSpringType) => void;
+  escortRearLinkage?: EscortRearLinkageType;
+  onEscortRearLinkageChange?: (linkage: EscortRearLinkageType) => void;
   escortFrontLocate?: EscortFrontLocateType;
   escortEnginePreset?: EscortEnginePreset;
   onEscortEngineChange?: (preset: EscortEnginePreset) => void;
+  escortGearboxOption?: EscortGearboxType;
+  onEscortGearboxChange?: (gearbox: EscortGearboxType) => void;
+  escortPedalBox?: EscortPedalBoxType;
+  onEscortPedalBoxChange?: (pedalBox: EscortPedalBoxType) => void;
+  escortBrakeSystem?: EscortBrakeSystemType;
+  onEscortBrakeSystemChange?: (brakeSystem: EscortBrakeSystemType) => void;
+  escortExhaustRoute?: EscortExhaustRouteType;
+  onEscortExhaustRouteChange?: (route: EscortExhaustRouteType) => void;
+  escortExhaustMuffler?: EscortExhaustMufflerType;
+  onEscortExhaustMufflerChange?: (muffler: EscortExhaustMufflerType) => void;
+  escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortPropshaftSpec?: EscortPropshaftSpecType;
+  onEscortPropshaftSpecChange?: (spec: EscortPropshaftSpecType) => void;
+  escortDrivelineAngle?: EscortDrivelineAngleType;
+  onApplySuggestedSolution?: (action: SuggestedSolutionAction) => void;
+  onApplyAllSuggestedSolutions?: (actions: SuggestedSolutionAction[]) => void;
 }
 
 type FutureVisibility = 'ghost' | 'solid' | 'hidden';
-type CameraPreset = 'iso' | 'top' | 'side' | 'front';
+type CameraPreset = 'iso' | 'top' | 'bottom' | 'side' | 'front';
 
 // Pre-allocated math helpers outside render/animation loops (zero GC churn)
 const _vA = new THREE.Vector3();
@@ -71,6 +120,7 @@ const _vUp = new THREE.Vector3(0, 1, 0);
 const _quat = new THREE.Quaternion();
 const _camTargetPos = new THREE.Vector3();
 const _camTargetLook = new THREE.Vector3();
+const _camTargetUp = new THREE.Vector3(0, 1, 0);
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -98,9 +148,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   activeStep,
   kitSpec,
   dimensions,
+  escortRearSpring,
+  onEscortRearSpringChange,
+  escortRearLinkage,
+  onEscortRearLinkageChange,
   escortFrontLocate,
   escortEnginePreset,
   onEscortEngineChange,
+  escortGearboxOption,
+  onEscortGearboxChange,
+  escortPedalBox,
+  onEscortPedalBoxChange,
+  escortBrakeSystem,
+  onEscortBrakeSystemChange,
+  escortExhaustRoute,
+  onEscortExhaustRouteChange,
+  escortExhaustMuffler,
+  onEscortExhaustMufflerChange,
+  escortExhaustPlacement,
+  escortPropshaftSpec,
+  onEscortPropshaftSpecChange,
+  escortDrivelineAngle,
+  onApplySuggestedSolution,
+  onApplyAllSuggestedSolutions,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [explodePct, setExplodePct] = useState(0);
@@ -108,6 +178,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   const [showFloorGrid, setShowFloorGrid] = useState(true);
   const [showWeldHeatmap, setShowWeldHeatmap] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [isFullWindow, setIsFullWindow] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
   // Bodyshell wireframe & design clearance verification state
@@ -115,6 +186,12 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     getDefaultVehicleForTemplate(templateId ?? 'escort-gr4')
   );
   const [vehicleDisplayMode, setVehicleDisplayMode] = useState<'ghost' | 'wire' | 'off'>('ghost');
+  const [showInternalPanels, setShowInternalPanels] = useState(false);
+  const [internalZones, setInternalZones] = useState<{
+    engineBay: boolean;
+    cabin: boolean;
+    boot: boolean;
+  }>({ engineBay: true, cabin: true, boot: true });
   const [showClearanceDrawer, setShowClearanceDrawer] = useState(false);
 
   // Suspension bump/droop travel verification state (-80 mm droop .. +80 mm bump)
@@ -151,8 +228,19 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       vModel?: VehicleWireframeModel,
       vMode?: 'ghost' | 'wire' | 'off',
       tplId?: CageTemplateId,
+      rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
-      enginePreset?: EscortEnginePreset
+      enginePreset?: EscortEnginePreset,
+      gearboxOption?: EscortGearboxType,
+      pedalBox?: EscortPedalBoxType,
+      brakeSystem?: EscortBrakeSystemType,
+      exhaustRoute?: EscortExhaustRouteType,
+      exhaustMuffler?: EscortExhaustMufflerType,
+      exhaustPlacement?: EscortExhaustPlacementType,
+      propshaftSpec?: EscortPropshaftSpecType,
+      drivelineAngle?: EscortDrivelineAngleType,
+      internalVis?: boolean,
+      internalZonesArg?: { engineBay: boolean; cabin: boolean; boot: boolean }
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -211,8 +299,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     scene.environment = envTex;
     pmremGenerator.dispose();
 
-    // Three-point warm/cool studio lighting
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.72);
+    // Three-point warm/cool studio lighting + underbody inspection fill light
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.85);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
@@ -233,6 +321,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.95);
     rimLight.position.set(-2400, 1400, -1900);
     scene.add(rimLight);
+
+    const underLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    underLight.position.set(1100, -2600, 900);
+    scene.add(underLight);
 
     // Ground contact shadow + calibrated datum grid
     const floorGroup = new THREE.Group();
@@ -273,13 +365,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const cageRoot = new THREE.Group();
     scene.add(cageRoot);
 
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
+    // Unconstrained 360-degree TrackballControls (full pitch/yaw/roll including underneath & inverted views)
+    const controls = new TrackballControls(camera, canvas);
+    controls.rotateSpeed = 2.4;
+    controls.zoomSpeed = 1.1;
+    controls.panSpeed = 0.65;
+    controls.staticMoving = isSoftwareGl;
+    controls.dynamicDampingFactor = 0.14;
     controls.minDistance = 250;
     controls.maxDistance = 12000;
-    controls.maxPolarAngle = Math.PI * 0.52;
     controls.target.set(250, 520, 0);
+    controls.handleResize();
     controls.update();
 
     // Shared materials (varied roughness/metalness for authentic fabrication finish)
@@ -360,6 +456,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     let currentExplode = 0;
     let targetExplode = 0;
     let camAnimating = false;
+    let isControlsActive = false;
     let cageCenter = new THREE.Vector3(250, 520, 0);
     let cageRadius = 1500;
     let lastTime = performance.now();
@@ -471,12 +568,15 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             9,
             delta
           );
+          camera.up.lerp(_camTargetUp, Math.min(1, 1 - Math.exp(-9 * delta))).normalize();
           if (
             camera.position.distanceTo(_camTargetPos) < 2 &&
-            controls.target.distanceTo(_camTargetLook) < 2
+            controls.target.distanceTo(_camTargetLook) < 2 &&
+            camera.up.distanceTo(_camTargetUp) < 0.01
           ) {
             camera.position.copy(_camTargetPos);
             controls.target.copy(_camTargetLook);
+            camera.up.copy(_camTargetUp);
             camAnimating = false;
           } else {
             needsMoreFrames = true;
@@ -488,16 +588,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
 
         const done = () => {
           renderBusy = false;
-          if (renderDirty || needsMoreFrames) requestRender();
+          if (renderDirty || needsMoreFrames || isControlsActive) requestRender();
         };
         if (isSoftwareGl) afterDraw(done);
         else done();
       });
     }
 
+    const onWheelWake = () => {
+      camAnimating = false;
+      controls.handleResize();
+      requestRender();
+    };
+    canvas.addEventListener('wheel', onWheelWake, { passive: true });
     controls.addEventListener('change', requestRender);
     controls.addEventListener('start', () => {
       camAnimating = false;
+      isControlsActive = true;
+      controls.handleResize();
+      requestRender();
+    });
+    controls.addEventListener('end', () => {
+      isControlsActive = false;
+      requestRender();
     });
 
     const clearCageRoot = () => {
@@ -533,8 +646,23 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       vModel: VehicleWireframeModel = selectedVehicleModel,
       vMode: 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
       tplId?: CageTemplateId,
+      rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
-      enginePreset?: EscortEnginePreset
+      enginePreset?: EscortEnginePreset,
+      gearboxOption?: EscortGearboxType,
+      pedalBox?: EscortPedalBoxType,
+      brakeSystem?: EscortBrakeSystemType,
+      exhaustRoute?: EscortExhaustRouteType,
+      exhaustMuffler?: EscortExhaustMufflerType,
+      exhaustPlacement?: EscortExhaustPlacementType,
+      propshaftSpec?: EscortPropshaftSpecType,
+      drivelineAngle?: EscortDrivelineAngleType,
+      internalVis = false,
+      internalZonesArg: { engineBay: boolean; cabin: boolean; boot: boolean } = {
+        engineBay: true,
+        cabin: true,
+        boot: true,
+      }
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -569,7 +697,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const _pWorld = new THREE.Vector3();
       const _pLocal = new THREE.Vector3();
       const _center = new THREE.Vector3();
-      const DYNAMIC_LINK_IDS = new Set(['es16', 'es17', 'es18', 'es19', 'es20', 'wl1', 'wl2']);
+      const DYNAMIC_LINK_IDS = new Set([
+        'es16',
+        'es17',
+        'es18',
+        'es19',
+        'es20',
+        'es24',
+        'es25',
+        'wl1',
+        'wl2',
+      ]);
       const dynamicLinks: EscortDynamicLinkRef[] = [];
       const rearAxleOffsetGroups: THREE.Group[] = [];
 
@@ -753,8 +891,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           unitScale,
           rideHeightMm,
           isWattsLinkage,
+          rearSpringType: rearSpringArg ?? 'coilover-4link',
           frontLocateType: frontLocate ?? 'compression-strut',
           enginePreset: enginePreset ?? 'none',
+          gearboxOption: gearboxOption ?? 'matched-default',
+          pedalBoxType: pedalBox ?? 'floor-bias',
+          brakeSystemType: brakeSystem ?? 'twin-bias-cylinders',
+          exhaustRoute: exhaustRoute ?? 'over-axle-lh',
+          exhaustMuffler: exhaustMuffler ?? 'resonator-plus-rear',
+          exhaustPlacement: exhaustPlacement ?? 'boot-recess-lh',
+          propshaftSpec: propshaftSpec ?? 'one-piece-hd-steel',
+          drivelineAngle: drivelineAngle ?? 'matched-parallel',
           isSoftwareGl,
           toSceneVec,
           disposableGeos,
@@ -908,17 +1055,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       }
 
       // Render Vehicle Bodyshell Wireframe / Silhouette Overlay for fitment & clearance verification
+      const effectiveDims: CageDimensions = dims ?? {
+        width: 1280,
+        roofWidth: 1060,
+        height: 1120,
+        cabinLength: 1000,
+        frontLength: 900,
+        rearLength: 1000,
+        windshieldRakeDeg: 36,
+        harnessHeight: 460,
+      };
       if (vMode !== 'off') {
-        const effectiveDims: CageDimensions = dims ?? {
-          width: 1280,
-          roofWidth: 1060,
-          height: 1120,
-          cabinLength: 1000,
-          frontLength: 900,
-          rearLength: 1000,
-          windshieldRakeDeg: 36,
-          harnessHeight: 460,
-        };
         const vfScene = buildVehicleWireframe(vModel, effectiveDims, unitScale, {
           wireColor: 0x38bdf8,
           ghostPanelOpacity: vMode === 'ghost' ? 0.08 : 0,
@@ -929,6 +1076,24 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         cageRoot.add(vfScene.group);
         disposableGeos.push(...vfScene.geometries);
         disposableMats.push(...vfScene.materials);
+      }
+
+      // Render Internal Steel Panels / Bodywork (Engine Bay, Passenger Compartment & Boot)
+      if (
+        internalVis &&
+        (internalZonesArg.engineBay || internalZonesArg.cabin || internalZonesArg.boot)
+      ) {
+        const internalScene = buildVehicleInternalPanels3D(vModel, effectiveDims, unitScale, {
+          rideHeightMm,
+          templateId: tplId,
+          isEscortPrep: !activeKit && escortCheck,
+          includeEngineBay: internalZonesArg.engineBay,
+          includeCabin: internalZonesArg.cabin,
+          includeBoot: internalZonesArg.boot,
+        });
+        cageRoot.add(internalScene.group);
+        disposableGeos.push(...internalScene.geometries);
+        disposableMats.push(...internalScene.materials);
       }
 
       applyExplodePositions(currentExplode);
@@ -944,13 +1109,20 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           cageCenter.y + dist * 0.46,
           cageCenter.z + dist * 0.72
         );
+        _camTargetUp.set(0, 1, 0);
       } else if (preset === 'top') {
         _camTargetPos.set(cageCenter.x, cageCenter.y + dist * 1.25, cageCenter.z + 25);
+        _camTargetUp.set(0, 0, -1);
+      } else if (preset === 'bottom') {
+        _camTargetPos.set(cageCenter.x, cageCenter.y - dist * 1.15, cageCenter.z + 25);
+        _camTargetUp.set(0, 0, 1);
       } else if (preset === 'side') {
         _camTargetPos.set(cageCenter.x, cageCenter.y + dist * 0.08, cageCenter.z + dist * 1.15);
+        _camTargetUp.set(0, 1, 0);
       } else {
         // front (+X looking back)
         _camTargetPos.set(cageCenter.x + dist * 1.15, cageCenter.y + dist * 0.14, cageCenter.z);
+        _camTargetUp.set(0, 1, 0);
       }
       camAnimating = true;
       requestRender();
@@ -1031,6 +1203,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      controls.handleResize();
       requestRender();
     });
     ro.observe(container);
@@ -1040,6 +1213,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();
+      canvas.removeEventListener('wheel', onWheelWake);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('webglcontextlost', onContextLost);
@@ -1085,8 +1259,19 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       selectedVehicleModel,
       vehicleDisplayMode,
       templateId,
+      escortRearSpring,
       escortFrontLocate,
-      escortEnginePreset
+      escortEnginePreset,
+      escortGearboxOption,
+      escortPedalBox,
+      escortBrakeSystem,
+      escortExhaustRoute,
+      escortExhaustMuffler,
+      escortExhaustPlacement,
+      escortPropshaftSpec,
+      escortDrivelineAngle,
+      showInternalPanels,
+      internalZones
     );
   }, [
     result,
@@ -1102,8 +1287,19 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     selectedVehicleModel,
     vehicleDisplayMode,
     templateId,
+    escortRearSpring,
     escortFrontLocate,
     escortEnginePreset,
+    escortGearboxOption,
+    escortPedalBox,
+    escortBrakeSystem,
+    escortExhaustRoute,
+    escortExhaustMuffler,
+    escortExhaustPlacement,
+    escortPropshaftSpec,
+    escortDrivelineAngle,
+    showInternalPanels,
+    internalZones,
   ]);
 
   useEffect(() => {
@@ -1136,6 +1332,27 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [isTravelPlaying, isEscortPrep]);
 
+  // Full-window model-only mode: Esc key exit + body scroll lock + immediate resize wake
+  useEffect(() => {
+    if (!isFullWindow) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullWindow(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    const rafId = requestAnimationFrame(() => {
+      sceneApiRef.current?.requestRender();
+    });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      cancelAnimationFrame(rafId);
+    };
+  }, [isFullWindow]);
+
   const selectedMember: ComputedCageMember | undefined = result.members.find(
     (m) => m.spec.id === selectedMemberId
   );
@@ -1166,19 +1383,66 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       unitScale,
       unit,
       {
+        escortRearSpring: escortRearSpring ?? 'coilover-4link',
+        escortRearLinkage: escortRearLinkage ?? '5-link-panhard',
         escortEnginePreset: escortEnginePreset ?? 'none',
+        escortGearboxOption: escortGearboxOption ?? 'matched-default',
+        escortPedalBox: escortPedalBox ?? 'floor-bias',
+        escortBrakeSystem: escortBrakeSystem ?? 'twin-bias-cylinders',
+        escortExhaustRoute: escortExhaustRoute ?? 'over-axle-lh',
+        escortExhaustMuffler: escortExhaustMuffler ?? 'resonator-plus-rear',
+        escortExhaustPlacement: escortExhaustPlacement ?? 'boot-recess-lh',
+        escortPropshaftSpec: escortPropshaftSpec ?? 'one-piece-hd-steel',
+        escortDrivelineAngle: escortDrivelineAngle ?? 'matched-parallel',
         isEscortPrep,
       }
     );
-  }, [selectedVehicleModel, dimensions, result.members, unit, escortEnginePreset, isEscortPrep]);
+  }, [
+    selectedVehicleModel,
+    dimensions,
+    result.members,
+    unit,
+    escortRearSpring,
+    escortRearLinkage,
+    escortEnginePreset,
+    escortGearboxOption,
+    escortPedalBox,
+    escortBrakeSystem,
+    escortExhaustRoute,
+    escortExhaustMuffler,
+    escortExhaustPlacement,
+    escortPropshaftSpec,
+    escortDrivelineAngle,
+    isEscortPrep,
+  ]);
 
   return (
-    <div className="relative w-full h-[480px] lg:h-[540px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 select-none">
+    <div
+      className={
+        isFullWindow
+          ? 'fixed inset-0 z-[60] w-screen h-screen bg-slate-950 overflow-hidden select-none'
+          : 'relative w-full h-[480px] lg:h-[540px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 select-none'
+      }
+    >
       {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Minimal top-left HUD legend (no backdrop-blur over WebGL) */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200">
+      {/* Minimal corner exit control in Full-Window model-only mode */}
+      {isFullWindow && (
+        <button
+          type="button"
+          onClick={() => setIsFullWindow(false)}
+          title="Exit Full-Window View (Esc)"
+          className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-950/75 hover:bg-slate-900 border border-slate-700/80 rounded-md cursor-pointer transition-colors"
+        >
+          <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
+          <span>Exit Full View</span>
+        </button>
+      )}
+
+      {/* Minimal top-left HUD legend (hidden in Full-Window mode) */}
+      {!isFullWindow && (
+        <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200">
         <div className="flex items-center gap-2.5 font-semibold text-white">
           <span>
             {activeStep !== null
@@ -1247,6 +1511,12 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
             Shell Wireframe
           </span>
+          {showInternalPanels && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-500 border border-slate-300/70 inline-block" />
+              Internal Steel
+            </span>
+          )}
           {!kitSpec && showWeldHeatmap && (
             <span className="inline-flex items-center gap-2 border-l border-slate-700 pl-2.5">
               <span className="inline-flex items-center gap-1">
@@ -1265,9 +1535,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Selected tube quick badge in top-right */}
-      {selectedMember && (
+      {!isFullWindow && selectedMember && (
         <div className="absolute top-3 right-3 bg-slate-950/95 border border-amber-500/50 rounded-md px-3 py-2 text-xs text-slate-100 max-w-[260px]">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono font-bold text-amber-400">
@@ -1298,7 +1569,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       )}
 
       {/* Design Clearances & Interference Modal Drawer */}
-      {showClearanceDrawer && (
+      {!isFullWindow && showClearanceDrawer && (
         <div className="absolute inset-3 sm:inset-6 z-20 bg-slate-950/95 border border-slate-700 rounded-xl p-4 sm:p-5 flex flex-col text-slate-200 overflow-y-auto shadow-2xl backdrop-blur-md">
           <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
@@ -1352,51 +1623,93 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               </div>
             </div>
 
-            {/* Quick camera jump to inspect */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="text-[10px] text-slate-400 hidden sm:inline">Camera:</span>
-              {(['side', 'top', 'front', 'iso'] as CameraPreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => sceneApiRef.current?.animateCameraTo(p)}
-                  className="px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-[10px] font-medium uppercase rounded cursor-pointer text-slate-200"
-                >
-                  {p}
-                </button>
-              ))}
+            {/* Quick camera jump & bulk solution button */}
+            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+              {onApplyAllSuggestedSolutions &&
+                clearanceReport.zones.some((z) => z.status !== 'clear' && z.suggestedSolution) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onApplyAllSuggestedSolutions(
+                        clearanceReport.zones
+                          .filter((z) => z.status !== 'clear' && z.suggestedSolution)
+                          .map((z) => z.suggestedSolution!)
+                      )
+                    }
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer shadow-xs transition-colors"
+                    title="Apply all recommended clearance fixes simultaneously"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    <span>Implement All Suggested Solutions</span>
+                  </button>
+                )}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] text-slate-400 hidden sm:inline">Camera:</span>
+                {(['side', 'top', 'bottom', 'front', 'iso'] as CameraPreset[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => sceneApiRef.current?.animateCameraTo(p)}
+                    className="px-2 py-0.5 bg-slate-900 border border-slate-700 hover:bg-slate-800 text-[10px] font-medium uppercase rounded cursor-pointer text-slate-200"
+                  >
+                    {p === 'bottom' ? 'Bot' : p}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* 4 Zone Clearance Breakdown Cards */}
+          {/* Zone Clearance Breakdown Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-1">
             {clearanceReport.zones.map((z, idx) => (
               <div
                 key={idx}
-                className="bg-slate-900/80 border border-slate-800 rounded-lg p-3 flex flex-col justify-between"
+                className="bg-slate-900/80 border border-slate-800 rounded-lg p-3 flex flex-col justify-between gap-2.5"
               >
-                <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
-                  <div>
-                    <div className="font-semibold text-white text-xs">{z.zone}</div>
-                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                      Target: {z.targetTube}
+                <div>
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/80">
+                    <div>
+                      <div className="font-semibold text-white text-xs">{z.zone}</div>
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                        Target: {z.targetTube}
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
+                        z.status === 'clear'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          : z.status === 'tight'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : 'bg-red-500/20 text-red-300 border border-red-500/40'
+                      }`}
+                    >
+                      {unit === 'in' ? `${z.clearanceIn}"` : `${z.clearanceMm} mm`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 mt-2 leading-relaxed">
+                    {z.note}
+                  </p>
+                </div>
+                {z.status !== 'clear' && z.suggestedSolution && onApplySuggestedSolution && (
+                  <div className="pt-2 border-t border-slate-800/80 flex flex-col gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onApplySuggestedSolution(z.suggestedSolution!)}
+                      title={z.suggestedSolution.description}
+                      className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-semibold cursor-pointer transition-colors ${
+                        z.status === 'interference'
+                          ? 'bg-red-600 hover:bg-red-500 text-white'
+                          : 'bg-amber-600 hover:bg-amber-500 text-white'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5 shrink-0" />
+                      <span>Implement Suggested Solution</span>
+                    </button>
+                    <div className="text-[10px] text-slate-400 text-center leading-tight">
+                      {z.suggestedSolution.label}
                     </div>
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                      z.status === 'clear'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : z.status === 'tight'
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                          : 'bg-red-500/20 text-red-300 border border-red-500/40'
-                    }`}
-                  >
-                    {unit === 'in' ? `${z.clearanceIn}"` : `${z.clearanceMm} mm`}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-300 mt-2 leading-relaxed">
-                  {z.note}
-                </p>
+                )}
               </div>
             ))}
           </div>
@@ -1435,27 +1748,44 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       )}
 
       {/* Collapsible Bottom Control Dock (Zero Center Occlusion) */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[95%] z-10">
-        <button
-          type="button"
-          onClick={() => setDockCollapsed((v) => !v)}
-          className="mb-1 px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-900/95 border border-slate-700 rounded-t-md cursor-pointer whitespace-nowrap"
-        >
-          {dockCollapsed ? 'Show 3D Controls' : 'Hide 3D Controls'}
-        </button>
+      {!isFullWindow && (
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[95%] z-10">
+        <div className="mb-1 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setDockCollapsed((v) => !v)}
+            className="px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-900/95 border border-slate-700 rounded-t-md cursor-pointer whitespace-nowrap"
+          >
+            {dockCollapsed ? 'Show 3D Controls' : 'Hide 3D Controls'}
+          </button>
+          {dockCollapsed && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowClearanceDrawer(false);
+                setIsFullWindow(true);
+              }}
+              title="Full-Window model-only view (hides all UI panels; press Esc to exit)"
+              className="px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-900/95 border border-slate-700 rounded-t-md cursor-pointer flex items-center gap-1 whitespace-nowrap"
+            >
+              <Maximize2 className="w-3 h-3 text-sky-400" />
+              <span>Full View</span>
+            </button>
+          )}
+        </div>
 
         {!dockCollapsed && (
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 px-3 py-2 bg-slate-900/95 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-lg">
             {/* Camera Presets */}
             <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-              {(['iso', 'top', 'side', 'front'] as CameraPreset[]).map((p) => (
+              {(['iso', 'top', 'bottom', 'side', 'front'] as CameraPreset[]).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => sceneApiRef.current?.animateCameraTo(p)}
                   className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-slate-200 hover:bg-slate-800 rounded cursor-pointer whitespace-nowrap"
                 >
-                  {p}
+                  {p === 'bottom' ? 'Bot' : p}
                 </button>
               ))}
               <button
@@ -1505,6 +1835,49 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Internal Steel Bodywork Panels Toggle (Engine Bay, Cabin, Boot) */}
+              <button
+                type="button"
+                onClick={() => setShowInternalPanels((v) => !v)}
+                className={`flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
+                  showInternalPanels
+                    ? 'bg-slate-600 border-slate-400 text-white'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                }`}
+                title="Toggle internal steel panels: engine bay, passenger compartment & boot bodywork"
+              >
+                <Box className="w-3 h-3" />
+                <span>Internal Steel</span>
+              </button>
+
+              {showInternalPanels && (
+                <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded border border-slate-700">
+                  {(
+                    [
+                      { key: 'engineBay', label: 'Bay' },
+                      { key: 'cabin', label: 'Cabin' },
+                      { key: 'boot', label: 'Boot' },
+                    ] as const
+                  ).map(({ key, label }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        setInternalZones((prev) => ({ ...prev, [key]: !prev[key] }))
+                      }
+                      className={`px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer transition-colors ${
+                        internalZones[key]
+                          ? 'bg-slate-500 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={`Toggle ${label} internal steel panels`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Clearance & Interference Button */}
@@ -1598,25 +1971,217 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               </div>
             )}
 
-            {/* Escort 6.0L LS + T5 Engine Bay Mockup Toggle */}
-            {isEscortPrep && onEscortEngineChange && (
-              <button
-                type="button"
-                onClick={() =>
-                  onEscortEngineChange(
-                    (escortEnginePreset ?? 'none') === 'gm-ls-60-t5' ? 'none' : 'gm-ls-60-t5'
-                  )
-                }
-                title="Toggle 6.0L GM LS V8 + T5 Manual Gearbox fitment & clearance conflict envelope"
-                className={`flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 transition-colors ${
-                  (escortEnginePreset ?? 'none') === 'gm-ls-60-t5'
-                    ? 'bg-red-950/90 text-red-200 border border-red-500/50 hover:bg-red-900'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                <span>6.0L LS + T5</span>
-              </button>
+            {/* Escort Rear Suspension Springing & Lateral Locator Quick Selectors */}
+            {isEscortPrep && onEscortRearSpringChange && (
+              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
+                <select
+                  aria-label="Escort Rear Springing"
+                  value={escortRearSpring ?? 'coilover-4link'}
+                  onChange={(e) =>
+                    onEscortRearSpringChange(e.target.value as EscortRearSpringType)
+                  }
+                  title="Select Gr.4 4-Link Coilovers, Rally Slipper Leaf Springs, or Standard Multi-Leaf Springs"
+                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-amber-200 border border-slate-700 hover:bg-slate-700"
+                >
+                  <option value="coilover-4link" className="bg-slate-900 text-slate-100">
+                    4-Link Coilovers
+                  </option>
+                  <option value="slipper-leaf" className="bg-slate-900 text-slate-100">
+                    Slipper Leaf Springs
+                  </option>
+                  <option value="standard-leaf" className="bg-slate-900 text-slate-100">
+                    Standard Leaf Springs
+                  </option>
+                </select>
+                {onEscortRearLinkageChange && (
+                  <select
+                    aria-label="Escort Rear Axle Locator"
+                    value={escortRearLinkage ?? '5-link-panhard'}
+                    onChange={(e) =>
+                      onEscortRearLinkageChange(e.target.value as EscortRearLinkageType)
+                    }
+                    title="Select Rear Axle Lateral Locator (Panhard, Watts Linkage, or Leaf-Located Only)"
+                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
+                  >
+                    <option value="5-link-panhard" className="bg-slate-900 text-slate-100">
+                      Panhard Rod
+                    </option>
+                    <option value="6-link-watts" className="bg-slate-900 text-slate-100">
+                      Watts Linkage
+                    </option>
+                    {(escortRearSpring ?? 'coilover-4link') !== 'coilover-4link' && (
+                      <option value="leaf-only" className="bg-slate-900 text-slate-100">
+                        Leaf-Located Only
+                      </option>
+                    )}
+                  </select>
+                )}
+              </div>
             )}
+
+            {/* Escort Engine & Gearbox Bay Mockup Selectors */}
+            {isEscortPrep && onEscortEngineChange && (
+              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
+                <select
+                  aria-label="Escort Engine and Gearbox Mockup"
+                  value={escortEnginePreset ?? 'none'}
+                  onChange={(e) =>
+                    onEscortEngineChange(e.target.value as EscortEnginePreset)
+                  }
+                  title="Select Escort engine & fitment study"
+                  className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none transition-colors ${
+                    (escortEnginePreset ?? 'none') !== 'none'
+                      ? 'bg-red-950/90 text-red-100 border border-red-500/50 hover:bg-red-900'
+                      : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
+                  }`}
+                >
+                  {ESCORT_ENGINE_PRESET_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.shortLabel}
+                    </option>
+                  ))}
+                </select>
+                {onEscortGearboxChange && (escortEnginePreset ?? 'none') !== 'none' && (
+                  <select
+                    aria-label="Escort Gearbox Option"
+                    value={escortGearboxOption ?? 'matched-default'}
+                    onChange={(e) =>
+                      onEscortGearboxChange(e.target.value as EscortGearboxType)
+                    }
+                    title="Select RWD gearbox pairing (Rocket, Type-9, BGH HD, ZF, MX-5 NC 6-Spd, T5, or Quaife QBE60G 6-Spd Sequential)"
+                    className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none transition-colors ${
+                      (escortGearboxOption ?? 'matched-default') === 'quaife-qbe60g-6seq'
+                        ? 'bg-sky-950/90 text-sky-100 border border-sky-500/60 hover:bg-sky-900'
+                        : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
+                    }`}
+                  >
+                    {ESCORT_GEARBOX_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {opt.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {/* Escort Pedal Box & Brake Master Cylinder Selectors */}
+            {isEscortPrep && onEscortPedalBoxChange && onEscortBrakeSystemChange && (
+              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
+                <select
+                  aria-label="Escort Pedal Box Mounting"
+                  value={escortPedalBox ?? 'floor-bias'}
+                  onChange={(e) =>
+                    onEscortPedalBoxChange(e.target.value as EscortPedalBoxType)
+                  }
+                  title="Switch Floor-Mounted vs Bulkhead Hanging Pedal Box"
+                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
+                >
+                  {ESCORT_PEDAL_BOX_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.shortLabel}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Escort Brake Master Cylinder System"
+                  value={escortBrakeSystem ?? 'twin-bias-cylinders'}
+                  onChange={(e) =>
+                    onEscortBrakeSystemChange(e.target.value as EscortBrakeSystemType)
+                  }
+                  title="Select Twin Bias Cylinders, Non-Servo Tandem M/C, or 8-inch Vacuum Servo + Tandem M/C"
+                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-sky-200 border border-slate-700 hover:bg-slate-700"
+                >
+                  {ESCORT_BRAKE_SYSTEM_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.id}
+                      value={opt.id}
+                      className="bg-slate-900 text-slate-100"
+                    >
+                      {opt.shortLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {/* Escort Exhaust & Propshaft Mockup Selectors */}
+            {isEscortPrep &&
+              onEscortExhaustRouteChange &&
+              onEscortExhaustMufflerChange &&
+              onEscortPropshaftSpecChange && (
+                <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
+                  <select
+                    aria-label="Escort Exhaust Routing"
+                    value={escortExhaustRoute ?? 'over-axle-lh'}
+                    onChange={(e) =>
+                      onEscortExhaustRouteChange(e.target.value as EscortExhaustRouteType)
+                    }
+                    title="Select Exhaust Pipe Routing"
+                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-amber-200 border border-slate-700 hover:bg-slate-700"
+                  >
+                    {ESCORT_EXHAUST_ROUTE_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {opt.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Escort Exhaust Silencer"
+                    value={escortExhaustMuffler ?? 'resonator-plus-rear'}
+                    onChange={(e) =>
+                      onEscortExhaustMufflerChange(e.target.value as EscortExhaustMufflerType)
+                    }
+                    title="Select Resonator & Silencer Option"
+                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
+                  >
+                    {ESCORT_EXHAUST_MUFFLER_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {opt.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Escort Propshaft Spec"
+                    value={escortPropshaftSpec ?? 'one-piece-hd-steel'}
+                    onChange={(e) =>
+                      onEscortPropshaftSpecChange(e.target.value as EscortPropshaftSpecType)
+                    }
+                    title="Select Propshaft Tube Spec (2.5 in Steel, 3.0 in Steel, 6061 Alloy, or 2-Piece)"
+                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-emerald-200 border border-slate-700 hover:bg-slate-700"
+                  >
+                    {ESCORT_PROPSHAFT_SPEC_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.id}
+                        value={opt.id}
+                        className="bg-slate-900 text-slate-100"
+                      >
+                        {opt.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
             {/* Future Steps Mode */}
             {activeStep !== null && (
@@ -1685,9 +2250,24 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               <Camera className="w-3.5 h-3.5 text-sky-400" />
               <span>Export JPEG</span>
             </button>
+
+            {/* Full-Window Model-Only View Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowClearanceDrawer(false);
+                setIsFullWindow(true);
+              }}
+              title="Full-Window model-only view (hides all UI panels; press Esc to exit)"
+              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-600/70 rounded cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
+              <span>Full View</span>
+            </button>
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };
