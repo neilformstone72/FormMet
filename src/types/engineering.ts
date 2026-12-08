@@ -675,6 +675,7 @@ export interface SuggestedSolutionPatch {
   upgradePrimaryMaterialToCds?: boolean;
   fixBendClr3D?: boolean;
   addMissingCageBracing?: 'diagonal' | 'door-bars' | 'harness' | 'fia-bracing';
+  relocateHarnessToMainHoop?: boolean;
   increaseStockStickLengthToMm?: number;
   enableCopeMember?: { memberId: string; end: 'start' | 'end' };
   matchBranchOdToHostMm?: { memberId: string; targetOdMm: number };
@@ -1325,7 +1326,11 @@ export type ToolMakingToolId =
   | 'joggling-dies'
   | 'bead-forming-dies'
   | 'broaching-guide'
-  | 't-slot-clamps';
+  | 't-slot-clamps'
+  | 'sheet-metal-folder'
+  | 'ring-roller'
+  | 'english-wheel'
+  | 'tube-notcher';
 
 export type JawToolAction = 'shrink' | 'stretch' | 'paired-set';
 
@@ -1387,6 +1392,21 @@ export type TSlotWorkpieceAlloy =
   | 'aluminum-6061'
   | 'cast-iron'
   | 'stainless-304';
+
+export type SheetFolderStyle = 'box-and-pan' | 'straight-leaf';
+export type SheetFolderAlloy = 'mild-steel' | 'aluminum-5052' | 'stainless-304';
+export type SheetFolderBraceType = 'angle-iron-truss' | 'tension-rod';
+
+export type RingRollerProfileMode = 'flat-bar-rod' | 'square-tube' | 'round-tube';
+export type RingRollerDriveType = 'chain-coupled' | 'gear-coupled';
+
+export type EnglishWheelFrameType = 'benchtop-rhs' | 'floor-cframe';
+export type TubeNotcherBearingType = 'sealed-6204-pair' | 'twin-needle-ball';
+
+export type TubeNotcherClampStyle =
+  | 'swing-bridge-vblock'
+  | 'twin-ubolt-cradle'
+  | 'dual-screw-yoke';
 
 export interface ToolMakingInput {
   toolId: ToolMakingToolId;
@@ -1451,6 +1471,45 @@ export interface ToolMakingInput {
   tslotWorkpieceShape?: TSlotWorkpieceShape;
   tslotWorkpieceAlloy?: TSlotWorkpieceAlloy;
   tslotTorqueNm?: number; // Applied wrench torque on clamp nut/cam
+  // Sheet Metal Folder / Box & Pan Brake parameters
+  folderStyle?: SheetFolderStyle;
+  folderBendWidth?: number;
+  folderMaxThickness?: number;
+  folderMaterialAlloy?: SheetFolderAlloy;
+  folderBeamAngleSize?: number;
+  folderTrussDepth?: number;
+  folderHingePinDia?: number;
+  folderHandleLength?: number;
+  folderMinFingerWidth?: number;
+  folderBraceType?: SheetFolderBraceType;
+  folderBraceAngleSize?: number;
+  // Manual 3-Roll Ring & Tube Roller parameters
+  rollerProfileMode?: RingRollerProfileMode;
+  rollerShaftDia?: number;
+  rollerLowerSpan?: number;
+  rollerRollOD?: number;
+  rollerWorkWidth?: number;
+  rollerWorkThickness?: number;
+  rollerScrewDia?: number;
+  rollerDriveType?: RingRollerDriveType;
+  // English Wheel Planishing Frame parameters
+  wheelFrameType?: EnglishWheelFrameType;
+  wheelThroatDepth?: number;
+  wheelThroatHeight?: number;
+  wheelSpineSize?: number;
+  wheelSpineWall?: number;
+  wheelUpperDia?: number;
+  wheelWidth?: number;
+  wheelClampLoadKN?: number;
+  // Hole-Saw Tube Notcher parameters
+  notcherMaxTubeOD?: number;
+  notcherAngleDeg?: number;
+  notcherCompoundEnabled?: boolean;
+  notcherCompoundAngleDeg?: number;
+  notcherSpindleDia?: number;
+  notcherWallOffset?: number;
+  notcherBearingType?: TubeNotcherBearingType;
+  notcherClampStyle?: TubeNotcherClampStyle;
 }
 
 export interface HeatTreatSpec {
@@ -1547,6 +1606,87 @@ export interface TSlotClampEngineeringSummary {
   marProtectionNote: string;
 }
 
+export interface SheetFolderEngineeringSummary {
+  folderStyle: SheetFolderStyle;
+  bendWidth: number;
+  maxSheetThickness: number;
+  materialLabel: string;
+  bedBeamSpec: string;
+  leafBeamSpec: string;
+  braceType: SheetFolderBraceType;
+  braceSpec: string;
+  fingerCount: number;
+  minFingerWidth: number;
+  fingerWidths: number[];
+  fingerLayoutLabel: string;
+  fingerClampingNote: string;
+  setbackOffset: number;
+  estimatedBendForceKN: number;
+  leafCenterDeflection: number;
+  untrussedDeflection: number;
+  clampCenterDeflection: number;
+  unbracedClampDeflection: number;
+  handlePullForceN: number;
+  hingePinShearSafety: number;
+  maxBoxReturnDepth: number;
+}
+
+export interface RingRollerEngineeringSummary {
+  profileMode: RingRollerProfileMode;
+  shaftDia: number;
+  lowerRollSpan: number;
+  rollOD: number;
+  minAchievableRingDia: number;
+  pinchTravelRequired: number;
+  pinchForceKN: number;
+  shaftBendingSafety: number;
+  crankTorqueNm: number;
+  cheekPlateThickness: number;
+  bearingSpec: string;
+  sprocketSpec: string;
+  recommendedPasses: number;
+}
+
+export interface EnglishWheelEngineeringSummary {
+  frameType: EnglishWheelFrameType;
+  throatDepth: number;
+  throatHeight: number;
+  spineSectionSpec: string;
+  upperWheelDia: number;
+  upperWheelWidth: number;
+  lowerAnvilDia: number;
+  anvilRadiiSetLabel: string;
+  frameTipDeflection: number;
+  deflectionRating: string;
+  jackScrewSpec: string;
+  upperBearingSpec: string;
+  recommendedSheetMax: string;
+}
+
+export interface TubeNotcherEngineeringSummary {
+  maxTubeOD: number;
+  cutAngleDeg: number;
+  compoundEnabled: boolean;
+  compoundAngleDeg: number;
+  effectiveCompoundAngleDeg: number;
+  spindleDia: number;
+  bearingSpec: string;
+  housingBlockSpec: string;
+  basePlateSpec: string;
+  clampMountSpec: string;
+  clampStyle: TubeNotcherClampStyle;
+  clampStyleLabel: string;
+  clampForceKN: number;
+  clampSafetyFactor: number;
+  clampClearanceToSaw: number;
+  clampFabNote: string;
+  recommendedHoleSawRpmSteel: number;
+  recommendedHoleSawRpmAlu: number;
+  spindleOverhang: number;
+  notchLengthAlongAxis: number;
+  vClampCapacityLabel: string;
+}
+
 export interface ToolMakingResult {
   toolId: ToolMakingToolId;
   cartridgeCount: number; // 1 for single die/jaw set, 2 for paired-set
@@ -1586,6 +1726,11 @@ export interface ToolMakingResult {
   broachSummary?: BroachEngineeringSummary;
   // T-Slot Workholding Clamp computed summary
   tslotSummary?: TSlotClampEngineeringSummary;
+  // Shop Fabrication Tooling computed summaries
+  sheetFolderSummary?: SheetFolderEngineeringSummary;
+  ringRollerSummary?: RingRollerEngineeringSummary;
+  englishWheelSummary?: EnglishWheelEngineeringSummary;
+  tubeNotcherSummary?: TubeNotcherEngineeringSummary;
   totalFinishedMassKg: number;
   totalRawStockMassKg: number;
   heatTreatJaw: HeatTreatSpec;

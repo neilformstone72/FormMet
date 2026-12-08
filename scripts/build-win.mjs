@@ -6,12 +6,32 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 
+const CLEAN_ENV = {
+  ...process.env,
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+  WIN_CSC_LINK: '',
+  CSC_LINK: '',
+};
+
 function run(cmd, extraEnv = {}) {
   console.log(`\n> ${cmd}`);
   execSync(cmd, {
     stdio: 'inherit',
-    env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', ...extraEnv },
+    env: { ...CLEAN_ENV, ...extraEnv },
   });
+}
+
+function cleanPreviousRelease() {
+  const unpacked = path.resolve('release', 'win-unpacked');
+  if (fs.existsSync(unpacked)) {
+    try {
+      fs.rmSync(unpacked, { recursive: true, force: true });
+    } catch (err) {
+      throw new Error(
+        `Cannot clean ${unpacked} — close any running FormMet.exe window first and try again. (${err instanceof Error ? err.message : String(err)})`
+      );
+    }
+  }
 }
 
 async function findNsisBinary() {
@@ -27,7 +47,11 @@ async function findNsisBinary() {
         if (!fs.statSync(outer).isDirectory()) continue;
         for (const sub of fs.readdirSync(outer)) {
           const nsisDir = path.join(outer, sub);
-          const candidate = path.join(nsisDir, process.platform === 'darwin' ? 'mac' : 'linux', 'makensis');
+          const candidate = path.join(
+            nsisDir,
+            process.platform === 'darwin' ? 'mac' : 'linux',
+            'makensis'
+          );
           if (fs.existsSync(candidate)) {
             return { bin: candidate, env: { NSISDIR: nsisDir } };
           }
@@ -41,15 +65,21 @@ async function findNsisBinary() {
   }
 }
 
+cleanPreviousRelease();
 run('node scripts/generate-icon.mjs');
-run('npx vite build');
+run('npm run build');
+
+const electronBuilderCli = path.resolve('node_modules', 'electron-builder', 'cli.js');
+if (!fs.existsSync(electronBuilderCli)) {
+  throw new Error(
+    'electron-builder is not installed in node_modules. Run build-windows-installer.bat or: npm install --no-save electron electron-builder'
+  );
+}
 
 if (process.platform === 'win32') {
-  // Native Windows build produces win-unpacked, NSIS Setup EXE, and Portable EXE directly
-  run('npx electron-builder --win --config electron-builder.yml');
+  run(`node "${electronBuilderCli}" --win --config electron-builder.yml`);
 } else {
-  // Cross-compile on Linux/macOS using system or app-builder-lib makensis
-  run('npx electron-builder --win dir --config electron-builder.yml');
+  run(`node "${electronBuilderCli}" --win dir --config electron-builder.yml`);
   const nsis = await findNsisBinary();
   run(`"${nsis.bin}" scripts/installer.nsi`, nsis.env);
   run(`"${nsis.bin}" scripts/portable.nsi`, nsis.env);

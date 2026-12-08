@@ -11,14 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm install
+      - name: Install dependencies & Windows packaging tools
+        run: |
+          npm install
+          npm install --no-save electron@^45.3.2 electron-builder@^26.18.0
 
       - name: Build Windows Setup & Portable Executables
         run: npm run dist:win

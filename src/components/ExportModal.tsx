@@ -1047,24 +1047,53 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           )}
 
-          {/* Tool Making (Jaws, Joggling Dies, Bead Forming Dies, Broaching Guide) Exports */}
+          {/* Tool Making (Fabrication Machines, Dies, Broaching & Clamps) Exports */}
           {toolMakingInput && toolMakingResult && (
             <div className="border border-slate-200 rounded-md p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-slate-900">
-                  {toolMakingInput.toolId === 'broaching-guide'
-                    ? 'Tool Making: Broaching & Shim Guide'
-                    : toolMakingInput.toolId === 'joggling-dies'
-                      ? 'Tool Making: Joggling Dies'
-                      : toolMakingInput.toolId === 'bead-forming-dies'
-                        ? 'Tool Making: Bead Forming Dies'
-                        : 'Tool Making: Shrinker / Stretcher Jaws'}
+                  {toolMakingInput.toolId === 'sheet-metal-folder'
+                    ? 'Tool Making: Sheet Metal Folder (Box & Pan)'
+                    : toolMakingInput.toolId === 'ring-roller'
+                      ? 'Tool Making: 3-Roll Ring & Tube Roller'
+                      : toolMakingInput.toolId === 'english-wheel'
+                        ? 'Tool Making: English Wheel Planishing Frame'
+                        : toolMakingInput.toolId === 'tube-notcher'
+                          ? 'Tool Making: Hole-Saw Tube Notcher'
+                          : toolMakingInput.toolId === 't-slot-clamps'
+                            ? 'Tool Making: T-Slot Clamps & Toe Dogs'
+                            : toolMakingInput.toolId === 'broaching-guide'
+                              ? 'Tool Making: Broaching & Shim Guide'
+                              : toolMakingInput.toolId === 'joggling-dies'
+                                ? 'Tool Making: Joggling Dies'
+                                : toolMakingInput.toolId === 'bead-forming-dies'
+                                  ? 'Tool Making: Bead Forming Dies'
+                                  : 'Tool Making: Shrinker / Stretcher Jaws'}
                 </span>
                 <span className="text-xs font-mono tabular-nums text-slate-500">
-                  {toolMakingInput.toolId === 'broaching-guide' &&
-                  toolMakingResult.broachSummary
-                    ? `Pilot ${toolMakingResult.broachSummary.nearestMetricDrill} · ${toolMakingResult.broachSummary.totalPasses} passes`
-                    : `${toolMakingInput.cartridgeWidth}×${toolMakingInput.cartridgeDepth} ${unit} · ${toolMakingResult.heatTreatJaw.targetHrc}`}
+                  {toolMakingInput.toolId === 'sheet-metal-folder' &&
+                  toolMakingResult.sheetFolderSummary
+                    ? `${toolMakingResult.sheetFolderSummary.bendWidth}×${toolMakingResult.sheetFolderSummary.maxSheetThickness} ${unit} · Bow ${toolMakingResult.sheetFolderSummary.leafCenterDeflection} ${unit}`
+                    : toolMakingInput.toolId === 'ring-roller' &&
+                        toolMakingResult.ringRollerSummary
+                      ? `Min Ring Ø${toolMakingResult.ringRollerSummary.minAchievableRingDia} ${unit} · FOS ${toolMakingResult.ringRollerSummary.shaftBendingSafety}×`
+                      : toolMakingInput.toolId === 'english-wheel' &&
+                          toolMakingResult.englishWheelSummary
+                        ? `${toolMakingResult.englishWheelSummary.throatDepth}×${toolMakingResult.englishWheelSummary.throatHeight} ${unit} · Spread ${toolMakingResult.englishWheelSummary.frameTipDeflection} ${unit}`
+                        : toolMakingInput.toolId === 'tube-notcher' &&
+                            toolMakingResult.tubeNotcherSummary
+                          ? `${toolMakingResult.tubeNotcherSummary.cutAngleDeg}° Swivel${
+                              toolMakingResult.tubeNotcherSummary.compoundEnabled
+                                ? ` + ${toolMakingResult.tubeNotcherSummary.compoundAngleDeg}° Tilt`
+                                : ''
+                            } · Steel ${toolMakingResult.tubeNotcherSummary.recommendedHoleSawRpmSteel} RPM`
+                          : toolMakingInput.toolId === 't-slot-clamps' &&
+                              toolMakingResult.tslotSummary
+                            ? `${toolMakingResult.tslotSummary.studThreadLabel} · FOS ${toolMakingResult.tslotSummary.safetyFactorVsCut}×`
+                            : toolMakingInput.toolId === 'broaching-guide' &&
+                                toolMakingResult.broachSummary
+                              ? `Pilot ${toolMakingResult.broachSummary.nearestMetricDrill} · ${toolMakingResult.broachSummary.totalPasses} passes`
+                              : `${toolMakingInput.cartridgeWidth}×${toolMakingInput.cartridgeDepth} ${unit} · ${toolMakingResult.heatTreatJaw.targetHrc}`}
                 </span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1123,63 +1152,59 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <span className="text-xs font-mono text-slate-500">x64</span>
               </div>
               <div className="space-y-2">
-                {windowsBuilds.map((item) => {
-                  const isThisDownloading = downloadingFile === item.filename;
-                  const isBuildingThis =
-                    buildState.status === 'building' && !item.ready;
-                  return (
-                    <button
-                      key={item.filename}
-                      type="button"
-                      disabled={downloadingFile !== null || buildState.status === 'building'}
-                      onClick={() => handleWindowsAction(item)}
-                      className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-blue-50 disabled:opacity-70 border border-slate-200 hover:border-blue-300 rounded-md transition-colors cursor-pointer disabled:cursor-wait"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          {item.label}
+                {windowsBuilds
+                  .filter((item) => item.ready)
+                  .map((item) => {
+                    const isThisDownloading = downloadingFile === item.filename;
+                    const isBuildingThis =
+                      buildState.status === 'building' && !item.ready;
+                    return (
+                      <button
+                        key={item.filename}
+                        type="button"
+                        disabled={downloadingFile !== null || buildState.status === 'building'}
+                        onClick={() => handleWindowsAction(item)}
+                        className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-blue-50 disabled:opacity-70 border border-slate-200 hover:border-blue-300 rounded-md transition-colors cursor-pointer disabled:cursor-wait"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {isThisDownloading
+                              ? `Downloading ${item.filename}… ${downloadProgress}%`
+                              : item.description}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">
+                        <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0 tabular-nums">
+                          {isBuildingThis ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
                           {isThisDownloading
-                            ? `Downloading ${item.filename}… ${downloadProgress}%`
-                            : isBuildingThis
-                              ? buildState.step || 'Building Windows executable…'
-                              : item.ready
-                                ? item.description
-                                : 'Click to package & download standalone .exe (~30s)'}
-                        </div>
-                      </div>
-                      <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0 tabular-nums">
-                        {isBuildingThis ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Download className="w-3.5 h-3.5" />
-                        )}
-                        {isThisDownloading
-                          ? `${downloadProgress}%`
-                          : isBuildingThis
-                            ? 'Building'
+                            ? `${downloadProgress}%`
                             : formatMB(item.sizeBytes)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        </span>
+                      </button>
+                    );
+                  })}
 
                 <button
                   type="button"
                   disabled={zipDownloading}
                   onClick={handleDownloadProjectZip}
-                  className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-slate-50 disabled:opacity-70 border border-slate-200 hover:border-slate-300 rounded-md transition-colors cursor-pointer"
+                  className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-blue-50 disabled:opacity-70 border border-slate-200 hover:border-blue-300 rounded-md transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 truncate">
                       Windows Project Kit (.zip)
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
-                      Extract on PC &amp; double-click build-windows-installer.bat
+                      Extract ZIP to a local folder &amp; double-click build-windows-installer.bat
                     </div>
                   </div>
-                  <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded shrink-0">
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0">
                     <FileArchive className="w-3.5 h-3.5" />
                     {zipDownloading ? 'Zipping…' : 'ZIP'}
                   </span>

@@ -14,11 +14,17 @@ import {
   BeadDieProfileType,
   BroachType,
   BroachWorkpieceAlloy,
+  EnglishWheelFrameType,
   JawFaceStyle,
   JawFrameStandard,
   JawMaterialId,
   JawToolAction,
   JoggleDieStyle,
+  RingRollerDriveType,
+  RingRollerProfileMode,
+  SheetFolderAlloy,
+  SheetFolderBraceType,
+  SheetFolderStyle,
   SquarePilotMode,
   ToolMakingInput,
   ToolMakingResult,
@@ -27,6 +33,8 @@ import {
   TSlotTableStandard,
   TSlotWorkpieceAlloy,
   TSlotWorkpieceShape,
+  TubeNotcherBearingType,
+  TubeNotcherClampStyle,
   UnitSystem,
 } from '../types/engineering';
 import {
@@ -92,6 +100,14 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
       | 'tslot-bport-cam'
       | 'tslot-vjaw-strap'
       | 'tslot-wedge-dog'
+      | 'folder-box-pan-610'
+      | 'folder-truss-1220'
+      | 'roller-pyramid-bar'
+      | 'roller-tube-grooved'
+      | 'wheel-bench-600'
+      | 'wheel-floor-750'
+      | 'notcher-45deg-50'
+      | 'notcher-compound-45x30'
   ) => {
     const s = unit === 'in' ? 1 / 25.4 : 1;
     const r = (mm: number, d = unit === 'in' ? 3 : 2) => Number((mm * s).toFixed(d));
@@ -262,6 +278,114 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
         tslotWorkpieceShape: 'stepped-plate',
         tslotWorkpieceAlloy: 'aluminum-6061',
         materialId: 'bronze-sae660',
+      });
+    } else if (preset === 'folder-box-pan-610') {
+      onChange({
+        ...input,
+        toolId: 'sheet-metal-folder',
+        folderStyle: 'box-and-pan',
+        folderMaterialAlloy: 'mild-steel',
+        folderBendWidth: r(610, unit === 'in' ? 2 : 0),
+        folderMaxThickness: r(1.6, unit === 'in' ? 3 : 2),
+        folderBeamAngleSize: r(65, unit === 'in' ? 2 : 0),
+        folderTrussDepth: r(65, unit === 'in' ? 2 : 0),
+        folderHingePinDia: r(16, unit === 'in' ? 3 : 1),
+        folderHandleLength: r(500, unit === 'in' ? 2 : 0),
+        folderMinFingerWidth: r(40, unit === 'in' ? 2 : 0),
+        folderBraceType: 'angle-iron-truss',
+        folderBraceAngleSize: r(40, unit === 'in' ? 3 : 1),
+      });
+    } else if (preset === 'folder-truss-1220') {
+      onChange({
+        ...input,
+        toolId: 'sheet-metal-folder',
+        folderStyle: 'straight-leaf',
+        folderMaterialAlloy: 'mild-steel',
+        folderBendWidth: r(1220, unit === 'in' ? 2 : 0),
+        folderMaxThickness: r(1.6, unit === 'in' ? 3 : 2),
+        folderBeamAngleSize: r(80, unit === 'in' ? 2 : 0),
+        folderTrussDepth: r(100, unit === 'in' ? 2 : 0),
+        folderHingePinDia: r(20, unit === 'in' ? 3 : 1),
+        folderHandleLength: r(650, unit === 'in' ? 2 : 0),
+        folderMinFingerWidth: r(45, unit === 'in' ? 2 : 0),
+        folderBraceType: 'angle-iron-truss',
+        folderBraceAngleSize: r(50, unit === 'in' ? 3 : 1),
+      });
+    } else if (preset === 'roller-pyramid-bar') {
+      onChange({
+        ...input,
+        toolId: 'ring-roller',
+        rollerProfileMode: 'flat-bar-rod',
+        rollerDriveType: 'chain-coupled',
+        rollerShaftDia: r(25, unit === 'in' ? 3 : 1),
+        rollerLowerSpan: r(200, unit === 'in' ? 2 : 0),
+        rollerRollOD: r(70, unit === 'in' ? 2 : 0),
+        rollerWorkWidth: r(40, unit === 'in' ? 2 : 0),
+        rollerWorkThickness: r(6.0, unit === 'in' ? 3 : 1),
+        rollerScrewDia: r(20, unit === 'in' ? 3 : 1),
+      });
+    } else if (preset === 'roller-tube-grooved') {
+      onChange({
+        ...input,
+        toolId: 'ring-roller',
+        rollerProfileMode: 'round-tube',
+        rollerDriveType: 'chain-coupled',
+        rollerShaftDia: r(30, unit === 'in' ? 3 : 1),
+        rollerLowerSpan: r(240, unit === 'in' ? 2 : 0),
+        rollerRollOD: r(85, unit === 'in' ? 2 : 0),
+        rollerWorkWidth: r(38.1, unit === 'in' ? 2 : 1),
+        rollerWorkThickness: r(2.4, unit === 'in' ? 3 : 1),
+        rollerScrewDia: r(24, unit === 'in' ? 3 : 1),
+      });
+    } else if (preset === 'wheel-bench-600') {
+      onChange({
+        ...input,
+        toolId: 'english-wheel',
+        wheelFrameType: 'benchtop-rhs',
+        wheelThroatDepth: r(600, unit === 'in' ? 2 : 0),
+        wheelThroatHeight: r(480, unit === 'in' ? 2 : 0),
+        wheelSpineSize: r(100, unit === 'in' ? 2 : 0),
+        wheelSpineWall: r(5.0, unit === 'in' ? 3 : 1),
+        wheelUpperDia: r(180, unit === 'in' ? 2 : 0),
+        wheelWidth: r(50, unit === 'in' ? 2 : 0),
+        wheelClampLoadKN: 4.0,
+      });
+    } else if (preset === 'wheel-floor-750') {
+      onChange({
+        ...input,
+        toolId: 'english-wheel',
+        wheelFrameType: 'floor-cframe',
+        wheelThroatDepth: r(750, unit === 'in' ? 2 : 0),
+        wheelThroatHeight: r(540, unit === 'in' ? 2 : 0),
+        wheelSpineSize: r(125, unit === 'in' ? 2 : 0),
+        wheelSpineWall: r(6.0, unit === 'in' ? 3 : 1),
+        wheelUpperDia: r(200, unit === 'in' ? 2 : 0),
+        wheelWidth: r(55, unit === 'in' ? 2 : 0),
+        wheelClampLoadKN: 4.5,
+      });
+    } else if (preset === 'notcher-45deg-50') {
+      onChange({
+        ...input,
+        toolId: 'tube-notcher',
+        notcherMaxTubeOD: r(50.8, unit === 'in' ? 2 : 1),
+        notcherAngleDeg: 45,
+        notcherCompoundEnabled: false,
+        notcherCompoundAngleDeg: 30,
+        notcherSpindleDia: r(19.05, unit === 'in' ? 3 : 2),
+        notcherWallOffset: r(25, unit === 'in' ? 2 : 1),
+        notcherBearingType: 'sealed-6204-pair',
+      });
+    } else if (preset === 'notcher-compound-45x30') {
+      onChange({
+        ...input,
+        toolId: 'tube-notcher',
+        notcherMaxTubeOD: r(44.5, unit === 'in' ? 2 : 1),
+        notcherAngleDeg: 45,
+        notcherCompoundEnabled: true,
+        notcherCompoundAngleDeg: 30,
+        notcherSpindleDia: r(19.05, unit === 'in' ? 3 : 2),
+        notcherWallOffset: r(15, unit === 'in' ? 2 : 1),
+        notcherBearingType: 'sealed-6204-pair',
       });
     }
   };
@@ -570,15 +694,15 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               </>
             )}
 
-            <text x={cx1} y={302} textAnchor="middle" fontSize={11} fontFamily="monospace" fill="#1e40af">
+            <text x={cx1} y={300} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e40af">
               {bType === 'keyway'
-                ? `Bore Ø${bs.recommendedPilotDia.toFixed(dec)} · Key ${input.broachKeyWidth}×${input.broachKeyDepth} · Caliper M = ${bs.caliperBoreToKeyRoof.toFixed(dec)} ${unit}`
+                ? `Bore Ø${bs.recommendedPilotDia.toFixed(dec)} · Key ${input.broachKeyWidth}×${input.broachKeyDepth} · M=${bs.caliperBoreToKeyRoof.toFixed(dec)} ${unit}`
                 : `Flat ${bs.flatSize.toFixed(dec)} · Pilot Ø${bs.recommendedPilotDia.toFixed(dec)} · Diag ${bs.diagonalSize.toFixed(dec)} ${unit}`}
             </text>
-            <text x={cx1} y={320} textAnchor="middle" fontSize={10.5} fontFamily="monospace" fill="#475569">
+            <text x={cx1} y={318} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#475569">
               {bType === 'keyway'
-                ? `Chord Drop (Sagitta): ${bs.chordSagittaDrop.toFixed(dec)} ${unit} · Min Wall: ${bs.minHubWallAtCorner.toFixed(dec)} ${unit}`
-                : `Drill: ${bs.nearestMetricDrill} / ${bs.nearestFractionalDrill} · Chamfer Ø${bs.leadChamferDia.toFixed(smallDec)} ${unit}`}
+                ? `Sagitta Drop: ${bs.chordSagittaDrop.toFixed(dec)} ${unit} · Min Wall: ${bs.minHubWallAtCorner.toFixed(dec)} ${unit}`
+                : `Drill: ${bs.nearestMetricDrill} (${bs.nearestFractionalDrill}) · Chamfer Ø${bs.leadChamferDia.toFixed(smallDec)} ${unit}`}
             </text>
 
             {/* Right View: Boss & Shim Stack Section */}
@@ -592,56 +716,717 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
             <rect x={425} y={bossBotY} width={96} height={16} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
             <rect x={592} y={bossBotY} width={96} height={16} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
 
-            {/* Slotted Guide Bushing / Shim Stack */}
-            {bType === 'keyway' && (
-              <rect
-                x={510}
-                y={bossTopY - 8}
-                width={26}
-                height={bossHpx + 8}
-                fill="#cbd5e1"
-                stroke="#0f172a"
-                strokeWidth={1.3}
-              />
-            )}
-            {Array.from({ length: shimStackCount }).map((_, idx) => (
-              <rect
-                key={idx}
-                x={538 + idx * 6}
-                y={bossTopY - 20}
-                width={5}
-                height={bossHpx + 34}
-                fill="#dbeafe"
-                stroke="#2563eb"
-                strokeWidth={1.1}
-              />
-            ))}
-
-            {/* Tapered HSS Broach Teeth */}
-            <polygon
-              points={`572,56 598,56 594,252 572,252`}
-              fill="#f1f5f9"
-              stroke="#0f172a"
-              strokeWidth={1.5}
-            />
-            {Array.from({ length: 7 }).map((_, t) => {
-              const ty = 78 + t * 22;
-              return (
-                <polyline
-                  key={t}
-                  points={`596,${ty} 605,${ty + 8} 595,${ty + 18}`}
-                  fill="#f1f5f9"
+            {/* Slotted Guide Bushing & Shim Stack (Keyway) vs Centered Progressive Push Broach (Square/Hex) */}
+            {bType === 'keyway' ? (
+              <>
+                {/* Bushing Body + Top Retaining Collar */}
+                <rect
+                  x={507}
+                  y={bossTopY - 12}
+                  width={29}
+                  height={bossHpx + 12}
+                  fill="#cbd5e1"
+                  stroke="#0f172a"
+                  strokeWidth={1.3}
+                />
+                <rect
+                  x={494}
+                  y={bossTopY - 12}
+                  width={42}
+                  height={10}
+                  fill="#94a3b8"
                   stroke="#0f172a"
                   strokeWidth={1.2}
                 />
-              );
-            })}
+                {/* Shims packed flush between bushing slot wall (x=537) and broach spine, with top L-hooks on collar */}
+                {Array.from({ length: shimStackCount }).map((_, idx) => {
+                  const sx = 537 + idx * 6;
+                  return (
+                    <g key={idx}>
+                      <rect
+                        x={sx}
+                        y={bossTopY - 12}
+                        width={5}
+                        height={bossHpx + 18}
+                        fill="#dbeafe"
+                        stroke="#2563eb"
+                        strokeWidth={1.1}
+                      />
+                      <rect
+                        x={sx - 5}
+                        y={bossTopY - 16}
+                        width={10}
+                        height={4}
+                        fill="#93c5fd"
+                        stroke="#1d4ed8"
+                        strokeWidth={1}
+                      />
+                    </g>
+                  );
+                })}
+                {/* Keyway Broach Bar flush against last shim */}
+                {(() => {
+                  const bx = 537 + shimStackCount * 6 + 1;
+                  const bw = Math.max(16, 597 - bx);
+                  return (
+                    <>
+                      <rect
+                        x={bx}
+                        y={56}
+                        width={bw}
+                        height={196}
+                        fill="#f1f5f9"
+                        stroke="#0f172a"
+                        strokeWidth={1.5}
+                      />
+                      {Array.from({ length: 7 }).map((_, t) => {
+                        const ty = 78 + t * 22;
+                        return (
+                          <polyline
+                            key={t}
+                            points={`${bx + bw},${ty} ${605},${ty + 8} ${bx + bw},${ty + 18}`}
+                            fill="#f1f5f9"
+                            stroke="#0f172a"
+                            strokeWidth={1.2}
+                          />
+                        );
+                      })}
+                    </>
+                  );
+                })()}
+              </>
+            ) : (
+              <>
+                {/* Centered Square/Hex Progressive Push Broach + Symmetrical Teeth */}
+                <rect
+                  x={541}
+                  y={56}
+                  width={30}
+                  height={196}
+                  fill="#f1f5f9"
+                  stroke="#0f172a"
+                  strokeWidth={1.5}
+                />
+                {Array.from({ length: 7 }).map((_, t) => {
+                  const ty = 76 + t * 22;
+                  const step = Math.min(18, 4 + t * 2.2);
+                  return (
+                    <g key={t}>
+                      <polyline
+                        points={`541,${ty} ${541 - step},${ty + 8} 541,${ty + 18}`}
+                        fill="#f1f5f9"
+                        stroke="#0f172a"
+                        strokeWidth={1.2}
+                      />
+                      <polyline
+                        points={`571,${ty} ${571 + step},${ty + 8} 571,${ty + 18}`}
+                        fill="#f1f5f9"
+                        stroke="#0f172a"
+                        strokeWidth={1.2}
+                      />
+                    </g>
+                  );
+                })}
+              </>
+            )}
 
-            <text x={404} y={298} fontSize={11} fontFamily="monospace" fill="#1e293b">
-              Shim Step: {(input.broachShimThickness ?? 1.0).toFixed(dec)} {unit} · Max Stack: {bs.passes[bs.passes.length - 1]?.shimStackLabel ?? '0'}
+            <text x={396} y={298} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              {bType === 'keyway'
+                ? `Shim Step: ${(input.broachShimThickness ?? 1.0).toFixed(dec)} ${unit} · Stack: ${bs.passes[bs.passes.length - 1]?.shimStackLabel ?? '0'}`
+                : `Self-Guided Pilot Ø${bs.recommendedPilotDia.toFixed(dec)} ${unit} · ${bs.totalPasses} Progressive Pass${bs.totalPasses > 1 ? 'es' : ''}`}
             </text>
-            <text x={404} y={317} fontSize={10.5} fontFamily="monospace" fill="#475569">
-              Boss Cut L: {(input.broachBossLength ?? 25).toFixed(smallDec)} {unit} ({bs.activeTeethEngaged} teeth engaged) · Peak {bs.peakArborForceKN} kN
+            <text x={396} y={316} fontSize={10} fontFamily="monospace" fill="#475569">
+              Boss L: {(input.broachBossLength ?? 25).toFixed(smallDec)} {unit} ({bs.activeTeethEngaged} teeth) · Peak {bs.peakArborForceKN} kN
+            </text>
+          </svg>
+        </div>
+      );
+    }
+
+    if (input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary) {
+      const sf = result.sheetFolderSummary;
+      const vbW = 760;
+      const vbH = 386;
+      const spanPx = 300;
+      const startX = 40;
+      const endX = startX + spanPx;
+      const midX = (startX + endX) / 2;
+      const hasNarrowFinger =
+        sf.folderStyle === 'box-and-pan' &&
+        sf.fingerWidths.some((w) => (unit === 'in' ? w * 25.4 : w) < 55);
+      const compactClampSummary =
+        sf.folderStyle === 'box-and-pan'
+          ? hasNarrowFinger
+            ? `1× M12 (<55mm) + rear lip · 2× M10 (≥55mm)`
+            : `2× M10 cap screws on all ${sf.fingerCount} fingers`
+          : 'Continuous clamp bar bolted along carrier';
+      const fingerFull = `Fingers (${sf.fingerCount}): ${sf.fingerWidths.join(' + ')} ${unit}`;
+      let fingerLine1 = fingerFull;
+      let fingerLine2 = '';
+      if (fingerFull.length > 52) {
+        const half = Math.ceil(sf.fingerWidths.length / 2);
+        fingerLine1 = `Fingers (${sf.fingerCount}): ${sf.fingerWidths.slice(0, half).join(' + ')} +`;
+        fingerLine2 = `${sf.fingerWidths.slice(half).join(' + ')} ${unit}`;
+      }
+      const lBaseY = fingerLine2 ? 286 : 272;
+
+      return (
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Sheet Metal Folder Hinge Geometry &amp; Triangular Truss Blueprint
+              </h3>
+              <p className="text-xs text-slate-500">
+                Front Triangular Truss Elevation (left) · Side Fold Hinge &amp; 1.6×T Setback Detail (right)
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-600">
+              {sf.bendWidth} {unit} · Leaf Bow {sf.leafCenterDeflection} {unit} · Clamp Bow {sf.clampCenterDeflection} {unit}
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${vbW} ${vbH}`}
+            className="w-full h-auto border border-slate-200 rounded bg-slate-50"
+            role="img"
+            aria-label="Sheet Metal Folder Blueprint"
+          >
+            <defs>
+              <clipPath id="folderLeftPanelClip">
+                <rect x={14} y={10} width={356} height={vbH - 20} />
+              </clipPath>
+              <clipPath id="folderRightPanelClip">
+                <rect x={390} y={10} width={358} height={vbH - 20} />
+              </clipPath>
+            </defs>
+            <line x1={380} y1={14} x2={380} y2={vbH - 14} stroke="#cbd5e1" strokeDasharray="4,3" />
+            <g clipPath="url(#folderLeftPanelClip)">
+              <text x={24} y={24} fontSize={11} fontWeight={600} fill="#0f172a">
+                FRONT ELEVATION &amp; TRIANGULAR ANGLE BRACING
+              </text>
+              {/* Stationary Bed + Backing Channel */}
+              <rect x={startX - 10} y={145} width={spanPx + 20} height={26} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+              {/* Segmented Fingers / Clamp Bar */}
+              {sf.folderStyle === 'box-and-pan' && sf.fingerWidths.length > 0 ? (
+                (() => {
+                  const gap = sf.fingerWidths.length > 1 ? 2 : 0;
+                  const avail = spanPx - (sf.fingerWidths.length - 1) * gap;
+                  const sum = sf.fingerWidths.reduce((a, b) => a + b, 0) || 1;
+                  let curX = startX;
+                  return sf.fingerWidths.map((w, idx) => {
+                    const fw = (w / sum) * avail;
+                    const rx = curX;
+                    curX += fw + gap;
+                    const cx = rx + fw * 0.5;
+                    const wMm = unit === 'in' ? w * 25.4 : w;
+                    const dx = Math.min(fw * 0.25, Math.max(2, fw * 0.5 - 4));
+                    return (
+                      <g key={idx}>
+                        <rect
+                          x={rx}
+                          y={98}
+                          width={fw}
+                          height={36}
+                          fill="#dbeafe"
+                          stroke="#1d4ed8"
+                          strokeWidth={1.3}
+                        />
+                        {wMm < 55 ? (
+                          <circle cx={cx} cy={106} r={2.2} fill="#334155" />
+                        ) : (
+                          <>
+                            <circle cx={cx - dx} cy={106} r={1.9} fill="#334155" />
+                            <circle cx={cx + dx} cy={106} r={1.9} fill="#334155" />
+                          </>
+                        )}
+                        {fw >= 18 && (
+                          <text
+                            x={cx}
+                            y={125}
+                            textAnchor="middle"
+                            fontSize={8.5}
+                            fontFamily="monospace"
+                            fill="#1e3a8a"
+                          >
+                            {w}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  });
+                })()
+              ) : (
+                <rect x={startX} y={98} width={spanPx} height={36} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.4} />
+              )}
+              {/* Clamp Carrier Bar */}
+              <rect x={startX - 10} y={78} width={spanPx + 20} height={18} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+              {/* Upper Clamp Beam Angle-Iron Triangular Brace + Central Vertical Brace */}
+              {sf.braceType === 'angle-iron-truss' && (
+                <g>
+                  <line x1={startX + 4} y1={78} x2={midX} y2={38} stroke="#0f172a" strokeWidth={4.5} />
+                  <line x1={endX - 4} y1={78} x2={midX} y2={38} stroke="#0f172a" strokeWidth={4.5} />
+                  <line x1={startX + 4} y1={78} x2={midX} y2={38} stroke="#64748b" strokeWidth={2} />
+                  <line x1={endX - 4} y1={78} x2={midX} y2={38} stroke="#64748b" strokeWidth={2} />
+                  <rect x={midX - 5} y={38} width={10} height={40} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+                  <rect x={midX - 10} y={35} width={20} height={8} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.2} />
+                </g>
+              )}
+              {/* Hinge Ears */}
+              <circle cx={startX - 8} cy={145} r={9} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.4} />
+              <circle cx={endX + 8} cy={145} r={9} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.4} />
+              {/* Folding Leaf & Under-Leaf Triangular Brace */}
+              <rect x={startX} y={175} width={spanPx} height={22} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+              {sf.braceType === 'angle-iron-truss' ? (
+                <g>
+                  <line x1={startX + 4} y1={197} x2={midX} y2={239} stroke="#0f172a" strokeWidth={4.5} />
+                  <line x1={endX - 4} y1={197} x2={midX} y2={239} stroke="#0f172a" strokeWidth={4.5} />
+                  <line x1={startX + 4} y1={197} x2={midX} y2={239} stroke="#64748b" strokeWidth={2} />
+                  <line x1={endX - 4} y1={197} x2={midX} y2={239} stroke="#64748b" strokeWidth={2} />
+                  <rect x={midX - 5} y={197} width={10} height={42} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+                  <rect x={midX - 10} y={234} width={20} height={8} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.2} />
+                </g>
+              ) : (
+                <g>
+                  <rect x={midX - 7} y={197} width={14} height={42} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+                  <line x1={startX + 4} y1={197} x2={midX} y2={239} stroke="#dc2626" strokeWidth={2.5} />
+                  <line x1={endX - 4} y1={197} x2={midX} y2={239} stroke="#dc2626" strokeWidth={2.5} />
+                  <circle cx={midX} cy={239} r={4.5} fill="#dc2626" />
+                </g>
+              )}
+              <text x={24} y={270} fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+                {fingerLine1}
+              </text>
+              {fingerLine2 && (
+                <text x={36} y={284} fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+                  {fingerLine2}
+                </text>
+              )}
+              <text x={24} y={lBaseY + 17} fontSize={9.5} fontFamily="monospace" fill="#475569">
+                Bolts: {compactClampSummary}
+              </text>
+              <text x={24} y={lBaseY + 34} fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+                Leaf Bow: {sf.leafCenterDeflection} {unit} (vs {sf.untrussedDeflection} unbraced)
+              </text>
+              <text x={24} y={lBaseY + 51} fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+                Clamp Bow: {sf.clampCenterDeflection} {unit} (vs {sf.unbracedClampDeflection} unbraced)
+              </text>
+              <text x={24} y={lBaseY + 68} fontSize={9.5} fontFamily="monospace" fill="#0f172a">
+                Brace: {sf.braceSpec}
+              </text>
+              <text x={24} y={lBaseY + 85} fontSize={9.5} fontFamily="monospace" fill="#475569">
+                Bed: {sf.bedBeamSpec}
+              </text>
+            </g>
+
+            {/* Right Panel: Side Hinge Offset Section */}
+            <g clipPath="url(#folderRightPanelClip)">
+              <text x={398} y={24} fontSize={11} fontWeight={600} fill="#0f172a">
+                SIDE FOLD HINGE &amp; SETBACK GEOMETRY
+              </text>
+              {/* Stationary Bed Angle Section */}
+              <polygon points="430,175 565,175 565,245 538,245 538,200 430,200" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+              {/* Sheet Metal Blank */}
+              <line x1={420} y1={170} x2={680} y2={170} stroke="#2563eb" strokeWidth={4} strokeOpacity={0.75} />
+              {/* 45 deg Beveled Clamping Finger */}
+              <polygon points="430,90 526,90 554,166 430,166" fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.6} />
+              {/* Pivot Hinge Centerline */}
+              <circle cx={566} cy={173} r={10} fill="#fef3c7" stroke="#b45309" strokeWidth={1.6} />
+              <line x1={566} y1={142} x2={566} y2={212} stroke="#b45309" strokeDasharray="4,2" />
+              {/* Swinging Leaf Angle Section (shown flat & at 90 deg dashed) */}
+              <polygon points="575,175 705,175 705,245 680,245 680,200 575,200" fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+              <polygon points="575,162 575,65 602,65 602,162" fill="#e2e8f0" fillOpacity={0.45} stroke="#dc2626" strokeDasharray="4,3" strokeWidth={1.3} />
+              {/* Lift Handle */}
+              <line x1={692} y1={200} x2={724} y2={252} stroke="#0f172a" strokeWidth={4} strokeLinecap="round" />
+              <text x={398} y={280} fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+                Setback: {sf.setbackOffset} {unit} (1.6× gauge {sf.maxSheetThickness} {unit})
+              </text>
+              <text x={398} y={297} fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+                Bend Load: {sf.estimatedBendForceKN} kN · Handle: {sf.handlePullForceN} N/arm
+              </text>
+              <text x={398} y={314} fontSize={9.5} fontFamily="monospace" fill="#0f766e">
+                Hinge Pins: {result.pinFitSpec}
+              </text>
+              <text x={398} y={331} fontSize={9.5} fontFamily="monospace" fill="#475569">
+                Double-Shear FOS: {sf.hingePinShearSafety}× · Max Return: {sf.maxBoxReturnDepth} {unit}
+              </text>
+            </g>
+          </svg>
+        </div>
+      );
+    }
+
+    if (input.toolId === 'ring-roller' && result.ringRollerSummary) {
+      const rr = result.ringRollerSummary;
+      const vbW = 760;
+      const vbH = 340;
+      const spanScale = 190 / Math.max(120, rr.lowerRollSpan * toMm);
+      const halfSpanPx = (rr.lowerRollSpan * toMm * 0.5) * spanScale;
+      const rollRpx = Math.max(18, Math.min(42, (rr.rollOD * toMm * 0.5) * spanScale));
+      const cx1 = 190;
+      const lowY = 205;
+      const topY = 128;
+
+      return (
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                3-Roll Pyramid Ring Roller Cheek Plate, Drive Chain &amp; Pinch Geometry
+              </h3>
+              <p className="text-xs text-slate-500">
+                Pyramid Roll Triangle &amp; Pinch Screw (left) · Coupled Drive Shafts &amp; Bearings (right)
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-600">
+              Min Ring Ø{rr.minAchievableRingDia} {unit} · Shaft FOS {rr.shaftBendingSafety}×
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${vbW} ${vbH}`}
+            className="w-full h-auto border border-slate-200 rounded bg-slate-50"
+            role="img"
+            aria-label="3-Roll Ring Roller Blueprint"
+          >
+            <line x1={380} y1={14} x2={380} y2={vbH - 14} stroke="#cbd5e1" strokeDasharray="4,3" />
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              CHEEK PLATE &amp; PYRAMID ROLL GEOMETRY
+            </text>
+            {/* Cheek Plate Silhouette */}
+            <rect x={cx1 - halfSpanPx - 44} y={88} width={halfSpanPx * 2 + 88} height={158} rx={10} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Vertical Slide Slot */}
+            <rect x={cx1 - 14} y={96} width={28} height={68} fill="#ffffff" stroke="#2563eb" strokeDasharray="3,2" />
+            {/* Rolled Ring Arc */}
+            <path d={`M ${cx1 - 125} 184 Q ${cx1} 122 ${cx1 + 125} 184`} fill="none" stroke="#dc2626" strokeWidth={5} strokeOpacity={0.75} />
+            {/* Two Lower Drive Rolls */}
+            <circle cx={cx1 - halfSpanPx} cy={lowY} r={rollRpx} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={cx1 - halfSpanPx} cy={lowY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+            <circle cx={cx1 + halfSpanPx} cy={lowY} r={rollRpx} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={cx1 + halfSpanPx} cy={lowY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+            {/* Upper Pinch Roll + Acme Screw */}
+            <line x1={cx1} y1={52} x2={cx1} y2={topY} stroke="#1d4ed8" strokeWidth={6} />
+            <line x1={cx1 - 30} y1={52} x2={cx1 + 30} y2={52} stroke="#0f172a" strokeWidth={4} strokeLinecap="round" />
+            <circle cx={cx1} cy={topY} r={rollRpx} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
+            <circle cx={cx1} cy={topY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+            <text x={24} y={280} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Lower Span: {rr.lowerRollSpan} {unit} · Roll OD: Ø{rr.rollOD} {unit}
+            </text>
+            <text x={24} y={298} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Min Achievable Ring OD: Ø{rr.minAchievableRingDia} {unit} ({rr.recommendedPasses} passes)
+            </text>
+            <text x={24} y={316} fontSize={10} fontFamily="monospace" fill="#475569">
+              Cheek Plates: 2× {rr.cheekPlateThickness} {unit} Steel · Travel {rr.pinchTravelRequired} {unit}
+            </text>
+
+            {/* Right Panel: Side Shaft & Chain Drive Layout */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE DRIVE SPROCKETS &amp; FLANGE BEARINGS
+            </text>
+            <rect x={450} y={84} width={16} height={162} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={615} y={84} width={16} height={162} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            {/* Upper Pinch Roll & Shaft */}
+            <rect x={425} y={110} width={235} height={14} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={498} y={96} width={86} height={42} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            {/* Lower Driven Roll & Shaft + Sprocket + Crank */}
+            <rect x={415} y={196} width={285} height={16} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={498} y={180} width={86} height={48} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Coupled Sprocket / Gear */}
+            <rect x={645} y={176} width={14} height={56} fill="#f59e0b" fillOpacity={0.7} stroke="#b45309" strokeWidth={1.5} />
+            {/* Hand Crank Arm */}
+            <line x1={696} y1={204} x2={696} y2={124} stroke="#0f172a" strokeWidth={5} strokeLinecap="round" />
+            <line x1={696} y1={124} x2={724} y2={124} stroke="#2563eb" strokeWidth={5} strokeLinecap="round" />
+            <text x={404} y={280} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Bearings: {rr.bearingSpec}
+            </text>
+            <text x={404} y={298} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Drive: {rr.sprocketSpec} · Crank {rr.crankTorqueNm} Nm
+            </text>
+            <text x={404} y={316} fontSize={10} fontFamily="monospace" fill="#0f766e">
+              Pinch Load: {rr.pinchForceKN} kN · Shaft Ø{rr.shaftDia} {unit} (FOS {rr.shaftBendingSafety}×)
+            </text>
+          </svg>
+        </div>
+      );
+    }
+
+    if (input.toolId === 'english-wheel' && result.englishWheelSummary) {
+      const ew = result.englishWheelSummary;
+      const vbW = 760;
+      const vbH = 340;
+
+      return (
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                English Wheel RHS C-Frame, Throat Gussets &amp; Planishing Rollers Blueprint
+              </h3>
+              <p className="text-xs text-slate-500">
+                C-Frame Side Elevation &amp; Deflection Check (left) · Upper Wheel vs. 6-Anvil Profile Set (right)
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-600">
+              {ew.throatDepth}×{ew.throatHeight} {unit} Throat · Spread {ew.frameTipDeflection} {unit}
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${vbW} ${vbH}`}
+            className="w-full h-auto border border-slate-200 rounded bg-slate-50"
+            role="img"
+            aria-label="English Wheel C-Frame Blueprint"
+          >
+            <line x1={380} y1={14} x2={380} y2={vbH - 14} stroke="#cbd5e1" strokeDasharray="4,3" />
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              RHS C-FRAME &amp; CORNER GUSSET ELEVATION
+            </text>
+            {/* C-Frame Column, Upper Arm, Lower Arm */}
+            <rect x={60} y={58} width={44} height={192} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={60} y={58} width={235} height={36} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={60} y={214} width={235} height={36} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+            {/* 8mm Inner Corner Triangular Gussets */}
+            <polygon points="104,94 156,94 104,142" fill="#f59e0b" fillOpacity={0.7} stroke="#b45309" strokeWidth={1.4} />
+            <polygon points="104,214 156,214 104,166" fill="#f59e0b" fillOpacity={0.7} stroke="#b45309" strokeWidth={1.4} />
+            {/* Upper Tension Wheel + Fork */}
+            <circle cx={275} cy={126} r={30} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
+            <circle cx={275} cy={126} r={7} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.3} />
+            {/* Lower Anvil Roller + Telescoping Jackscrew */}
+            <circle cx={275} cy={171} r={14} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.6} />
+            <rect x={264} y={184} width={22} height={42} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+            <line x1={275} y1={226} x2={275} y2={266} stroke="#1d4ed8" strokeWidth={4} />
+            <line x1={248} y1={266} x2={302} y2={266} stroke="#0f172a" strokeWidth={4} strokeLinecap="round" />
+            <text x={24} y={292} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Spine: {ew.spineSectionSpec}
+            </text>
+            <text x={24} y={310} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Throat: {ew.throatDepth} × {ew.throatHeight} {unit} · Defl {ew.frameTipDeflection} {unit}
+            </text>
+
+            {/* Right Panel: Wheel & 6-Anvil Profile Detail */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              UPPER WHEEL &amp; INTERCHANGEABLE ANVILS
+            </text>
+            {/* Upper Wheel Section */}
+            <rect x={485} y={76} width={170} height={68} rx={10} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
+            <rect x={485} y={102} width={30} height={16} fill="#ffffff" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={625} y={102} width={30} height={16} fill="#ffffff" stroke="#0f172a" strokeWidth={1.3} />
+            <line x1={460} y1={110} x2={680} y2={110} stroke="#2563eb" strokeDasharray="5,3" />
+            {/* Planished Sheet Line */}
+            <path d="M 430 152 Q 570 158 710 152" fill="none" stroke="#dc2626" strokeWidth={3.5} />
+            {/* Crowned Lower Anvil */}
+            <path d="M 510 172 Q 570 154 630 172 L 630 218 L 510 218 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <text x={396} y={258} fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              Upper Wheel: Ø{ew.upperWheelDia}×{ew.upperWheelWidth} {unit} · {ew.upperBearingSpec}
+            </text>
+            <text x={396} y={275} fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+              Lower Anvils (×6): Ø{ew.lowerAnvilDia} {unit}
+            </text>
+            <text x={396} y={291} fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+              Radii: {ew.anvilRadiiSetLabel}
+            </text>
+            <text x={396} y={308} fontSize={9.5} fontFamily="monospace" fill="#0f766e">
+              Jack: {ew.jackScrewSpec} · {ew.deflectionRating}
+            </text>
+            <text x={396} y={325} fontSize={9.5} fontFamily="monospace" fill="#475569">
+              Max Panel Gauge: {ew.recommendedSheetMax}
+            </text>
+          </svg>
+        </div>
+      );
+    }
+
+    if (input.toolId === 'tube-notcher' && result.tubeNotcherSummary) {
+      const tn = result.tubeNotcherSummary;
+      const vbW = 760;
+      const vbH = 340;
+      const angRad = (tn.cutAngleDeg * Math.PI) / 180;
+      const betaRad = ((tn.compoundEnabled ? tn.compoundAngleDeg : 0) * Math.PI) / 180;
+      const sx = 245;
+      const sy = 185;
+      const dx = Math.cos(angRad);
+      const dy = -Math.sin(angRad);
+      const px = 655;
+      const py = 148;
+      const pdx = Math.cos(betaRad);
+      const pdy = -Math.sin(betaRad);
+
+      return (
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Hole-Saw Tube Notcher 0°–90° Swivel &amp; Compound Pitch Blueprint
+              </h3>
+              <p className="text-xs text-slate-500">
+                Top Swivel Coping View (left) · Spindle Housing &amp; Compound Pipe Tilt Elevation (right)
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums text-slate-600">
+              {tn.cutAngleDeg}° Swivel{tn.compoundEnabled ? ` + ${tn.compoundAngleDeg}° Tilt` : ''} · Eff {tn.effectiveCompoundAngleDeg}° · Max Ø{tn.maxTubeOD} {unit}
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${vbW} ${vbH}`}
+            className="w-full h-auto border border-slate-200 rounded bg-slate-50"
+            role="img"
+            aria-label="Tube Notcher Blueprint"
+          >
+            <defs>
+              <clipPath id="notcherLeftClip">
+                <rect x={12} y={12} width={356} height={240} />
+              </clipPath>
+              <clipPath id="notcherRightClip">
+                <rect x={392} y={12} width={356} height={240} />
+              </clipPath>
+            </defs>
+            <line x1={380} y1={14} x2={380} y2={vbH - 14} stroke="#cbd5e1" strokeDasharray="4,3" />
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              TOP COPING SWIVEL &amp; 0°–90° QUADRANT
+            </text>
+            <text x={24} y={48} fontSize={10.5} fontWeight={600} fontFamily="monospace" fill="#dc2626">
+              Swivel α = {tn.cutAngleDeg}° · Notch {tn.notchLengthAlongAxis} {unit}
+            </text>
+
+            <g clipPath="url(#notcherLeftClip)">
+              {/* Baseplate */}
+              <rect x={45} y={142} width={295} height={88} rx={6} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+              {/* 0-90 deg laser quadrant sector */}
+              <path
+                d={`M ${sx} ${sy} L ${sx + 74} ${sy} A 74 74 0 0 0 ${sx} ${sy - 74} Z`}
+                fill="#f8fafc"
+                stroke="#64748b"
+                strokeWidth={1.1}
+                strokeDasharray="3,2"
+              />
+              {/* Spindle & Hole Saw horizontally from left */}
+              <rect x={55} y={sy - 6} width={135} height={12} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+              <rect x={182} y={sy - 23} width={38} height={46} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.6} />
+              {/* Angled Target Tube */}
+              <line
+                x1={sx - dx * 36}
+                y1={sy - dy * 36}
+                x2={sx + dx * 105}
+                y2={sy + dy * 105}
+                stroke="#475569"
+                strokeWidth={26}
+                strokeLinecap="butt"
+                strokeOpacity={0.45}
+              />
+              <line
+                x1={sx - dx * 36}
+                y1={sy - dy * 36}
+                x2={sx + dx * 105}
+                y2={sy + dy * 105}
+                stroke="#dc2626"
+                strokeWidth={1.5}
+                strokeDasharray="5,3"
+              />
+              {/* V-Trough Clamp Bridge Setback clear of Hole Saw cut zone */}
+              <rect
+                x={sx + dx * 48 - 12}
+                y={sy + dy * 48 - 16}
+                width={24}
+                height={32}
+                rx={3}
+                transform={`rotate(${-tn.cutAngleDeg} ${sx + dx * 48} ${sy + dy * 48})`}
+                fill="#fef3c7"
+                fillOpacity={0.85}
+                stroke="#b45309"
+                strokeWidth={1.4}
+              />
+              <text x={sx + 68} y={sy + 14} fontSize={9.5} fontFamily="monospace" fill="#475569">0°</text>
+              <text x={sx - 18} y={sy - 78} fontSize={9.5} fontFamily="monospace" fill="#475569">90°</text>
+            </g>
+
+            <text x={24} y={276} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Clamp: {tn.clampStyleLabel} · SF {tn.clampSafetyFactor}× ({tn.clampForceKN} kN)
+            </text>
+            <text x={24} y={294} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Hole Saw Speed: {tn.recommendedHoleSawRpmSteel} RPM (Steel) · {tn.recommendedHoleSawRpmAlu} RPM (Alu)
+            </text>
+            <text x={24} y={312} fontSize={10} fontFamily="monospace" fill="#475569">
+              {tn.basePlateSpec}
+            </text>
+
+            {/* Right Panel: Bearing Block & Compound Pipe Pitch Cradle */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              {tn.compoundEnabled
+                ? 'SPINDLE & 0°–90° COMPOUND PIPE TILT'
+                : 'SPINDLE HOUSING & HEIGHT OFFSET COLUMN'}
+            </text>
+            <text x={404} y={48} fontSize={10.5} fontWeight={600} fontFamily="monospace" fill="#0f766e">
+              {tn.compoundEnabled
+                ? `Pitch β = ${tn.compoundAngleDeg}° from Horiz · True Cut θ = ${tn.effectiveCompoundAngleDeg}°`
+                : `Level Clamp (β = 0°) · True Cut θ = ${tn.effectiveCompoundAngleDeg}°`}
+            </text>
+
+            <g clipPath="url(#notcherRightClip)">
+              {/* Base & Offset Post */}
+              <rect x={410} y={222} width={315} height={18} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+              <rect x={442} y={146} width={22} height={76} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+              {/* Bearing Housing Block */}
+              <rect x={424} y={118} width={96} height={52} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+              {/* Twin Sealed Bearings */}
+              <rect x={430} y={124} width={15} height={40} fill="#fef3c7" stroke="#b45309" strokeWidth={1.3} />
+              <rect x={499} y={124} width={15} height={40} fill="#fef3c7" stroke="#b45309" strokeWidth={1.3} />
+              {/* Spindle & Hole Saw */}
+              <rect x={396} y={138} width={180} height={12} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+              <rect x={570} y={120} width={38} height={48} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.6} />
+              {/* Swivel / Trunnion pedestal */}
+              <rect x={636} y={160} width={38} height={62} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+              {/* Horizontal 0 deg datum reference */}
+              <line x1={598} y1={py} x2={722} y2={py} stroke="#64748b" strokeWidth={1.1} strokeDasharray="3,3" />
+              {tn.compoundEnabled && (
+                <path
+                  d={`M ${px} ${py} L ${px + 48} ${py} A 48 48 0 0 0 ${px} ${py - 48} Z`}
+                  fill="#fff7ed"
+                  fillOpacity={0.75}
+                  stroke="#d97706"
+                  strokeWidth={1.2}
+                />
+              )}
+              {/* Clamped Pipe pitched at betaRad from horizontal */}
+              <line
+                x1={px - pdx * 46}
+                y1={py - pdy * 46}
+                x2={px + pdx * 58}
+                y2={py + pdy * 58}
+                stroke="#475569"
+                strokeWidth={22}
+                strokeLinecap="butt"
+                strokeOpacity={0.5}
+              />
+              <line
+                x1={px - pdx * 46}
+                y1={py - pdy * 46}
+                x2={px + pdx * 58}
+                y2={py + pdy * 58}
+                stroke="#d97706"
+                strokeWidth={1.4}
+                strokeDasharray="4,2"
+              />
+              {/* Offset Clamp Bridge & V-Shoe set cleanly back along tube tail */}
+              <rect
+                x={px + pdx * 32 - 10}
+                y={py + pdy * 32 - 18}
+                width={20}
+                height={36}
+                rx={2}
+                transform={`rotate(${-(tn.compoundEnabled ? tn.compoundAngleDeg : 0)} ${px + pdx * 32} ${py + pdy * 32})`}
+                fill="#fef3c7"
+                fillOpacity={0.85}
+                stroke="#b45309"
+                strokeWidth={1.4}
+              />
+              <circle cx={px} cy={py} r={4} fill="#0f172a" />
+            </g>
+
+            <text x={404} y={276} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Spindle: Ø{tn.spindleDia} {unit} 4140 · Reach {tn.spindleOverhang} {unit}
+            </text>
+            <text x={404} y={294} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Saw Rim Clearance: {tn.clampClearanceToSaw} {unit} · {tn.vClampCapacityLabel}
+            </text>
+            <text x={404} y={312} fontSize={10} fontFamily="monospace" fill="#0f766e">
+              {tn.clampMountSpec} · Offset {result.slidingFitClearance}
             </text>
           </svg>
         </div>
@@ -884,11 +1669,11 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                 strokeWidth={5}
                 strokeOpacity={0.55}
               />
-              <text x={415} y={295} fontSize={11} fontFamily="monospace" fill="#1e293b">
+              <text x={400} y={295} fontSize={10} fontFamily="monospace" fill="#1e293b">
                 Male Nose: {input.beadWidth.toFixed(smallDec)} × {input.beadDepth.toFixed(dec)} {unit}
               </text>
-              <text x={415} y={313} fontSize={11} fontFamily="monospace" fill="#475569">
-                Female Cavity: {result.beadFemaleWidth.toFixed(dec)} × {result.beadFemaleDepth.toFixed(dec)} {unit} · Draw Strain: {result.beadDrawStrainPct}%
+              <text x={400} y={312} fontSize={10} fontFamily="monospace" fill="#475569">
+                Female Cavity: {result.beadFemaleWidth.toFixed(dec)} × {result.beadFemaleDepth.toFixed(dec)} {unit} · Strain: {result.beadDrawStrainPct}%
               </text>
             </g>
           ) : (
@@ -927,13 +1712,13 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               <text x={490} y={172} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0369a1">
                 Spring Ø{input.springPocketDia.toFixed(dec)}
               </text>
-              <text x={555} y={108} fontSize={11} fontFamily="monospace" fill="#0f172a">
+              <text x={525} y={108} fontSize={10} fontFamily="monospace" fill="#0f172a">
                 Wedge Ramp: {input.wedgeRampAngleDeg}° (slope {result.wedgeSlopeRatio})
               </text>
-              <text x={445} y={272} fontSize={11} fontFamily="monospace" fill="#1e293b">
+              <text x={400} y={272} fontSize={10} fontFamily="monospace" fill="#1e293b">
                 Block: {result.jawHalfWidth.toFixed(dec)} × {result.jawHalfDepth.toFixed(dec)} × {result.jawHalfHeight.toFixed(dec)} {unit}
               </text>
-              <text x={445} y={290} fontSize={11} fontFamily="monospace" fill="#475569">
+              <text x={400} y={290} fontSize={10} fontFamily="monospace" fill="#475569">
                 Fit: {result.slidingFitClearance} · Travel: {result.horizontalSlidePerStroke.toFixed(dec)} {unit}/stroke
               </text>
             </g>
@@ -950,10 +1735,10 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
             <h1 className="text-base font-bold text-slate-900">
-              Shop Tool Making — Shared Frame Dies &amp; Broaching Guide
+              Shop Tool Making — Fabrication Machines, Dies &amp; Workholding
             </h1>
             <p className="text-xs text-slate-600">
-              Machine drop-in shrinker/stretcher jaws, step joggling &amp; bead dies on one shared frame, plus square/hex/keyway broaching pilot drills and shim schedules.
+              Fabricate open-source shop machines (box &amp; pan folder, 3-roll ring roller, English wheel, tube notcher) alongside shrinker/stretcher jaws, step/bead dies, broaching schedules &amp; mill clamps.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -984,7 +1769,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {TOOL_MAKING_CATALOG.map((tool, index) => {
             const active = input.toolId === tool.id;
             return (
@@ -1115,11 +1900,69 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               >
                 Split Wedge Dog
               </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('folder-box-pan-610')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                24&quot; Box &amp; Pan Brake
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('folder-truss-1220')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                48&quot; Truss Folder
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('roller-pyramid-bar')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                Pyramid Ring Roller
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('roller-tube-grooved')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                Grooved Tube Roller
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('wheel-bench-600')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                600mm English Wheel
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('wheel-floor-750')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                750mm Floor Wheel
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('notcher-45deg-50')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                0–90° Tube Notcher
+              </button>
+              <button
+                type="button"
+                onClick={() => applyToolPreset('notcher-compound-45x30')}
+                className="px-2.5 py-1.5 text-xs font-medium text-left bg-slate-50 hover:bg-blue-50 hover:text-blue-700 border border-slate-200 rounded cursor-pointer"
+              >
+                Compound 45°×30° Notcher
+              </button>
             </div>
           </div>
 
           {/* Shared Frame Standard & Metallurgy (for cartridge-based dies) */}
-          {input.toolId !== 'broaching-guide' && input.toolId !== 't-slot-clamps' && (
+          {(input.toolId === 'shrinker-stretcher-jaws' ||
+            input.toolId === 'joggling-dies' ||
+            input.toolId === 'bead-forming-dies') && (
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Frame Fitment &amp; Tool Steel
@@ -2139,6 +2982,653 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               </div>
             </div>
           )}
+
+          {input.toolId === 'sheet-metal-folder' && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Sheet Metal Folder Parameters
+              </h2>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Clamp Beam Architecture
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['box-and-pan', 'Box & Pan Fingers'],
+                      ['straight-leaf', 'Full Straight Leaf'],
+                    ] as Array<[SheetFolderStyle, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChange({ ...input, folderStyle: id })}
+                      className={`px-2 py-1.5 text-[11px] font-medium rounded border cursor-pointer ${
+                        (input.folderStyle ?? 'box-and-pan') === id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Rigidity Bracing Truss
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['angle-iron-truss', 'Angle-Iron Triangle'],
+                      ['tension-rod', 'Tension Rod Only'],
+                    ] as Array<[SheetFolderBraceType, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChange({ ...input, folderBraceType: id })}
+                      className={`px-2 py-1.5 text-[11px] font-medium rounded border cursor-pointer ${
+                        (input.folderBraceType ?? 'angle-iron-truss') === id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Target Sheet Alloy
+                </label>
+                <select
+                  value={input.folderMaterialAlloy ?? 'mild-steel'}
+                  onChange={(e) =>
+                    onChange({ ...input, folderMaterialAlloy: e.target.value as SheetFolderAlloy })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="mild-steel">CR4 / 1018 Mild Steel (400 MPa)</option>
+                  <option value="aluminum-5052">5052-H32 Aluminum (215 MPa)</option>
+                  <option value="stainless-304">304 Stainless Steel (585 MPa)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Bend Width ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 1 : 25}
+                    value={input.folderBendWidth ?? (unit === 'in' ? 24 : 610)}
+                    onChange={(e) => setNum('folderBendWidth', e.target.value, unit === 'in' ? 10 : 250)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Max Sheet T ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.005 : 0.1}
+                    value={input.folderMaxThickness ?? (unit === 'in' ? 0.063 : 1.6)}
+                    onChange={(e) => setNum('folderMaxThickness', e.target.value, unit === 'in' ? 0.024 : 0.6)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Angle Leg ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.25 : 5}
+                    value={input.folderBeamAngleSize ?? (unit === 'in' ? 2.5 : 65)}
+                    onChange={(e) => setNum('folderBeamAngleSize', e.target.value, unit === 'in' ? 1.5 : 40)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Truss Depth ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.25 : 5}
+                    value={input.folderTrussDepth ?? (unit === 'in' ? 2.5 : 65)}
+                    onChange={(e) => setNum('folderTrussDepth', e.target.value, unit === 'in' ? 1.0 : 25)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Hinge Pin Ø ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.0625 : 1}
+                    value={input.folderHingePinDia ?? (unit === 'in' ? 0.625 : 16)}
+                    onChange={(e) => setNum('folderHingePinDia', e.target.value, unit === 'in' ? 0.45 : 12)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Handle Arm ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 1 : 25}
+                    value={input.folderHandleLength ?? (unit === 'in' ? 20 : 500)}
+                    onChange={(e) => setNum('folderHandleLength', e.target.value, unit === 'in' ? 12 : 300)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                {(input.folderBraceType ?? 'angle-iron-truss') === 'angle-iron-truss' && (
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Brace Angle-Iron Leg ({unit})
+                    </label>
+                    <input
+                      type="number"
+                      step={unit === 'in' ? 0.125 : 5}
+                      value={input.folderBraceAngleSize ?? (unit === 'in' ? 1.575 : 40)}
+                      onChange={(e) => setNum('folderBraceAngleSize', e.target.value, unit === 'in' ? 1.0 : 25)}
+                      className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                    />
+                  </div>
+                )}
+                {(input.folderStyle ?? 'box-and-pan') === 'box-and-pan' && (
+                  <div className="col-span-2 pt-1 border-t border-slate-100">
+                    <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                      Min Finger Width ({unit})
+                    </label>
+                    <input
+                      type="number"
+                      step={unit === 'in' ? 0.125 : 5}
+                      value={input.folderMinFingerWidth ?? (unit === 'in' ? 1.57 : 40)}
+                      onChange={(e) => setNum('folderMinFingerWidth', e.target.value, unit === 'in' ? 1.0 : 25)}
+                      className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                    />
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      ≥ 40 mm (1.57&quot;) avoids single-bolt twist &amp; preserves edge margin; ≥ 55 mm allows twin M10 bolts.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {input.toolId === 'ring-roller' && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                3-Roll Ring Roller Geometry
+              </h2>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Roll Profile Mode
+                </label>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ['flat-bar-rod', 'Flat/Rod'],
+                      ['square-tube', 'Sq Tube'],
+                      ['round-tube', 'Round Tube'],
+                    ] as Array<[RingRollerProfileMode, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChange({ ...input, rollerProfileMode: id })}
+                      className={`px-2 py-1.5 text-[11px] font-medium rounded border cursor-pointer ${
+                        (input.rollerProfileMode ?? 'flat-bar-rod') === id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Lower Roll Coupling Drive
+                </label>
+                <select
+                  value={input.rollerDriveType ?? 'chain-coupled'}
+                  onChange={(e) =>
+                    onChange({ ...input, rollerDriveType: e.target.value as RingRollerDriveType })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="chain-coupled">#40 Roller Chain + Twin 15T Sprockets</option>
+                  <option value="gear-coupled">Mod-3 Spur Gears + Idler Pinion</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Lower Span ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.25 : 5}
+                    value={input.rollerLowerSpan ?? (unit === 'in' ? 7.87 : 200)}
+                    onChange={(e) => setNum('rollerLowerSpan', e.target.value, unit === 'in' ? 4.8 : 120)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Roll OD ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.125 : 2}
+                    value={input.rollerRollOD ?? (unit === 'in' ? 2.75 : 70)}
+                    onChange={(e) => setNum('rollerRollOD', e.target.value, unit === 'in' ? 1.8 : 45)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Shaft Ø ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.0625 : 1}
+                    value={input.rollerShaftDia ?? (unit === 'in' ? 1.0 : 25)}
+                    onChange={(e) => setNum('rollerShaftDia', e.target.value, unit === 'in' ? 0.625 : 16)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Acme Screw Ø ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.0625 : 1}
+                    value={input.rollerScrewDia ?? (unit === 'in' ? 0.787 : 20)}
+                    onChange={(e) => setNum('rollerScrewDia', e.target.value, unit === 'in' ? 0.55 : 14)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Stock Width / OD ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.1 : 2}
+                    value={input.rollerWorkWidth ?? (unit === 'in' ? 1.57 : 40)}
+                    onChange={(e) => setNum('rollerWorkWidth', e.target.value, unit === 'in' ? 0.4 : 10)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Stock Thick / Wall ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.03 : 0.5}
+                    value={input.rollerWorkThickness ?? (unit === 'in' ? 0.236 : 6)}
+                    onChange={(e) => setNum('rollerWorkThickness', e.target.value, unit === 'in' ? 0.048 : 1.2)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {input.toolId === 'english-wheel' && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                English Wheel Frame &amp; Anvils
+              </h2>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  C-Frame Mount Type
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ['benchtop-rhs', 'Benchtop C-Frame'],
+                      ['floor-cframe', 'Floor Pedestal'],
+                    ] as Array<[EnglishWheelFrameType, string]>
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onChange({ ...input, wheelFrameType: id })}
+                      className={`px-2 py-1.5 text-[11px] font-medium rounded border cursor-pointer ${
+                        (input.wheelFrameType ?? 'benchtop-rhs') === id
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Throat Depth ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 1 : 25}
+                    value={input.wheelThroatDepth ?? (unit === 'in' ? 23.6 : 600)}
+                    onChange={(e) => setNum('wheelThroatDepth', e.target.value, unit === 'in' ? 12 : 300)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Throat Height ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 1 : 20}
+                    value={input.wheelThroatHeight ?? (unit === 'in' ? 18.9 : 480)}
+                    onChange={(e) => setNum('wheelThroatHeight', e.target.value, unit === 'in' ? 11 : 280)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    RHS Spine Depth ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.25 : 5}
+                    value={input.wheelSpineSize ?? (unit === 'in' ? 3.94 : 100)}
+                    onChange={(e) => setNum('wheelSpineSize', e.target.value, unit === 'in' ? 2.5 : 65)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    RHS Wall ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.02 : 0.5}
+                    value={input.wheelSpineWall ?? (unit === 'in' ? 0.197 : 5)}
+                    onChange={(e) => setNum('wheelSpineWall', e.target.value, unit === 'in' ? 0.12 : 3)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Upper Wheel Ø ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.25 : 5}
+                    value={input.wheelUpperDia ?? (unit === 'in' ? 7.09 : 180)}
+                    onChange={(e) => setNum('wheelUpperDia', e.target.value, unit === 'in' ? 4.75 : 120)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Face Width ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.125 : 2}
+                    value={input.wheelWidth ?? (unit === 'in' ? 1.97 : 50)}
+                    onChange={(e) => setNum('wheelWidth', e.target.value, unit === 'in' ? 1.4 : 35)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Planish Clamp Load (kN)
+                  </label>
+                  <input
+                    type="number"
+                    step={0.5}
+                    min={1.5}
+                    max={10}
+                    value={input.wheelClampLoadKN ?? 4.0}
+                    onChange={(e) => setNum('wheelClampLoadKN', e.target.value, 1.5)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {input.toolId === 'tube-notcher' && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Hole-Saw Tube Notcher Setup
+              </h2>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Tube V-Clamp Mechanism (Shop Fab)
+                </label>
+                <select
+                  value={input.notcherClampStyle ?? 'swing-bridge-vblock'}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      notcherClampStyle: e.target.value as TubeNotcherClampStyle,
+                    })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="swing-bridge-vblock">Swing-Pin V-Bridge + V-Shoe (Drop-In, 4-Line Lock)</option>
+                  <option value="twin-ubolt-cradle">Twin M10 U-Bolt + Angle V-Trough (No-Weld, Drill Only)</option>
+                  <option value="dual-screw-yoke">Dual-Stud Heavy Box Yoke + V-Shoe (High Torque)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Spindle Bearing Architecture
+                </label>
+                <select
+                  value={input.notcherBearingType ?? 'sealed-6204-pair'}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      notcherBearingType: e.target.value as TubeNotcherBearingType,
+                    })
+                  }
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="sealed-6204-pair">Twin 6204-2RS Sealed Ball Bearings (20mm)</option>
+                  <option value="twin-needle-ball">Drawn-Cup Needle Bearings + Thrust Washers</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Horizontal Swivel Angle (0°–90°)
+                  </label>
+                  <input
+                    type="number"
+                    step={1}
+                    min={0}
+                    max={90}
+                    value={input.notcherAngleDeg ?? 45}
+                    onChange={(e) => {
+                      const p = parseFloat(e.target.value);
+                      if (Number.isFinite(p)) {
+                        onChange({ ...input, notcherAngleDeg: Math.max(0, Math.min(90, p)) });
+                      }
+                    }}
+                    className="w-16 px-2 py-0.5 text-xs font-mono tabular-nums text-right border border-slate-300 rounded"
+                  />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={90}
+                  step={1}
+                  value={input.notcherAngleDeg ?? 45}
+                  onChange={(e) =>
+                    onChange({ ...input, notcherAngleDeg: Number(e.target.value) })
+                  }
+                  className="w-full accent-blue-600 cursor-pointer"
+                />
+                <div className="flex justify-between text-[10px] font-mono text-slate-400">
+                  <span>0° Axial</span>
+                  <span>45° Miter</span>
+                  <span>90° Tee</span>
+                </div>
+              </div>
+
+              <div className="pt-1 border-t border-slate-100 space-y-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Compound Pipe Tilt Cradle (from Horizontal)
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ ...input, notcherCompoundEnabled: false })}
+                    className={`px-2 py-1.5 text-xs font-medium rounded border cursor-pointer ${
+                      !input.notcherCompoundEnabled
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Single-Axis (0° Level)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...input,
+                        notcherCompoundEnabled: true,
+                        notcherCompoundAngleDeg: input.notcherCompoundAngleDeg ?? 30,
+                      })
+                    }
+                    className={`px-2 py-1.5 text-xs font-medium rounded border cursor-pointer ${
+                      input.notcherCompoundEnabled
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Compound Tilt (0–90°)
+                  </button>
+                </div>
+
+                {input.notcherCompoundEnabled && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-slate-700">
+                        Pipe Clamp Pitch (° from Horiz)
+                      </label>
+                      <input
+                        type="number"
+                        step={1}
+                        min={0}
+                        max={90}
+                        value={input.notcherCompoundAngleDeg ?? 30}
+                        onChange={(e) => {
+                          const p = parseFloat(e.target.value);
+                          if (Number.isFinite(p)) {
+                            onChange({
+                              ...input,
+                              notcherCompoundAngleDeg: Math.max(0, Math.min(90, p)),
+                            });
+                          }
+                        }}
+                        className="w-16 px-2 py-0.5 text-xs font-mono tabular-nums text-right bg-white border border-slate-300 rounded"
+                      />
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={90}
+                      step={1}
+                      value={input.notcherCompoundAngleDeg ?? 30}
+                      onChange={(e) =>
+                        onChange({
+                          ...input,
+                          notcherCompoundAngleDeg: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-blue-600 cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                      <span>0° Horiz</span>
+                      <span>45° Pitch</span>
+                      <span>90° Plumb</span>
+                    </div>
+                    {result.tubeNotcherSummary && (
+                      <div className="text-[11px] font-mono tabular-nums text-blue-700 bg-blue-50 border border-blue-200 rounded px-2 py-1">
+                        True 3D Cut Angle: {result.tubeNotcherSummary.effectiveCompoundAngleDeg}°
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Max Tube OD ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.125 : 2}
+                    value={input.notcherMaxTubeOD ?? (unit === 'in' ? 2.0 : 50.8)}
+                    onChange={(e) => setNum('notcherMaxTubeOD', e.target.value, unit === 'in' ? 1.0 : 25)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Spindle Ø ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.0625 : 0.5}
+                    value={input.notcherSpindleDia ?? (unit === 'in' ? 0.75 : 19.05)}
+                    onChange={(e) => setNum('notcherSpindleDia', e.target.value, unit === 'in' ? 0.6 : 15)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Vertical Wall Offset ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.125 : 2}
+                    value={input.notcherWallOffset ?? (unit === 'in' ? 1.0 : 25)}
+                    onChange={(e) => setNum('notcherWallOffset', e.target.value, 0)}
+                    className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </aside>
 
         {/* Right Engineering Viewport & Manufacturing Schedule */}
@@ -2253,6 +3743,209 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                 </div>
                 <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
                   {result.broachSummary.peakArborForceTons} US Tons · {BROACH_WORKPIECE_SPECS[input.broachWorkAlloy ?? 'mild-steel'].label.split(' ')[0]}
+                </div>
+              </div>
+            </div>
+          ) : input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary ? (
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Folder Span &amp; Gauge
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-blue-600">
+                  {result.sheetFolderSummary.bendWidth} × {result.sheetFolderSummary.maxSheetThickness} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.sheetFolderSummary.materialLabel}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Under-Leaf Truss Bow
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.sheetFolderSummary.leafCenterDeflection} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  vs {result.sheetFolderSummary.untrussedDeflection} {unit} untrussed ({result.wedgeSlopeRatio}× stiffer)
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Clamping Fingers &amp; Setback
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.sheetFolderSummary.fingerCount} {result.sheetFolderSummary.folderStyle === 'box-and-pan' ? 'Fingers' : 'Full Bar'}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Setback {result.sheetFolderSummary.setbackOffset} {unit} · Return {result.sheetFolderSummary.maxBoxReturnDepth} {unit}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Bend Load &amp; Handle Pull
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.sheetFolderSummary.estimatedBendForceKN} kN
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.sheetFolderSummary.handlePullForceN} N/arm · Hinge FOS {result.sheetFolderSummary.hingePinShearSafety}×
+                </div>
+              </div>
+            </div>
+          ) : input.toolId === 'ring-roller' && result.ringRollerSummary ? (
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Min Achievable Ring OD
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-blue-600">
+                  Ø{result.ringRollerSummary.minAchievableRingDia} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.ringRollerSummary.recommendedPasses} incremental passes · Travel {result.ringRollerSummary.pinchTravelRequired} {unit}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Pinch Force &amp; Crank
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.ringRollerSummary.pinchForceKN} kN
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Crank torque {result.ringRollerSummary.crankTorqueNm} Nm · Span {result.ringRollerSummary.lowerRollSpan} {unit}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  4140 Shaft Safety
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  FOS {result.ringRollerSummary.shaftBendingSafety}×
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Ø{result.ringRollerSummary.shaftDia} {unit} shaft · Ø{result.ringRollerSummary.rollOD} {unit} rolls
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Flange Bearings &amp; Mass
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.ringRollerSummary.bearingSpec.split(' ')[0]} (×6)
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Net {convertMassFromKg(result.totalFinishedMassKg, unit).toFixed(1)} {massUnitLabel(unit)} · Cheek {result.ringRollerSummary.cheekPlateThickness} {unit}
+                </div>
+              </div>
+            </div>
+          ) : input.toolId === 'english-wheel' && result.englishWheelSummary ? (
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  C-Frame Throat Envelope
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-blue-600">
+                  {result.englishWheelSummary.throatDepth} × {result.englishWheelSummary.throatHeight} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.englishWheelSummary.spineSectionSpec}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  C-Frame Tip Deflection
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.englishWheelSummary.frameTipDeflection} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.englishWheelSummary.deflectionRating}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Upper Wheel &amp; Anvil Set
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  Ø{result.englishWheelSummary.upperWheelDia} × {result.englishWheelSummary.upperWheelWidth} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.englishWheelSummary.anvilRadiiSetLabel}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Jack &amp; Weldment Mass
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {convertMassFromKg(result.totalFinishedMassKg, unit).toFixed(1)} {massUnitLabel(unit)}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.englishWheelSummary.recommendedSheetMax}
+                </div>
+              </div>
+            </div>
+          ) : input.toolId === 'tube-notcher' && result.tubeNotcherSummary ? (
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  True Cut &amp; Saddle Length
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-blue-600">
+                  {result.tubeNotcherSummary.effectiveCompoundAngleDeg}° · {result.tubeNotcherSummary.notchLengthAlongAxis} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.tubeNotcherSummary.cutAngleDeg}° Swivel
+                  {result.tubeNotcherSummary.compoundEnabled
+                    ? ` + ${result.tubeNotcherSummary.compoundAngleDeg}° Tilt`
+                    : ' · Level'}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Hole-Saw RPM (Steel / Alu)
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {result.tubeNotcherSummary.recommendedHoleSawRpmSteel} / {result.tubeNotcherSummary.recommendedHoleSawRpmAlu} RPM
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Bi-metal HSS @ Ø{result.tubeNotcherSummary.maxTubeOD} {unit}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  4140 Spindle &amp; Reach
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  Ø{result.tubeNotcherSummary.spindleDia} {unit}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  Overhang {result.tubeNotcherSummary.spindleOverhang} {unit} · {result.slidingFitClearance}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
+                  Spindle Bearings &amp; Mass
+                </div>
+                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-slate-900">
+                  {convertMassFromKg(result.totalFinishedMassKg, unit).toFixed(1)} {massUnitLabel(unit)}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-500 font-mono tabular-nums">
+                  {result.tubeNotcherSummary.bearingSpec.split('+')[0].trim()}
                 </div>
               </div>
             </div>
@@ -2461,7 +4154,15 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                   ? 'T-Nut Undercut Fit, Anti-Lift & Surface Check'
                   : input.toolId === 'broaching-guide'
                     ? 'Pilot Bore, Hub Wall & Tooth Engagement'
-                    : 'Fits, Clearances & Spring Check'}
+                    : input.toolId === 'sheet-metal-folder'
+                      ? 'Folder Truss Rigidity, Setback & Hinge Check'
+                      : input.toolId === 'ring-roller'
+                        ? 'Pyramid Geometry, Shaft Safety & Drive Coupling'
+                        : input.toolId === 'english-wheel'
+                          ? 'C-Frame Rigidity, Jackscrew & Anvil Spec'
+                          : input.toolId === 'tube-notcher'
+                            ? 'Spindle Alignment, Bearings & Hole-Saw RPM'
+                            : 'Fits, Clearances & Spring Check'}
               </div>
               {input.toolId === 't-slot-clamps' && result.tslotSummary ? (
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
@@ -2522,6 +4223,159 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                   </div>
                   <div className="col-span-2 text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
                     {BROACH_WORKPIECE_SPECS[input.broachWorkAlloy ?? 'mild-steel'].speedNote}
+                  </div>
+                </dl>
+              ) : input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary ? (
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <dt className="text-slate-500">Bed Beam Section</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.sheetFolderSummary.bedBeamSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Leaf Beam &amp; Truss</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.sheetFolderSummary.leafBeamSpec}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-slate-500">Triangular Angle-Iron Rigidity Brace</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.sheetFolderSummary.braceSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Upper Clamp Midspan Bow</dt>
+                    <dd className="font-mono text-emerald-700 font-semibold tabular-nums">
+                      {result.sheetFolderSummary.clampCenterDeflection} {unit} (vs {result.sheetFolderSummary.unbracedClampDeflection} unbraced)
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Folding Leaf Midspan Bow</dt>
+                    <dd className="font-mono text-emerald-700 font-semibold tabular-nums">
+                      {result.sheetFolderSummary.leafCenterDeflection} {unit} (vs {result.sheetFolderSummary.untrussedDeflection} unbraced)
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-slate-500">Graduated Finger Widths</dt>
+                    <dd className="font-mono text-slate-800">
+                      {result.sheetFolderSummary.fingerLayoutLabel}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-slate-500">Finger Clamping &amp; Anti-Twist</dt>
+                    <dd className="font-mono text-slate-700">
+                      {result.sheetFolderSummary.fingerClampingNote}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                    Align both end hinge bushings on a single continuous ground rod flush with the bed edge + 0.5×T clearance; weld both central vertical braces first, then miter-fit the diagonal angle-iron legs so middle and end fold angles match identically.
+                  </div>
+                </dl>
+              ) : input.toolId === 'ring-roller' && result.ringRollerSummary ? (
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <dt className="text-slate-500">Drive Coupling</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.ringRollerSummary.sprocketSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Flange Bearings</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.ringRollerSummary.bearingSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">4140 Shaft Safety</dt>
+                    <dd className="font-mono text-emerald-700 font-semibold">
+                      FOS {result.ringRollerSummary.shaftBendingSafety}× @ {result.ringRollerSummary.pinchForceKN} kN
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Min Achievable Ring</dt>
+                    <dd className="font-mono text-slate-800">
+                      Ø{result.ringRollerSummary.minAchievableRingDia} {unit} ({result.ringRollerSummary.recommendedPasses} passes)
+                    </dd>
+                  </div>
+                  <div className="col-span-2 text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                    Make the top Acme bridge bolted &amp; removable so welded closed rings slide straight off the upper roll shaft.
+                  </div>
+                </dl>
+              ) : input.toolId === 'english-wheel' && result.englishWheelSummary ? (
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <dt className="text-slate-500">Jack &amp; Slider</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.englishWheelSummary.jackScrewSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Wheel Bearings</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.englishWheelSummary.upperBearingSpec}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-slate-500">Interchangeable Lower Anvil Set</dt>
+                    <dd className="font-mono text-slate-800">
+                      {result.englishWheelSummary.anvilRadiiSetLabel}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                    Mirror polish the upper wheel and lower anvils to 1200 grit; any microscopic lathe tool mark transfers directly into 3003 aluminum panels.
+                  </div>
+                </dl>
+              ) : input.toolId === 'tube-notcher' && result.tubeNotcherSummary ? (
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <dt className="text-slate-500">V-Clamp Architecture</dt>
+                    <dd className="font-mono font-semibold text-slate-900">
+                      {result.tubeNotcherSummary.clampStyleLabel}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Clamp Load &amp; Anti-Roll SF</dt>
+                    <dd
+                      className={`font-mono font-semibold ${
+                        result.tubeNotcherSummary.clampSafetyFactor >= 1.8
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {result.tubeNotcherSummary.clampForceKN} kN · SF {result.tubeNotcherSummary.clampSafetyFactor}× (Clear +{result.tubeNotcherSummary.clampClearanceToSaw} {unit})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Clamp &amp; Compound Geometry</dt>
+                    <dd className="font-mono font-semibold text-blue-700">
+                      {result.tubeNotcherSummary.cutAngleDeg}° Swivel
+                      {result.tubeNotcherSummary.compoundEnabled
+                        ? ` + ${result.tubeNotcherSummary.compoundAngleDeg}° Pitch → ${result.tubeNotcherSummary.effectiveCompoundAngleDeg}° Eff.`
+                        : ' (0° Level)'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Spindle &amp; Quadrants</dt>
+                    <dd className="font-mono text-slate-800">
+                      {result.tubeNotcherSummary.housingBlockSpec} · {result.tubeNotcherSummary.basePlateSpec}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Hole-Saw RPM (Steel)</dt>
+                    <dd className="font-mono text-emerald-700 font-semibold">
+                      {result.tubeNotcherSummary.recommendedHoleSawRpmSteel} RPM + cutting oil
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500">Hole-Saw RPM (Alu)</dt>
+                    <dd className="font-mono text-slate-800">
+                      {result.tubeNotcherSummary.recommendedHoleSawRpmAlu} RPM + wax/WD-40
+                    </dd>
+                  </div>
+                  <div className="col-span-2 text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                    <strong>Shop Clamp Fab:</strong> {result.tubeNotcherSummary.clampFabNote}
                   </div>
                 </dl>
               ) : (

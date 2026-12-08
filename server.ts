@@ -104,12 +104,13 @@ function crc32(buf: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-const ZIP_EXCLUDE_DIRS = new Set(['node_modules', 'release', 'dist', 'build', '.git']);
+const ZIP_EXCLUDE_DIRS = new Set(['node_modules', 'release', 'dist', 'build', '.git', '.aistudio']);
+const ZIP_EXCLUDE_FILES = new Set(['.DS_Store', 'package-lock.json', 'bun.lock', '.env']);
 
 function collectProjectFiles(dir: string, relBase = ''): Array<{ relPath: string; fullPath: string }> {
   const out: Array<{ relPath: string; fullPath: string }> = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.DS_Store') continue;
+    if (ZIP_EXCLUDE_FILES.has(entry.name)) continue;
     const fullPath = path.join(dir, entry.name);
     const relPath = relBase ? `${relBase}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
@@ -129,7 +130,11 @@ function createProjectZipBuffer(): Buffer {
   let offset = 0;
 
   for (const file of files) {
-    const raw = fs.readFileSync(file.fullPath);
+    let raw = fs.readFileSync(file.fullPath);
+    if (file.relPath.endsWith('.bat')) {
+      const normalized = raw.toString('utf8').replace(/\r?\n/g, '\r\n');
+      raw = Buffer.from(normalized, 'utf8');
+    }
     const compressed = zlib.deflateRawSync(raw, { level: 6 });
     const nameBuf = Buffer.from(`FormMet/${file.relPath}`, 'utf8');
     const crc = crc32(raw);

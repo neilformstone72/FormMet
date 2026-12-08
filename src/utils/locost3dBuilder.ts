@@ -977,7 +977,9 @@ export function buildLocostSubAssemblies({
       bodyGroup.add(aero);
     }
 
-    // 5g. Cockpit Twin Bucket Seats, Harnesses, Steering Wheel, Dash & Shifter
+    // 5g. Cockpit Twin Bucket Seats, Rail-to-Tunnel Seat/Crotch Crossbars, Harnesses, Steering Wheel, Dash & Shifter
+    const hml = toWorld('HML', [-12, 495, 567]);
+    const hmr = toWorld('HMR', [-12, -495, 567]);
     const seatBaseGeo = new THREE.BoxGeometry(420, 75, 345);
     const seatBackGeo = new THREE.BoxGeometry(75, 560, 345);
     const steeringRimGeo = new THREE.TorusGeometry(148, 16, 10, 24);
@@ -985,11 +987,32 @@ export function buildLocostSubAssemblies({
     const dashGeo = new THREE.BoxGeometry(16, 185, Math.abs(sul.z) * 1.9);
     const gaugeGeo = new THREE.CylinderGeometry(42, 42, 18, 16);
     gaugeGeo.rotateZ(Math.PI / 2);
-    disposableGeos.push(seatBaseGeo, seatBackGeo, steeringRimGeo, dashGeo, gaugeGeo);
+    const collarGeo = new THREE.CylinderGeometry(18, 18, 10, 14);
+    collarGeo.rotateX(Math.PI / 2);
+    const wrapGeo = new THREE.CylinderGeometry(15, 15, 46, 12);
+    wrapGeo.rotateX(Math.PI / 2);
+    disposableGeos.push(seatBaseGeo, seatBackGeo, steeringRimGeo, dashGeo, gaugeGeo, collarGeo, wrapGeo);
 
     const seatCenterZ = (Math.abs(tblR.z) + Math.abs(mbl.z)) * 0.5;
+    const crossSpanZ = Math.max(120, Math.abs(mbl.z) - Math.abs(tblR.z));
+    const seatCrossGeo = new THREE.BoxGeometry(25, 25, crossSpanZ);
+    const crotchRailGeo = new THREE.BoxGeometry(265, 20, 34);
+    disposableGeos.push(seatCrossGeo, crotchRailGeo);
+
     for (const sSign of [-1, 1]) {
       const sz = sSign * seatCenterZ;
+
+      // Twin 25x25 mm welded rail-to-tunnel seat/harness crossbars + longitudinal crotch bridge (floorpan isolation)
+      for (const barX of [mbl.x + 150, mbl.x + 410]) {
+        const sCross = new THREE.Mesh(seatCrossGeo, matCastIron);
+        sCross.position.set(barX, rideHeightMm + 14, sz);
+        sCross.castShadow = castShadow;
+        bodyGroup.add(sCross);
+      }
+      const cBridge = new THREE.Mesh(crotchRailGeo, matCastIron);
+      cBridge.position.set(mbl.x + 280, rideHeightMm + 14, sz);
+      bodyGroup.add(cBridge);
+
       const sBase = new THREE.Mesh(seatBaseGeo, matBlackTrim);
       sBase.position.set(mbl.x + 280, rideHeightMm + 52, sz);
       sBase.castShadow = castShadow;
@@ -1001,14 +1024,38 @@ export function buildLocostSubAssemblies({
       sBack.castShadow = castShadow;
       bodyGroup.add(sBack);
 
-      // Red shoulder harness straps over harness bar
-      const strapGeo = new THREE.BoxGeometry(240, 12, 44);
-      disposableGeos.push(strapGeo);
+      // Shoulder harness straps routed directly from Main Hoop HML–HMR bar (-5° to -15° downward) with anti-slip collars
       for (const hOff of [-58, 58]) {
+        const barZ = sz + hOff;
+        const tBar = THREE.MathUtils.clamp((barZ - hmr.z) / Math.max(1, hml.z - hmr.z), 0, 1);
+        const barAnchor = new THREE.Vector3(
+          THREE.MathUtils.lerp(hmr.x, hml.x, tBar),
+          THREE.MathUtils.lerp(hmr.y, hml.y, tBar),
+          barZ
+        );
+        const slotTarget = new THREE.Vector3(
+          mbl.x + 48,
+          rideHeightMm + 582,
+          barZ
+        );
+        const strapVec = new THREE.Vector3().subVectors(slotTarget, barAnchor);
+        const strapLen = Math.max(40, strapVec.length());
+        const strapGeo = new THREE.BoxGeometry(strapLen, 9, 44);
+        disposableGeos.push(strapGeo);
         const strap = new THREE.Mesh(strapGeo, matRedAnodized);
-        strap.position.set(mbl.x + 25, rideHeightMm + 460, sz + hOff);
-        strap.rotation.z = -0.36;
+        strap.position.copy(barAnchor).add(slotTarget).multiplyScalar(0.5);
+        strap.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), strapVec.normalize());
         bodyGroup.add(strap);
+
+        const wrap = new THREE.Mesh(wrapGeo, matRedAnodized);
+        wrap.position.copy(barAnchor);
+        bodyGroup.add(wrap);
+
+        for (const cOff of [-29, 29]) {
+          const collar = new THREE.Mesh(collarGeo, matBillet);
+          collar.position.set(barAnchor.x, barAnchor.y, barAnchor.z + cOff);
+          bodyGroup.add(collar);
+        }
       }
     }
 

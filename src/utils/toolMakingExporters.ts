@@ -33,6 +33,20 @@ function triggerDownload(filename: string, content: string | Blob, mimeType: str
 }
 
 function getToolSlug(input: ToolMakingInput): string {
+  if (input.toolId === 'sheet-metal-folder') {
+    return `sheet-folder-${input.folderStyle ?? 'box-and-pan'}`;
+  }
+  if (input.toolId === 'ring-roller') {
+    return `ring-roller-${input.rollerProfileMode ?? 'flat-bar-rod'}`;
+  }
+  if (input.toolId === 'english-wheel') {
+    return `english-wheel-${input.wheelFrameType ?? 'benchtop-rhs'}`;
+  }
+  if (input.toolId === 'tube-notcher') {
+    return `tube-notcher-${input.notcherAngleDeg ?? 45}deg${
+      input.notcherCompoundEnabled ? `-tilt${input.notcherCompoundAngleDeg ?? 30}deg` : ''
+    }`;
+  }
   if (input.toolId === 't-slot-clamps') {
     return `tslot-clamp-${input.tslotClampStyle ?? 'swivel-toe-dog'}`;
   }
@@ -210,6 +224,236 @@ export function buildToolMakingBlueprintSVGString(
   <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
   ${passLines}
   <text x="455" y="402" font-family="monospace" font-size="10" fill="#475569">Min Hub Wall: ${bs.minHubWallAtCorner} ${unit} | Tool: M2/T15 HSS (63-65 HRC)</text>
+  <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
+</svg>`;
+  }
+
+  if (input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary) {
+    const sf = result.sheetFolderSummary;
+    const clipText = (s: string, max = 64) => (s.length > max ? s.slice(0, max - 1) + '…' : s);
+    const bomLines = result.bom
+      .slice(0, 6)
+      .map(
+        (b, idx) =>
+          `<text x="455" y="${114 + idx * 44}" font-family="monospace" font-size="10.5" fill="#0f172a">${clipText(`${b.itemNo}. ${b.partName} (×${b.qty})`, 58)}</text>
+           <text x="466" y="${129 + idx * 44}" font-family="monospace" font-size="9.5" fill="#475569">${clipText(`${b.material} | ${b.finishedSize}`, 62)}</text>`
+      )
+      .join('\n');
+
+    const fingerRects = (() => {
+      if (sf.folderStyle === 'box-and-pan' && sf.fingerWidths.length > 0) {
+        const totalSpan = 330;
+        const gap = sf.fingerWidths.length > 1 ? 2 : 0;
+        const avail = totalSpan - (sf.fingerWidths.length - 1) * gap;
+        const sum = sf.fingerWidths.reduce((a, b) => a + b, 0) || 1;
+        let x = 52;
+        return sf.fingerWidths
+          .map((w) => {
+            const fw = (w / sum) * avail;
+            const wMm = unit === 'in' ? w * 25.4 : w;
+            const cx = x + fw * 0.5;
+            const bolts =
+              wMm < 55
+                ? `<circle cx="${cx.toFixed(1)}" cy="117" r="2.2" fill="#334155"/>`
+                : `<circle cx="${(cx - Math.min(fw * 0.26, fw * 0.5 - 4)).toFixed(1)}" cy="117" r="2" fill="#334155"/>
+                   <circle cx="${(cx + Math.min(fw * 0.26, fw * 0.5 - 4)).toFixed(1)}" cy="117" r="2" fill="#334155"/>`;
+            const label =
+              fw >= 19
+                ? `<text x="${cx.toFixed(1)}" y="131" text-anchor="middle" font-family="monospace" font-size="8.5" fill="#1e3a8a">${w}</text>`
+                : '';
+            const out = `<rect x="${x.toFixed(1)}" y="110" width="${fw.toFixed(1)}" height="28" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.3"/>${bolts}${label}`;
+            x += fw + gap;
+            return out;
+          })
+          .join('\n  ');
+      }
+      return `<rect x="52" y="110" width="330" height="28" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>`;
+    })();
+
+    const upperTrussSvg =
+      sf.braceType === 'angle-iron-truss'
+        ? `<line x1="56" y1="94" x2="217" y2="62" stroke="#0f172a" stroke-width="4.5"/>
+  <line x1="378" y1="94" x2="217" y2="62" stroke="#0f172a" stroke-width="4.5"/>
+  <line x1="56" y1="94" x2="217" y2="62" stroke="#64748b" stroke-width="2"/>
+  <line x1="378" y1="94" x2="217" y2="62" stroke="#64748b" stroke-width="2"/>
+  <rect x="212" y="62" width="10" height="32" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+  <rect x="207" y="59" width="20" height="8" fill="#f59e0b" stroke="#0f172a" stroke-width="1.2"/>`
+        : '';
+
+    const lowerTrussSvg =
+      sf.braceType === 'angle-iron-truss'
+        ? `<line x1="56" y1="198" x2="217" y2="244" stroke="#0f172a" stroke-width="4.5"/>
+  <line x1="378" y1="198" x2="217" y2="244" stroke="#0f172a" stroke-width="4.5"/>
+  <line x1="56" y1="198" x2="217" y2="244" stroke="#64748b" stroke-width="2"/>
+  <line x1="378" y1="198" x2="217" y2="244" stroke="#64748b" stroke-width="2"/>
+  <rect x="212" y="198" width="10" height="46" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+  <rect x="207" y="238" width="20" height="8" fill="#f59e0b" stroke="#0f172a" stroke-width="1.2"/>`
+        : `<rect x="210" y="198" width="14" height="46" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+  <line x1="56" y1="198" x2="217" y2="244" stroke="#dc2626" stroke-width="2.5"/>
+  <line x1="378" y1="198" x2="217" y2="244" stroke="#dc2626" stroke-width="2.5"/>`;
+
+    const hasNarrowFinger =
+      sf.folderStyle === 'box-and-pan' &&
+      sf.fingerWidths.some((w) => (unit === 'in' ? w * 25.4 : w) < 55);
+    const compactClampText =
+      sf.folderStyle === 'box-and-pan'
+        ? hasNarrowFinger
+          ? '1× M12 (<55mm) + rear lip · 2× M10 (≥55mm)'
+          : `2× M10 cap screws on all ${sf.fingerCount} fingers`
+        : 'Continuous clamp bar bolted along carrier';
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
+  <defs>
+    <clipPath id="expLeftClip"><rect x="18" y="16" width="412" height="416"/></clipPath>
+    <clipPath id="expRightClip"><rect x="442" y="16" width="420" height="416"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
+  <rect x="14" y="14" width="852" height="422" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
+  <g clip-path="url(#expLeftClip)">
+    <text x="30" y="36" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — SHEET METAL FOLDER</text>
+    <text x="30" y="52" font-family="monospace" font-size="10.5" fill="#475569">Span ${sf.bendWidth} × ${sf.maxSheetThickness} ${unit} (${sf.materialLabel}) | Setback ${sf.setbackOffset} ${unit}</text>
+    ${upperTrussSvg}
+    <rect x="44" y="94" width="346" height="14" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.4"/>
+    ${fingerRects}
+    <rect x="44" y="148" width="346" height="24" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+    <rect x="52" y="176" width="330" height="22" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+    ${lowerTrussSvg}
+    <text x="30" y="294" font-family="monospace" font-size="9.5" fill="#1e293b">${clipText(`Fingers (${sf.fingerCount}): ${sf.fingerWidths.join(' + ')} ${unit}`, 62)}</text>
+    <text x="30" y="311" font-family="monospace" font-size="9.5" fill="#475569">Bolts: ${compactClampText}</text>
+    <text x="30" y="328" font-family="monospace" font-size="10" fill="#1d4ed8">Leaf Bow: ${sf.leafCenterDeflection} ${unit} (vs ${sf.untrussedDeflection} unbraced)</text>
+    <text x="30" y="345" font-family="monospace" font-size="10" fill="#1d4ed8">Clamp Bow: ${sf.clampCenterDeflection} ${unit} (vs ${sf.unbracedClampDeflection} unbraced)</text>
+    <text x="30" y="362" font-family="monospace" font-size="10" fill="#0f172a">${clipText(`Brace: ${sf.braceSpec}`, 60)}</text>
+    <text x="30" y="379" font-family="monospace" font-size="10" fill="#1e293b">Force: ${sf.estimatedBendForceKN} kN | Pull: ${sf.handlePullForceN} N/arm | Pin FOS: ${sf.hingePinShearSafety}×</text>
+    <text x="30" y="396" font-family="monospace" font-size="9.5" fill="#475569">${clipText(`Bed: ${sf.bedBeamSpec}`, 62)}</text>
+  </g>
+  <g clip-path="url(#expRightClip)">
+    <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">FABRICATION CUT LIST &amp; HARDWARE BOM</text>
+    <text x="455" y="62" font-family="monospace" font-size="11" fill="#475569">Pins: ${result.pinFitSpec} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)}</text>
+    <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
+    ${bomLines}
+    <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
+  </g>
+</svg>`;
+  }
+
+  if (input.toolId === 'ring-roller' && result.ringRollerSummary) {
+    const rr = result.ringRollerSummary;
+    const bomLines = result.bom
+      .slice(0, 5)
+      .map(
+        (b, idx) =>
+          `<text x="455" y="${122 + idx * 44}" font-family="monospace" font-size="11" fill="#0f172a">${b.itemNo}. ${b.partName} (×${b.qty})</text>
+           <text x="468" y="${138 + idx * 44}" font-family="monospace" font-size="10" fill="#475569">${b.material} | ${b.finishedSize}</text>`
+      )
+      .join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
+  <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
+  <rect x="14" y="14" width="852" height="422" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — 3-ROLL RING ROLLER</text>
+  <text x="30" y="55" font-family="monospace" font-size="11" fill="#475569">Span ${rr.lowerRollSpan} ${unit} | Roll OD Ø${rr.rollOD} ${unit} | Shaft Ø${rr.shaftDia} ${unit}</text>
+  <rect x="75" y="110" width="285" height="170" rx="10" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+  <circle cx="135" cy="235" r="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+  <circle cx="300" cy="235" r="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+  <circle cx="217" cy="148" r="28" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
+  <line x1="217" y1="74" x2="217" y2="148" stroke="#1d4ed8" stroke-width="5"/>
+  <text x="30" y="340" font-family="monospace" font-size="11" fill="#1e293b">Min Achievable Ring OD: Ø${rr.minAchievableRingDia} ${unit} (${rr.recommendedPasses} incremental passes)</text>
+  <text x="30" y="358" font-family="monospace" font-size="11" fill="#1d4ed8">Pinch Load: ${rr.pinchForceKN} kN | Shaft Safety: FOS ${rr.shaftBendingSafety}× | Crank: ${rr.crankTorqueNm} Nm</text>
+  <text x="30" y="376" font-family="monospace" font-size="11" fill="#1e293b">Drive: ${rr.sprocketSpec}</text>
+  <text x="30" y="396" font-family="monospace" font-size="10" fill="#475569">Bearings: ${rr.bearingSpec} | Cheek Plates: 2× ${rr.cheekPlateThickness} ${unit}</text>
+  <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">MACHINE BOM &amp; HARDWARE SCHEDULE</text>
+  <text x="455" y="62" font-family="monospace" font-size="11" fill="#475569">Mode: ${rr.profileMode.toUpperCase()} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)}</text>
+  <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
+  ${bomLines}
+  <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
+</svg>`;
+  }
+
+  if (input.toolId === 'english-wheel' && result.englishWheelSummary) {
+    const ew = result.englishWheelSummary;
+    const bomLines = result.bom
+      .slice(0, 5)
+      .map(
+        (b, idx) =>
+          `<text x="455" y="${122 + idx * 44}" font-family="monospace" font-size="11" fill="#0f172a">${b.itemNo}. ${b.partName} (×${b.qty})</text>
+           <text x="468" y="${138 + idx * 44}" font-family="monospace" font-size="10" fill="#475569">${b.material} | ${b.finishedSize}</text>`
+      )
+      .join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
+  <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
+  <rect x="14" y="14" width="852" height="422" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — ENGLISH WHEEL C-FRAME</text>
+  <text x="30" y="55" font-family="monospace" font-size="11" fill="#475569">Throat ${ew.throatDepth} × ${ew.throatHeight} ${unit} | Spine: ${ew.spineSectionSpec}</text>
+  <rect x="75" y="90" width="44" height="200" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+  <rect x="75" y="90" width="245" height="36" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+  <rect x="75" y="254" width="245" height="36" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+  <polygon points="119,126 175,126 119,178" fill="#f59e0b" fill-opacity="0.7" stroke="#b45309" stroke-width="1.4"/>
+  <polygon points="119,254 175,254 119,202" fill="#f59e0b" fill-opacity="0.7" stroke="#b45309" stroke-width="1.4"/>
+  <circle cx="300" cy="160" r="32" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
+  <circle cx="300" cy="208" r="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>
+  <text x="30" y="340" font-family="monospace" font-size="11" fill="#1e293b">Upper Wheel: Ø${ew.upperWheelDia} × ${ew.upperWheelWidth} ${unit} (${ew.upperBearingSpec})</text>
+  <text x="30" y="358" font-family="monospace" font-size="11" fill="#1d4ed8">Lower Anvils: Ø${ew.lowerAnvilDia} ${unit} | ${ew.anvilRadiiSetLabel}</text>
+  <text x="30" y="376" font-family="monospace" font-size="11" fill="#1e293b">Tip Spread: ${ew.frameTipDeflection} ${unit} (${ew.deflectionRating})</text>
+  <text x="30" y="396" font-family="monospace" font-size="10" fill="#475569">Jack: ${ew.jackScrewSpec} | Max Gauge: ${ew.recommendedSheetMax}</text>
+  <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">RHS FRAME &amp; WHEEL ROLLER BOM</text>
+  <text x="455" y="62" font-family="monospace" font-size="11" fill="#475569">Type: ${ew.frameType.toUpperCase()} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)}</text>
+  <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
+  ${bomLines}
+  <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
+</svg>`;
+  }
+
+  if (input.toolId === 'tube-notcher' && result.tubeNotcherSummary) {
+    const tn = result.tubeNotcherSummary;
+    const angRad = (tn.cutAngleDeg * Math.PI) / 180;
+    const dx = Math.cos(angRad);
+    const dy = -Math.sin(angRad);
+    const sx = 235;
+    const sy = 215;
+    const bomLines = result.bom
+      .slice(0, 5)
+      .map(
+        (b, idx) =>
+          `<text x="455" y="${122 + idx * 44}" font-family="monospace" font-size="11" fill="#0f172a">${b.itemNo}. ${b.partName} (×${b.qty})</text>
+           <text x="468" y="${138 + idx * 44}" font-family="monospace" font-size="10" fill="#475569">${b.material} | ${b.finishedSize}</text>`
+      )
+      .join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
+  <defs>
+    <clipPath id="tnExportLeft"><rect x="20" y="75" width="405" height="235"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
+  <rect x="14" y="14" width="852" height="422" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — 0°–90° COMPOUND TUBE NOTCHER</text>
+  <text x="30" y="56" font-family="monospace" font-size="10.5" fill="#475569">Swivel ${tn.cutAngleDeg}° | ${tn.compoundEnabled ? `Pitch ${tn.compoundAngleDeg}° (True ${tn.effectiveCompoundAngleDeg}°)` : `Level 0° (True ${tn.effectiveCompoundAngleDeg}°)`} | Max Ø${tn.maxTubeOD} ${unit}</text>
+  <g clip-path="url(#tnExportLeft)">
+    <rect x="45" y="168" width="320" height="90" rx="8" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+    <path d="M ${sx} ${sy} L ${sx + 78} ${sy} A 78 78 0 0 0 ${sx} ${sy - 78} Z" fill="#f8fafc" stroke="#64748b" stroke-width="1.1" stroke-dasharray="3,2"/>
+    <rect x="65" y="208" width="145" height="14" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+    <rect x="202" y="190" width="40" height="50" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/>
+    <line x1="${sx - dx * 32}" y1="${sy - dy * 32}" x2="${sx + dx * 115}" y2="${sy + dy * 115}" stroke="#dc2626" stroke-width="20" stroke-opacity="0.4"/>
+    <line x1="${sx - dx * 32}" y1="${sy - dy * 32}" x2="${sx + dx * 115}" y2="${sy + dy * 115}" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5,3"/>
+    <rect x="${sx + dx * 48 - 12}" y="${sy + dy * 48 - 16}" width="24" height="32" rx="3" transform="rotate(${-tn.cutAngleDeg} ${sx + dx * 48} ${sy + dy * 48})" fill="#fef3c7" fill-opacity="0.85" stroke="#b45309" stroke-width="1.4"/>
+  </g>
+  <text x="30" y="330" font-family="monospace" font-size="10.5" fill="#1e293b">Clamp: ${tn.clampStyleLabel} | SF ${tn.clampSafetyFactor}x (${tn.clampForceKN} kN)</text>
+  <text x="30" y="348" font-family="monospace" font-size="10.5" fill="#1d4ed8">Hole-Saw Speed: ${tn.recommendedHoleSawRpmSteel} RPM (Steel) / ${tn.recommendedHoleSawRpmAlu} RPM (Alu)</text>
+  <text x="30" y="366" font-family="monospace" font-size="10.5" fill="#1e293b">Clearance to Saw Rim: +${tn.clampClearanceToSaw} ${unit} | Notch: ${tn.notchLengthAlongAxis} ${unit}</text>
+  <text x="30" y="384" font-family="monospace" font-size="10" fill="#475569">Mount: ${tn.clampMountSpec}</text>
+  <text x="30" y="402" font-family="monospace" font-size="10" fill="#475569">Base: ${tn.basePlateSpec}</text>
+  <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">TUBE NOTCHER MACHINING BOM</text>
+  <text x="455" y="62" font-family="monospace" font-size="11" fill="#475569">Reach: ${tn.spindleOverhang} ${unit} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)}</text>
+  <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
+  ${bomLines}
   <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
 </svg>`;
   }
@@ -615,6 +859,233 @@ export function exportToolMakingDXF(
     label.height = Math.max(unit === 'in' ? 0.1 : 2.5, hubOd * 0.055);
     label.layer = textLayer;
     doc.entities?.add(label);
+  } else if (input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary) {
+    const sf = result.sheetFolderSummary;
+    const fingerW = unit === 'in' ? 4.0 : 100.0;
+    const fingerH = unit === 'in' ? 2.2 : 55.0;
+    const bevelInset = unit === 'in' ? 0.9 : 22.0;
+    // 45 deg Beveled Clamping Finger side/nose profile
+    addPoly(
+      [
+        [0, 0],
+        [fingerW, 0],
+        [fingerW, fingerH * 0.35],
+        [fingerW - bevelInset, fingerH],
+        [0, fingerH],
+      ],
+      outlineLayer
+    );
+    // Hinge Ear Lug offset right
+    const earX = fingerW * 1.35;
+    const earW = unit === 'in' ? 2.5 : 65.0;
+    const earH = unit === 'in' ? 2.5 : 65.0;
+    const pinR = (input.folderHingePinDia ?? (unit === 'in' ? 0.625 : 16)) * 0.5;
+    addPoly(
+      [
+        [earX, 0],
+        [earX + earW, 0],
+        [earX + earW, earH],
+        [earX, earH],
+      ],
+      outlineLayer
+    );
+    const pinPts: Array<[number, number]> = [];
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      pinPts.push([earX + earW * 0.65 + Math.cos(a) * pinR, earH * 0.75 + Math.sin(a) * pinR]);
+    }
+    addPoly(pinPts, boreLayer);
+
+    const label = new TextEntity(
+      `FormMet FOLDER FINGER & HINGE EAR (${sf.bendWidth} ${unit} | Setback ${sf.setbackOffset} ${unit})`
+    );
+    label.insertPoint = new XYZ(0, -fingerH * 0.35, 0);
+    label.height = Math.max(unit === 'in' ? 0.12 : 3.2, fingerW * 0.04);
+    label.layer = textLayer;
+    doc.entities?.add(label);
+  } else if (input.toolId === 'ring-roller' && result.ringRollerSummary) {
+    const rr = result.ringRollerSummary;
+    const span = rr.lowerRollSpan;
+    const plateW = span + (unit === 'in' ? 4.8 : 120);
+    const plateH = unit === 'in' ? 8.2 : 210;
+    // Laser/Plasma Cheek Plate Outline
+    addPoly(
+      [
+        [-plateW * 0.5, 0],
+        [plateW * 0.5, 0],
+        [plateW * 0.5, plateH],
+        [-plateW * 0.5, plateH],
+      ],
+      outlineLayer
+    );
+    // Lower shaft bores at +/- span/2
+    const shaftR = rr.shaftDia * 0.5;
+    const lowY = plateH * 0.3;
+    for (const sx of [-span * 0.5, span * 0.5]) {
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        pts.push([sx + Math.cos(a) * shaftR, lowY + Math.sin(a) * shaftR]);
+      }
+      addPoly(pts, boreLayer);
+    }
+    // Vertical pinch guide slot in center
+    const slotHalfW = shaftR * 1.15;
+    addPoly(
+      [
+        [-slotHalfW, plateH * 0.52],
+        [slotHalfW, plateH * 0.52],
+        [slotHalfW, plateH * 0.9],
+        [-slotHalfW, plateH * 0.9],
+      ],
+      boreLayer
+    );
+
+    const label = new TextEntity(
+      `FormMet 3-ROLL CHEEK PLATE (Span ${span} ${unit} | Shaft Dia ${rr.shaftDia} ${unit})`
+    );
+    label.insertPoint = new XYZ(-plateW * 0.5, -plateH * 0.12, 0);
+    label.height = Math.max(unit === 'in' ? 0.15 : 4.0, plateW * 0.03);
+    label.layer = textLayer;
+    doc.entities?.add(label);
+  } else if (input.toolId === 'english-wheel' && result.englishWheelSummary) {
+    const ew = result.englishWheelSummary;
+    const gussetLeg = (input.wheelSpineSize ?? (unit === 'in' ? 4.0 : 100)) * 1.4;
+    // Inner Throat Corner Triangular Reinforcement Gusset (×4 cut)
+    addPoly(
+      [
+        [0, 0],
+        [gussetLeg, 0],
+        [0, gussetLeg],
+      ],
+      outlineLayer
+    );
+    // Clevis Fork Plate Profile shifted right
+    const fx = gussetLeg * 1.35;
+    const fw = ew.upperWheelDia * 0.42;
+    const fh = ew.upperWheelDia * 0.72;
+    const axleR = (unit === 'in' ? 0.394 : 10.0);
+    addPoly(
+      [
+        [fx, 0],
+        [fx + fw, 0],
+        [fx + fw, fh],
+        [fx, fh],
+      ],
+      outlineLayer
+    );
+    const axlePts: Array<[number, number]> = [];
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      axlePts.push([fx + fw * 0.5 + Math.cos(a) * axleR, fh * 0.3 + Math.sin(a) * axleR]);
+    }
+    addPoly(axlePts, boreLayer);
+
+    const label = new TextEntity(
+      `FormMet ENGLISH WHEEL GUSSET & FORK (Throat ${ew.throatDepth}x${ew.throatHeight} ${unit})`
+    );
+    label.insertPoint = new XYZ(0, -gussetLeg * 0.18, 0);
+    label.height = Math.max(unit === 'in' ? 0.14 : 3.5, gussetLeg * 0.05);
+    label.layer = textLayer;
+    doc.entities?.add(label);
+  } else if (input.toolId === 'tube-notcher' && result.tubeNotcherSummary) {
+    const tn = result.tubeNotcherSummary;
+    const qR = unit === 'in' ? 5.0 : 128.0;
+    const pivotR = unit === 'in' ? 0.25 : 6.5;
+    const drawQuadrant = (ox: number, titleText: string) => {
+      // Laser-cut outer sector (-10° to 100°) so bolt lands remain solid across full 0°–90° arc slot
+      const quadPts: Array<[number, number]> = [[ox, 0]];
+      for (let i = 0; i <= 28; i++) {
+        const a = ((-10 + (i / 28) * 110) * Math.PI) / 180;
+        quadPts.push([ox + Math.cos(a) * qR, Math.sin(a) * qR]);
+      }
+      addPoly(quadPts, outlineLayer);
+
+      // Pivot Pin Bore
+      const pivPts: Array<[number, number]> = [];
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        pivPts.push([
+          ox + qR * 0.22 + Math.cos(a) * pivotR,
+          qR * 0.22 + Math.sin(a) * pivotR,
+        ]);
+      }
+      addPoly(pivPts, boreLayer);
+
+      // Full 0° to 90° Curved Locking Arc Slot
+      const rSlotIn = qR * 0.68;
+      const rSlotOut = qR * 0.78;
+      const slotPts: Array<[number, number]> = [];
+      for (let i = 0; i <= 24; i++) {
+        const a = (i / 24) * (Math.PI / 2);
+        slotPts.push([ox + Math.cos(a) * rSlotOut, Math.sin(a) * rSlotOut]);
+      }
+      for (let i = 24; i >= 0; i--) {
+        const a = (i / 24) * (Math.PI / 2);
+        slotPts.push([ox + Math.cos(a) * rSlotIn, Math.sin(a) * rSlotIn]);
+      }
+      addPoly(slotPts, boreLayer);
+
+      const label = new TextEntity(titleText);
+      label.insertPoint = new XYZ(ox, -qR * 0.22, 0);
+      label.height = Math.max(unit === 'in' ? 0.12 : 3.2, qR * 0.042);
+      label.layer = textLayer;
+      doc.entities?.add(label);
+    };
+
+    drawQuadrant(
+      0,
+      `FormMet 0-90 DEG SWIVEL QUADRANT (${tn.cutAngleDeg} deg | Spindle Dia ${tn.spindleDia} ${unit})`
+    );
+    if (tn.compoundEnabled) {
+      drawQuadrant(
+        qR * 1.45,
+        `FormMet 0-90 DEG COMPOUND PITCH QUADRANT (${tn.compoundAngleDeg} deg Tilt | Eff ${tn.effectiveCompoundAngleDeg} deg)`
+      );
+    }
+
+    // Clamp Hardware Template Plate (Upright + Crossbar or U-Bolt Base Flange)
+    const cx = tn.compoundEnabled ? qR * 2.9 : qR * 1.45;
+    const plateW = (tn.maxTubeOD * 1.65) || (unit === 'in' ? 3.5 : 90);
+    const plateH = unit === 'in' ? 3.75 : 95;
+    addPoly(
+      [
+        [cx, 0],
+        [cx + plateW, 0],
+        [cx + plateW, plateH],
+        [cx, plateH],
+      ],
+      outlineLayer
+    );
+    const holeR = unit === 'in' ? 0.21 : 5.5;
+    const holeOffsets: Array<[number, number]> =
+      tn.clampStyle === 'twin-ubolt-cradle'
+        ? [
+            [cx + plateW * 0.22, plateH * 0.25],
+            [cx + plateW * 0.78, plateH * 0.25],
+            [cx + plateW * 0.22, plateH * 0.75],
+            [cx + plateW * 0.78, plateH * 0.75],
+          ]
+        : [
+            [cx + plateW * 0.16, plateH * 0.5],
+            [cx + plateW * 0.5, plateH * 0.5],
+            [cx + plateW * 0.84, plateH * 0.5],
+          ];
+    holeOffsets.forEach(([hx, hy]) => {
+      const hPts: Array<[number, number]> = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        hPts.push([hx + Math.cos(a) * holeR, hy + Math.sin(a) * holeR]);
+      }
+      addPoly(hPts, boreLayer);
+    });
+    const clampLabel = new TextEntity(
+      `CLAMP PLATE (${tn.clampStyleLabel} | Clear +${tn.clampClearanceToSaw} ${unit})`
+    );
+    clampLabel.insertPoint = new XYZ(cx, -qR * 0.22, 0);
+    clampLabel.height = Math.max(unit === 'in' ? 0.12 : 3.2, qR * 0.04);
+    clampLabel.layer = textLayer;
+    doc.entities?.add(clampLabel);
   } else {
     // Lower block outline
     addPoly(
@@ -688,8 +1159,48 @@ export function exportToolMakingCSV(
 ) {
   const bs = result.broachSummary;
   const ts = result.tslotSummary;
+  const sf = result.sheetFolderSummary;
+  const rr = result.ringRollerSummary;
+  const ew = result.englishWheelSummary;
+  const tn = result.tubeNotcherSummary;
   const headerMeta =
-    input.toolId === 't-slot-clamps' && ts
+    input.toolId === 'sheet-metal-folder' && sf
+      ? [
+          `# FormMet Sheet Metal Folder Fabrication Schedule (${unit})`,
+          `# Style,${sf.folderStyle}`,
+          `# Capacity,${sf.bendWidth} x ${sf.maxSheetThickness} ${unit} (${sf.materialLabel})`,
+          `# Beams,Bed: ${sf.bedBeamSpec} | Leaf: ${sf.leafBeamSpec}`,
+          `# Rigidity Brace,${sf.braceSpec}`,
+          `# Deflection,Leaf ${sf.leafCenterDeflection} ${unit} (vs ${sf.untrussedDeflection} unbraced) | Clamp ${sf.clampCenterDeflection} ${unit} (vs ${sf.unbracedClampDeflection} unbraced)`,
+          `# Clamping Fingers,${sf.fingerLayoutLabel} | Min ${sf.minFingerWidth} ${unit}`,
+          `# Finger Clamping,${sf.fingerClampingNote}`,
+        ]
+      : input.toolId === 'ring-roller' && rr
+        ? [
+            `# FormMet 3-Roll Pyramid Ring Roller Schedule (${unit})`,
+            `# Profile Mode,${rr.profileMode}`,
+            `# Geometry,Span ${rr.lowerRollSpan} ${unit} | Roll OD ${rr.rollOD} ${unit} | Shaft ${rr.shaftDia} ${unit}`,
+            `# Min Ring OD,${rr.minAchievableRingDia} ${unit} (${rr.recommendedPasses} passes)`,
+            `# Mechanical Check,Pinch ${rr.pinchForceKN} kN | Shaft FOS ${rr.shaftBendingSafety}x | Crank ${rr.crankTorqueNm} Nm`,
+            `# Drive & Bearings,${rr.sprocketSpec} | ${rr.bearingSpec}`,
+          ]
+        : input.toolId === 'english-wheel' && ew
+          ? [
+              `# FormMet English Wheel C-Frame Schedule (${unit})`,
+              `# Frame Type,${ew.frameType}`,
+              `# Throat & Spine,${ew.throatDepth} x ${ew.throatHeight} ${unit} | ${ew.spineSectionSpec}`,
+              `# Rigidity Check,Tip Deflection ${ew.frameTipDeflection} ${unit} (${ew.deflectionRating})`,
+              `# Rollers,Upper ${ew.upperWheelDia}x${ew.upperWheelWidth} ${unit} | Anvils ${ew.anvilRadiiSetLabel}`,
+            ]
+          : input.toolId === 'tube-notcher' && tn
+            ? [
+                `# FormMet 0-90 Deg Compound Hole-Saw Tube Notcher Schedule (${unit})`,
+                `# Capacity & Angles,${tn.vClampCapacityLabel} | Swivel ${tn.cutAngleDeg} deg | ${tn.compoundEnabled ? `Compound Pitch ${tn.compoundAngleDeg} deg` : 'Level 0 deg'} | True 3D Cut ${tn.effectiveCompoundAngleDeg} deg (Notch ${tn.notchLengthAlongAxis} ${unit})`,
+                `# V-Clamp & Anti-Roll,${tn.clampStyleLabel} | Load ${tn.clampForceKN} kN | SF ${tn.clampSafetyFactor}x | Clearance +${tn.clampClearanceToSaw} ${unit}`,
+                `# Spindle & Bearings,Dia ${tn.spindleDia} ${unit} 4140 | ${tn.bearingSpec}`,
+                `# Hole-Saw Speeds,Steel ${tn.recommendedHoleSawRpmSteel} RPM | Aluminum ${tn.recommendedHoleSawRpmAlu} RPM`,
+              ]
+            : input.toolId === 't-slot-clamps' && ts
       ? [
           `# FormMet T-Slot Workholding Clamp & T-Nut Schedule (${unit})`,
           `# Clamp Style,${ts.clampStyle}`,
@@ -800,8 +1311,20 @@ export function exportToolMakingSheetHTML(
       : '';
 
   const ts = result.tslotSummary;
+  const sf = result.sheetFolderSummary;
+  const rr = result.ringRollerSummary;
+  const ew = result.englishWheelSummary;
+  const tn = result.tubeNotcherSummary;
   const subtitle =
-    input.toolId === 't-slot-clamps' && ts
+    input.toolId === 'sheet-metal-folder' && sf
+      ? `Tool: ${getToolSlug(input).toUpperCase()} · Span ${sf.bendWidth}×${sf.maxSheetThickness} ${unit} · ${sf.braceSpec} · Leaf Bow ${sf.leafCenterDeflection} ${unit} · Clamp Bow ${sf.clampCenterDeflection} ${unit}`
+      : input.toolId === 'ring-roller' && rr
+        ? `Tool: ${getToolSlug(input).toUpperCase()} · Min Ring Ø${rr.minAchievableRingDia} ${unit} · Pinch ${rr.pinchForceKN} kN · Shaft FOS ${rr.shaftBendingSafety}×`
+        : input.toolId === 'english-wheel' && ew
+          ? `Tool: ${getToolSlug(input).toUpperCase()} · Throat ${ew.throatDepth}×${ew.throatHeight} ${unit} · Tip Defl ${ew.frameTipDeflection} ${unit} · ${ew.spineSectionSpec}`
+          : input.toolId === 'tube-notcher' && tn
+            ? `Tool: ${getToolSlug(input).toUpperCase()} · ${tn.cutAngleDeg}° Swivel${tn.compoundEnabled ? ` + ${tn.compoundAngleDeg}° Pitch` : ''} · True ${tn.effectiveCompoundAngleDeg}° · ${tn.clampStyleLabel} (SF ${tn.clampSafetyFactor}×) · Steel ${tn.recommendedHoleSawRpmSteel} RPM`
+            : input.toolId === 't-slot-clamps' && ts
       ? `Tool: ${getToolSlug(input).toUpperCase()} · ${ts.tableStandardLabel} · Horizontal Bite: ${ts.horizontalEdgeBiteKN} kN · Pull-Down: ${ts.verticalPulldownForceKN} kN`
       : input.toolId === 'broaching-guide' && bs
         ? `Tool: ${getToolSlug(input).toUpperCase()} · Pilot: ${bs.nearestMetricDrill} (${bs.nearestFractionalDrill}) · Peak Force: ${bs.peakArborForceKN} kN (${bs.peakArborForceTons} Tons)`

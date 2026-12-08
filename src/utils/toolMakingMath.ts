@@ -1,10 +1,16 @@
 import {
   BroachPassStep,
   BroachWorkpieceAlloy,
+  EnglishWheelFrameType,
   HeatTreatSpec,
   JawFrameStandard,
   JawMaterialId,
   MachiningStepSpec,
+  RingRollerDriveType,
+  RingRollerProfileMode,
+  SheetFolderAlloy,
+  SheetFolderBraceType,
+  SheetFolderStyle,
   ToolBillItem,
   ToolMakingInput,
   ToolMakingResult,
@@ -13,6 +19,8 @@ import {
   TSlotTableStandard,
   TSlotWorkpieceAlloy,
   TSlotWorkpieceShape,
+  TubeNotcherBearingType,
+  TubeNotcherClampStyle,
   UnitSystem,
 } from '../types/engineering';
 
@@ -69,6 +77,42 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
     category: 'Awkward-Work Mill Holding',
     summary:
       'Low-profile swivel toe dogs, eccentric hex-cam edge clamps, articulating V-jaw straps & matched T-nuts for odd shapes.',
+    status: 'active',
+  },
+  {
+    id: 'sheet-metal-folder',
+    name: 'Sheet Metal Folder (Box & Pan)',
+    shortName: 'Sheet Folder',
+    category: 'Shop Bending & Pan Brake',
+    summary:
+      'DIY welded angle-iron & truss-stiffened box/pan brake with modular clamping fingers, hinge offset & deflection check.',
+    status: 'active',
+  },
+  {
+    id: 'ring-roller',
+    name: '3-Roll Ring & Tube Roller',
+    shortName: 'Ring Roller',
+    category: 'Pyramid Roll Bender',
+    summary:
+      'Open-source 3-roll pyramid ring bender with chain-coupled lower drive rolls, Acme pinch screw & cheek plate BOM.',
+    status: 'active',
+  },
+  {
+    id: 'english-wheel',
+    name: 'English Wheel Planishing Frame',
+    shortName: 'English Wheel',
+    category: 'Compound Panel Shaping',
+    summary:
+      'Heavy-wall RHS C-frame with gussets, 150–200 mm upper wheel, lower anvil radius set & frame deflection audit.',
+    status: 'active',
+  },
+  {
+    id: 'tube-notcher',
+    name: 'Hole-Saw Tube & Pipe Notcher',
+    shortName: 'Tube Notcher',
+    category: '0°–90° Compound Coping Jig',
+    summary:
+      'Adjustable 0°–90° swivel coper with optional 0°–90° compound pipe tilt cradle, sealed 4140 spindle & RPM guide.',
     status: 'active',
   },
 ];
@@ -516,6 +560,45 @@ export function createDefaultToolMakingInput(unit: UnitSystem): ToolMakingInput 
     tslotWorkpieceHeight: r(24.0, unit === 'in' ? 3 : 1),
     tslotWorkpieceShape: 'tapered-wedge-casting',
     tslotWorkpieceAlloy: 'mild-steel',
+    // Sheet Metal Folder defaults (610mm / 24" 16ga Benchtop Box & Pan Brake)
+    folderStyle: 'box-and-pan',
+    folderBendWidth: r(610.0, unit === 'in' ? 2 : 0),
+    folderMaxThickness: r(1.6, unit === 'in' ? 3 : 2),
+    folderMaterialAlloy: 'mild-steel',
+    folderBeamAngleSize: r(65.0, unit === 'in' ? 3 : 1),
+    folderTrussDepth: r(65.0, unit === 'in' ? 3 : 1),
+    folderHingePinDia: r(16.0, unit === 'in' ? 3 : 1),
+    folderHandleLength: r(500.0, unit === 'in' ? 2 : 0),
+    folderMinFingerWidth: r(40.0, unit === 'in' ? 2 : 0),
+    folderBraceType: 'angle-iron-truss',
+    folderBraceAngleSize: r(40.0, unit === 'in' ? 3 : 1),
+    // Ring Roller defaults (3-Roll Pyramid Benchtop Bender)
+    rollerProfileMode: 'flat-bar-rod',
+    rollerShaftDia: r(25.0, unit === 'in' ? 3 : 1),
+    rollerLowerSpan: r(200.0, unit === 'in' ? 2 : 0),
+    rollerRollOD: r(70.0, unit === 'in' ? 3 : 1),
+    rollerWorkWidth: r(40.0, unit === 'in' ? 3 : 1),
+    rollerWorkThickness: r(6.0, unit === 'in' ? 3 : 1),
+    rollerScrewDia: r(20.0, unit === 'in' ? 3 : 1),
+    rollerDriveType: 'chain-coupled',
+    // English Wheel defaults (600mm Throat 100×50×5 RHS C-Frame)
+    wheelFrameType: 'benchtop-rhs',
+    wheelThroatDepth: r(600.0, unit === 'in' ? 2 : 0),
+    wheelThroatHeight: r(480.0, unit === 'in' ? 2 : 0),
+    wheelSpineSize: r(100.0, unit === 'in' ? 3 : 1),
+    wheelSpineWall: r(5.0, unit === 'in' ? 3 : 1),
+    wheelUpperDia: r(180.0, unit === 'in' ? 3 : 1),
+    wheelWidth: r(50.0, unit === 'in' ? 3 : 1),
+    wheelClampLoadKN: 4.0,
+    // Tube Notcher defaults (Up to 2.5" / 63.5mm Hole-Saw Coper)
+    notcherMaxTubeOD: r(50.8, unit === 'in' ? 3 : 1),
+    notcherAngleDeg: 45,
+    notcherCompoundEnabled: false,
+    notcherCompoundAngleDeg: 30,
+    notcherSpindleDia: r(19.05, unit === 'in' ? 3 : 2),
+    notcherWallOffset: r(25.0, unit === 'in' ? 3 : 1),
+    notcherBearingType: 'sealed-6204-pair',
+    notcherClampStyle: 'swing-bridge-vblock',
   };
 }
 
@@ -576,6 +659,29 @@ export function convertToolMakingInputUnits(
     tslotBodyWidth: prev.tslotBodyWidth !== undefined ? c(prev.tslotBodyWidth) : undefined,
     tslotWorkpieceHeight:
       prev.tslotWorkpieceHeight !== undefined ? c(prev.tslotWorkpieceHeight) : undefined,
+    folderBendWidth: prev.folderBendWidth !== undefined ? c(prev.folderBendWidth) : undefined,
+    folderMaxThickness: prev.folderMaxThickness !== undefined ? c(prev.folderMaxThickness) : undefined,
+    folderBeamAngleSize: prev.folderBeamAngleSize !== undefined ? c(prev.folderBeamAngleSize) : undefined,
+    folderTrussDepth: prev.folderTrussDepth !== undefined ? c(prev.folderTrussDepth) : undefined,
+    folderHingePinDia: prev.folderHingePinDia !== undefined ? c(prev.folderHingePinDia) : undefined,
+    folderHandleLength: prev.folderHandleLength !== undefined ? c(prev.folderHandleLength) : undefined,
+    folderMinFingerWidth: prev.folderMinFingerWidth !== undefined ? c(prev.folderMinFingerWidth) : undefined,
+    folderBraceAngleSize: prev.folderBraceAngleSize !== undefined ? c(prev.folderBraceAngleSize) : undefined,
+    rollerShaftDia: prev.rollerShaftDia !== undefined ? c(prev.rollerShaftDia) : undefined,
+    rollerLowerSpan: prev.rollerLowerSpan !== undefined ? c(prev.rollerLowerSpan) : undefined,
+    rollerRollOD: prev.rollerRollOD !== undefined ? c(prev.rollerRollOD) : undefined,
+    rollerWorkWidth: prev.rollerWorkWidth !== undefined ? c(prev.rollerWorkWidth) : undefined,
+    rollerWorkThickness: prev.rollerWorkThickness !== undefined ? c(prev.rollerWorkThickness) : undefined,
+    rollerScrewDia: prev.rollerScrewDia !== undefined ? c(prev.rollerScrewDia) : undefined,
+    wheelThroatDepth: prev.wheelThroatDepth !== undefined ? c(prev.wheelThroatDepth) : undefined,
+    wheelThroatHeight: prev.wheelThroatHeight !== undefined ? c(prev.wheelThroatHeight) : undefined,
+    wheelSpineSize: prev.wheelSpineSize !== undefined ? c(prev.wheelSpineSize) : undefined,
+    wheelSpineWall: prev.wheelSpineWall !== undefined ? c(prev.wheelSpineWall) : undefined,
+    wheelUpperDia: prev.wheelUpperDia !== undefined ? c(prev.wheelUpperDia) : undefined,
+    wheelWidth: prev.wheelWidth !== undefined ? c(prev.wheelWidth) : undefined,
+    notcherMaxTubeOD: prev.notcherMaxTubeOD !== undefined ? c(prev.notcherMaxTubeOD) : undefined,
+    notcherSpindleDia: prev.notcherSpindleDia !== undefined ? c(prev.notcherSpindleDia) : undefined,
+    notcherWallOffset: prev.notcherWallOffset !== undefined ? c(prev.notcherWallOffset) : undefined,
   };
 }
 
@@ -1364,6 +1470,1135 @@ export function calculateToolMaking(
       totalFinishedMassKg: Number((clampMassKg + tnutMassKg * 2).toFixed(3)),
       totalRawStockMassKg: Number(((clampMassKg + tnutMassKg * 2) * 1.38).toFixed(3)),
       heatTreatJaw: jawMat.heatTreat,
+      heatTreatHousing: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      bom,
+      machiningOps,
+      warnings,
+    };
+  }
+
+  // =========================================================================
+  // BRANCH 0C: SHEET METAL FOLDER / BOX & PAN BRAKE
+  // =========================================================================
+  if (input.toolId === 'sheet-metal-folder') {
+    const warnings: string[] = [];
+    const style: SheetFolderStyle = input.folderStyle ?? 'box-and-pan';
+    const alloy: SheetFolderAlloy = input.folderMaterialAlloy ?? 'mild-steel';
+    const bendW_mm = Math.max(250, Math.min(1850, (input.folderBendWidth ?? 610 * fromMm) * toMm));
+    const maxT_mm = Math.max(0.6, Math.min(4.0, (input.folderMaxThickness ?? 1.6 * fromMm) * toMm));
+    const angleLegMm = Math.max(40, Math.min(110, (input.folderBeamAngleSize ?? 65 * fromMm) * toMm));
+    const angleThickMm = Math.max(6, Math.round(angleLegMm * 0.12));
+    const trussDropMm = Math.max(25, Math.min(140, (input.folderTrussDepth ?? 65 * fromMm) * toMm));
+    const pinDiaMm = Math.max(12, Math.min(30, (input.folderHingePinDia ?? 16 * fromMm) * toMm));
+    const handleLenMm = Math.max(300, Math.min(900, (input.folderHandleLength ?? 500 * fromMm) * toMm));
+    const braceType: SheetFolderBraceType = input.folderBraceType ?? 'angle-iron-truss';
+    const braceAngleLegMm = Math.max(25, Math.min(80, (input.folderBraceAngleSize ?? 40 * fromMm) * toMm));
+    const braceAngleThickMm = Math.max(4, Math.round(braceAngleLegMm * 0.125));
+    const braceAreaMm2 = 2 * braceAngleLegMm * braceAngleThickMm - braceAngleThickMm * braceAngleThickMm;
+
+    const utsMPa = alloy === 'stainless-304' ? 585 : alloy === 'aluminum-5052' ? 215 : 400;
+    const matLabel =
+      alloy === 'stainless-304'
+        ? '304 Stainless Steel'
+        : alloy === 'aluminum-5052'
+          ? '5052-H32 Aluminum'
+          : 'CR4 / 1018 Mild Steel';
+
+    const effectiveArmMm = Math.max(10, 7.5 * maxT_mm);
+    const bendForceKN = (1.33 * utsMPa * bendW_mm * maxT_mm * maxT_mm) / (1000 * effectiveArmMm);
+    const setbackMm = maxT_mm * 1.6;
+
+    // Un-trussed equal-angle beam Ixx (~0.135 * a^3 * t) vs trussed leaf & braced upper clamp beam
+    const iAngleMm4 = 0.135 * Math.pow(angleLegMm, 3) * angleThickMm;
+    const trussRodDiaMm = bendW_mm > 900 ? 16 : 12;
+    const rodAreaMm2 = Math.PI * (trussRodDiaMm * 0.5) ** 2;
+    const iTrussMm4 =
+      braceType === 'angle-iron-truss'
+        ? iAngleMm4 + braceAreaMm2 * trussDropMm * trussDropMm * 0.92
+        : iAngleMm4 + rodAreaMm2 * trussDropMm * trussDropMm * 0.85;
+
+    const clampCarrierW_mm = angleLegMm * 0.7;
+    const clampCarrierH_mm = angleLegMm * 0.65;
+    const iClampBaseMm4 = (clampCarrierW_mm * Math.pow(clampCarrierH_mm, 3)) / 12;
+    const upperTrussH_mm = trussDropMm * 0.9;
+    const iClampBracedMm4 =
+      braceType === 'angle-iron-truss'
+        ? iClampBaseMm4 + braceAreaMm2 * upperTrussH_mm * upperTrussH_mm * 0.92
+        : iClampBaseMm4;
+
+    const steelE = 205000;
+    const spanMm = bendW_mm + 40;
+    const loadN = bendForceKN * 1000;
+    const untrussDeflMm = (5 * loadN * Math.pow(spanMm, 3)) / (384 * steelE * iAngleMm4);
+    const trussDeflMm = (5 * loadN * Math.pow(spanMm, 3)) / (384 * steelE * iTrussMm4);
+    const unbracedClampDeflMm = (5 * loadN * 0.85 * Math.pow(spanMm, 3)) / (384 * steelE * iClampBaseMm4);
+    const clampDeflMm = (5 * loadN * 0.85 * Math.pow(spanMm, 3)) / (384 * steelE * iClampBracedMm4);
+
+    // Handle pull force (two lift handles splitting torque)
+    const bendMomentNmm = loadN * effectiveArmMm * 0.5;
+    const handlePullN = Math.round(bendMomentNmm / handleLenMm / 2);
+
+    // Hinge pin shear (2 pins, double shear = 4 planes in 4140 pin)
+    const pinAreaMm2 = Math.PI * (pinDiaMm * 0.5) ** 2;
+    const pinShearCapN = 4 * pinAreaMm2 * 360;
+    const pinShearFos = Number((pinShearCapN / Math.max(500, loadN * 0.7)).toFixed(1));
+
+    const minFingerMm = Math.max(25, Math.min(120, (input.folderMinFingerWidth ?? 40 * fromMm) * toMm));
+
+    // Graduated Box & Pan finger breakdown with varied sizes >= minFingerMm
+    // Maximizes combinable pan widths while preserving clamping bolt edge distance & anti-twist stiffness
+    const roundStep5 = (v: number) => Math.max(Math.round(minFingerMm), Math.round(v / 5) * 5);
+    const fingersMm: number[] = [];
+    if (style === 'box-and-pan') {
+      const ratios = [1.0, 1.25, 1.625, 2.0, 2.5, 3.125, 3.75, 5.0, 6.25];
+      const candidatesMm: number[] = [];
+      for (const ratio of ratios) {
+        const val =
+          unit === 'in'
+            ? Math.max(minFingerMm, Math.round((minFingerMm * fromMm * ratio) * 4) / 4 * 25.4)
+            : roundStep5(minFingerMm * ratio);
+        const rVal = Math.round(val);
+        if (!candidatesMm.includes(rVal)) candidatesMm.push(rVal);
+      }
+
+      let rem = Math.round(bendW_mm);
+      for (const w of candidatesMm) {
+        if (Math.abs(rem - w) <= 3) {
+          fingersMm.push(rem);
+          rem = 0;
+          break;
+        }
+        if (rem - w >= minFingerMm - 1) {
+          fingersMm.push(w);
+          rem -= w;
+        }
+      }
+      // Fill any large remaining span (e.g. 900-1850mm brakes) without dropping below minFingerMm
+      let guard = 0;
+      while (rem >= minFingerMm * 2 && guard < 24) {
+        guard++;
+        let placed = false;
+        for (const w of candidatesMm.slice().reverse()) {
+          if (rem - w >= minFingerMm - 1 || Math.abs(rem - w) <= 3) {
+            const take = Math.abs(rem - w) <= 3 ? rem : w;
+            fingersMm.push(take);
+            rem -= take;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) break;
+      }
+      if (rem >= minFingerMm - 1) {
+        fingersMm.push(rem);
+      } else if (rem > 0) {
+        if (fingersMm.length > 0) {
+          fingersMm[fingersMm.length - 1] += rem;
+        } else {
+          fingersMm.push(rem);
+        }
+      }
+      fingersMm.sort((a, b) => a - b);
+    } else {
+      fingersMm.push(Math.round(bendW_mm));
+    }
+
+    const fingerWidths = fingersMm.map((f) => rnd(f * fromMm, unit === 'in' ? 2 : 0));
+    const fingerLayoutLabel =
+      style === 'box-and-pan'
+        ? fingerWidths.map((w) => `${w}`).join(' + ') + ` ${unit} (${fingersMm.length} varied fingers)`
+        : `1× Full ${fmtDim(bendW_mm, 0)} Solid Nose Bar`;
+
+    const narrowFingers = fingersMm.filter((f) => f < 55).length;
+    const fingerClampingNote =
+      style === 'box-and-pan'
+        ? narrowFingers > 0
+          ? `${narrowFingers} narrow finger${narrowFingers > 1 ? 's' : ''} (<${fmtDim(55, 0)}): 1× M12 bolt + rear carrier step shoulder · ≥${fmtDim(55, 0)}: 2× M10 cap screws`
+          : `All ${fingersMm.length} fingers ≥${fmtDim(55, 0)} accept twin M10 cap screws (zero rotational twist)`
+        : 'Continuous clamp bar bolted every 150 mm along top carrier';
+
+    if (style === 'box-and-pan' && minFingerMm < 38) {
+      warnings.push(
+        `Minimum finger width (${fmtDim(minFingerMm, 1)}) is below the practical 40 mm clamp floor; single-bolt fingers narrower than 40 mm twist under corner folds unless seated in a milled keyway shoulder.`
+      );
+    }
+    if (style === 'box-and-pan' && maxT_mm >= 2.0 && minFingerMm < 45) {
+      warnings.push(
+        `Folding ${fmtDim(maxT_mm, 2)} thick sheet on a narrow ${fmtDim(minFingerMm, 0)} finger concentrates >${((bendForceKN / bendW_mm) * minFingerMm).toFixed(1)} kN on one clamp bolt; use 45–50 mm minimum width or heat-treated 4140 fingers.`
+      );
+    }
+
+    if (trussDeflMm > 0.65) {
+      warnings.push(
+        `Midspan leaf bow reaches ${fmtDim(trussDeflMm, 2)} under full ${fmtDim(maxT_mm, 2)} load; increase truss depth above ${fmtDim(trussDropMm, 0)} or step up angle iron leg size.`
+      );
+    }
+    if (braceType === 'tension-rod' && clampDeflMm > 0.6) {
+      warnings.push(
+        `Unbraced upper clamp beam deflects ${fmtDim(clampDeflMm, 2)} upward at midspan; switch to the Angle-Iron Triangular Brace + Central Vertical Strut to eliminate center clamp lift.`
+      );
+    }
+    if (handlePullN > 280) {
+      warnings.push(
+        `Handle pull effort (${handlePullN} N per arm) is heavy for manual folding; lengthen lift handles to ≥ ${fmtDim(handleLenMm * 1.25, 0)} or add rear counterweight.`
+      );
+    }
+    if (pinShearFos < 3.0) {
+      warnings.push(
+        `Hinge pin safety factor (${pinShearFos}×) is low for shock folding; upgrade hinge pins to Ø${fmtDim(pinDiaMm + 4, 0)} 4140.`
+      );
+    }
+
+    const bedBeamSpec = `${fmtDim(angleLegMm + 10, 0)}×${fmtDim(angleLegMm + 10, 0)}×${fmtDim(angleThickMm, 0)} Angle + ${fmtDim(angleLegMm + 15, 0)}×${fmtDim(Math.round(angleLegMm * 0.55), 0)} Channel`;
+    const braceSpec =
+      braceType === 'angle-iron-truss'
+        ? `${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleThickMm, 0)} Angle Triangle + Center Vertical Strut`
+        : `Ø${fmtDim(trussRodDiaMm, 0)} Tension Rod + Kingpost (Leaf Only)`;
+    const leafBeamSpec =
+      braceType === 'angle-iron-truss'
+        ? `${fmtDim(angleLegMm, 0)}×${fmtDim(angleLegMm, 0)}×${fmtDim(angleThickMm, 0)} Angle + Welded Angle-Iron Triangle`
+        : `${fmtDim(angleLegMm, 0)}×${fmtDim(angleLegMm, 0)}×${fmtDim(angleThickMm, 0)} Angle + Ø${fmtDim(trussRodDiaMm, 0)} Truss`;
+    const maxBoxReturnMm = Math.round(angleLegMm * 1.15);
+
+    const braceMassKg =
+      braceType === 'angle-iron-truss'
+        ? (bendW_mm * 2.2 * braceAreaMm2 * 7.85e-6)
+        : 1.4;
+    const massBaseKg = ((bendW_mm * angleLegMm * 2 * angleThickMm * 2.2) / 1e9) * 7850;
+    const massTotalKg = Number((massBaseKg + braceMassKg + (style === 'box-and-pan' ? bendW_mm * 0.018 : bendW_mm * 0.012) + 8.5).toFixed(1));
+
+    const diagBraceLenMm = Math.round(Math.hypot(bendW_mm * 0.48, trussDropMm));
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Stationary Bed Angle & Backing Spine Channel',
+        qty: 1,
+        material: 'Mild Steel S355 / A36',
+        rawStockSize: `${fmtDim(bendW_mm + 90, 0)}L × ${bedBeamSpec}`,
+        finishedSize: `Working span ${fmtDim(bendW_mm, 0)} + 45mm hinge ears`,
+        toleranceSpec: '±0.25 mm top edge straightness',
+        notes: 'Stitch-weld channel behind angle iron alternating sides to avoid thermal banana bow',
+      },
+      {
+        itemNo: 2,
+        partName:
+          braceType === 'angle-iron-truss'
+            ? 'Folding Leaf Angle + Under-Leaf Angle-Iron Triangular Brace'
+            : 'Folding Leaf Angle + Under-Leaf Tension Truss Rod',
+        qty: 1,
+        material:
+          braceType === 'angle-iron-truss'
+            ? `A36 Angle + ${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleThickMm, 0)} Angle Triangle`
+            : 'A36 Angle + Ø' + fmtDim(trussRodDiaMm, 0) + ' Threaded Truss',
+        rawStockSize:
+          braceType === 'angle-iron-truss'
+            ? `${fmtDim(bendW_mm + 40, 0)}L leaf + 2×${fmtDim(diagBraceLenMm, 0)}L diagonals + ${fmtDim(trussDropMm, 0)} center strut`
+            : `${fmtDim(bendW_mm + 40, 0)}L × ${fmtDim(angleLegMm, 0)}×${fmtDim(angleThickMm, 0)} + ${fmtDim(trussDropMm, 0)} kingpost`,
+        finishedSize: `Clear gap ${fmtDim(setbackMm, 2)} behind hinge axis`,
+        toleranceSpec: 'Top edge coplanar to bed within 0.20 mm',
+        notes:
+          braceType === 'angle-iron-truss'
+            ? `Triangular angle-iron truss + vertical center brace cuts leaf bow from ${fmtDim(untrussDeflMm, 2)} to ${fmtDim(trussDeflMm, 2)}`
+            : `Center kingpost turnbuckle preloads leaf flat; cuts bow from ${fmtDim(untrussDeflMm, 2)} to ${fmtDim(trussDeflMm, 2)}`,
+      },
+      {
+        itemNo: 3,
+        partName: style === 'box-and-pan' ? 'Segmented Beveled Clamping Fingers' : 'Full-Length Beveled Clamp Blade',
+        qty: style === 'box-and-pan' ? fingersMm.length : 1,
+        material: '4140 Pre-Hard (28–32 HRC) or 1045 Steel',
+        rawStockSize: `${fmtDim(bendW_mm, 0)} total × ${fmtDim(55, 0)}W × ${fmtDim(12, 0)}T`,
+        finishedSize: `${fingerLayoutLabel} (45° nose bevel, R${fmtDim(Math.max(0.8, maxT_mm), 1)} edge)`,
+        toleranceSpec: 'Coplanar clamping lip ±0.10 mm',
+        notes: style === 'box-and-pan' ? 'M10/M12 slotted cap screws let fingers slide out for 4-sided box returns' : 'Reinforce top with bolted RHS clamp carrier bar',
+      },
+      {
+        itemNo: 4,
+        partName: 'Precision Weld-On Hinge Sleeves & 4140 Pivot Pins',
+        qty: 2,
+        material: '4140 Pin + 1020 DOM Bushing Sleeve',
+        rawStockSize: `Pin Ø${fmtDim(pinDiaMm, 1)} × ${fmtDim(65, 0)}L · Sleeve ID H7`,
+        finishedSize: 'Coaxial with bed corner edge',
+        toleranceSpec: 'Align on common Ø' + fmtDim(pinDiaMm, 1) + ' ground rod before tacking!',
+        notes: 'CRITICAL: Pivot centerline must lie tangent to top bed corner + 0.5×T clearance',
+      },
+      {
+        itemNo: 5,
+        partName: 'Dual Lift Handles & Eccentric Hold-Down Cam Levers',
+        qty: 2,
+        material: '25×4 mm Tube Handles + M16 Clamp Screws',
+        rawStockSize: `Handles ${fmtDim(handleLenMm, 0)}L + 2× Hold-Down Cams`,
+        finishedSize: 'Welded to outer leaf gussets',
+        toleranceSpec: '125° max fold arc',
+        notes: 'Optional bolted counterweights reduce lifting effort on 16ga full-width bends',
+      },
+      {
+        itemNo: 6,
+        partName:
+          braceType === 'angle-iron-truss'
+            ? 'Upper Clamp Carrier + Angle-Iron Triangular Truss & Center Strut'
+            : 'Upper Clamp Carrier Beam (Unbraced)',
+        qty: 1,
+        material:
+          braceType === 'angle-iron-truss'
+            ? `S355 Carrier + ${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleThickMm, 0)} Angle Truss`
+            : 'S355 Heavy Bar / Channel',
+        rawStockSize:
+          braceType === 'angle-iron-truss'
+            ? `${fmtDim(bendW_mm + 30, 0)}L carrier + 2×${fmtDim(diagBraceLenMm, 0)}L angle diagonals + ${fmtDim(upperTrussH_mm, 0)} vertical brace`
+            : `${fmtDim(bendW_mm + 30, 0)}L × ${fmtDim(clampCarrierH_mm, 0)}×${fmtDim(clampCarrierW_mm, 0)} bar`,
+        finishedSize:
+          braceType === 'angle-iron-truss'
+            ? `Triangular bridge height ${fmtDim(upperTrussH_mm, 0)} (bow ${fmtDim(clampDeflMm, 2)})`
+            : `Single span beam (bow ${fmtDim(clampDeflMm, 2)})`,
+        toleranceSpec: 'Stitch-weld diagonals symmetrically from center vertical strut outward',
+        notes:
+          braceType === 'angle-iron-truss'
+            ? `Cuts upper clamp center lift from ${fmtDim(unbracedClampDeflMm, 2)} to ${fmtDim(clampDeflMm, 2)} without blocking box returns`
+            : 'Consider adding an angle-iron triangle brace on top to stop middle finger lift',
+      },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Weld Bed Beam, Leaf & Angle-Iron Triangular Truss Braces',
+        machine: 'MIG/Stick Welder + Straightedge',
+        workholding: 'Clamp beams flat on welding table; tack vertical center struts at 90° first',
+        datumAndTolerance: `Straightness ≤ 0.25 mm over ${fmtDim(bendW_mm, 0)}`,
+        instruction:
+          braceType === 'angle-iron-truss'
+            ? `Stitch-weld the backing channel to the bed angle. On both the upper clamp carrier and under-leaf, weld the central vertical ${fmtDim(braceAngleLegMm, 0)}×${fmtDim(braceAngleLegMm, 0)} angle-iron brace at midspan, then miter-fit and weld the two diagonal angle-iron legs from the apex down to each end to lock a rigid triangular truss.`
+            : `Stitch-weld the backing channel to the stationary bed angle alternating short 50 mm runs center-outward. Add the ${fmtDim(trussDropMm, 0)} center kingpost and tension rod under the folding leaf.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Line-Bore & Align Twin End Hinge Ears on Common Bar',
+        machine: 'Drill Press / Mill + Long Ground Alignment Rod',
+        workholding: 'Slide both left & right hinge bushings onto one full-length Ø' + fmtDim(pinDiaMm, 1) + ' rod',
+        datumAndTolerance: 'Coaxiality ≤ 0.15 mm end-to-end',
+        instruction: `Clamp a ${fmtDim(maxT_mm, 2)} shim between the bed face and leaf face, run one continuous alignment rod through all 4 hinge ears so pivot center aligns flush with bed corner, then tack and weld.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: style === 'box-and-pan' ? 'Bevel & Segment Box-and-Pan Clamping Fingers' : 'Machine 45° Clamp Nose Bevel & Slot Carrier',
+        machine: 'Vertical Mill / Angle Grinder + Bandsaw',
+        workholding: '45° sine vise or tilting fixture',
+        datumAndTolerance: `45° nose bevel · R${fmtDim(Math.max(0.8, maxT_mm), 1)} bend radius`,
+        instruction: style === 'box-and-pan'
+          ? `Mill the 45° front relief bevel along one full bar first so all fingers match height, drill & tap M10/M12 mounting holes, then saw into ${fingerLayoutLabel}.`
+          : `Mill a continuous 45° nose clearance angle on the clamp bar and stone a smooth R${fmtDim(Math.max(0.8, maxT_mm), 1)} radius along the bending lip.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Assemble Clamping Cam Hold-Downs & Setback Adjusters',
+        machine: 'Bench Assembly',
+        workholding: 'Bolted end towers with slotted M12 setback adjusters',
+        datumAndTolerance: `Setback ${fmtDim(setbackMm, 2)} behind fold line`,
+        instruction:
+          braceType === 'angle-iron-truss'
+            ? `Set clamp blade setback to ${fmtDim(setbackMm, 2)} (1.6× sheet gauge) for crisp 90° folds; verify upper and lower triangular angle-iron trusses keep middle and end bend angles identical.`
+            : `Set clamp blade setback to ${fmtDim(setbackMm, 2)} (1.6× sheet gauge) for crisp 90° folds, tighten leaf truss turnbuckle until a test bend checks identical angle at ends and center.`,
+      },
+    ];
+
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: style === 'box-and-pan' ? fingersMm.length : 1,
+      housingBlockWidth: rnd(bendW_mm * fromMm, 1),
+      housingBlockHeight: rnd((angleLegMm + trussDropMm) * fromMm, 1),
+      housingBlockDepth: rnd(angleLegMm * 2.5 * fromMm, 1),
+      jawHalfWidth: rnd(bendW_mm * fromMm, 1),
+      jawHalfHeight: rnd(angleLegMm * fromMm, 1),
+      jawHalfDepth: rnd(trussDropMm * fromMm, 1),
+      wedgeRampRun: rnd(setbackMm * fromMm, dec),
+      wedgeRampRise: rnd(trussDeflMm * fromMm, dec),
+      wedgeSlopeRatio: Number((untrussDeflMm / Math.max(0.01, trussDeflMm)).toFixed(1)),
+      mechanicalAdvantage: Number((handleLenMm / effectiveArmMm).toFixed(1)),
+      horizontalSlidePerStroke: rnd(setbackMm * fromMm, dec),
+      recommendedRamForceKN: Number(bendForceKN.toFixed(1)),
+      recommendedRamForceTons: Number((bendForceKN * 0.1124).toFixed(2)),
+      effectiveJawClampKN: Number((bendForceKN * 1.15).toFixed(1)),
+      serrationToothCountPerHalf: fingersMm.length,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `Setback ${fmtDim(setbackMm, 2)}`,
+      pinFitSpec: `Ø${fmtDim(pinDiaMm, 1)} 4140 Hinge Pins`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 125,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      sheetFolderSummary: {
+        folderStyle: style,
+        bendWidth: rnd(bendW_mm * fromMm, unit === 'in' ? 2 : 0),
+        maxSheetThickness: rnd(maxT_mm * fromMm, dec),
+        materialLabel: matLabel,
+        bedBeamSpec,
+        leafBeamSpec,
+        braceType,
+        braceSpec,
+        fingerCount: style === 'box-and-pan' ? fingersMm.length : 1,
+        minFingerWidth: rnd(minFingerMm * fromMm, unit === 'in' ? 2 : 0),
+        fingerWidths,
+        fingerLayoutLabel,
+        fingerClampingNote,
+        setbackOffset: rnd(setbackMm * fromMm, dec),
+        estimatedBendForceKN: Number(bendForceKN.toFixed(1)),
+        leafCenterDeflection: rnd(trussDeflMm * fromMm, unit === 'in' ? 3 : 2),
+        untrussedDeflection: rnd(untrussDeflMm * fromMm, unit === 'in' ? 3 : 2),
+        clampCenterDeflection: rnd(clampDeflMm * fromMm, unit === 'in' ? 3 : 2),
+        unbracedClampDeflection: rnd(unbracedClampDeflMm * fromMm, unit === 'in' ? 3 : 2),
+        handlePullForceN: handlePullN,
+        hingePinShearSafety: pinShearFos,
+        maxBoxReturnDepth: rnd(maxBoxReturnMm * fromMm, 1),
+      },
+      totalFinishedMassKg: massTotalKg,
+      totalRawStockMassKg: Number((massTotalKg * 1.12).toFixed(1)),
+      heatTreatJaw: {
+        alloyName: '4140 Pre-Hard (28–32 HRC Fingers)',
+        targetHrc: '28–32 HRC (Pre-Hard)',
+        preheatC: 'None required',
+        austenitizeC: 'Use pre-hardened 4140 or normalize A36',
+        quenchMedium: 'N/A',
+        temperSchedule: 'Stress-free structural weldment',
+        distortionNote: 'Stitch-weld bed & leaf beams symmetrically to maintain < 0.25 mm straightness.',
+      },
+      heatTreatHousing: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      bom,
+      machiningOps,
+      warnings,
+    };
+  }
+
+  // =========================================================================
+  // BRANCH 0D: MANUAL 3-ROLL RING, BAR & TUBE ROLLER
+  // =========================================================================
+  if (input.toolId === 'ring-roller') {
+    const warnings: string[] = [];
+    const profileMode: RingRollerProfileMode = input.rollerProfileMode ?? 'flat-bar-rod';
+    const driveType: RingRollerDriveType = input.rollerDriveType ?? 'chain-coupled';
+    const shaftDiaMm = Math.max(16, Math.min(45, (input.rollerShaftDia ?? 25 * fromMm) * toMm));
+    const spanMm = Math.max(120, Math.min(360, (input.rollerLowerSpan ?? 200 * fromMm) * toMm));
+    const rollOD_mm = Math.max(shaftDiaMm + 24, Math.min(115, (input.rollerRollOD ?? 70 * fromMm) * toMm));
+    const workW_mm = Math.max(10, Math.min(75, (input.rollerWorkWidth ?? 40 * fromMm) * toMm));
+    const workT_mm = Math.max(1.2, Math.min(16, (input.rollerWorkThickness ?? 6 * fromMm) * toMm));
+    const screwDiaMm = Math.max(14, Math.min(36, (input.rollerScrewDia ?? 20 * fromMm) * toMm));
+
+    // Geometric minimum ring diameter based on pyramid roll collision clearance
+    const halfSpan = spanMm * 0.5;
+    const rollR = rollOD_mm * 0.5;
+    const workH_mm = profileMode === 'flat-bar-rod' ? workT_mm : workW_mm;
+    const y0 = rollOD_mm + workH_mm;
+
+    let minNeutralRadMm = Math.max(spanMm * 0.65, rollOD_mm * 1.4, workH_mm * 4.5);
+    let bestTravelMm = 30;
+    for (let R = rollOD_mm * 1.2; R <= spanMm * 3; R += 1) {
+      const outerC = R + workH_mm * 0.5 + rollR;
+      const innerC = R - workH_mm * 0.5 - rollR;
+      if (outerC <= halfSpan + 1 || innerC <= 5) continue;
+      const yc = Math.sqrt(outerC * outerC - halfSpan * halfSpan);
+      const yTop = yc - innerC;
+      const centerDist = Math.hypot(halfSpan, yTop);
+      if (centerDist >= rollOD_mm + 4) {
+        minNeutralRadMm = R;
+        bestTravelMm = Math.max(12, y0 - yTop);
+        break;
+      }
+    }
+    const minRingOD_mm = minNeutralRadMm * 2 + workH_mm;
+
+    // Section plastic modulus & pinch force
+    let zpMm3 = 0;
+    if (profileMode === 'flat-bar-rod') {
+      zpMm3 = (workW_mm * workT_mm * workT_mm) / 4;
+    } else if (profileMode === 'square-tube') {
+      const inner = Math.max(2, workW_mm - 2 * workT_mm);
+      zpMm3 = (Math.pow(workW_mm, 3) - Math.pow(inner, 3)) / 4;
+    } else {
+      const ro = workW_mm * 0.5;
+      const ri = Math.max(1, ro - workT_mm);
+      zpMm3 = (4 / 3) * (Math.pow(ro, 3) - Math.pow(ri, 3));
+    }
+    const sigmaY = 310; // MPa mild structural steel / ERW tube
+    const plasticMomentNmm = sigmaY * zpMm3;
+    const pinchForceKN = Math.max(1.8, (4 * plasticMomentNmm * 1.25) / (1000 * spanMm));
+
+    // Shaft bending stress check (cheek-to-cheek span = workW_mm + 46mm bearing spacing)
+    const bearingSpanMm = workW_mm + 46;
+    const shaftMomentNmm = (pinchForceKN * 1000 * bearingSpanMm) / 4;
+    const shaftSectionMod = (Math.PI * Math.pow(shaftDiaMm, 3)) / 32;
+    const shaftStressMPa = shaftMomentNmm / shaftSectionMod;
+    const shaftSafety = Number((520 / Math.max(10, shaftStressMPa)).toFixed(2));
+
+    // Manual crank torque at lower roll drive shaft
+    const crankTorqueNm = Number(
+      Math.max(12, (pinchForceKN * 1000 * 0.08 * (rollR / 1000)) + (plasticMomentNmm / 1000) * 0.65).toFixed(1)
+    );
+    const cheekThickMm = shaftDiaMm >= 30 ? 15 : 12;
+    const bearingSpec =
+      shaftDiaMm <= 20
+        ? 'UCF204 (20mm) 4-Bolt Flange × 6'
+        : shaftDiaMm <= 25.5
+          ? 'UCF205 (25mm / 1") 4-Bolt Flange × 6'
+          : shaftDiaMm <= 30.5
+            ? 'UCF206 (30mm) 4-Bolt Flange × 6'
+            : 'UCF207 (35mm / 1-1/4") Flange × 6';
+    const sprocketSpec =
+      driveType === 'chain-coupled'
+        ? '2× 15T #40 (08B) Sprockets + Tension Idler'
+        : '2× Mod-3 18T Spur Gears + Idler Pinion';
+
+    if (shaftSafety < 1.8) {
+      warnings.push(
+        `Drive shaft safety factor (${shaftSafety}×) is marginal under ${pinchForceKN.toFixed(1)} kN pinch load; upgrade shafting to Ø${fmtDim(shaftDiaMm + 5, 0)} 4140 or reduce stock thickness.`
+      );
+    }
+    if (profileMode !== 'flat-bar-rod' && workT_mm / workW_mm < 0.06) {
+      warnings.push(
+        `Thin-wall tube (${fmtDim(workT_mm, 1)} wall on ${fmtDim(workW_mm, 1)}) may wrinkle inside the bend unless using closely fitted grooved rolls.`
+      );
+    }
+    if (crankTorqueNm > 95) {
+      warnings.push(
+        `Cranking torque (${crankTorqueNm} Nm) exceeds comfortable single-arm effort; add a 2:1 chain reduction or ≥ ${fmtDim(350, 0)} crank handle radius.`
+      );
+    }
+
+    const massKg = Number(
+      (
+        (2 * (spanMm + 110) * 190 * cheekThickMm * 7850) / 1e9 +
+        (3 * Math.PI * rollR * rollR * (workW_mm + 16) * 7850) / 1e9 +
+        8.5
+      ).toFixed(1)
+    );
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Laser/Plasma Twin Side Cheek Plates + Bearing Mounts',
+        qty: 2,
+        material: 'Mild Steel Plate',
+        rawStockSize: `${fmtDim(spanMm + 120, 0)} × ${fmtDim(210, 0)} × ${fmtDim(cheekThickMm, 0)}`,
+        finishedSize: `Lower centers ${fmtDim(spanMm, 0)} · Top guide slot ${fmtDim(bestTravelMm + 20, 0)}`,
+        toleranceSpec: 'Match-drill both plates clamped together (±0.15 mm)',
+        notes: 'Bolt top bridge removable so closed welded rings slide off the roll shaft',
+      },
+      {
+        itemNo: 2,
+        partName: 'Precision Ground Drive & Pinch Roll Shafts (Keyed)',
+        qty: 3,
+        material: '1045 TG&P or 4140 Shafting',
+        rawStockSize: `Ø${fmtDim(shaftDiaMm, 1)} × ${fmtDim(workW_mm + 160, 0)}L`,
+        finishedSize: `Keyway + snap-ring grooves for ${bearingSpec.split(' ')[0]}`,
+        toleranceSpec: 'h6 bearing fit · Safety factor ' + shaftSafety + '×',
+        notes: 'Extend 1 lower shaft +90 mm for hand crank / 2:1 drive hub',
+      },
+      {
+        itemNo: 3,
+        partName:
+          profileMode === 'flat-bar-rod'
+            ? 'Turned Flat-Bar & Rod Work Rolls (With Edge Collars)'
+            : profileMode === 'square-tube'
+              ? 'Grooved Square-Tube Rollers (3-Piece Split Dies)'
+              : 'Radiused Round-Tube Grooved Rollers',
+        qty: 3,
+        material: '4140 Pre-Hard or EN8 (1045) Case-Hard',
+        rawStockSize: `Ø${fmtDim(rollOD_mm + 4, 0)} × ${fmtDim(workW_mm + 22, 0)}L`,
+        finishedSize: `OD ${fmtDim(rollOD_mm, 1)} · Bore Ø${fmtDim(shaftDiaMm, 1)} H7`,
+        toleranceSpec: 'Knurl drive rolls lightly for flat bar grip',
+        notes:
+          profileMode === 'square-tube'
+            ? 'Side flange discs keep square tube walls from buckling outward'
+            : 'Leave 0.5 mm lateral side clearance for springback',
+      },
+      {
+        itemNo: 4,
+        partName: '4-Bolt Flange Pillow Block Bearings + Sliding Pinch Blocks',
+        qty: 6,
+        material: 'Cast Iron Housing + 52100 Bearing',
+        rawStockSize: bearingSpec,
+        finishedSize: `Lower span ${fmtDim(spanMm, 0)} c-c`,
+        toleranceSpec: 'Top 2 bearings ride in 50×25 guide channels',
+        notes: 'Grease zerks facing outward for easy shop maintenance',
+      },
+      {
+        itemNo: 5,
+        partName: `Acme Pinch Screw Tr${Math.round(screwDiaMm)} + ${sprocketSpec}`,
+        qty: 1,
+        material: '4140 Acme Screw + Bronze Nut + Roller Chain',
+        rawStockSize: `Screw Ø${fmtDim(screwDiaMm, 0)} × ${fmtDim(bestTravelMm + 110, 0)}L + ${sprocketSpec}`,
+        finishedSize: `Pinch thrust ${pinchForceKN.toFixed(1)} kN`,
+        toleranceSpec: 'Include thrust bearing washer under screw collar',
+        notes: 'Index top screw handle with 1/4-turn witness marks for repeatable passes',
+      },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Match-Drill Side Cheek Plates & Top Slide Guides',
+        machine: 'Vertical Mill / Drill Press',
+        workholding: 'Clamp both cheek plates together with tack-pins',
+        datumAndTolerance: `Lower roll span ${fmtDim(spanMm, 0)} ±0.15 mm parallel`,
+        instruction: `Clamp both ${fmtDim(cheekThickMm, 0)} cheek plates together and drill all 8 flange-bearing holes + vertical slot for the upper sliding bearing blocks in one setup so shafts sit dead parallel.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Turn Working Rolls & Cut Keyways',
+        machine: 'Engine Lathe + Broach / Keyway Cutter',
+        workholding: '3-jaw chuck + live center',
+        datumAndTolerance: `OD ${fmtDim(rollOD_mm, 1)} · Bore Ø${fmtDim(shaftDiaMm, 1)} H7`,
+        instruction: `Face, bore to Ø${fmtDim(shaftDiaMm, 1)} H7, broach keyway, and turn ${profileMode === 'flat-bar-rod' ? 'flat face + knurled drive grip on lower rolls' : `${fmtDim(workW_mm, 1)} tube groove`}.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Weld Base Channel & Removable Top Bridge',
+        machine: 'MIG Welder + Machinist Square',
+        workholding: 'Bolt shafts through bearings before final base tacking',
+        datumAndTolerance: 'Twist < 0.25 mm across base plate',
+        instruction: `Assemble cheek plates with spacer bars and bearings on temporary dummy shafts so plates stay square while welding base channel and top Acme nut bridge.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Install Drive Sprockets, Chain Idler & Acme Thrust Screw',
+        machine: 'Bench Assembly',
+        workholding: 'Welded frame on heavy bench',
+        datumAndTolerance: `Min ring Ø${fmtDim(minRingOD_mm, 0)} in ${Math.max(4, Math.round(bestTravelMm / 6))}–${Math.max(6, Math.round(bestTravelMm / 4))} passes`,
+        instruction: `Fit ${sprocketSpec} on the lower shafts with an adjustable chain tensioner. Step top pinch roll down 1/4 turn per pass — never attempt tight bends in a single pass.`,
+      },
+    ];
+
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 2,
+      housingBlockWidth: rnd((spanMm + 120) * fromMm, 1),
+      housingBlockHeight: rnd(260 * fromMm, 1),
+      housingBlockDepth: rnd((workW_mm + 120) * fromMm, 1),
+      jawHalfWidth: rnd(rollOD_mm * fromMm, 1),
+      jawHalfHeight: rnd(bestTravelMm * fromMm, 1),
+      jawHalfDepth: rnd(workW_mm * fromMm, 1),
+      wedgeRampRun: rnd(spanMm * fromMm, 1),
+      wedgeRampRise: rnd(bestTravelMm * fromMm, 1),
+      wedgeSlopeRatio: Number((spanMm / rollOD_mm).toFixed(2)),
+      mechanicalAdvantage: Number((350 / rollR).toFixed(1)),
+      horizontalSlidePerStroke: rnd(bestTravelMm * fromMm, dec),
+      recommendedRamForceKN: Number(pinchForceKN.toFixed(1)),
+      recommendedRamForceTons: Number((pinchForceKN * 0.1124).toFixed(2)),
+      effectiveJawClampKN: Number(pinchForceKN.toFixed(1)),
+      serrationToothCountPerHalf: 3,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `Min Ring Ø${fmtDim(minRingOD_mm, 0)}`,
+      pinFitSpec: `Ø${fmtDim(shaftDiaMm, 1)} Drive Shafts`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      ringRollerSummary: {
+        profileMode,
+        shaftDia: rnd(shaftDiaMm * fromMm, dec),
+        lowerRollSpan: rnd(spanMm * fromMm, 1),
+        rollOD: rnd(rollOD_mm * fromMm, 1),
+        minAchievableRingDia: rnd(minRingOD_mm * fromMm, 0),
+        pinchTravelRequired: rnd(bestTravelMm * fromMm, 1),
+        pinchForceKN: Number(pinchForceKN.toFixed(1)),
+        shaftBendingSafety: shaftSafety,
+        crankTorqueNm,
+        cheekPlateThickness: rnd(cheekThickMm * fromMm, 1),
+        bearingSpec,
+        sprocketSpec,
+        recommendedPasses: Math.max(5, Math.round(bestTravelMm / 4.5)),
+      },
+      totalFinishedMassKg: massKg,
+      totalRawStockMassKg: Number((massKg * 1.15).toFixed(1)),
+      heatTreatJaw: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      heatTreatHousing: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      bom,
+      machiningOps,
+      warnings,
+    };
+  }
+
+  // =========================================================================
+  // BRANCH 0E: ENGLISH WHEEL PLANISHING FRAME (RHS C-FRAME)
+  // =========================================================================
+  if (input.toolId === 'english-wheel') {
+    const warnings: string[] = [];
+    const frameType: EnglishWheelFrameType = input.wheelFrameType ?? 'benchtop-rhs';
+    const throatD_mm = Math.max(300, Math.min(1150, (input.wheelThroatDepth ?? 600 * fromMm) * toMm));
+    const throatH_mm = Math.max(280, Math.min(800, (input.wheelThroatHeight ?? 480 * fromMm) * toMm));
+    const spineH_mm = Math.max(65, Math.min(160, (input.wheelSpineSize ?? 100 * fromMm) * toMm));
+    const spineW_mm = Math.round(spineH_mm * 0.55);
+    const spineWallMm = Math.max(3.0, Math.min(10.0, (input.wheelSpineWall ?? 5 * fromMm) * toMm));
+    const upperDiaMm = Math.max(120, Math.min(250, (input.wheelUpperDia ?? 180 * fromMm) * toMm));
+    const wheelW_mm = Math.max(35, Math.min(75, (input.wheelWidth ?? 50 * fromMm) * toMm));
+    const clampLoadKN = Math.max(1.5, Math.min(10.0, input.wheelClampLoadKN ?? 4.0));
+
+    // RHS Second Moment of Area Ixx (mm^4)
+    const innerH = Math.max(10, spineH_mm - 2 * spineWallMm);
+    const innerW = Math.max(10, spineW_mm - 2 * spineWallMm);
+    const iSpineMm4 = (spineW_mm * Math.pow(spineH_mm, 3) - innerW * Math.pow(innerH, 3)) / 12;
+    const steelE = 205000;
+    const pN = clampLoadKN * 1000;
+
+    // Combined C-Frame tip deflection with 8mm inner corner gussets (0.78 stiffness factor)
+    const gussetFactor = 0.78;
+    const dUpper = (pN * Math.pow(throatD_mm, 3)) / (3 * steelE * iSpineMm4);
+    const dLower = (pN * Math.pow(throatD_mm, 3)) / (3 * steelE * iSpineMm4);
+    const dCol = (pN * Math.pow(throatD_mm, 2) * throatH_mm) / (steelE * iSpineMm4);
+    const totalDeflMm = (dUpper + dLower + dCol) * gussetFactor;
+
+    const lowerAnvilDiaMm = Math.round(Math.max(50, upperDiaMm * 0.36));
+    const anvilRadiiSetLabel =
+      unit === 'in'
+        ? 'Flat, 2", 3", 5", 8", 12" (6 Anvil Set)'
+        : 'Flat, R50, R75, R125, R200, R300 mm';
+    const rating =
+      totalDeflMm <= 0.45
+        ? 'High-Rigidity Planishing Frame'
+        : totalDeflMm <= 0.9
+          ? 'Standard DIY Mild-Curve Frame'
+          : 'Excessive Flex — Upgrade RHS Wall/Depth';
+
+    if (totalDeflMm > 0.85) {
+      warnings.push(
+        `C-frame tip spread (${fmtDim(totalDeflMm, 2)} @ ${clampLoadKN} kN) will unload tracking on steel panels. Increase RHS section to ${fmtDim(spineH_mm + 25, 0)} mm or add diagonal rear spine brace.`
+      );
+    }
+    if (throatD_mm > 760 && spineH_mm < 115) {
+      warnings.push(
+        `Deep ${fmtDim(throatD_mm, 0)} throat needs ≥ 125×75×6 mm RHS or external truss brace to hold consistent wheel pressure.`
+      );
+    }
+
+    const spineSpec = `${fmtDim(spineH_mm, 0)}×${fmtDim(spineW_mm, 0)}×${fmtDim(spineWallMm, 1)} RHS + 8mm Gussets`;
+    const totalTubeLenMm = throatD_mm * 2 + throatH_mm + (frameType === 'floor-cframe' ? 750 : 200);
+    const areaSpineMm2 = spineW_mm * spineH_mm - innerW * innerH;
+    const frameMassKg = ((totalTubeLenMm * areaSpineMm2) / 1e9) * 7850;
+    const wheelMassKg = ((Math.PI * (upperDiaMm * 0.5) ** 2 * wheelW_mm) / 1e9) * 7850;
+    const totalMassKg = Number((frameMassKg + wheelMassKg + 9.5).toFixed(1));
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Heavy-Wall RHS C-Frame Spine (Upper, Lower & Column)',
+        qty: 1,
+        material: 'S355 / A500 Grade B RHS Steel',
+        rawStockSize: `${fmtDim(totalTubeLenMm + 120, 0)}L × ${fmtDim(spineH_mm, 0)}×${fmtDim(spineW_mm, 0)}×${fmtDim(spineWallMm, 1)}`,
+        finishedSize: `Throat ${fmtDim(throatD_mm, 0)} deep × ${fmtDim(throatH_mm, 0)} high`,
+        toleranceSpec: '45° miters; upper & lower axles coaxial ±0.25 mm',
+        notes: 'Keep upper & lower arms dead in the same vertical plane while tacking',
+      },
+      {
+        itemNo: 2,
+        partName: 'Inner Throat Corner Triangular Reinforcement Gussets',
+        qty: 4,
+        material: '8–10 mm Mild Steel Plate',
+        rawStockSize: `${fmtDim(spineH_mm * 1.4, 0)} × ${fmtDim(spineH_mm * 1.4, 0)} × ${fmtDim(8, 0)}`,
+        finishedSize: 'Welded to both inner throat corners',
+        toleranceSpec: '35% throat stiffener',
+        notes: `Reduces C-frame tip spread to ${fmtDim(totalDeflMm, 2)} @ ${clampLoadKN} kN`,
+      },
+      {
+        itemNo: 3,
+        partName: `Hardened Upper Tension Wheel (Ø${fmtDim(upperDiaMm, 0)} × ${fmtDim(wheelW_mm, 0)})`,
+        qty: 1,
+        material: '4140 Q&T (48–52 HRC) + 2× 6204-2RS',
+        rawStockSize: `Ø${fmtDim(upperDiaMm + 5, 0)} × ${fmtDim(wheelW_mm + 5, 0)}`,
+        finishedSize: `Flat crown with R3mm edge blend · M20 axle`,
+        toleranceSpec: 'Runout ≤ 0.02 mm TIR; mirror polish 800-grit',
+        notes: 'Twin sealed 6204 bearings separated by hardened inner spacer sleeve',
+      },
+      {
+        itemNo: 4,
+        partName: `Interchangeable Lower Anvil Rollers (${anvilRadiiSetLabel})`,
+        qty: 6,
+        material: '4140 Alloy Steel (48–52 HRC)',
+        rawStockSize: `Ø${fmtDim(lowerAnvilDiaMm + 4, 0)} × ${fmtDim(wheelW_mm + 4, 0)} each`,
+        finishedSize: `Ø${fmtDim(lowerAnvilDiaMm, 0)} × ${fmtDim(wheelW_mm, 0)} (Ø20mm axle bore)`,
+        toleranceSpec: 'Crown radii ground & polished to 1200-grit',
+        notes: 'Radiused edges prevent sharp "tracking" grooves when wheeling 3003 aluminum',
+      },
+      {
+        itemNo: 5,
+        partName: 'Telescoping Anvil Yoke, Tr24×5 Jack Screw & Cam Quick-Release',
+        qty: 1,
+        material: '40×40 Solid Bar inside 50×50×5 Sleeve + Brass Shims',
+        rawStockSize: `Slider 40×40×240 + Tr24×5 Screw + Fork Yoke`,
+        finishedSize: '75 mm vertical travel + quick-release cam lever',
+        toleranceSpec: 'Zero rotational slop via brass wear pads',
+        notes: 'Cam quick-release drops lower anvil 4 mm to inspect/remove deep panels without losing tension setting',
+      },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Miter-Cut & Weld RHS C-Frame + 8mm Corner Gussets',
+        machine: 'Cold Saw / Bandsaw + MIG Welder',
+        workholding: 'Flat welding table with diagonal clamp alignment',
+        datumAndTolerance: `Throat ${fmtDim(throatD_mm, 0)} × ${fmtDim(throatH_mm, 0)} · Zero twist`,
+        instruction: `Cut 45° miters on the ${fmtDim(spineH_mm, 0)}×${fmtDim(spineW_mm, 0)}×${fmtDim(spineWallMm, 1)} RHS spine, weld full penetration, and stitch-weld 8mm inner corner gussets to limit frame spring to ${fmtDim(totalDeflMm, 2)}.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Fabricate Telescoping Lower Jack Sleeve & Upper Fork',
+        machine: 'Milling Machine + Welder',
+        workholding: 'Align upper & lower forks with a plumb bob / long laser shaft',
+        datumAndTolerance: 'Upper wheel & anvil centered within ±0.20 mm',
+        instruction: `Fit UHMW or brass wear shims inside the lower 50×50 RHS jack sleeve so the 40×40 solid slider moves smoothly with zero twist. Weld upper clevis fork plates coaxially directly above.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Turn Upper Wheel & 6-Radius Lower Anvil Set',
+        machine: 'Engine Lathe + Radius Template Gauge',
+        workholding: 'Mandrel arbor between centers',
+        datumAndTolerance: 'Concentricity ≤ 0.02 mm TIR',
+        instruction: `Turn the Ø${fmtDim(upperDiaMm, 0)} upper wheel with a flat face and soft edge radii, and form the 6 lower anvil crowns (${anvilRadiiSetLabel}). Counterbore both sides for 6204-2RS sealed bearings.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Heat Treat, Polish to 1200-Grit & Assemble Quick-Release Cam',
+        machine: 'Kiln + Lathe Polishing',
+        workholding: 'Spin wheel on lathe while stoning 400→800→1200 grit',
+        datumAndTolerance: '48–52 HRC mirror finish',
+        instruction: `Any tiny pit or lathe tool mark on an English wheel transfers directly into soft aluminum skin — mirror polish all working wheel surfaces before fitting the cam quick-release handle.`,
+      },
+    ];
+
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 6,
+      housingBlockWidth: rnd(throatD_mm * fromMm, 0),
+      housingBlockHeight: rnd(throatH_mm * fromMm, 0),
+      housingBlockDepth: rnd(spineW_mm * fromMm, 0),
+      jawHalfWidth: rnd(upperDiaMm * fromMm, 0),
+      jawHalfHeight: rnd(lowerAnvilDiaMm * fromMm, 0),
+      jawHalfDepth: rnd(wheelW_mm * fromMm, 0),
+      wedgeRampRun: rnd(throatD_mm * fromMm, 0),
+      wedgeRampRise: rnd(totalDeflMm * fromMm, dec),
+      wedgeSlopeRatio: Number((throatD_mm / spineH_mm).toFixed(2)),
+      mechanicalAdvantage: 1.0,
+      horizontalSlidePerStroke: rnd(totalDeflMm * fromMm, dec),
+      recommendedRamForceKN: clampLoadKN,
+      recommendedRamForceTons: Number((clampLoadKN * 0.1124).toFixed(2)),
+      effectiveJawClampKN: clampLoadKN,
+      serrationToothCountPerHalf: 6,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `${fmtDim(totalDeflMm, 2)} spread @ ${clampLoadKN}kN`,
+      pinFitSpec: 'M20 Axle + 6204-2RS',
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      englishWheelSummary: {
+        frameType,
+        throatDepth: rnd(throatD_mm * fromMm, 0),
+        throatHeight: rnd(throatH_mm * fromMm, 0),
+        spineSectionSpec: spineSpec,
+        upperWheelDia: rnd(upperDiaMm * fromMm, 0),
+        upperWheelWidth: rnd(wheelW_mm * fromMm, 0),
+        lowerAnvilDia: rnd(lowerAnvilDiaMm * fromMm, 0),
+        anvilRadiiSetLabel,
+        frameTipDeflection: rnd(totalDeflMm * fromMm, unit === 'in' ? 3 : 2),
+        deflectionRating: rating,
+        jackScrewSpec: 'Tr24×5 Acme + 40×40 Slider + Quick Cam',
+        upperBearingSpec: '2× 6204-2RS Sealed on M20 Axle',
+        recommendedSheetMax: totalDeflMm <= 0.5 ? '1.2 mm (18ga) Steel / 2.0 mm Alu' : '1.0 mm (20ga) Steel / 1.6 mm Alu',
+      },
+      totalFinishedMassKg: totalMassKg,
+      totalRawStockMassKg: Number((totalMassKg * 1.08).toFixed(1)),
+      heatTreatJaw: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      heatTreatHousing: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
+      bom,
+      machiningOps,
+      warnings,
+    };
+  }
+
+  // =========================================================================
+  // BRANCH 0F: HOLE-SAW TUBE & PIPE NOTCHER (0-90° SWIVEL + 0-90° COMPOUND)
+  // =========================================================================
+  if (input.toolId === 'tube-notcher') {
+    const warnings: string[] = [];
+    const maxOD_mm = Math.max(25, Math.min(89, (input.notcherMaxTubeOD ?? 50.8 * fromMm) * toMm));
+    const cutAngleDeg = Math.max(0, Math.min(90, input.notcherAngleDeg ?? 45));
+    const compoundEnabled = Boolean(input.notcherCompoundEnabled);
+    const compoundAngleDeg = compoundEnabled
+      ? Math.max(0, Math.min(90, input.notcherCompoundAngleDeg ?? 30))
+      : 0;
+    const spindleDiaMm = Math.max(15, Math.min(25.4, (input.notcherSpindleDia ?? 19.05 * fromMm) * toMm));
+    const wallOffsetMm = Math.max(0, Math.min(40, (input.notcherWallOffset ?? 25 * fromMm) * toMm));
+    const bearingType: TubeNotcherBearingType = input.notcherBearingType ?? 'sealed-6204-pair';
+    const clampStyle: TubeNotcherClampStyle = input.notcherClampStyle ?? 'swing-bridge-vblock';
+
+    const alphaRad = (cutAngleDeg * Math.PI) / 180;
+    const betaRad = (compoundAngleDeg * Math.PI) / 180;
+    // True 3D angle between spindle (1,0,0) and tube (cosB*cosA, sinB, cosB*sinA)
+    const cosEff = Math.min(1, Math.abs(Math.cos(betaRad) * Math.cos(alphaRad)));
+    const effectiveCompoundAngleDeg = Number(((Math.acos(cosEff) * 180) / Math.PI).toFixed(1));
+    const sinEff = Math.sin((effectiveCompoundAngleDeg * Math.PI) / 180);
+    const notchLenMm =
+      effectiveCompoundAngleDeg < 2 ? maxOD_mm * 2.5 : maxOD_mm / Math.max(0.22, sinEff);
+    const overhangMm = Math.max(65, Math.min(260, notchLenMm * 0.72 + 28));
+    // Bi-metal HSS surface speed: 18 m/min in chromoly/mild steel, 52 m/min in aluminum
+    const rpmSteel = Math.round((18 * 1000) / (Math.PI * maxOD_mm));
+    const rpmAlu = Math.round((52 * 1000) / (Math.PI * maxOD_mm));
+
+    // Clamp & Cut-Zone Interference Physics:
+    // Offset the 90° angle-iron V-trough clear behind the hole-saw half-notch sweep along the tube tail
+    const halfCutSweepMm = Math.min(95, notchLenMm * 0.5);
+    const clampSetbackMm = Math.round(halfCutSweepMm + 16);
+    const clampClearanceToSawMm = Math.max(12, clampSetbackMm - halfCutSweepMm);
+
+    // 4-line 90° V-trough + top V-shoe contact amplifies screw preload (1/sin45° = 1.414 on V-faces)
+    const clampForceKN =
+      clampStyle === 'dual-screw-yoke'
+        ? 11.2
+        : clampStyle === 'swing-bridge-vblock'
+          ? 7.8
+          : 5.4;
+    // Snag torque on bi-metal hole saw at steel feed ~0.85 kN tangential @ R = maxOD/2
+    const sawTangentialForceKN = 0.55 + (maxOD_mm / 50.8) * 0.45;
+    const vWedgeGain = clampStyle === 'twin-ubolt-cradle' ? 1.55 : 2.15; // 90° V-groove + top V-shoe friction lock
+    const antiSlipCapacityKN = clampForceKN * 0.24 * vWedgeGain;
+    const clampSafetyFactor = Number((antiSlipCapacityKN / sawTangentialForceKN).toFixed(2));
+
+    const clampStyleLabel =
+      clampStyle === 'dual-screw-yoke'
+        ? 'Dual-Stud Heavy Box Yoke + V-Trough'
+        : clampStyle === 'twin-ubolt-cradle'
+          ? 'Twin M10 U-Bolt + Angle-Iron V-Trough (No-Weld)'
+          : 'Swing-Pin Bridge + 90° Angle V-Trough + V-Shoe';
+    const clampFabNote =
+      clampStyle === 'dual-screw-yoke'
+        ? '65×65×6 angle V-trough + 2× M12 tie-studs + 12 mm crossbar bridge (zero CNC milling; drill + hacksaw/bandsaw + MIG weld).'
+        : clampStyle === 'twin-ubolt-cradle'
+          ? 'Bolt 65×65×6 angle iron V-down and drill 4× Ø11 mm holes for twin M10 square U-bolts—complete clamp built in <30 min with only a drill.'
+          : '65×65×6 angle iron V-trough + 2× 50×8 upright plates + Ø10 hitch-pin swing bridge + welded M14 coupler nut & 40×40 V-shoe (drop-in bent tube access).';
+
+    if (effectiveCompoundAngleDeg < 5) {
+      warnings.push(
+        `Near-coaxial ${effectiveCompoundAngleDeg}° effective intersection aligns the pipe parallel to the hole saw (axial end boring); set horizontal swivel or compound tilt ≥ 15° for side-wall saddle coping.`
+      );
+    } else if (effectiveCompoundAngleDeg < 22) {
+      warnings.push(
+        `Shallow ${effectiveCompoundAngleDeg}° effective coping increases saddle length (${fmtDim(notchLenMm, 0)}) and spindle reach (${fmtDim(overhangMm, 0)}); set V-trough setback ≥ ${fmtDim(clampSetbackMm, 0)} behind cut CL so the hole-saw rim clears the clamp uprights.`
+      );
+    }
+    if (clampSafetyFactor < 1.8) {
+      warnings.push(
+        `Anti-roll clamp safety factor is ${clampSafetyFactor}× on Ø${fmtDim(maxOD_mm, 0)} tube; switch to Swing-Pin V-Bridge or Dual-Stud Yoke with a top 40×40 V-shoe to prevent tube spin on hole-saw breakthrough.`
+      );
+    }
+    if (compoundEnabled && compoundAngleDeg >= 60) {
+      warnings.push(
+        `Steep ${compoundAngleDeg}° compound tilt pitches the pipe near vertical; tighten both trunnion lock bolts and seat the pipe firmly in the 4-line V-shoe saddle.`
+      );
+    }
+    if (spindleDiaMm < 18 && maxOD_mm >= 55) {
+      warnings.push(
+        `Hole saws ≥ ${fmtDim(maxOD_mm, 0)} impose high torsional chatter on Ø${fmtDim(spindleDiaMm, 1)} shaft; use Ø19–20 mm (3/4") 4140 shafting.`
+      );
+    }
+
+    const bearingSpec =
+      bearingType === 'sealed-6204-pair'
+        ? '2× 6204-2RS Sealed Ball (20mm ID) + Circlips'
+        : '2× Drawn-Cup Needle Bearings + Thrust Washers';
+    const housingSpec = `50×50×80 mm ${bearingType === 'sealed-6204-pair' ? '6061-T6 / Steel' : '4140'} Spindle Block`;
+    const baseSpec = compoundEnabled
+      ? '10 mm Baseplate + Dual 0–90° Swivel & Pitch Quadrants'
+      : '10 mm Baseplate + 8 mm Laser Degree Quadrant (0–90°)';
+    const clampMountSpec = compoundEnabled
+      ? `Compound Pitch Trunnion (${compoundAngleDeg}° from Horizontal)`
+      : 'Horizontal V-Saddle on 0–90° Swivel';
+    const massKg = compoundEnabled ? 8.3 : 7.1;
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Swivel Baseplate & 0°–90° Laser Degree Quadrant',
+        qty: 1,
+        material: 'Mild Steel Plate (10 mm + 8 mm)',
+        rawStockSize: `260 × 130 × 10 mm Base + 150 × 150 × 8 mm Quadrant`,
+        finishedSize: `Full 0°–90° swivel scale · ±${fmtDim(wallOffsetMm, 0)} vertical offset`,
+        toleranceSpec: '±0.2° pivot arc slot (0–90°)',
+        notes: 'Mountable in bench vise, drill press table, or bench bolt holes',
+      },
+      {
+        itemNo: 2,
+        partName: 'Bearing Housing Block & Height-Offset Column',
+        qty: 1,
+        material: '6061-T6 Billet or 1018 Steel',
+        rawStockSize: `50 × 50 × 85 mm Block + Ø25mm Offset Post`,
+        finishedSize: `Line-bored Ø47mm H7 pockets (for 6204-2RS)`,
+        toleranceSpec: 'Coaxial bearing bores ±0.02 mm',
+        notes: 'Set screw collar on offset post allows exact off-center tube coping',
+      },
+      {
+        itemNo: 3,
+        partName: 'Hardened Ground Drive Spindle (Threaded Hole-Saw Nose)',
+        qty: 1,
+        material: '4140 Ground & Polished Shafting',
+        rawStockSize: `Ø${fmtDim(spindleDiaMm, 2)} × 255 mm`,
+        finishedSize: '5/8"-18 UNF / 1/2"-20 nose + 3 flats for drill chuck',
+        toleranceSpec: 'Runout ≤ 0.03 mm TIR',
+        notes: 'Extra length clears deep 0–25° shallow cuts; use 1/2"->5/8" adapter as needed',
+      },
+      {
+        itemNo: 4,
+        partName: `90° Angle-Iron V-Trough & ${clampStyle === 'twin-ubolt-cradle' ? 'Twin M10 U-Bolt Clamp' : clampStyle === 'dual-screw-yoke' ? 'Dual-Stud Box Yoke' : 'Swing-Pin Bridge + V-Shoe'}`,
+        qty: 1,
+        material:
+          clampStyle === 'twin-ubolt-cradle'
+            ? '65×65×6 mm Angle Iron + 2× M10 Heavy U-Bolts'
+            : clampStyle === 'dual-screw-yoke'
+              ? '65×65×6 Angle + 50×10 Bridge + 2× M12 Tie Studs + M14 Screw'
+              : '65×65×6 Angle V-Trough + 50×8 Uprights + Ø10 Hitch Pin + M14 Weld Nut + 40×40 V-Shoe',
+        rawStockSize: `V-Trough 95mm long @ ${fmtDim(clampSetbackMm, 0)} behind cut CL · ${fmtDim(19, 0)}–${fmtDim(maxOD_mm, 0)}`,
+        finishedSize: `4-line self-centering clamp · SF ${clampSafetyFactor}× (${clampForceKN} kN)`,
+        toleranceSpec: 'No milling required — bandsaw/drill/MIG weld fabrication',
+        notes: clampFabNote,
+      },
+      ...(compoundEnabled
+        ? [
+            {
+              itemNo: 5,
+              partName: 'Compound Pipe Tilt Trunnion & 0°–90° Pitch Quadrant',
+              qty: 1,
+              material: '8 mm Laser-Cut Steel Plate + Ø12 mm Pivot Bolt',
+              rawStockSize: '2× 130 × 115 × 8 mm Side Cheeks + 140 × 140 × 8 mm Pitch Arc',
+              finishedSize: `0° (Level) to 90° (Vertical Plumb) tilt cradle`,
+              toleranceSpec: '±0.2° engraved pitch scale from horizontal',
+              notes: 'Pins V-cradle above swivel table with dual M10 pinch bolts for rigid compound cuts',
+            },
+          ]
+        : []),
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Line-Bore Bearing Housing Block Pockets',
+        machine: 'Lathe 4-Jaw Chuck / Vertical Mill Boring Head',
+        workholding: 'Square block in 4-jaw chuck or vise',
+        datumAndTolerance: 'Ø47.00 mm H7 (6204-2RS light press)',
+        instruction: `Bore front and rear bearing pockets coaxially in one clamp setup so the ${fmtDim(spindleDiaMm, 2)} shaft spins freely without binding.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Turn & Thread 4140 Spindle Nose (5/8"-18 UNF)',
+        machine: 'Engine Lathe',
+        workholding: 'Collet / 3-jaw + steady rest',
+        datumAndTolerance: 'Runout ≤ 0.03 mm · 5/8"-18 UNF-2A',
+        instruction: `Turn bearing journals to 20.00 mm g6 slip fit (or Ø${fmtDim(spindleDiaMm, 2)}), cut snap-ring grooves, single-point 5/8"-18 UNF hole-saw threads on the nose, and mill 3 drive flats on the rear shank.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: compoundEnabled
+          ? 'Weld 90° Angle V-Trough, Swing Bridge & Dual 0°–90° Quadrants'
+          : 'Weld 90° Angle V-Trough, Swing Bridge & 0°–90° Swivel Quadrant',
+        machine: 'Bandsaw / Drill Press + MIG Welder',
+        workholding: 'Flat bench + welding magnets',
+        datumAndTolerance: `V-trough front lip ${fmtDim(clampClearanceToSawMm, 0)} clear of cut sweep @ ${cutAngleDeg}°`,
+        instruction: `${
+          clampStyle === 'twin-ubolt-cradle'
+            ? `Weld or bolt the 65×65×6 angle iron V-down ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, drill 4× Ø11 mm holes for twin M10 U-bolts, and align the V-centerline with the spindle datum.`
+            : `Weld the 65×65×6 angle iron V-down onto the cradle plate ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, tack the two 50×8 mm uprights & weld-nut bridge with a Ø10 mm quick hitch-pin, and retain a 40×40×5 angle V-shoe on the screw tip.`
+        }`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Speed Calibration & Pilot Coping Test',
+        machine: 'Corded Low-RPM Drill / Drill Press',
+        workholding: 'Vise or bench bolts',
+        datumAndTolerance: `${rpmSteel} RPM (Steel) / ${rpmAlu} RPM (Alu) @ Ø${fmtDim(maxOD_mm, 0)}`,
+        instruction: `Run bi-metal hole saws slow with steady light feed and sulfur cutting oil — never exceed ${rpmSteel} RPM on Ø${fmtDim(maxOD_mm, 0)} steel/chromoly tubing.`,
+      },
+    ];
+
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 1,
+      housingBlockWidth: rnd(260 * fromMm, 1),
+      housingBlockHeight: rnd((compoundEnabled ? 175 : 145) * fromMm, 1),
+      housingBlockDepth: rnd(130 * fromMm, 1),
+      jawHalfWidth: rnd(maxOD_mm * fromMm, 1),
+      jawHalfHeight: rnd(spindleDiaMm * fromMm, 2),
+      jawHalfDepth: rnd(notchLenMm * fromMm, 1),
+      wedgeRampRun: rnd(overhangMm * fromMm, 1),
+      wedgeRampRise: rnd(wallOffsetMm * fromMm, 1),
+      wedgeSlopeRatio: Number((1 / Math.max(0.22, sinEff)).toFixed(2)),
+      mechanicalAdvantage: 1.0,
+      horizontalSlidePerStroke: rnd(notchLenMm * fromMm, 1),
+      recommendedRamForceKN: 1.4,
+      recommendedRamForceTons: 0.16,
+      effectiveJawClampKN: clampForceKN,
+      serrationToothCountPerHalf: 1,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `±${fmtDim(wallOffsetMm, 1)} Offset`,
+      pinFitSpec: `Ø${fmtDim(spindleDiaMm, 2)} 4140 Spindle`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: effectiveCompoundAngleDeg,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      tubeNotcherSummary: {
+        maxTubeOD: rnd(maxOD_mm * fromMm, dec),
+        cutAngleDeg,
+        compoundEnabled,
+        compoundAngleDeg,
+        effectiveCompoundAngleDeg,
+        spindleDia: rnd(spindleDiaMm * fromMm, dec),
+        bearingSpec,
+        housingBlockSpec: housingSpec,
+        basePlateSpec: baseSpec,
+        clampMountSpec,
+        clampStyle,
+        clampStyleLabel,
+        clampForceKN,
+        clampSafetyFactor,
+        clampClearanceToSaw: rnd(clampClearanceToSawMm * fromMm, 1),
+        clampFabNote,
+        recommendedHoleSawRpmSteel: rpmSteel,
+        recommendedHoleSawRpmAlu: rpmAlu,
+        spindleOverhang: rnd(overhangMm * fromMm, 1),
+        notchLengthAlongAxis: rnd(notchLenMm * fromMm, 1),
+        vClampCapacityLabel: `${fmtDim(19, 0)} – ${fmtDim(maxOD_mm, 1)} OD Tube`,
+      },
+      totalFinishedMassKg: massKg,
+      totalRawStockMassKg: Number((massKg * 1.15).toFixed(1)),
+      heatTreatJaw: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
       heatTreatHousing: JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat,
       bom,
       machiningOps,

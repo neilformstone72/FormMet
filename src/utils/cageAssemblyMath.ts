@@ -1016,6 +1016,137 @@ export function calculateCageAssembly(
     0
   );
 
+  // Harness Bar Crash-Safety Geometry: Main Hoop Isolation & 0° to -20° Shoulder Belt Angle
+  const harnessMembers = computedMembers.filter(
+    (m) => m.spec.role === 'harness' && m.points3D.length >= 2
+  );
+  const mainHoopMember = computedMembers.find(
+    (m) => m.spec.role === 'hoop' && m.points3D.length >= 2
+  );
+  const maxHoopZMm = mainHoopMember
+    ? mainHoopMember.points3D.reduce((mx, p) => Math.max(mx, toMm(p.z)), 0)
+    : toMm(input.dimensions.height);
+
+  let harnessZMm: number | null = null;
+  let harnessXMm: number | null = null;
+  let harnessAftOfHoopMm = 0;
+  let shoulderBeltAngleDeg: number | null = null;
+  let shoulderSpanMm = 0;
+  let seatSlotZMm = 565;
+  let idealHarnessHeightMm = 530;
+
+  if (harnessMembers.length > 0) {
+    const hPts = harnessMembers[0].points3D;
+    const h0 = hPts[0];
+    const h1 = hPts[hPts.length - 1];
+    harnessZMm = toMm((h0.z + h1.z) * 0.5);
+    harnessXMm = toMm((h0.x + h1.x) * 0.5);
+
+    const mlRef = nodeMap.get('ML') ?? nodeMap.get('MRL');
+    const tmlRef = nodeMap.get('TML');
+    const tHoop = Math.max(0, Math.min(1, harnessZMm / Math.max(1, maxHoopZMm)));
+    const mainHoopXAtHarnessMm =
+      mlRef && tmlRef
+        ? toMm(mlRef.x + (tmlRef.x - mlRef.x) * tHoop)
+        : 0;
+    harnessAftOfHoopMm = mainHoopXAtHarnessMm - harnessXMm;
+
+    let seatSlotXMm = 235;
+    if (input.templateId === 'escort-gr4') {
+      seatSlotZMm = 683;
+      seatSlotXMm = 65;
+      idealHarnessHeightMm = 665;
+    } else if (input.kitSpec) {
+      const tubRefMm = Math.max(240, toMm(input.dimensions.harnessHeight));
+      seatSlotZMm = Math.min(maxHoopZMm * 0.72, Math.max(575, tubRefMm + 178));
+      seatSlotXMm = 48;
+      idealHarnessHeightMm = Math.max(300, Math.min(480, Math.round((seatSlotZMm - 18 - 0.28 * maxHoopZMm) / 0.72)));
+    } else {
+      seatSlotZMm = Math.max(480, maxHoopZMm * 0.505);
+      seatSlotXMm = 235;
+      idealHarnessHeightMm = Math.round(seatSlotZMm - 35);
+    }
+
+    shoulderSpanMm = Math.max(45, seatSlotXMm - harnessXMm);
+    shoulderBeltAngleDeg = Math.atan2(harnessZMm - seatSlotZMm, shoulderSpanMm) * RAD2DEG;
+  }
+
+  const harnessMountedOnMainHoop = hasHarness && harnessAftOfHoopMm <= 120;
+  const harnessAngleOk =
+    shoulderBeltAngleDeg !== null &&
+    shoulderBeltAngleDeg >= -20.5 &&
+    shoulderBeltAngleDeg <= 0.5;
+  const harnessSafetyOk = hasHarness && harnessMountedOnMainHoop && harnessAngleOk;
+
+  const harnessCheckStatus: CageRuleCheck['status'] = !hasHarness
+    ? input.ruleStandard === 'fia-appj'
+      ? 'warn'
+      : 'warn'
+    : !harnessMountedOnMainHoop || (shoulderBeltAngleDeg !== null && (shoulderBeltAngleDeg > 0.5 || shoulderBeltAngleDeg < -30))
+      ? 'fail'
+      : harnessAngleOk
+        ? 'pass'
+        : 'warn';
+
+  const harnessCheckDetail = !hasHarness
+    ? 'No dedicated harness crossbar — add a crossbar welded directly to the Main Hoop (never rear stays) at 0° to -20° below shoulders.'
+    : !harnessMountedOnMainHoop
+      ? `Harness bar sits ${Math.round(harnessAftOfHoopMm)} mm aft of Main Hoop on rear stays — rear-impact crush alters belt tension & adds webbing stretch; relocate to Main Hoop uprights.`
+      : shoulderBeltAngleDeg !== null && shoulderBeltAngleDeg > 0.5
+        ? `Shoulder belt rises +${shoulderBeltAngleDeg.toFixed(1)}° above seat slot (${Math.round(harnessZMm!)} vs ${Math.round(seatSlotZMm)} mm) — causes HANS yoke slip-off & slack on upward floor crush (req 0° to -20°).`
+        : shoulderBeltAngleDeg !== null && shoulderBeltAngleDeg < -20.5
+          ? `Shoulder belt drops ${shoulderBeltAngleDeg.toFixed(1)}° below seat slot (${Math.round(harnessZMm!)} vs ${Math.round(seatSlotZMm)} mm) — spinal compression risk in frontal crash (limit -20°, ideal -5° to -15°).`
+          : `Main Hoop bar (~${Math.round(shoulderSpanMm)} mm strap span, ${shoulderBeltAngleDeg!.toFixed(1)}° downward angle within 0° to -20° FIA/HANS spec); isolated from rear crumple zone.`;
+
+  const harnessSuggestedSolution: SuggestedSolutionAction | undefined = harnessSafetyOk
+    ? undefined
+    : !hasHarness
+      ? {
+          id: 'fix-harness-bar',
+          label: 'Add Main Hoop Shoulder Harness Bar',
+          description:
+            'Adds a dedicated harness crossbar welded directly inside the Main Hoop at 0°–20° below shoulder level.',
+          patch: {
+            addMissingCageBracing: 'harness',
+          },
+        }
+      : !harnessMountedOnMainHoop
+        ? {
+            id: 'fix-harness-relocate-hoop',
+            label: 'Relocate Harness Bar to Main Hoop',
+            description:
+              'Moves the harness crossbar onto Main Hoop uprights (HML/HMR) to isolate belts from rear-bay deformation and shorten strap elongation.',
+            patch: {
+              relocateHarnessToMainHoop: true,
+            },
+          }
+        : {
+            id: 'fix-harness-angle',
+            label: `Set Harness Bar Height to ${fromMm(idealHarnessHeightMm).toFixed(unit === 'in' ? 2 : 0)} ${unit}`,
+            description: `Adjusts harness bar height so shoulder straps fall inside the safe -5° to -15° FIA/HANS downward window (${fromMm(idealHarnessHeightMm).toFixed(unit === 'in' ? 2 : 0)} ${unit}).`,
+            patch: {
+              dimensionsMmPatch: {
+                harnessHeight: idealHarnessHeightMm,
+              },
+            },
+          };
+
+  if (harnessCheckStatus === 'fail') {
+    warnings.push(harnessCheckDetail);
+    structuredWarnings.push({
+      message: harnessCheckDetail,
+      suggestedSolution: harnessSuggestedSolution,
+    });
+  }
+
+  const floorIsolationRuleCheck: CageRuleCheck = {
+    id: 'seat-floorpan-isolation',
+    label: 'Crash-Cell Seat, Lap & Crotch Anchor Isolation',
+    status: harnessSafetyOk ? 'pass' : 'warn',
+    detail:
+      'Seat rails (≥35×35 mm sill-to-tunnel box crossmembers), lap-belt plates (120 cm² × 3 mm on sill/tunnel), & anti-sub crotch bridge tie to structural rails—preventing upward/downward floorpan buckling from dumping belt tension or inducing submarining.',
+  };
+
   const odDec = unit === 'in' ? 3 : 1;
   const wallDec = unit === 'in' ? 3 : 2;
 
@@ -1140,6 +1271,14 @@ export function calculateCageAssembly(
         status: 'pass',
         detail: `Verify 360° perimeter weld onto min ${unit === 'in' ? '18.6 in² × 0.118"' : '120 cm² × 3.0 mm'} steel mounting plates (min 3× M8 grade 8.8 bolts)`,
       },
+      {
+        id: 'harness-bar',
+        label: 'Art. 253.6.2 Main Hoop Harness Bar & 0° to -20° Angle',
+        status: harnessCheckStatus,
+        detail: harnessCheckDetail,
+        suggestedSolution: harnessSuggestedSolution,
+      },
+      floorIsolationRuleCheck,
     ];
   } else {
     const minOdReq =
@@ -1226,22 +1365,12 @@ export function calculateCageAssembly(
       },
       {
         id: 'harness-bar',
-        label: 'Shoulder Harness Crossbar',
-        status: hasHarness ? 'pass' : 'warn',
-        detail: hasHarness
-          ? 'Dedicated harness crossbar triangulated inside main hoop'
-          : 'Add a harness bar for 5/6-point shoulder belt mounting geometry',
-        suggestedSolution: hasHarness
-          ? undefined
-          : {
-              id: 'fix-harness-bar',
-              label: 'Add Shoulder Harness Crossbar',
-              description: 'Adds a dedicated harness crossbar inside the main hoop.',
-              patch: {
-                addMissingCageBracing: 'harness',
-              },
-            },
+        label: 'Main Hoop Harness Crossbar & 0° to -20° Belt Angle',
+        status: harnessCheckStatus,
+        detail: harnessCheckDetail,
+        suggestedSolution: harnessSuggestedSolution,
       },
+      floorIsolationRuleCheck,
     ];
   }
 

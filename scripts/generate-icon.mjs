@@ -58,6 +58,101 @@ function encodePNG(width, height, rgba) {
   ]);
 }
 
+function downsampleRgba(srcRgba, srcW, srcH, dstSize) {
+  const dst = Buffer.alloc(dstSize * dstSize * 4);
+  const blockW = srcW / dstSize;
+  const blockH = srcH / dstSize;
+  for (let dy = 0; dy < dstSize; dy++) {
+    for (let dx = 0; dx < dstSize; dx++) {
+      const x0 = Math.floor(dx * blockW);
+      const x1 = Math.max(x0 + 1, Math.floor((dx + 1) * blockW));
+      const y0 = Math.floor(dy * blockH);
+      const y1 = Math.max(y0 + 1, Math.floor((dy + 1) * blockH));
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let aSum = 0;
+      let count = 0;
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const i = (sy * srcW + sx) * 4;
+          const a = srcRgba[i + 3];
+          rSum += srcRgba[i] * a;
+          gSum += srcRgba[i + 1] * a;
+          bSum += srcRgba[i + 2] * a;
+          aSum += a;
+          count++;
+        }
+      }
+      const outIdx = (dy * dstSize + dx) * 4;
+      const avgA = Math.round(aSum / count);
+      if (aSum > 0) {
+        dst[outIdx] = Math.round(rSum / aSum);
+        dst[outIdx + 1] = Math.round(gSum / aSum);
+        dst[outIdx + 2] = Math.round(bSum / aSum);
+      }
+      dst[outIdx + 3] = avgA;
+    }
+  }
+  return dst;
+}
+
+// Standard 32-bit BGRA BMP/DIB frame (required by NSIS makensis & legacy Windows ICO readers)
+function encodeBmpIcoFrame(size, rgba) {
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0); // biSize
+  header.writeInt32LE(size, 4); // biWidth
+  header.writeInt32LE(size * 2, 8); // biHeight (color + AND mask)
+  header.writeUInt16LE(1, 12); // biPlanes
+  header.writeUInt16LE(32, 14); // biBitCount
+  header.writeUInt32LE(0, 16); // biCompression = BI_RGB
+  header.writeUInt32LE(size * size * 4, 20); // biSizeImage
+
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const srcY = size - 1 - y; // BMP is bottom-up
+    for (let x = 0; x < size; x++) {
+      const si = (srcY * size + x) * 4;
+      const di = (y * size + x) * 4;
+      pixels[di] = rgba[si + 2]; // B
+      pixels[di + 1] = rgba[si + 1]; // G
+      pixels[di + 2] = rgba[si]; // R
+      pixels[di + 3] = rgba[si + 3]; // A
+    }
+  }
+
+  const maskRowBytes = Math.ceil(size / 32) * 4;
+  const andMask = Buffer.alloc(maskRowBytes * size); // 0 = alpha channel controls transparency
+  return Buffer.concat([header, pixels, andMask]);
+}
+
+function buildMultiResIco(frames) {
+  const count = frames.length;
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2); // 1 = ICO
+  header.writeUInt16LE(count, 4);
+
+  const entries = [];
+  let offset = 6 + count * 16;
+
+  for (const frame of frames) {
+    const entry = Buffer.alloc(16);
+    entry[0] = frame.size >= 256 ? 0 : frame.size;
+    entry[1] = frame.size >= 256 ? 0 : frame.size;
+    entry[2] = 0;
+    entry[3] = 0;
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(frame.data.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    entries.push(entry);
+    offset += frame.data.length;
+  }
+
+  return Buffer.concat([header, ...entries, ...frames.map((f) => f.data)]);
+}
+
 function distToSegment(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -143,25 +238,14 @@ for (let y = 0; y < HEIGHT; y++) {
 }
 
 const pngBuf = encodePNG(WIDTH, HEIGHT, rgba);
-
-const icoHeader = Buffer.alloc(6);
-icoHeader.writeUInt16LE(0, 0);
-icoHeader.writeUInt16LE(1, 2);
-icoHeader.writeUInt16LE(1, 4);
-
-const icoEntry = Buffer.alloc(16);
-icoEntry[0] = 0;
-icoEntry[1] = 0;
-icoEntry[2] = 0;
-icoEntry[3] = 0;
-icoEntry.writeUInt16LE(1, 4);
-icoEntry.writeUInt16LE(32, 6);
-icoEntry.writeUInt32LE(pngBuf.length, 8);
-icoEntry.writeUInt32LE(22, 12);
-
-const icoBuf = Buffer.concat([icoHeader, icoEntry, pngBuf]);
+const icoBuf = buildMultiResIco([
+  { size: 16, data: encodeBmpIcoFrame(16, downsampleRgba(rgba, WIDTH, HEIGHT, 16)) },
+  { size: 32, data: encodeBmpIcoFrame(32, downsampleRgba(rgba, WIDTH, HEIGHT, 32)) },
+  { size: 48, data: encodeBmpIcoFrame(48, downsampleRgba(rgba, WIDTH, HEIGHT, 48)) },
+  { size: 256, data: pngBuf },
+]);
 
 fs.mkdirSync(path.resolve('build'), { recursive: true });
 fs.writeFileSync(path.resolve('build', 'icon.png'), pngBuf);
 fs.writeFileSync(path.resolve('build', 'icon.ico'), icoBuf);
-console.log('Generated build/icon.png and build/icon.ico (256x256)');
+console.log('Generated build/icon.png (256x256) and multi-res build/icon.ico (16/32/48 BMP + 256 PNG)');

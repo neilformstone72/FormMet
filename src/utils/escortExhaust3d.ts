@@ -448,14 +448,13 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       floorFeedPoints.push({ zChannel: zFloorRH, feedX: 460 });
     }
   } else if (enginePreset === 'ford-yb-t5') {
-    // YB 2.75"/3" turbo downpipe ends at (rearBlockX-310 = 845, crankY-65 = floorY+120, -205)
-    const turboJoin = new THREE.Vector3(frontAxleX - 245 - 310, crankY - 65, -205);
+    // YB 2.75"/3" turbo downpipe drops beneath sloped toe-board and exits under floorpan at (firewallX-60 = 985, underFloorY, -225)
+    const turboJoin = new THREE.Vector3(firewallX - 60, underFloorY, zFloorLH);
     addVBand(turboJoin, pipeRadius);
     addTube(
       [
         turboJoin,
-        new THREE.Vector3(turboJoin.x - 110, floorY + 25, -218),
-        new THREE.Vector3(turboJoin.x - 240, underFloorY, zFloorLH),
+        new THREE.Vector3(740, underFloorY, zFloorLH),
         new THREE.Vector3(460, underFloorY, zFloorLH),
       ],
       pipeRadius,
@@ -504,8 +503,8 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       addTube(
         [
           pFlange,
-          new THREE.Vector3(920, floorY + 35, 225),
-          new THREE.Vector3(735, underFloorY, zFloorRH),
+          new THREE.Vector3(1005, floorY + 10, 222),
+          new THREE.Vector3(945, underFloorY, zFloorRH),
           new THREE.Vector3(460, underFloorY, zFloorRH),
         ],
         pipeRadius,
@@ -525,14 +524,14 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       floorFeedPoints.push({ zChannel: zFloorLH, feedX: 440 });
       floorFeedPoints.push({ zChannel: zFloorRH, feedX: 460 });
     } else {
-      // Authentic RHD Escort Pinto downpipe running RH beside Type-9 then crossing under propshaft tunnel into LH channel
+      // Authentic RHD Escort Pinto downpipe dropping beneath toe-board on RH then crossing under propshaft tunnel into LH channel
       addTube(
         [
           pFlange,
-          new THREE.Vector3(925, floorY + 38, 225),
-          new THREE.Vector3(765, underFloorY, 218),
-          new THREE.Vector3(640, floorY - 46, 175),
-          new THREE.Vector3(555, floorY - 52, 0),
+          new THREE.Vector3(1005, floorY + 10, 222),
+          new THREE.Vector3(945, underFloorY, 218),
+          new THREE.Vector3(720, underFloorY, 200),
+          new THREE.Vector3(575, floorY - 52, 0),
           new THREE.Vector3(455, underFloorY, zFloorLH),
         ],
         pipeRadius,
@@ -556,8 +555,8 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       addTube(
         [
           pFlangeL,
-          new THREE.Vector3(920, floorY + 20, -295),
-          new THREE.Vector3(740, underFloorY, zFloorLH),
+          new THREE.Vector3(1005, floorY + 6, -295),
+          new THREE.Vector3(940, underFloorY, zFloorLH),
           new THREE.Vector3(460, underFloorY, zFloorLH),
         ],
         bankRadius,
@@ -567,8 +566,8 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       addTube(
         [
           pFlangeR,
-          new THREE.Vector3(920, floorY + 20, 295),
-          new THREE.Vector3(740, underFloorY, zFloorRH),
+          new THREE.Vector3(1005, floorY + 6, 295),
+          new THREE.Vector3(940, underFloorY, zFloorRH),
           new THREE.Vector3(460, underFloorY, zFloorRH),
         ],
         bankRadius,
@@ -585,13 +584,13 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       floorFeedPoints.push({ zChannel: zFloorLH, feedX: 460 });
       floorFeedPoints.push({ zChannel: zFloorRH, feedX: 460 });
     } else {
-      // Both banks tuck inside frame rails, RH crosses behind T5 crossmember into 2-into-1 Y-pipe @ x=450, z=-225
+      // Both banks tuck beneath toe-board into underfloor channels, RH crosses behind T5 crossmember into 2-into-1 Y-pipe @ x=450, z=-225
       const yMerge = new THREE.Vector3(450, underFloorY, zFloorLH);
       addTube(
         [
           pFlangeL,
-          new THREE.Vector3(920, floorY + 18, -290),
-          new THREE.Vector3(740, underFloorY, zFloorLH),
+          new THREE.Vector3(1005, floorY + 6, -290),
+          new THREE.Vector3(940, underFloorY, zFloorLH),
           yMerge,
         ],
         bankRadius,
@@ -601,9 +600,9 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       addTube(
         [
           pFlangeR,
-          new THREE.Vector3(920, floorY + 18, 290),
-          new THREE.Vector3(725, underFloorY, 210),
-          new THREE.Vector3(595, floorY - 52, 0),
+          new THREE.Vector3(1005, floorY + 6, 290),
+          new THREE.Vector3(940, underFloorY, 215),
+          new THREE.Vector3(620, floorY - 52, 0),
           yMerge,
         ],
         bankRadius,
@@ -638,8 +637,8 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
     addTube(
       [
         pFlange,
-        new THREE.Vector3(flangeX - 135, floorY + 34, -214),
-        new THREE.Vector3(760, underFloorY, zFloorLH),
+        new THREE.Vector3(1005, floorY + 10, -214),
+        new THREE.Vector3(940, underFloorY, zFloorLH),
         new THREE.Vector3(460, underFloorY, zFloorLH),
       ],
       pipeRadius,
@@ -673,6 +672,12 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       matHeatShield
     );
     midShield.position.set(120, floorY - 3, feed.zChannel);
+
+    const fwdShield = addMesh(
+      new THREE.BoxGeometry(420, 4, 165),
+      matHeatShield
+    );
+    fwdShield.position.set(775, floorY - 3, feed.zChannel);
   }
 
   if (exhaustRoute !== 'side-exit-lh') {

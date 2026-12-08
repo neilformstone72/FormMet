@@ -383,6 +383,13 @@ export function buildEscortEngineMockup3D(
       roughness: 0.48,
     })
   );
+  const matSiliconeBlue = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      metalness: 0.08,
+      roughness: 0.46,
+    })
+  );
   const matClashRed = trackMat(
     new THREE.MeshBasicMaterial({
       color: 0xef4444,
@@ -473,13 +480,6 @@ export function buildEscortEngineMockup3D(
         color: 0x94a3b8,
         metalness: 0.82,
         roughness: 0.32,
-      })
-    );
-    const matSiliconeBlue = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x1d4ed8,
-        metalness: 0.08,
-        roughness: 0.46,
       })
     );
 
@@ -670,16 +670,17 @@ export function buildEscortEngineMockup3D(
         icStay.position.set(icX - 42, icBotY + icH + 8, s * (icW * 0.5 + 16));
       }
 
-      // Hot-side 63 mm Boost Pipe: LH (-Z) Turbo Compressor -> LH Intercooler Tank
+      // Hot-side 63 mm Boost Pipe: LH (-Z) Radial Compressor Scroll Outlet -> LH Intercooler Tank
       const hotInlet = new THREE.Vector3(icX - 18, icCenterY - 22, -(icW * 0.5 + 42));
       const hotPts = [
         compressorOut.clone(),
-        new THREE.Vector3(compressorOut.x + 145, compressorOut.y - 25, -312),
-        new THREE.Vector3(radX, icCenterY - 18, -322),
+        new THREE.Vector3(compressorOut.x + 85, compressorOut.y - 24, -314),
+        new THREE.Vector3(compressorOut.x + 260, compressorOut.y - 12, -320),
+        new THREE.Vector3(radX, icCenterY - 24, -322),
         hotInlet,
       ];
       const hotCurve = new THREE.CatmullRomCurve3(hotPts);
-      addMesh(new THREE.TubeGeometry(hotCurve, 26, 28, 12, false), matBilletSilver);
+      addMesh(new THREE.TubeGeometry(hotCurve, 28, 28, 12, false), matBilletSilver);
 
       // Cold-side 63 mm Boost Pipe: RH (+Z) Intercooler Tank -> RH YB Throttle Body
       const coldOutlet = new THREE.Vector3(icX - 18, icCenterY + 24, icW * 0.5 + 42);
@@ -692,11 +693,11 @@ export function buildEscortEngineMockup3D(
       const coldCurve = new THREE.CatmullRomCurve3(coldPts);
       addMesh(new THREE.TubeGeometry(coldCurve, 26, 28, 12, false), matBilletSilver);
 
-      // Blue silicone joiner sleeves at intercooler tanks, compressor & throttle body
+      // Blue silicone joiner sleeves at intercooler tanks, tangential compressor outlet & throttle body
       for (const [pt, rotZ] of [
         [hotInlet, Math.PI * 0.5],
         [coldOutlet, Math.PI * 0.5],
-        [compressorOut, Math.PI * 0.5],
+        [compressorOut, 0.25],
         [throttleIn, Math.PI * 0.5],
       ] as Array<[THREE.Vector3, number]>) {
         const sleeve = addMesh(new THREE.CylinderGeometry(32, 32, 52, 14), matSiliconeBlue);
@@ -1686,11 +1687,45 @@ export function buildEscortEngineMockup3D(
     compressor.rotation.y = Math.PI * 0.5;
     compressor.position.set(rearBlockX + 295, crankY + 185, -268);
 
+    // Axial 76 mm Compressor Air Inlet Snorkel -> Cone Air Filter (LH cold-air pocket)
+    const turboInletPos = new THREE.Vector3(rearBlockX + 322, crankY + 185, -268);
+    const inletSnorkelCurve = new THREE.CatmullRomCurve3([
+      turboInletPos,
+      new THREE.Vector3(rearBlockX + 410, crankY + 205, -280),
+      new THREE.Vector3(frontBlockX + 18, crankY + 225, -286),
+    ]);
+    addMesh(new THREE.TubeGeometry(inletSnorkelCurve, 16, 33, 12, false), matBilletSilver);
+
+    const inletCoupler = addMesh(new THREE.CylinderGeometry(36, 36, 44, 14), matSiliconeBlue);
+    inletCoupler.rotation.z = Math.PI * 0.5;
+    inletCoupler.position.set(rearBlockX + 322, crankY + 185, -268);
+
+    const coneFilter = addMesh(new THREE.CylinderGeometry(62, 42, 120, 16), matDarkPlastic);
+    coneFilter.rotation.z = Math.PI * 0.5;
+    coneFilter.position.set(frontBlockX + 76, crankY + 225, -286);
+
+    const coneBaseFlange = addMesh(new THREE.CylinderGeometry(64, 64, 10, 16), matBilletSilver);
+    coneBaseFlange.rotation.z = Math.PI * 0.5;
+    coneBaseFlange.position.set(frontBlockX + 15, crankY + 225, -286);
+
+    const coneCap = addMesh(new THREE.CylinderGeometry(44, 44, 10, 16), matBilletSilver);
+    coneCap.rotation.z = Math.PI * 0.5;
+    coneCap.position.set(frontBlockX + 138, crankY + 225, -286);
+
+    // Tangential/Bottom Compressor Volute Discharge Stub -> Hot-Side Intercooler Pipe
+    const compressorOutletPos = new THREE.Vector3(rearBlockX + 295, crankY + 122, -296);
+    const compDischargeStub = addMesh(
+      new THREE.CylinderGeometry(25, 28, 52, 12),
+      matBilletSilver
+    );
+    compDischargeStub.rotation.x = 0.42;
+    compDischargeStub.position.set(rearBlockX + 295, crankY + 148, -284);
+
     const downpipeCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(rearBlockX + 188, crankY + 185, -268),
-      new THREE.Vector3(rearBlockX + 55, crankY + 115, -285),
-      new THREE.Vector3(rearBlockX - 85, crankY - 25, -245),
-      new THREE.Vector3(rearBlockX - 310, crankY - 65, -205),
+      new THREE.Vector3(rearBlockX + 65, crankY + 95, -278),
+      new THREE.Vector3(firewallX + 36, floorY + 42, -242),
+      new THREE.Vector3(firewallX - 60, floorY - 36, -225),
     ]);
     addMesh(new THREE.TubeGeometry(downpipeCurve, 22, 34, 12, false), matHeaderStainless);
 
@@ -1766,7 +1801,7 @@ export function buildEscortEngineMockup3D(
         icW: 540,
         icH: 246,
         icBotY: floorY + 225,
-        compressorOut: new THREE.Vector3(rearBlockX + 295, crankY + 185, -268),
+        compressorOut: compressorOutletPos,
         throttleIn: new THREE.Vector3(frontBlockX - 24, crankY + 275, 225),
       },
     });

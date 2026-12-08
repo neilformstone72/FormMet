@@ -194,7 +194,7 @@ export function createDefaultEscortDimensions(unit: UnitSystem): CageDimensions 
     frontLength: r(900), // Front inner-wing & McPherson strut bay
     rearLength: r(1000), // B-pillar (X=0) to rear axle & turret center (X=-1000 mm)
     windshieldRakeDeg: 36,
-    harnessHeight: r(460),
+    harnessHeight: r(665),
   };
 }
 
@@ -209,7 +209,7 @@ export function createDefaultPeugeot205Dimensions(unit: UnitSystem): CageDimensi
     frontLength: r(760), // Front XU strut tower & subframe bay
     rearLength: r(650), // Rear hatch wheel-arch & torsion beam bay
     windshieldRakeDeg: 33,
-    harnessHeight: r(450),
+    harnessHeight: r(500),
   };
 }
 
@@ -2016,6 +2016,8 @@ export function buildCageGeometryFromTemplate(
     const hFrac = HH / Math.max(1, H);
     const hml = lerpPt(ml, tml, hFrac);
     const hmr = lerpPt(mr, tmr, hFrac);
+    const dblR = lerpPt(ml, tml, 0.43);
+    const dbrR = lerpPt(mr, tmr, 0.43);
     const mdl = lerpPt(ml, tml, 0.14);
     const mdr = lerpPt(mr, tmr, 0.14);
 
@@ -2091,8 +2093,10 @@ export function buildCageGeometryFromTemplate(
       { id: 'MR', label: 'MR', ...mr, note: 'Main hoop floor plinth R (2mm/1/8" plate)' },
       { id: 'TML', label: 'TML', ...tml, note: 'Main rollbar shoulder L' },
       { id: 'TMR', label: 'TMR', ...tmr, note: 'Main rollbar shoulder R' },
-      { id: 'HML', label: 'HML', ...hml, note: 'Harness bar node L' },
-      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness bar node R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness bar node L (Main Hoop 0°–20° below shoulders)' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness bar node R (Main Hoop 0°–20° below shoulders)' },
+      { id: 'DBL_R', label: 'DBL_R', ...dblR, note: 'Door bar rear node L (Main Hoop mid-door)' },
+      { id: 'DBR_R', label: 'DBR_R', ...dbrR, note: 'Door bar rear node R (Main Hoop mid-door)' },
       { id: 'MDL', label: 'MDL', ...mdl, note: 'Door bar lower rear L' },
       { id: 'MDR', label: 'MDR', ...mdr, note: 'Door bar lower rear R' },
       { id: 'FL', label: 'FL', ...fl, note: 'Front A-pillar floor plate L' },
@@ -2154,7 +2158,7 @@ export function buildCageGeometryFromTemplate(
       {
         id: 'es2',
         code: 'M2',
-        name: 'Harness Crossbar',
+        name: 'Harness Crossbar (w/ Webbing Locator Collars)',
         role: 'harness',
         kind: 'straight',
         nodeIds: ['HML', 'HMR'],
@@ -2163,6 +2167,8 @@ export function buildCageGeometryFromTemplate(
         materialId: secondary.materialId,
         clr: sClr,
         stepOrder: 1,
+        tackInstruction:
+          'Weld to Main Hoop uprights 0°–20° (ideal -5° to -15°) below shoulder slots with lateral webbing locator collars; never mount on rear stays.',
         copeStart: true,
         copeEnd: true,
       },
@@ -2267,7 +2273,7 @@ export function buildCageGeometryFromTemplate(
         name: 'Door Bar (Left)',
         role: 'door-bar',
         kind: 'straight',
-        nodeIds: ['FDL', 'HML'],
+        nodeIds: ['FDL', 'DBL_R'],
         outerDiameter: secondary.outerDiameter,
         wallThickness: secondary.wallThickness,
         materialId: secondary.materialId,
@@ -2282,7 +2288,7 @@ export function buildCageGeometryFromTemplate(
         name: 'Door Bar (Right)',
         role: 'door-bar',
         kind: 'straight',
-        nodeIds: ['FDR', 'HMR'],
+        nodeIds: ['FDR', 'DBR_R'],
         outerDiameter: secondary.outerDiameter,
         wallThickness: secondary.wallThickness,
         materialId: secondary.materialId,

@@ -924,6 +924,37 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       }
     }
 
+    if (p.relocateHarnessToMainHoop) {
+      const mlN = next.nodes.find((n) => n.id === 'ML') ?? next.nodes.find((n) => n.id === 'MRL');
+      const mrN = next.nodes.find((n) => n.id === 'MR') ?? next.nodes.find((n) => n.id === 'MRR');
+      const tmlN = next.nodes.find((n) => n.id === 'TML');
+      const tmrN = next.nodes.find((n) => n.id === 'TMR');
+      const frac = Math.min(0.75, Math.max(0.25, next.dimensions.harnessHeight / Math.max(1, next.dimensions.height)));
+      if (mlN && tmlN) {
+        const pt = {
+          x: rv(mlN.x + (tmlN.x - mlN.x) * frac),
+          y: rv(mlN.y + (tmlN.y - mlN.y) * frac),
+          z: rv(mlN.z + (tmlN.z - mlN.z) * frac),
+        };
+        const idx = next.nodes.findIndex((n) => n.id === 'HML');
+        if (idx >= 0) next.nodes[idx] = { ...next.nodes[idx], ...pt };
+        else next.nodes.push({ id: 'HML', label: 'HML', ...pt });
+      }
+      if (mrN && tmrN) {
+        const pt = {
+          x: rv(mrN.x + (tmrN.x - mrN.x) * frac),
+          y: rv(mrN.y + (tmrN.y - mrN.y) * frac),
+          z: rv(mrN.z + (tmrN.z - mrN.z) * frac),
+        };
+        const idx = next.nodes.findIndex((n) => n.id === 'HMR');
+        if (idx >= 0) next.nodes[idx] = { ...next.nodes[idx], ...pt };
+        else next.nodes.push({ id: 'HMR', label: 'HMR', ...pt });
+      }
+      next.members = next.members.map((m) =>
+        m.role === 'harness' ? { ...m, nodeIds: ['HML', 'HMR'], copeStart: true, copeEnd: true } : m
+      );
+    }
+
     if (p.tuckEnvelopeNodes) {
       const { zone, deltaMm } = p.tuckEnvelopeNodes;
       const d = deltaMm * s;

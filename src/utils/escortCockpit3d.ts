@@ -364,6 +364,8 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   const barY = floorY + 22; // Low-slung 35×35 mm FIA Art. 253.16 box tube for optimal 6'2" driver headroom
 
   const crossBarGeo = trackGeo(new THREE.BoxGeometry(35, 35, barOuterZ - barInnerZ));
+  const crotchBridgeGeo = trackGeo(new THREE.BoxGeometry(seatFrontBarX - seatRearBarX + 35, 25, 42));
+  const crotchPlateGeo = trackGeo(new THREE.BoxGeometry(76, 5, 76));
   const sillDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
   const tunnelDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
   const railLGeo = trackGeo(new THREE.BoxGeometry(360, 28, 63)); // Sec 2.6 2½"×1" longitudinal L-rail base
@@ -453,8 +455,10 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   const strapHGeo = (len: number) => new THREE.BoxGeometry(50, 9, len);
   const strapLapGeo = (len: number) => new THREE.BoxGeometry(64, 9, len);
 
-  const pHml = hmlNode ? toSceneVec(hmlNode, unitScale, rideHeightMm) : new THREE.Vector3(-18, floorY + 460, -574);
-  const pHmr = hmrNode ? toSceneVec(hmrNode, unitScale, rideHeightMm) : new THREE.Vector3(-18, floorY + 460, 574);
+  const pHml = hmlNode ? toSceneVec(hmlNode, unitScale, rideHeightMm) : new THREE.Vector3(-27, floorY + 665, -574);
+  const pHmr = hmrNode ? toSceneVec(hmrNode, unitScale, rideHeightMm) : new THREE.Vector3(-27, floorY + 665, 574);
+  const harnessCollarGeo = trackGeo(new THREE.CylinderGeometry(26, 26, 10, 16));
+  harnessCollarGeo.rotateX(Math.PI * 0.5);
 
   for (const sideSign of [1, -1]) {
     const isDriver = sideSign === 1; // +345 RHD Driver, -345 LHD Co-Driver
@@ -474,6 +478,13 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       tunPlate.position.set(bx, barY + 4, sideSign * (barInnerZ - 2));
       cageRoot.add(sillPlate, tunPlate);
     }
+
+    // Welded longitudinal anti-submarine crotch anchor bridge spanning between front & rear seat crossbars
+    // Isolates 5th-point crotch belt tension from upward or downward floorpan sheet deformation
+    const crotchBridge = new THREE.Mesh(crotchBridgeGeo, matBracketSteel);
+    crotchBridge.position.set((seatFrontBarX + seatRearBarX) * 0.5, barY - 4, seatZ);
+    crotchBridge.castShadow = !isSoftwareGl;
+    cageRoot.add(crotchBridge);
 
     // 10b. Longitudinal Sec 2.6 L-Rail Mounts & Alloy Side-Mount Brackets
     for (const offsetZ of [-184, 184]) {
@@ -587,7 +598,7 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       const chestMid = new THREE.Vector3(seatBaseX - 105, seatBaseY + 395, seatZ + sOff * 0.72);
       const buckleTop = new THREE.Vector3(bucklePos.x - 12, bucklePos.y + 14, seatZ + sOff * 0.32);
 
-      // Wrap collar around harness bar
+      // Wrap collar around harness bar + flanking billet anti-slip locator shaft collars
       const wrapRing = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(23, 23, 52, 14)),
         matHarnessRed
@@ -595,6 +606,12 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       wrapRing.rotation.x = Math.PI * 0.5;
       wrapRing.position.copy(barAnchor);
       cageRoot.add(wrapRing);
+
+      for (const collarOff of [-31, 31]) {
+        const collar = new THREE.Mesh(harnessCollarGeo, matBilletSilver);
+        collar.position.set(barAnchor.x, barAnchor.y, barAnchor.z + collarOff);
+        cageRoot.add(collar);
+      }
 
       addOrientedSpan(barAnchor, slotPos, (len) => strapHGeo(len), matHarnessRed);
       addOrientedSpan(slotPos, chestMid, (len) => strapHGeo(len), matHarnessRed);
@@ -630,13 +647,13 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     }
 
     // 5: Single Center Anti-Submarine Crotch Strap (5-point competition harness)
-    // Anchored directly to floor eyebolt backing plate, passing through seat pan crotch slot to camlock bottom
-    const flAnchor = new THREE.Vector3(crotchSlotX, floorY + 6, seatZ);
-    const fPlate = new THREE.Mesh(eyeboltPlateGeo, matBracketSteel);
-    fPlate.rotation.x = Math.PI * 0.5;
-    fPlate.position.copy(flAnchor);
+    // Anchored directly to the rigid sill-to-tunnel crotch cross-bridge (never bare sheet floorpan),
+    // keeping seat, pelvis, lap belts & anti-sub strap locked together if floor buckles
+    const flAnchor = new THREE.Vector3(crotchSlotX, barY + 11, seatZ);
+    const fPlate = new THREE.Mesh(crotchPlateGeo, matBracketSteel);
+    fPlate.position.set(crotchSlotX, barY + 9, seatZ);
     const fEye = new THREE.Mesh(eyeboltRingGeo, matGoldCad);
-    fEye.position.set(flAnchor.x, flAnchor.y + 14, flAnchor.z);
+    fEye.position.set(flAnchor.x, flAnchor.y + 12, flAnchor.z);
     cageRoot.add(fPlate, fEye);
 
     const slotCrotchPoint = new THREE.Vector3(crotchSlotX, crotchSlotY, seatZ);

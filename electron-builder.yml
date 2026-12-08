@@ -1,17 +1,22 @@
 appId: com.formmet.fabrication
 productName: FormMet
 copyright: Copyright © 2026 FormMet
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
 directories:
   output: release
   buildResources: build
 files:
   - dist/**/*
   - electron/**/*
+  - build/icon.png
   - package.json
   - "!node_modules/**/*"
 asar: true
 win:
   icon: build/icon.ico
+  forceCodeSigning: false
   artifactName: FormMet-${version}-${arch}.${ext}
   target:
     - target: nsis
