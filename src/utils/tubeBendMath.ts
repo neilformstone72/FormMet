@@ -3,6 +3,10 @@ import {
   ComputedTubeBend,
   FixedStockBendMark,
   FixedStockFitResult,
+  PieCutAssemblyPiece,
+  PieCutBendPlan,
+  PieCutConfig,
+  PieCutPlan,
   PreformedBendConfig,
   PreformedBendCut,
   PreformedStockUnit,
@@ -35,6 +39,23 @@ export function createDefaultPreformedConfig(
     stockLegLength: 0,
     sawKerf: unit === 'in' ? 0.063 : 1.6,
     weldGap: unit === 'in' ? 0.04 : 1.0,
+  };
+}
+
+export function createDefaultPieCutConfig(
+  outerDiameter: number,
+  unit: UnitSystem
+): PieCutConfig {
+  const dec = unit === 'in' ? 3 : 2;
+  return {
+    sizingMode: 'by-segments',
+    segmentsPerBend: 6,
+    targetAnglePerSegmentDeg: 15,
+    cutStyle: 'symmetrical',
+    pieClr: Number((outerDiameter * 1.5).toFixed(dec)),
+    segmentTwistDeg: 0,
+    sawKerf: unit === 'in' ? 0.063 : 1.6,
+    weldGap: 0,
   };
 }
 
@@ -130,48 +151,60 @@ export function calculateTubeBend(
 
   const preformedCfg: PreformedBendConfig =
     input.preformed ?? createDefaultPreformedConfig(D, unit);
+  const pieCfg: PieCutConfig =
+    input.pieCut ?? createDefaultPieCutConfig(D, unit);
 
   const stockClr = Math.max(D * 0.55, preformedCfg.stockClr);
+  const pieClr = Math.max(D * 0.55, pieCfg.pieClr);
   const clr =
     fabMethod === 'preformed-weld'
       ? stockClr
-      : Math.max(D * 0.55, input.centerlineRadius);
+      : fabMethod === 'pie-cut'
+        ? pieClr
+        : Math.max(D * 0.55, input.centerlineRadius);
 
   const dOverTRatio = D / t;
   const clrOverDRatio = clr / D;
 
-  // Outer wall thinning: eps_out = D / (2 * CLR + D)
-  const outerWallThinningPct = (D / (2 * clr + D)) * 100;
+  // Pie-cut mitered bends are cut from straight tube — zero rotary-draw thinning, thickening, elongation, or ovalization
+  const outerWallThinningPct =
+    fabMethod === 'pie-cut' ? 0 : (D / (2 * clr + D)) * 100;
   const minOuterWallThickness = t * (1 - outerWallThinningPct / 100);
 
-  // Inner wall thickening: eps_in = D / (2 * CLR - D)
   const innerWallThickeningPct =
-    2 * clr > D ? (D / (2 * clr - D)) * 100 : 100;
+    fabMethod === 'pie-cut'
+      ? 0
+      : 2 * clr > D
+        ? (D / (2 * clr - D)) * 100
+        : 100;
   const maxInnerWallThickness = t * (1 + innerWallThickeningPct / 100);
 
-  // Outer fiber elongation: ((CLR + D/2) - CLR) / CLR = (D/2) / CLR
-  const outerFiberElongationPct = ((D * 0.5) / clr) * 100;
+  const outerFiberElongationPct =
+    fabMethod === 'pie-cut' ? 0 : ((D * 0.5) / clr) * 100;
 
-  // Empirical neutral axis inward shift under rotary draw bending
-  const neutralAxisShift = (D * D) / (12 * clr);
+  const neutralAxisShift =
+    fabMethod === 'pie-cut' ? 0 : (D * D) / (12 * clr);
 
-  // Estimated ovalization %
-  let baseOvalization = (D / (2 * clr)) * (dOverTRatio * 0.55);
+  let baseOvalization =
+    fabMethod === 'pie-cut' ? 0 : (D / (2 * clr)) * (dOverTRatio * 0.55);
   if (input.shape !== 'round') baseOvalization *= 0.85;
   if (fabMethod === 'preformed-weld') {
     baseOvalization *= 0.25; // Commercial mandrel-formed fittings have tight ovality control
-  } else {
+  } else if (fabMethod === 'rotary-draw') {
     if (input.mandrelType === 'plug') baseOvalization *= 0.35;
     if (input.mandrelType === 'ball') baseOvalization *= 0.14;
   }
-  const estimatedOvalizationPct = Math.min(35, Math.max(0.2, baseOvalization));
+  const estimatedOvalizationPct =
+    fabMethod === 'pie-cut' ? 0 : Math.min(35, Math.max(0.2, baseOvalization));
 
   const severityIndex = dOverTRatio / Math.max(0.5, clrOverDRatio);
   let wrinkleRisk: 'low' | 'moderate' | 'high' = 'low';
   let mandrelRecommendation =
-    fabMethod === 'preformed-weld'
-      ? 'Pre-formed commercial bend stock (no in-house mandrel tooling required)'
-      : 'No mandrel required (standard rotary draw or compression bend)';
+    fabMethod === 'pie-cut'
+      ? 'Mitered straight-tube pie cuts (no bender die or mandrel tooling required; zero wall thinning)'
+      : fabMethod === 'preformed-weld'
+        ? 'Pre-formed commercial bend stock (no in-house mandrel tooling required)'
+        : 'No mandrel required (standard rotary draw or compression bend)';
 
   if (fabMethod === 'rotary-draw') {
     if (severityIndex > 18 || clrOverDRatio < 1.5) {
@@ -227,7 +260,7 @@ export function calculateTubeBend(
         }
       }
     }
-  } else {
+  } else if (fabMethod === 'preformed-weld') {
     if (input.shape !== 'round') {
       warnings.push(
         'Commercial pre-formed mandrel bends are predominantly round tube/pipe; verify square/rectangular elbow availability.'
@@ -236,6 +269,12 @@ export function calculateTubeBend(
     if (clrOverDRatio < 0.95) {
       warnings.push(
         `Very tight CLR (${clrOverDRatio.toFixed(2)}×D) on pre-formed stock; verify saw clearance and root fit-up.`
+      );
+    }
+  } else if (fabMethod === 'pie-cut') {
+    if (input.shape !== 'round' && Math.abs(pieCfg.segmentTwistDeg) > 0.1) {
+      warnings.push(
+        'Per-segment clocking twist is intended for round tube/pipe; square or rectangular sections must align flat-to-flat (0° or 90°).'
       );
     }
   }
@@ -327,6 +366,52 @@ export function calculateTubeBend(
     cursor += len;
   };
 
+  const pieBendPlans: PieCutBendPlan[] = [];
+  const pieAssemblyPieces: PieCutAssemblyPiece[] = [];
+  const pieWeldSeamStations: TubeSweepStation[] = [];
+  let pieTotalSawCuts = 0;
+  let pieTotalPiePieces = 0;
+  let pieTotalPieStockLength = 0;
+  let pieTotalStraightSpoolLength = 0;
+  let pieTotalWeldLength = 0;
+  let cumulativeClockingDeg = 0;
+  const tubeCirc =
+    input.shape === 'round'
+      ? Math.PI * D
+      : input.shape === 'square'
+        ? 4 * D
+        : 2 * (D + Math.max(minD, input.widthPerp));
+  const pieSawKerf = Math.max(0, pieCfg.sawKerf);
+  const pieWeldGap = Math.max(0, pieCfg.weldGap);
+  const minSafeInnerLand = unit === 'in' ? 0.12 : 3.0;
+
+  const makeMiterStationBasis = (
+    curSecU: TubeVec3,
+    curSecV: TubeVec3,
+    curN: TubeVec3,
+    curB: TubeVec3,
+    midN: TubeVec3,
+    halfTurnRad: number
+  ): { secU: TubeVec3; secV: TubeVec3 } => {
+    const invCos = 1 / Math.max(0.45, Math.cos(halfTurnRad));
+    const uN = curSecU.x * curN.x + curSecU.y * curN.y + curSecU.z * curN.z;
+    const uB = curSecU.x * curB.x + curSecU.y * curB.y + curSecU.z * curB.z;
+    const vN = curSecV.x * curN.x + curSecV.y * curN.y + curSecV.z * curN.z;
+    const vB = curSecV.x * curB.x + curSecV.y * curB.y + curSecV.z * curB.z;
+    return {
+      secU: {
+        x: midN.x * (uN * invCos) + curB.x * uB,
+        y: midN.y * (uN * invCos) + curB.y * uB,
+        z: midN.z * (uN * invCos) + curB.z * uB,
+      },
+      secV: {
+        x: midN.x * (vN * invCos) + curB.x * vB,
+        y: midN.y * (vN * invCos) + curB.y * vB,
+        z: midN.z * (vN * invCos) + curB.z * vB,
+      },
+    };
+  };
+
   for (let i = 0; i < input.bends.length; i++) {
     const seg = input.bends[i];
     const straight = Math.max(0, seg.straightBefore);
@@ -335,9 +420,342 @@ export function calculateTubeBend(
 
     pushStraightSubdivisions(straight);
 
+    if (fabMethod === 'pie-cut' && straight > 1e-4) {
+      const weldEnds = i === 0 ? 1 : 2;
+      const cutStraightLen = Math.max(0, straight - weldEnds * pieWeldGap);
+      pieTotalStraightSpoolLength += cutStraightLen;
+      pieAssemblyPieces.push({
+        seqNo: pieAssemblyPieces.length + 1,
+        pieceId: `S${i + 1}`,
+        kind: 'straight',
+        startCutAngleDeg: 0,
+        endCutAngleDeg: 0,
+        outerLength: cutStraightLen,
+        centerlineLength: cutStraightLen,
+        innerLength: cutStraightLen,
+        assemblyRotationDeg: 0,
+        cumulativeClockingDeg,
+        circumferentialOffset: 0,
+        note: i === 0 ? 'Leading straight spool (square cuts)' : `Intermediate straight between B${i} & B${i + 1}`,
+      });
+    }
+
     const rotRad = seg.rotationDeg * DEG2RAD;
     Nvec = normalizeVec3(rotateAroundAxis(Nvec, Tvec, rotRad));
     Bvec = normalizeVec3(rotateAroundAxis(Bvec, Tvec, rotRad));
+
+    if (fabMethod === 'pie-cut') {
+      const segCount =
+        seg.pieSegmentsOverride !== undefined && seg.pieSegmentsOverride >= 1
+          ? Math.min(36, Math.max(1, Math.round(seg.pieSegmentsOverride)))
+          : pieCfg.sizingMode === 'by-angle'
+            ? Math.min(
+                36,
+                Math.max(1, Math.round(angle / Math.max(2, pieCfg.targetAnglePerSegmentDeg)))
+              )
+            : Math.min(36, Math.max(1, Math.round(pieCfg.segmentsPerBend)));
+
+      const alphaDeg = angle / segCount;
+      const phiDeg = alphaDeg * 0.5;
+      const phiRad = phiDeg * DEG2RAD;
+      const alphaRad = alphaDeg * DEG2RAD;
+      const tanPhi = Math.tan(phiRad);
+
+      const fullCL = 2 * localClr * tanPhi;
+      const fullOut = 2 * (localClr + D * 0.5) * tanPhi;
+      const fullIn = Math.max(0, 2 * (localClr - D * 0.5) * tanPhi);
+      const halfCL = localClr * tanPhi;
+      const halfOut = (localClr + D * 0.5) * tanPhi;
+      const halfIn = Math.max(0, (localClr - D * 0.5) * tanPhi);
+
+      const isLobster = pieCfg.cutStyle === 'lobster-back';
+      const pieceCount = isLobster ? segCount + 1 : segCount;
+      const polyTotalCL = segCount * fullCL;
+      const tangentLength = localClr * Math.tan(angle * 0.5 * DEG2RAD);
+      const bendGain = 2 * tangentLength - polyTotalCL;
+
+      const sobPosition = cursor;
+      const eobPosition = cursor + polyTotalCL;
+      const sobStationIdx = sweepStations.length - 1;
+
+      const sawCutsForBend = pieceCount + 1; // Alternating cuts along straight stock (start face + N cuts)
+      const stockConsumed = polyTotalCL + sawCutsForBend * pieSawKerf;
+      const ellipseStepPct = (1 / Math.max(0.5, Math.cos(phiRad)) - 1) * 100;
+      const chordDeviation = localClr * (1 / Math.max(0.5, Math.cos(phiRad)) - 1);
+      const twistDeg = input.shape === 'round' ? pieCfg.segmentTwistDeg : 0;
+      const twistRad = twistDeg * DEG2RAD;
+
+      if (fullIn < minSafeInnerLand) {
+        warnings.push(
+          `Bend B${i + 1} pie intrados short side (${fullIn.toFixed(unit === 'in' ? 3 : 1)} ${unit}) is narrower than ${minSafeInnerLand} ${unit}; increase CLR or reduce segments to prevent weld burn-through.`
+        );
+      }
+      if (phiDeg > 22.5) {
+        warnings.push(
+          `Bend B${i + 1} saw miter angle (${phiDeg.toFixed(1)}°, ${alphaDeg.toFixed(1)}°/pie) is steep; add segments for smoother flow and easier fit-up.`
+        );
+      }
+      if (!isLobster && ellipseStepPct > 2.5) {
+        warnings.push(
+          `Bend B${i + 1} symmetrical pie end has a ${ellipseStepPct.toFixed(1)}% oval step at square straight tube; add more segments or switch to Lobster-Back ends.`
+        );
+      }
+
+      bends.push({
+        index: i,
+        bendAngleDeg: angle,
+        rotationDeg: seg.rotationDeg,
+        clr: localClr,
+        arcLength: polyTotalCL,
+        tangentLength,
+        bendGain,
+        sobPosition,
+        eobPosition,
+        dieMarkPosition: sobPosition,
+        springbackDeg: 0,
+        overbendAngleDeg: angle,
+      });
+
+      // Record entry weld seam between preceding straight/bend and Bend i
+      if (straight > 1e-4 || i > 0) {
+        const entrySt = sweepStations[sweepStations.length - 1];
+        if (entrySt) {
+          pieWeldSeamStations.push(entrySt);
+          pieTotalWeldLength += tubeCirc / (isLobster ? 1 : Math.max(0.5, Math.cos(phiRad)));
+        }
+      }
+
+      let pieCursor = cursor;
+      const entryBendRot = seg.rotationDeg;
+      cumulativeClockingDeg += entryBendRot;
+
+      if (isLobster) {
+        // Lobster-back: start half-wedge (0° -> phi), (segCount - 1) full wedges (phi -> phi), end half-wedge (phi -> 0°)
+        // Step 0: Start half-wedge runs along incoming Tvec by halfCL
+        for (let pIdx = 0; pIdx < pieceCount; pIdx++) {
+          const isStartHalf = pIdx === 0;
+          const isEndHalf = pIdx === pieceCount - 1;
+          const segLen = isStartHalf || isEndHalf ? halfCL : fullCL;
+          const jointRotDeg = pIdx === 0 ? entryBendRot : twistDeg;
+          if (pIdx > 0) {
+            cumulativeClockingDeg += twistDeg;
+            if (Math.abs(twistRad) > 1e-6) {
+              Nvec = normalizeVec3(rotateAroundAxis(Nvec, Tvec, twistRad));
+              Bvec = normalizeVec3(rotateAroundAxis(Bvec, Tvec, twistRad));
+            }
+          }
+
+          // Advance straight along current piece axis Tvec
+          pos = {
+            x: pos.x + Tvec.x * segLen,
+            y: pos.y + Tvec.y * segLen,
+            z: pos.z + Tvec.z * segLen,
+          };
+          pieCursor += segLen;
+          centerline3D.push({ ...pos });
+
+          if (!isEndHalf) {
+            // Miter joint at end of this piece turns by alphaRad (half-turn = phiRad)
+            const midT = normalizeVec3(rotateAroundAxis(Tvec, Bvec, phiRad));
+            const midN = normalizeVec3(rotateAroundAxis(Nvec, Bvec, phiRad));
+            const miterBasis = makeMiterStationBasis(secU, secV, Nvec, Bvec, midN, phiRad);
+            const seamStation: TubeSweepStation = {
+              pos: { ...pos },
+              tangent: midT,
+              secU: miterBasis.secU,
+              secV: miterBasis.secV,
+              isBend: true,
+              bendIndex: i,
+              piePieceIndex: pIdx,
+              arcDist: pieCursor,
+            };
+            sweepStations.push(seamStation);
+            pieWeldSeamStations.push(seamStation);
+            pieTotalWeldLength += tubeCirc / Math.max(0.5, Math.cos(phiRad));
+
+            // Turn frame to next piece axis
+            Tvec = normalizeVec3(rotateAroundAxis(Tvec, Bvec, alphaRad));
+            Nvec = normalizeVec3(rotateAroundAxis(Nvec, Bvec, alphaRad));
+            secU = normalizeVec3(rotateAroundAxis(secU, Bvec, alphaRad));
+            secV = normalizeVec3(rotateAroundAxis(secV, Bvec, alphaRad));
+          } else {
+            // Final square exit face of end half-wedge
+            const exitStation: TubeSweepStation = {
+              pos: { ...pos },
+              tangent: { ...Tvec },
+              secU: { ...secU },
+              secV: { ...secV },
+              isBend: true,
+              bendIndex: i,
+              piePieceIndex: pIdx,
+              arcDist: pieCursor,
+            };
+            sweepStations.push(exitStation);
+          }
+
+          pieAssemblyPieces.push({
+            seqNo: pieAssemblyPieces.length + 1,
+            pieceId: `B${i + 1}-P${pIdx + 1}`,
+            kind: isStartHalf ? 'pie-half-start' : isEndHalf ? 'pie-half-end' : 'pie-full',
+            bendIndex: i,
+            segmentInBend: pIdx + 1,
+            startCutAngleDeg: isStartHalf ? 0 : phiDeg,
+            endCutAngleDeg: isEndHalf ? 0 : phiDeg,
+            outerLength: isStartHalf || isEndHalf ? halfOut : fullOut,
+            centerlineLength: segLen,
+            innerLength: isStartHalf || isEndHalf ? halfIn : fullIn,
+            assemblyRotationDeg: jointRotDeg,
+            cumulativeClockingDeg,
+            circumferentialOffset: (tubeCirc * Math.abs(jointRotDeg)) / 360,
+            note: isStartHalf
+              ? `Half-end entry (0° square → ${phiDeg.toFixed(1)}° miter)`
+              : isEndHalf
+                ? `Half-end exit (${phiDeg.toFixed(1)}° miter → 0° square)`
+                : `Full pie (${alphaDeg.toFixed(1)}° sweep, ±${phiDeg.toFixed(1)}° miter)`,
+          });
+        }
+      } else {
+        // Standard Symmetrical Pies: N identical double-mitered wedges (each cut ±phiDeg)
+        // Entry face turns first half-step (+phiRad), internal seams turn +alphaRad, exit face turns final +phiRad
+        Tvec = normalizeVec3(rotateAroundAxis(Tvec, Bvec, phiRad));
+        Nvec = normalizeVec3(rotateAroundAxis(Nvec, Bvec, phiRad));
+        secU = normalizeVec3(rotateAroundAxis(secU, Bvec, phiRad));
+        secV = normalizeVec3(rotateAroundAxis(secV, Bvec, phiRad));
+
+        for (let pIdx = 0; pIdx < segCount; pIdx++) {
+          const isLastPie = pIdx === segCount - 1;
+          const jointRotDeg = pIdx === 0 ? entryBendRot : twistDeg;
+          if (pIdx > 0) {
+            cumulativeClockingDeg += twistDeg;
+            if (Math.abs(twistRad) > 1e-6) {
+              Nvec = normalizeVec3(rotateAroundAxis(Nvec, Tvec, twistRad));
+              Bvec = normalizeVec3(rotateAroundAxis(Bvec, Tvec, twistRad));
+            }
+          }
+
+          pos = {
+            x: pos.x + Tvec.x * fullCL,
+            y: pos.y + Tvec.y * fullCL,
+            z: pos.z + Tvec.z * fullCL,
+          };
+          pieCursor += fullCL;
+          centerline3D.push({ ...pos });
+
+          if (!isLastPie) {
+            const midT = normalizeVec3(rotateAroundAxis(Tvec, Bvec, phiRad));
+            const midN = normalizeVec3(rotateAroundAxis(Nvec, Bvec, phiRad));
+            const miterBasis = makeMiterStationBasis(secU, secV, Nvec, Bvec, midN, phiRad);
+            const seamStation: TubeSweepStation = {
+              pos: { ...pos },
+              tangent: midT,
+              secU: miterBasis.secU,
+              secV: miterBasis.secV,
+              isBend: true,
+              bendIndex: i,
+              piePieceIndex: pIdx,
+              arcDist: pieCursor,
+            };
+            sweepStations.push(seamStation);
+            pieWeldSeamStations.push(seamStation);
+            pieTotalWeldLength += tubeCirc / Math.max(0.5, Math.cos(phiRad));
+
+            // Turn by full alphaRad into next pie slice
+            Tvec = normalizeVec3(rotateAroundAxis(Tvec, Bvec, alphaRad));
+            Nvec = normalizeVec3(rotateAroundAxis(Nvec, Bvec, alphaRad));
+            secU = normalizeVec3(rotateAroundAxis(secU, Bvec, alphaRad));
+            secV = normalizeVec3(rotateAroundAxis(secV, Bvec, alphaRad));
+          } else {
+            // Turn final half-step (+phiRad) so outgoing tangent matches exact bend angle
+            Tvec = normalizeVec3(rotateAroundAxis(Tvec, Bvec, phiRad));
+            Nvec = normalizeVec3(rotateAroundAxis(Nvec, Bvec, phiRad));
+            secU = normalizeVec3(rotateAroundAxis(secU, Bvec, phiRad));
+            secV = normalizeVec3(rotateAroundAxis(secV, Bvec, phiRad));
+
+            const exitStation: TubeSweepStation = {
+              pos: { ...pos },
+              tangent: { ...Tvec },
+              secU: { ...secU },
+              secV: { ...secV },
+              isBend: true,
+              bendIndex: i,
+              piePieceIndex: pIdx,
+              arcDist: pieCursor,
+            };
+            sweepStations.push(exitStation);
+          }
+
+          pieAssemblyPieces.push({
+            seqNo: pieAssemblyPieces.length + 1,
+            pieceId: `B${i + 1}-P${pIdx + 1}`,
+            kind: 'pie-full',
+            bendIndex: i,
+            segmentInBend: pIdx + 1,
+            startCutAngleDeg: phiDeg,
+            endCutAngleDeg: phiDeg,
+            outerLength: fullOut,
+            centerlineLength: fullCL,
+            innerLength: fullIn,
+            assemblyRotationDeg: jointRotDeg,
+            cumulativeClockingDeg,
+            circumferentialOffset: (tubeCirc * Math.abs(jointRotDeg)) / 360,
+            note:
+              pIdx === 0 && Math.abs(entryBendRot) > 0.05
+                ? `Clock bend plane ${entryBendRot > 0 ? '+' : ''}${entryBendRot.toFixed(1)}° · ±${phiDeg.toFixed(1)}° miter`
+                : Math.abs(twistDeg) > 0.05 && pIdx > 0
+                  ? `Clock ${twistDeg > 0 ? '+' : ''}${twistDeg.toFixed(1)}° from P${pIdx} · ±${phiDeg.toFixed(1)}° miter`
+                  : `Align extrados-to-extrados (0° twist) · ±${phiDeg.toFixed(1)}° miter`,
+          });
+        }
+      }
+
+      const eobStationIdx = sweepStations.length - 1;
+      bendRanges.push({
+        bendIndex: i,
+        sobArcDist: sobPosition,
+        eobArcDist: eobPosition,
+        sobStationIdx,
+        eobStationIdx,
+        straightBefore: straight,
+        angleDeg: angle,
+        clr: localClr,
+        rotationDeg: seg.rotationDeg,
+      });
+
+      const internalWelds = pieceCount - 1;
+      pieBendPlans.push({
+        bendIndex: i,
+        bendAngleDeg: angle,
+        planeRotationDeg: seg.rotationDeg,
+        clr: localClr,
+        segmentCount: segCount,
+        pieceCount,
+        anglePerSegmentDeg: alphaDeg,
+        sawMiterAngleDeg: phiDeg,
+        cutFlipRotationDeg: 180,
+        segmentTwistDeg: twistDeg,
+        cumulativeTwistDeg: twistDeg * Math.max(0, pieceCount - 1),
+        seamOffsetPerTwist: (tubeCirc * Math.abs(twistDeg)) / 360,
+        centerlineLength: fullCL,
+        outerLength: fullOut,
+        innerLength: fullIn,
+        halfEndCenterlineLength: halfCL,
+        halfEndOuterLength: halfOut,
+        halfEndInnerLength: halfIn,
+        stockConsumedLength: stockConsumed,
+        sawCuts: sawCutsForBend,
+        internalWeldJoints: internalWelds,
+        ellipseStepPct,
+        chordDeviation,
+      });
+
+      pieTotalSawCuts += sawCutsForBend;
+      pieTotalPiePieces += pieceCount;
+      pieTotalPieStockLength += stockConsumed;
+      cursor = pieCursor;
+      totalArcLength += polyTotalCL;
+      totalGain += bendGain;
+      continue;
+    }
 
     const arcLength = angle * DEG2RAD * localClr;
     const tangentLength = localClr * Math.tan(angle * 0.5 * DEG2RAD);
@@ -441,6 +859,31 @@ export function calculateTubeBend(
   }
 
   const trailing = Math.max(0, input.trailingStraight);
+  if (fabMethod === 'pie-cut' && trailing > 1e-4 && input.bends.length > 0) {
+    const exitSt = sweepStations[sweepStations.length - 1];
+    if (exitSt) {
+      pieWeldSeamStations.push(exitSt);
+      const lastPhi = (pieBendPlans[pieBendPlans.length - 1]?.sawMiterAngleDeg ?? 0) * DEG2RAD;
+      pieTotalWeldLength +=
+        tubeCirc / (pieCfg.cutStyle === 'lobster-back' ? 1 : Math.max(0.5, Math.cos(lastPhi)));
+    }
+    const cutTrailing = Math.max(0, trailing - pieWeldGap);
+    pieTotalStraightSpoolLength += cutTrailing;
+    pieAssemblyPieces.push({
+      seqNo: pieAssemblyPieces.length + 1,
+      pieceId: `S${input.bends.length + 1}`,
+      kind: 'straight',
+      startCutAngleDeg: 0,
+      endCutAngleDeg: 0,
+      outerLength: cutTrailing,
+      centerlineLength: cutTrailing,
+      innerLength: cutTrailing,
+      assemblyRotationDeg: 0,
+      cumulativeClockingDeg,
+      circumferentialOffset: 0,
+      note: 'Trailing straight spool (square cuts)',
+    });
+  }
   pushStraightSubdivisions(trailing);
 
   let preformedPlan: PreformedWeldPlan | undefined;
@@ -453,6 +896,31 @@ export function calculateTubeBend(
       sweepStations,
       warnings,
     });
+  }
+
+  let pieCutPlan: PieCutPlan | undefined;
+  if (fabMethod === 'pie-cut') {
+    const straightSpoolCount = pieAssemblyPieces.filter((p) => p.kind === 'straight').length;
+    const totalSawCuts = pieTotalSawCuts + straightSpoolCount;
+    const totalRawTubeLength =
+      pieTotalPieStockLength + pieTotalStraightSpoolLength + straightSpoolCount * pieSawKerf;
+    pieCutPlan = {
+      cutStyle: pieCfg.cutStyle,
+      sizingMode: pieCfg.sizingMode,
+      pieClr,
+      sawKerf: pieSawKerf,
+      weldGap: pieWeldGap,
+      totalPiePieces: pieTotalPiePieces,
+      totalSawCuts,
+      totalWeldJoints: pieWeldSeamStations.length,
+      totalWeldLength: pieTotalWeldLength,
+      totalPieStockLength: pieTotalPieStockLength,
+      totalStraightSpoolLength: pieTotalStraightSpoolLength,
+      totalRawTubeLength,
+      bends: pieBendPlans,
+      assemblyPieces: pieAssemblyPieces,
+      weldSeamStations: pieWeldSeamStations,
+    };
   }
 
   let fixedStockResult: FixedStockFitResult | undefined;
@@ -537,6 +1005,7 @@ export function calculateTubeBend(
     centerline3D,
     sweepStations,
     preformedPlan,
+    pieCutPlan,
     fixedStockResult,
     warnings,
   };

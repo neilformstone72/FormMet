@@ -48,6 +48,10 @@ import {
   TSLOT_WORKPIECE_SPECS,
 } from '../utils/toolMakingMath';
 import {
+  getDefaultExtendedParams,
+  isExtendedToolId,
+} from '../utils/toolMakingExtendedMath';
+import {
   exportToolMakingBlueprintSVG,
   exportToolMakingCSV,
   exportToolMakingDXF,
@@ -55,6 +59,12 @@ import {
 } from '../utils/toolMakingExporters';
 import { convertMassFromKg, massUnitLabel } from '../utils/units';
 import { Jaw3DViewport } from './Jaw3DViewport';
+import {
+  ExtendedToolBlueprintSVG,
+  ExtendedToolKpiRow,
+  ExtendedToolParametersPanel,
+  ExtendedToolSpecsPanel,
+} from './ToolMakingExtendedPanels';
 
 interface ToolMakingWorkspaceProps {
   unit: UnitSystem;
@@ -392,6 +402,10 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
 
   const renderBlueprintSVG = () => {
     const toMm = unit === 'in' ? 25.4 : 1;
+
+    if (result.extendedSummary) {
+      return <ExtendedToolBlueprintSVG summary={result.extendedSummary} unit={unit} />;
+    }
 
     if (input.toolId === 't-slot-clamps' && result.tslotSummary) {
       const ts = result.tslotSummary;
@@ -1057,24 +1071,28 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
 
     if (input.toolId === 'ring-roller' && result.ringRollerSummary) {
       const rr = result.ringRollerSummary;
+      const driveType = input.rollerDriveType ?? 'chain-coupled';
       const vbW = 760;
       const vbH = 340;
       const spanScale = 190 / Math.max(120, rr.lowerRollSpan * toMm);
       const halfSpanPx = (rr.lowerRollSpan * toMm * 0.5) * spanScale;
-      const rollRpx = Math.max(18, Math.min(42, (rr.rollOD * toMm * 0.5) * spanScale));
+      const rollRpx = Math.max(18, Math.min(36, (rr.rollOD * toMm * 0.5) * spanScale));
       const cx1 = 190;
-      const lowY = 205;
-      const topY = 128;
+      const lowY = 204;
+      const topY = 140;
+      const sprRpx = Math.min(rollRpx * 0.8, halfSpanPx * 0.52);
+      const gearDriveRpx = halfSpanPx * (18 / 34);
+      const gearIdlerRpx = halfSpanPx * (16 / 34);
 
       return (
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
-                3-Roll Pyramid Ring Roller Cheek Plate, Drive Chain &amp; Pinch Geometry
+                3-Roll Pyramid Ring Roller Cheek Plate, {driveType === 'chain-coupled' ? 'Drive Chain' : 'Spur Gear Train'} &amp; Pinch Geometry
               </h3>
               <p className="text-xs text-slate-500">
-                Pyramid Roll Triangle &amp; Pinch Screw (left) · Coupled Drive Shafts &amp; Bearings (right)
+                Open-Top Pyramid Roll &amp; {driveType === 'chain-coupled' ? 'Chain/Sprocket' : '3-Gear Spur'} Drive (left) · Side Shafts, Drive &amp; Bearings (right)
               </p>
             </div>
             <span className="text-xs font-mono tabular-nums text-slate-600">
@@ -1089,58 +1107,131 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
           >
             <line x1={380} y1={14} x2={380} y2={vbH - 14} stroke="#cbd5e1" strokeDasharray="4,3" />
             <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
-              CHEEK PLATE &amp; PYRAMID ROLL GEOMETRY
+              CHEEK PLATE, DRIVE TRAIN &amp; PYRAMID ROLLS
             </text>
-            {/* Cheek Plate Silhouette */}
-            <rect x={cx1 - halfSpanPx - 44} y={88} width={halfSpanPx * 2 + 88} height={158} rx={10} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
-            {/* Vertical Slide Slot */}
-            <rect x={cx1 - 14} y={96} width={28} height={68} fill="#ffffff" stroke="#2563eb" strokeDasharray="3,2" />
-            {/* Rolled Ring Arc */}
-            <path d={`M ${cx1 - 125} 184 Q ${cx1} 122 ${cx1 + 125} 184`} fill="none" stroke="#dc2626" strokeWidth={5} strokeOpacity={0.75} />
+            {/* Open-Top Stepped Cheek Plate Silhouette (wide open over left/right lower rolls for full-ring sweep) */}
+            <path
+              d={`M ${cx1 - halfSpanPx - 42} 248 L ${cx1 + halfSpanPx + 42} 248 L ${cx1 + halfSpanPx + 42} 180 L ${cx1 + 42} 180 L ${cx1 + 28} 158 L ${cx1 + 28} 88 L ${cx1 - 28} 88 L ${cx1 - 28} 158 L ${cx1 - 42} 180 L ${cx1 - halfSpanPx - 42} 180 Z`}
+              fill="#e2e8f0"
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            {/* Compact Bolted Center Acme Nut Bridge (narrow — leaves left/right sweep open) */}
+            <rect x={cx1 - 31} y={80} width={62} height={8} rx={1.5} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Vertical Slide Slot inside Center Tower */}
+            <rect x={cx1 - 11} y={94} width={22} height={62} fill="#ffffff" stroke="#2563eb" strokeDasharray="3,2" />
+            {/* Rolled Ring Sweeping Upward Freely Past Open Shoulders */}
+            <path
+              d={`M ${cx1 - 122} 74 A 126 126 0 0 0 ${cx1 + 122} 74`}
+              fill="none"
+              stroke="#dc2626"
+              strokeWidth={5}
+              strokeOpacity={0.8}
+            />
             {/* Two Lower Drive Rolls */}
             <circle cx={cx1 - halfSpanPx} cy={lowY} r={rollRpx} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
-            <circle cx={cx1 - halfSpanPx} cy={lowY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
             <circle cx={cx1 + halfSpanPx} cy={lowY} r={rollRpx} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
-            <circle cx={cx1 + halfSpanPx} cy={lowY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+
+            {/* Coupled Lower Drive Mechanism Overlay (Front-Mounted Chain + Sprockets OR Meshing 3-Gear Spur Train) */}
+            {driveType === 'chain-coupled' ? (
+              <g>
+                {/* Roller Chain Closed Loop */}
+                <path
+                  d={`M ${cx1 - halfSpanPx} ${lowY - sprRpx} L ${cx1 + halfSpanPx} ${lowY - sprRpx} A ${sprRpx} ${sprRpx} 0 0 1 ${cx1 + halfSpanPx} ${lowY + sprRpx} L ${cx1 - halfSpanPx} ${lowY + sprRpx} A ${sprRpx} ${sprRpx} 0 0 1 ${cx1 - halfSpanPx} ${lowY - sprRpx} Z`}
+                  fill="none"
+                  stroke="#b45309"
+                  strokeWidth={3.6}
+                  strokeDasharray="6,3"
+                />
+                {/* Twin 15T Drive Sprockets */}
+                <circle cx={cx1 - halfSpanPx} cy={lowY} r={sprRpx} fill="#f59e0b" fillOpacity={0.22} stroke="#d97706" strokeWidth={1.6} strokeDasharray="4,2" />
+                <circle cx={cx1 + halfSpanPx} cy={lowY} r={sprRpx} fill="#f59e0b" fillOpacity={0.22} stroke="#d97706" strokeWidth={1.6} strokeDasharray="4,2" />
+                {/* Slotted Tensioner Idler Sprocket */}
+                <circle cx={cx1} cy={lowY + sprRpx + 10} r={10} fill="#fef3c7" stroke="#b45309" strokeWidth={1.6} />
+                <circle cx={cx1} cy={lowY + sprRpx + 10} r={3.2} fill="#ffffff" stroke="#b45309" strokeWidth={1.2} />
+                <text x={cx1} y={261} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fontWeight={600} fill="#b45309">
+                  #40 ROLLER CHAIN · 2× 15T SPROCKETS + TENSION IDLER
+                </text>
+              </g>
+            ) : (
+              <g>
+                {/* 3 Meshing Mod-3 Spur Gears (18T Left <-> 16T Center Idler <-> 18T Right) */}
+                <circle cx={cx1 - halfSpanPx} cy={lowY} r={gearDriveRpx} fill="#f59e0b" fillOpacity={0.18} stroke="#d97706" strokeWidth={1.7} strokeDasharray="5,2.5" />
+                <circle cx={cx1 + halfSpanPx} cy={lowY} r={gearDriveRpx} fill="#f59e0b" fillOpacity={0.18} stroke="#d97706" strokeWidth={1.7} strokeDasharray="5,2.5" />
+                <circle cx={cx1} cy={lowY} r={gearIdlerRpx} fill="#fef3c7" fillOpacity={0.55} stroke="#b45309" strokeWidth={1.7} strokeDasharray="5,2.5" />
+                <circle cx={cx1} cy={lowY} r={6} fill="#ffffff" stroke="#b45309" strokeWidth={1.3} />
+                <text x={cx1} y={261} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fontWeight={600} fill="#b45309">
+                  MOD-3 SPUR GEAR TRAIN · 18T DRIVE ↔ 16T IDLER ↔ 18T DRIVE
+                </text>
+              </g>
+            )}
+
+            {/* Shaft Centers for Lower Rolls */}
+            <circle cx={cx1 - halfSpanPx} cy={lowY} r={rollRpx * 0.34} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+            <circle cx={cx1 + halfSpanPx} cy={lowY} r={rollRpx * 0.34} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+
             {/* Upper Pinch Roll + Acme Screw */}
-            <line x1={cx1} y1={52} x2={cx1} y2={topY} stroke="#1d4ed8" strokeWidth={6} />
-            <line x1={cx1 - 30} y1={52} x2={cx1 + 30} y2={52} stroke="#0f172a" strokeWidth={4} strokeLinecap="round" />
+            <line x1={cx1} y1={48} x2={cx1} y2={topY} stroke="#1d4ed8" strokeWidth={6} />
+            <line x1={cx1 - 28} y1={48} x2={cx1 + 28} y2={48} stroke="#0f172a" strokeWidth={4} strokeLinecap="round" />
             <circle cx={cx1} cy={topY} r={rollRpx} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
-            <circle cx={cx1} cy={topY} r={rollRpx * 0.36} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
-            <text x={24} y={280} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+            <circle cx={cx1} cy={topY} r={rollRpx * 0.34} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.4} />
+            <text x={24} y={282} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
               Lower Span: {rr.lowerRollSpan} {unit} · Roll OD: Ø{rr.rollOD} {unit}
             </text>
-            <text x={24} y={298} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+            <text x={24} y={300} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
               Min Achievable Ring OD: Ø{rr.minAchievableRingDia} {unit} ({rr.recommendedPasses} passes)
             </text>
-            <text x={24} y={316} fontSize={10} fontFamily="monospace" fill="#475569">
-              Cheek Plates: 2× {rr.cheekPlateThickness} {unit} Steel · Travel {rr.pinchTravelRequired} {unit}
+            <text x={24} y={318} fontSize={10} fontFamily="monospace" fill="#475569">
+              Open-Top Cheek Plates: 2× {rr.cheekPlateThickness} {unit} · Travel {rr.pinchTravelRequired} {unit}
             </text>
 
-            {/* Right Panel: Side Shaft & Chain Drive Layout */}
+            {/* Right Panel: Side Shaft, Front Drive Train & Flange Bearings */}
             <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
-              SIDE DRIVE SPROCKETS &amp; FLANGE BEARINGS
+              SIDE VIEW: {driveType === 'chain-coupled' ? 'CHAIN SPROCKETS' : 'SPUR GEARS'}, SHAFTS &amp; BEARINGS
             </text>
-            <rect x={450} y={84} width={16} height={162} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
-            <rect x={615} y={84} width={16} height={162} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
-            {/* Upper Pinch Roll & Shaft */}
-            <rect x={425} y={110} width={235} height={14} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
-            <rect x={498} y={96} width={86} height={42} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
-            {/* Lower Driven Roll & Shaft + Sprocket + Crank */}
-            <rect x={415} y={196} width={285} height={16} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
-            <rect x={498} y={180} width={86} height={48} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
-            {/* Coupled Sprocket / Gear */}
-            <rect x={645} y={176} width={14} height={56} fill="#f59e0b" fillOpacity={0.7} stroke="#b45309" strokeWidth={1.5} />
-            {/* Hand Crank Arm */}
-            <line x1={696} y1={204} x2={696} y2={124} stroke="#0f172a" strokeWidth={5} strokeLinecap="round" />
-            <line x1={696} y1={124} x2={724} y2={124} stroke="#2563eb" strokeWidth={5} strokeLinecap="round" />
-            <text x={404} y={280} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+            {/* Rear & Front Open-Top Cheek Plates + Narrow Center Bridge */}
+            <rect x={448} y={84} width={16} height={164} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={604} y={84} width={16} height={164} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={444} y={76} width={180} height={8} rx={1.5} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Base Plate */}
+            <rect x={428} y={248} width={212} height={10} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Upper Pinch Roll & Shaft (confined inside cheek bearings) */}
+            <rect x={432} y={116} width={204} height={14} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={492} y={102} width={84} height={42} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            {/* Lower Driven Roll & Extended Front Drive Shaft */}
+            <rect x={430} y={196} width={276} height={16} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={492} y={180} width={84} height={48} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Flange Bearings */}
+            <rect x={436} y={188} width={12} height={32} fill="#64748b" stroke="#0f172a" strokeWidth={1.2} />
+            <rect x={620} y={188} width={12} height={32} fill="#64748b" stroke="#0f172a" strokeWidth={1.2} />
+            {/* Front-Mounted Drive Sprocket + Chain OR Spur Gear + Idler */}
+            <rect x={644} y={170} width={14} height={68} fill="#f59e0b" fillOpacity={0.78} stroke="#b45309" strokeWidth={1.6} />
+            {driveType === 'chain-coupled' ? (
+              <>
+                <rect x={641} y={166} width={20} height={76} fill="none" stroke="#b45309" strokeWidth={2.2} strokeDasharray="4,2" />
+                <rect x={644} y={238} width={14} height={14} fill="#fef3c7" stroke="#b45309" strokeWidth={1.3} />
+                <text x={651} y={158} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fontWeight={600} fill="#b45309">
+                  #40 CHAIN
+                </text>
+              </>
+            ) : (
+              <>
+                <rect x={644} y={184} width={14} height={40} fill="none" stroke="#92400e" strokeWidth={1.2} strokeDasharray="3,2" />
+                <text x={651} y={160} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fontWeight={600} fill="#b45309">
+                  SPUR GEARS
+                </text>
+              </>
+            )}
+            {/* Hand Crank Arm (Outboard of Drive Train) */}
+            <line x1={698} y1={204} x2={698} y2={124} stroke="#0f172a" strokeWidth={5} strokeLinecap="round" />
+            <line x1={698} y1={124} x2={726} y2={124} stroke="#2563eb" strokeWidth={5} strokeLinecap="round" />
+            <text x={404} y={282} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
               Bearings: {rr.bearingSpec}
             </text>
-            <text x={404} y={298} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+            <text x={404} y={300} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
               Drive: {rr.sprocketSpec} · Crank {rr.crankTorqueNm} Nm
             </text>
-            <text x={404} y={316} fontSize={10} fontFamily="monospace" fill="#0f766e">
+            <text x={404} y={318} fontSize={10} fontFamily="monospace" fill="#0f766e">
               Pinch Load: {rr.pinchForceKN} kN · Shaft Ø{rr.shaftDia} {unit} (FOS {rr.shaftBendingSafety}×)
             </text>
           </svg>
@@ -1776,9 +1867,18 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               <button
                 key={tool.id}
                 type="button"
-                onClick={() =>
-                  onChange({ ...input, toolId: tool.id as ToolMakingToolId })
-                }
+                onClick={() => {
+                  const nextId = tool.id as ToolMakingToolId;
+                  if (isExtendedToolId(nextId)) {
+                    onChange({
+                      ...input,
+                      toolId: nextId,
+                      extParams: getDefaultExtendedParams(nextId, unit),
+                    });
+                  } else {
+                    onChange({ ...input, toolId: nextId });
+                  }
+                }}
                 className={`text-left p-3 rounded-md border transition-colors cursor-pointer ${
                   active
                     ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
@@ -1791,7 +1891,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                       active ? 'text-blue-700' : 'text-slate-500'
                     }`}
                   >
-                    Tool 0{index + 1} · {tool.category}
+                    Tool {String(index + 1).padStart(2, '0')} · {tool.category}
                   </span>
                 </div>
                 <div className="text-sm font-semibold text-slate-900">
@@ -1810,7 +1910,8 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar Controls */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
-          {/* Quick Presets */}
+          {/* Quick Presets (Legacy Tools) */}
+          {!isExtendedToolId(input.toolId) && (
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Shop Build Presets
@@ -1958,6 +2059,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               </button>
             </div>
           </div>
+          )}
 
           {/* Shared Frame Standard & Metallurgy (for cartridge-based dies) */}
           {(input.toolId === 'shrinker-stretcher-jaws' ||
@@ -3629,12 +3731,34 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               </div>
             </div>
           )}
+
+          {/* Extended Metalworking Machines & Shop Tools */}
+          {isExtendedToolId(input.toolId) && (
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Machine Parameters &amp; Presets
+                </h2>
+                <span className="text-[10px] font-mono uppercase text-blue-600">
+                  {unit === 'in' ? 'Imperial (in)' : 'Metric (mm)'}
+                </span>
+              </div>
+              <ExtendedToolParametersPanel
+                toolId={input.toolId}
+                input={input}
+                unit={unit}
+                onChange={onChange}
+              />
+            </div>
+          )}
         </aside>
 
         {/* Right Engineering Viewport & Manufacturing Schedule */}
         <section className="lg:col-span-8 xl:col-span-9 space-y-4">
           {/* 4-Tile Engineering KPI Strip */}
-          {input.toolId === 't-slot-clamps' && result.tslotSummary ? (
+          {result.extendedSummary ? (
+            <ExtendedToolKpiRow summary={result.extendedSummary} />
+          ) : input.toolId === 't-slot-clamps' && result.tslotSummary ? (
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
               <div className="bg-white border border-slate-200 rounded-lg p-3.5">
                 <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">
@@ -4150,21 +4274,25 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
             <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                 <Hammer className="w-4 h-4 text-blue-600" />
-                {input.toolId === 't-slot-clamps'
-                  ? 'T-Nut Undercut Fit, Anti-Lift & Surface Check'
-                  : input.toolId === 'broaching-guide'
-                    ? 'Pilot Bore, Hub Wall & Tooth Engagement'
-                    : input.toolId === 'sheet-metal-folder'
-                      ? 'Folder Truss Rigidity, Setback & Hinge Check'
-                      : input.toolId === 'ring-roller'
-                        ? 'Pyramid Geometry, Shaft Safety & Drive Coupling'
-                        : input.toolId === 'english-wheel'
-                          ? 'C-Frame Rigidity, Jackscrew & Anvil Spec'
-                          : input.toolId === 'tube-notcher'
-                            ? 'Spindle Alignment, Bearings & Hole-Saw RPM'
-                            : 'Fits, Clearances & Spring Check'}
+                {result.extendedSummary
+                  ? result.extendedSummary.specCardTitle
+                  : input.toolId === 't-slot-clamps'
+                    ? 'T-Nut Undercut Fit, Anti-Lift & Surface Check'
+                    : input.toolId === 'broaching-guide'
+                      ? 'Pilot Bore, Hub Wall & Tooth Engagement'
+                      : input.toolId === 'sheet-metal-folder'
+                        ? 'Folder Truss Rigidity, Setback & Hinge Check'
+                        : input.toolId === 'ring-roller'
+                          ? 'Pyramid Geometry, Shaft Safety & Drive Coupling'
+                          : input.toolId === 'english-wheel'
+                            ? 'C-Frame Rigidity, Jackscrew & Anvil Spec'
+                            : input.toolId === 'tube-notcher'
+                              ? 'Spindle Alignment, Bearings & Hole-Saw RPM'
+                              : 'Fits, Clearances & Spring Check'}
               </div>
-              {input.toolId === 't-slot-clamps' && result.tslotSummary ? (
+              {result.extendedSummary ? (
+                <ExtendedToolSpecsPanel summary={result.extendedSummary} />
+              ) : input.toolId === 't-slot-clamps' && result.tslotSummary ? (
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
                   <div>
                     <dt className="text-slate-500">T-Nut Neck / Wing</dt>

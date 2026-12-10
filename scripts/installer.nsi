@@ -35,7 +35,7 @@ Section "FormMet Desktop Application" SecMain
   File /r "..\release\win-unpacked\*.*"
 
   WriteRegStr HKCU "Software\FormMet" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_REG}" "DisplayName" "${APP_NAME} — Sheet Bending & Tube Joint Engineering"
+  WriteRegStr HKCU "${UNINSTALL_REG}" "DisplayName" "FormMetal - Metal Fabrication & Motorsport Suite"
   WriteRegStr HKCU "${UNINSTALL_REG}" "DisplayVersion" "${APP_VERSION}"
   WriteRegStr HKCU "${UNINSTALL_REG}" "Publisher" "${APP_PUBLISHER}"
   WriteRegStr HKCU "${UNINSTALL_REG}" "DisplayIcon" "$INSTDIR\${APP_EXE}"

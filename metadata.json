@@ -1,6 +1,6 @@
 {
-  "name": "FormMetal — Sheet Bending \u0026 Tube Joint Engineering",
-  "description": "Precision fabrication engineering workbench for sheet metal bend allowance, K-factor, stretch deduction, tube bending, and multi-profile 3D pipe joint notching.",
+  "name": "FormMetal - Metal Fabrication & Motorsport Suite",
+  "description": "Comprehensive precision metal fabrication, sheet bending, tube joint profiling, and motorsport race & rally car engineering suite.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

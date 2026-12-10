@@ -18,6 +18,11 @@ import {
   UnitSystem,
 } from '../types/engineering';
 import { formatMass } from './units';
+import { isExtendedToolId } from './toolMakingExtendedMath';
+import {
+  appendExtendedDXFEntities,
+  buildExtendedBlueprintSVGString,
+} from './toolMakingExtendedExporters';
 
 function triggerDownload(filename: string, content: string | Blob, mimeType: string) {
   const blob =
@@ -33,6 +38,9 @@ function triggerDownload(filename: string, content: string | Blob, mimeType: str
 }
 
 function getToolSlug(input: ToolMakingInput): string {
+  if (isExtendedToolId(input.toolId)) {
+    return input.toolId;
+  }
   if (input.toolId === 'sheet-metal-folder') {
     return `sheet-folder-${input.folderStyle ?? 'box-and-pan'}`;
   }
@@ -65,6 +73,10 @@ export function buildToolMakingBlueprintSVGString(
   unit: UnitSystem
 ): string {
   const toMm = unit === 'in' ? 25.4 : 1;
+
+  if (result.extendedSummary) {
+    return buildExtendedBlueprintSVGString(result, unit);
+  }
 
   if (input.toolId === 't-slot-clamps' && result.tslotSummary) {
     const ts = result.tslotSummary;
@@ -349,6 +361,19 @@ export function buildToolMakingBlueprintSVGString(
       )
       .join('\n');
 
+    const isChainDrive = (input.rollerDriveType ?? 'chain-coupled') === 'chain-coupled';
+    const driveSvg = isChainDrive
+      ? `  <path d="M 135 213 L 300 213 A 22 22 0 0 1 300 257 L 135 257 A 22 22 0 0 1 135 213 Z" fill="none" stroke="#b45309" stroke-width="3.4" stroke-dasharray="6,3"/>
+  <circle cx="135" cy="235" r="22" fill="#f59e0b" fill-opacity="0.22" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,2"/>
+  <circle cx="300" cy="235" r="22" fill="#f59e0b" fill-opacity="0.22" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,2"/>
+  <circle cx="217" cy="267" r="10" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="217" y="294" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="#b45309">#40 ROLLER CHAIN · 2x 15T SPROCKETS + TENSION IDLER</text>`
+      : `  <circle cx="135" cy="235" r="43.6" fill="#f59e0b" fill-opacity="0.18" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5,2.5"/>
+  <circle cx="300" cy="235" r="43.6" fill="#f59e0b" fill-opacity="0.18" stroke="#d97706" stroke-width="1.6" stroke-dasharray="5,2.5"/>
+  <circle cx="217.5" cy="235" r="38.8" fill="#fef3c7" fill-opacity="0.55" stroke="#b45309" stroke-width="1.6" stroke-dasharray="5,2.5"/>
+  <circle cx="217.5" cy="235" r="6" fill="#ffffff" stroke="#b45309" stroke-width="1.2"/>
+  <text x="217" y="294" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="#b45309">MOD-3 SPUR GEARS · 18T DRIVE - 16T IDLER - 18T DRIVE</text>`;
+
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
   <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
@@ -356,11 +381,14 @@ export function buildToolMakingBlueprintSVGString(
   <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
   <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — 3-ROLL RING ROLLER</text>
   <text x="30" y="55" font-family="monospace" font-size="11" fill="#475569">Span ${rr.lowerRollSpan} ${unit} | Roll OD Ø${rr.rollOD} ${unit} | Shaft Ø${rr.shaftDia} ${unit}</text>
-  <rect x="75" y="110" width="285" height="170" rx="10" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+  <path d="M 75 280 L 360 280 L 360 206 L 266 206 L 250 182 L 250 106 L 184 106 L 184 182 L 168 206 L 75 206 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+  <rect x="180" y="98" width="74" height="8" rx="1.5" fill="#94a3b8" stroke="#0f172a" stroke-width="1.3"/>
+  <path d="M 94 94 A 126 126 0 0 0 340 94" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-opacity="0.78"/>
   <circle cx="135" cy="235" r="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
   <circle cx="300" cy="235" r="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
-  <circle cx="217" cy="148" r="28" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
-  <line x1="217" y1="74" x2="217" y2="148" stroke="#1d4ed8" stroke-width="5"/>
+${driveSvg}
+  <circle cx="217" cy="164" r="28" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
+  <line x1="217" y1="68" x2="217" y2="164" stroke="#1d4ed8" stroke-width="5"/>
   <text x="30" y="340" font-family="monospace" font-size="11" fill="#1e293b">Min Achievable Ring OD: Ø${rr.minAchievableRingDia} ${unit} (${rr.recommendedPasses} incremental passes)</text>
   <text x="30" y="358" font-family="monospace" font-size="11" fill="#1d4ed8">Pinch Load: ${rr.pinchForceKN} kN | Shaft Safety: FOS ${rr.shaftBendingSafety}× | Crank: ${rr.crankTorqueNm} Nm</text>
   <text x="30" y="376" font-family="monospace" font-size="11" fill="#1e293b">Drive: ${rr.sprocketSpec}</text>
@@ -738,7 +766,17 @@ export function exportToolMakingDXF(
     addPoly(pts, layer);
   };
 
-  if (input.toolId === 't-slot-clamps' && result.tslotSummary) {
+  if (result.extendedSummary) {
+    appendExtendedDXFEntities(
+      doc,
+      result.extendedSummary,
+      unit,
+      outlineLayer,
+      boreLayer,
+      textLayer,
+      addPoly
+    );
+  } else if (input.toolId === 't-slot-clamps' && result.tslotSummary) {
     const ts = result.tslotSummary;
     const ha = ts.slotThroatA * 0.5;
     const hb = ts.slotUndercutWidthB * 0.5;
@@ -908,19 +946,28 @@ export function exportToolMakingDXF(
     const span = rr.lowerRollSpan;
     const plateW = span + (unit === 'in' ? 4.8 : 120);
     const plateH = unit === 'in' ? 8.2 : 210;
-    // Laser/Plasma Cheek Plate Outline
+    // Open-Top Stepped Laser/Plasma Cheek Plate Outline (low shoulders clear rolled rings; center tower holds pinch slide)
+    const shoulderH = plateH * 0.5;
+    const towerHalfW = Math.max(rr.shaftDia * 1.45, rr.rollOD * 0.42);
+    const flareHalfW = Math.min(span * 0.36, towerHalfW + rr.rollOD * 0.28);
     addPoly(
       [
         [-plateW * 0.5, 0],
         [plateW * 0.5, 0],
-        [plateW * 0.5, plateH],
-        [-plateW * 0.5, plateH],
+        [plateW * 0.5, shoulderH],
+        [flareHalfW, shoulderH],
+        [towerHalfW, shoulderH + plateH * 0.14],
+        [towerHalfW, plateH],
+        [-towerHalfW, plateH],
+        [-towerHalfW, shoulderH + plateH * 0.14],
+        [-flareHalfW, shoulderH],
+        [-plateW * 0.5, shoulderH],
       ],
       outlineLayer
     );
     // Lower shaft bores at +/- span/2
     const shaftR = rr.shaftDia * 0.5;
-    const lowY = plateH * 0.3;
+    const lowY = plateH * 0.28;
     for (const sx of [-span * 0.5, span * 0.5]) {
       const pts: Array<[number, number]> = [];
       for (let i = 0; i < 48; i++) {
@@ -929,12 +976,12 @@ export function exportToolMakingDXF(
       }
       addPoly(pts, boreLayer);
     }
-    // Vertical pinch guide slot in center
-    const slotHalfW = shaftR * 1.15;
+    // Vertical pinch guide slot in center tower
+    const slotHalfW = shaftR * 1.12;
     addPoly(
       [
-        [-slotHalfW, plateH * 0.52],
-        [slotHalfW, plateH * 0.52],
+        [-slotHalfW, shoulderH + plateH * 0.04],
+        [slotHalfW, shoulderH + plateH * 0.04],
         [slotHalfW, plateH * 0.9],
         [-slotHalfW, plateH * 0.9],
       ],
@@ -942,7 +989,7 @@ export function exportToolMakingDXF(
     );
 
     const label = new TextEntity(
-      `FormMet 3-ROLL CHEEK PLATE (Span ${span} ${unit} | Shaft Dia ${rr.shaftDia} ${unit})`
+      `FormMet OPEN-TOP 3-ROLL CHEEK PLATE (Span ${span} ${unit} | Shaft Dia ${rr.shaftDia} ${unit})`
     );
     label.insertPoint = new XYZ(-plateW * 0.5, -plateH * 0.12, 0);
     label.height = Math.max(unit === 'in' ? 0.15 : 4.0, plateW * 0.03);
@@ -1163,8 +1210,17 @@ export function exportToolMakingCSV(
   const rr = result.ringRollerSummary;
   const ew = result.englishWheelSummary;
   const tn = result.tubeNotcherSummary;
+  const ext = result.extendedSummary;
   const headerMeta =
-    input.toolId === 'sheet-metal-folder' && sf
+    ext
+      ? [
+          `# FormMet ${ext.title} Fabrication Schedule (${unit})`,
+          `# Subtitle,${ext.subtitle}`,
+          `# Summary,${ext.exportSummary}`,
+          ...ext.specs.map((s) => `# ${s.label},${s.value}`),
+          `# Shop Note,${ext.shopNote}`,
+        ]
+      : input.toolId === 'sheet-metal-folder' && sf
       ? [
           `# FormMet Sheet Metal Folder Fabrication Schedule (${unit})`,
           `# Style,${sf.folderStyle}`,
@@ -1315,8 +1371,11 @@ export function exportToolMakingSheetHTML(
   const rr = result.ringRollerSummary;
   const ew = result.englishWheelSummary;
   const tn = result.tubeNotcherSummary;
+  const ext = result.extendedSummary;
   const subtitle =
-    input.toolId === 'sheet-metal-folder' && sf
+    ext
+      ? `Tool: ${ext.title} · ${ext.exportSummary} · ${ext.subtitle}`
+      : input.toolId === 'sheet-metal-folder' && sf
       ? `Tool: ${getToolSlug(input).toUpperCase()} · Span ${sf.bendWidth}×${sf.maxSheetThickness} ${unit} · ${sf.braceSpec} · Leaf Bow ${sf.leafCenterDeflection} ${unit} · Clamp Bow ${sf.clampCenterDeflection} ${unit}`
       : input.toolId === 'ring-roller' && rr
         ? `Tool: ${getToolSlug(input).toUpperCase()} · Min Ring Ø${rr.minAchievableRingDia} ${unit} · Pinch ${rr.pinchForceKN} kN · Shaft FOS ${rr.shaftBendingSafety}×`

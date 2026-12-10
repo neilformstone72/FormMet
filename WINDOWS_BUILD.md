@@ -11,7 +11,7 @@ FormMet can be packaged as a standalone, **100% offline** Electron desktop appli
 ## Build on Windows (One-Click or Terminal)
 
 ### Option A: Double-Click Builder
-1. Download **Windows Project Kit (.zip)** from FormMet (`Export Cut Sheet` -> `Windows Project Kit (.zip)`).
+1. Download **Windows Project Kit (.zip)** from FormMet (`About FormMet` -> `Windows Project Kit (.zip)`).
 2. Extract the entire ZIP folder to a local drive (e.g., `C:\FormMet\`).
 3. Double-click **`build-windows-installer.bat`**.
    - Checks Node.js (can auto-install Node LTS via `winget` if missing), installs dependencies & Electron, compiles the offline app + multi-resolution Windows `.ico`, and opens `release\` with your finished `.exe` files.

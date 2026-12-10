@@ -415,6 +415,66 @@ export function exportTubeCSV(result: TubeBendResult, unit: UnitSystem) {
     return;
   }
 
+  if (result.fabMethod === 'pie-cut' && result.pieCutPlan) {
+    const plan = result.pieCutPlan;
+    const lines: string[] = [
+      `# FormMet Pie-Cut (Mitered Slice) Fabrication Schedule (${unit})`,
+      `# Style: ${plan.cutStyle} | Pie Slices: ${plan.totalPiePieces} | Saw Cuts: ${plan.totalSawCuts} | Weld Joints: ${plan.totalWeldJoints} | Raw Tube: ${plan.totalRawTubeLength.toFixed(3)} ${unit}`,
+      '',
+      `Section,Bend,Bend_Angle_Deg,Segments_N,Physical_Pieces,Angle_Per_Seg_Deg,Saw_Miter_Angle_Deg,Saw_Flip_Deg,Plane_Rotation_Deg,Twist_Per_Joint_Deg,CLR_${unit},Long_L_out_${unit},Centerline_L_cl_${unit},Short_L_in_${unit},Stock_With_Kerf_${unit}`,
+    ];
+    for (const bp of plan.bends) {
+      lines.push(
+        [
+          'PIE_BEND',
+          `B${bp.bendIndex + 1}`,
+          bp.bendAngleDeg.toFixed(2),
+          bp.segmentCount,
+          bp.pieceCount,
+          bp.anglePerSegmentDeg.toFixed(2),
+          bp.sawMiterAngleDeg.toFixed(2),
+          bp.cutFlipRotationDeg.toFixed(0),
+          bp.planeRotationDeg.toFixed(1),
+          bp.segmentTwistDeg.toFixed(1),
+          bp.clr.toFixed(3),
+          bp.outerLength.toFixed(3),
+          bp.centerlineLength.toFixed(3),
+          bp.innerLength.toFixed(3),
+          bp.stockConsumedLength.toFixed(3),
+        ].join(',')
+      );
+    }
+    lines.push('');
+    lines.push(
+      `Section,Seq,Piece_ID,Kind,Start_Miter_Deg,End_Miter_Deg,Long_L_out_${unit},Centerline_L_cl_${unit},Short_L_in_${unit},Joint_Rotation_Deg,Cumulative_Clocking_Deg,Tape_Offset_${unit},Note`
+    );
+    for (const piece of plan.assemblyPieces) {
+      lines.push(
+        [
+          'ASSEMBLY_PIECE',
+          piece.seqNo,
+          piece.pieceId,
+          piece.kind,
+          piece.startCutAngleDeg.toFixed(2),
+          piece.endCutAngleDeg.toFixed(2),
+          piece.outerLength.toFixed(3),
+          piece.centerlineLength.toFixed(3),
+          piece.innerLength.toFixed(3),
+          piece.assemblyRotationDeg.toFixed(1),
+          piece.cumulativeClockingDeg.toFixed(1),
+          piece.circumferentialOffset.toFixed(3),
+          `"${piece.note.replace(/"/g, '""')}"`,
+        ].join(',')
+      );
+    }
+    triggerDownload(
+      'tube-pie-cut-schedule.csv',
+      lines.join('\n'),
+      'text/csv;charset=utf-8'
+    );
+    return;
+  }
+
   const header = `Bend_Index,Bend_Angle_Deg,Overbend_Target_Deg,Plane_Rotation_Deg,CLR_${unit},Arc_Length_${unit},Tangent_${unit},Gain_${unit},SOB_Mark_${unit},EOB_Mark_${unit},Die_Index_Mark_${unit}`;
   const rows = result.bends.map((b) =>
     [

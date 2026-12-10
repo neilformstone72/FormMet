@@ -15,7 +15,8 @@ export type WorkspaceTab =
   | 'welding'
   | 'drilling'
   | 'wiring'
-  | 'suspension';
+  | 'suspension'
+  | 'engineering-ref';
 
 export interface MaterialSpec {
   id: string;
@@ -129,7 +130,22 @@ export interface SheetBendResult {
 
 export type TubeSectionShape = 'round' | 'square' | 'rectangular';
 
-export type TubeFabMethod = 'rotary-draw' | 'preformed-weld';
+export type TubeFabMethod = 'rotary-draw' | 'preformed-weld' | 'pie-cut';
+
+export type PieCutSizingMode = 'by-segments' | 'by-angle';
+
+export type PieCutStyle = 'symmetrical' | 'lobster-back';
+
+export interface PieCutConfig {
+  sizingMode: PieCutSizingMode;
+  segmentsPerBend: number; // Number of mitered pie slices per bend when sizingMode === 'by-segments'
+  targetAnglePerSegmentDeg: number; // Target included angle per slice (e.g. 9°, 15°, 18°) when sizingMode === 'by-angle'
+  cutStyle: PieCutStyle; // 'symmetrical' = identical double-miter wedges; 'lobster-back' = square outer end half-slices
+  pieClr: number; // Target centerline radius for pie-cut bend in current unit
+  segmentTwistDeg: number; // Optional clocking rotation per pie joint (0° = planar bend)
+  sawKerf: number; // Saw blade kerf per cut
+  weldGap: number; // Butt-weld root gap per seam (0 for autogenous TIG)
+}
 
 export type PreformedStockPresetId =
   | 'elbow-90-lr'
@@ -157,6 +173,7 @@ export interface TubeBendSegment {
   bendAngle: number; // degrees
   rotationDeg: number; // plane rotation relative to previous bend
   clrOverride?: number;
+  pieSegmentsOverride?: number; // optional per-bend pie segment count override
 }
 
 export interface TubeToolingProfile {
@@ -215,6 +232,7 @@ export interface TubeBendInput {
   trailingStraight: number;
   fabMethod?: TubeFabMethod;
   preformed?: PreformedBendConfig;
+  pieCut?: PieCutConfig;
   toolingProfileId?: string;
   minClampStraight?: number; // Minimum clamp grip in current unit
   dieStartOffset?: number; // Die index pin offset from SOB in current unit
@@ -251,6 +269,7 @@ export interface TubeSweepStation {
   secV: TubeVec3;
   isBend: boolean;
   bendIndex?: number;
+  piePieceIndex?: number;
   arcDist: number;
 }
 
@@ -312,6 +331,67 @@ export interface PreformedWeldPlan {
   weldSeamStations: TubeSweepStation[];
 }
 
+export interface PieCutBendPlan {
+  bendIndex: number;
+  bendAngleDeg: number;
+  planeRotationDeg: number;
+  clr: number;
+  segmentCount: number; // Equivalent full pie segments N (angle = bendAngleDeg / N)
+  pieceCount: number; // Physical pieces cut (N for symmetrical, N+1 for lobster-back)
+  anglePerSegmentDeg: number; // Included angle per pie slice (alpha)
+  sawMiterAngleDeg: number; // Bandsaw / chop saw miter angle from 90° square (alpha / 2)
+  cutFlipRotationDeg: number; // 180° flip between alternating saw cuts
+  segmentTwistDeg: number; // Assembly clocking rotation per pie joint
+  cumulativeTwistDeg: number; // Total clocking twist across this bend
+  seamOffsetPerTwist: number; // Circumferential tape offset for segmentTwistDeg
+  centerlineLength: number; // Centerline length of one full pie slice
+  outerLength: number; // Extrados (long side) length of one full pie slice
+  innerLength: number; // Intrados (short side) length of one full pie slice
+  halfEndCenterlineLength: number; // Lobster-back end half-slice CL length
+  halfEndOuterLength: number; // Lobster-back end half-slice long side
+  halfEndInnerLength: number; // Lobster-back end half-slice short side
+  stockConsumedLength: number; // Straight tube consumed for this bend (incl. saw kerf)
+  sawCuts: number;
+  internalWeldJoints: number;
+  ellipseStepPct: number; // (1/cos(phi) - 1)*100 for symmetrical straight-to-pie transition
+  chordDeviation: number; // Max polygonal radius deviation from smooth CLR
+}
+
+export interface PieCutAssemblyPiece {
+  seqNo: number;
+  pieceId: string;
+  kind: 'straight' | 'pie-full' | 'pie-half-start' | 'pie-half-end';
+  bendIndex?: number;
+  segmentInBend?: number;
+  startCutAngleDeg: number;
+  endCutAngleDeg: number;
+  outerLength: number;
+  centerlineLength: number;
+  innerLength: number;
+  assemblyRotationDeg: number; // Rotation applied at entry weld seam relative to previous piece
+  cumulativeClockingDeg: number; // Cumulative roll clocking from tube zero datum
+  circumferentialOffset: number; // Circumferential tape mark offset for assemblyRotationDeg
+  note: string;
+}
+
+export interface PieCutPlan {
+  cutStyle: PieCutStyle;
+  sizingMode: PieCutSizingMode;
+  pieClr: number;
+  sawKerf: number;
+  weldGap: number;
+  totalPiePieces: number;
+  totalSawCuts: number;
+  totalWeldJoints: number;
+  totalWeldLength: number;
+  totalPieStockLength: number;
+  totalStraightSpoolLength: number;
+  totalRawTubeLength: number;
+  bends: PieCutBendPlan[];
+  assemblyPieces: PieCutAssemblyPiece[];
+  weldSeamStations: TubeSweepStation[];
+}
+
 export interface TubeBendResult {
   fabMethod: TubeFabMethod;
   totalCutLength: number;
@@ -332,6 +412,7 @@ export interface TubeBendResult {
   centerline3D: Array<{ x: number; y: number; z: number }>;
   sweepStations: TubeSweepStation[];
   preformedPlan?: PreformedWeldPlan;
+  pieCutPlan?: PieCutPlan;
   fixedStockResult?: FixedStockFitResult;
   warnings: string[];
 }
@@ -1321,6 +1402,20 @@ export interface MotorsportTorquePreset {
   linkedQuery?: Partial<FastenerTorqueInput>;
 }
 
+export type ExtendedToolMakingId =
+  | 'belt-grinder-2x72'
+  | 'press-brake-kit'
+  | 'bead-roller-frame'
+  | 'dimple-die-set'
+  | 'slip-roll'
+  | 'planishing-hammer'
+  | 'rotary-draw-bender'
+  | 'h-frame-press'
+  | 'weld-positioner'
+  | 'bench-lever-shear'
+  | 'fixture-welding-table'
+  | 'lathe-ball-turner';
+
 export type ToolMakingToolId =
   | 'shrinker-stretcher-jaws'
   | 'joggling-dies'
@@ -1330,7 +1425,8 @@ export type ToolMakingToolId =
   | 'sheet-metal-folder'
   | 'ring-roller'
   | 'english-wheel'
-  | 'tube-notcher';
+  | 'tube-notcher'
+  | ExtendedToolMakingId;
 
 export type JawToolAction = 'shrink' | 'stretch' | 'paired-set';
 
@@ -1510,6 +1606,8 @@ export interface ToolMakingInput {
   notcherWallOffset?: number;
   notcherBearingType?: TubeNotcherBearingType;
   notcherClampStyle?: TubeNotcherClampStyle;
+  // Extended Metalworking Machines & Tooling parameter store (active unit for length/mass params)
+  extParams?: Record<string, number | string>;
 }
 
 export interface HeatTreatSpec {
@@ -1687,6 +1785,42 @@ export interface TubeNotcherEngineeringSummary {
   vClampCapacityLabel: string;
 }
 
+export interface ExtendedToolKpiCard {
+  label: string;
+  value: string;
+  subtext: string;
+  accent?: 'blue' | 'slate' | 'emerald' | 'amber';
+}
+
+export interface ExtendedToolSpecRow {
+  label: string;
+  value: string;
+  highlight?: 'blue' | 'emerald' | 'amber' | 'slate';
+}
+
+export interface ExtendedMachineSummary {
+  toolId: ExtendedToolMakingId;
+  title: string;
+  shortTitle: string;
+  subtitle: string;
+  viewportTitle: string;
+  viewportSubMeta: string;
+  exportSummary: string;
+  slug: string;
+  diagramTitle: string;
+  diagramSubtitle: string;
+  specCardTitle: string;
+  shopNote: string;
+  kpis: [
+    ExtendedToolKpiCard,
+    ExtendedToolKpiCard,
+    ExtendedToolKpiCard,
+    ExtendedToolKpiCard
+  ];
+  specs: ExtendedToolSpecRow[];
+  metrics: Record<string, number | string>;
+}
+
 export interface ToolMakingResult {
   toolId: ToolMakingToolId;
   cartridgeCount: number; // 1 for single die/jaw set, 2 for paired-set
@@ -1731,6 +1865,7 @@ export interface ToolMakingResult {
   ringRollerSummary?: RingRollerEngineeringSummary;
   englishWheelSummary?: EnglishWheelEngineeringSummary;
   tubeNotcherSummary?: TubeNotcherEngineeringSummary;
+  extendedSummary?: ExtendedMachineSummary;
   totalFinishedMassKg: number;
   totalRawStockMassKg: number;
   heatTreatJaw: HeatTreatSpec;

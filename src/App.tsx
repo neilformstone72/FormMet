@@ -19,6 +19,7 @@ import { DrillingWorkspace } from './components/DrillingWorkspace';
 import { WiringWorkspace } from './components/WiringWorkspace';
 import { SuspensionWorkspace } from './components/SuspensionWorkspace';
 import { BracketDesignWorkspace } from './components/BracketDesignWorkspace';
+import { EngineeringReferencesWorkspace } from './components/EngineeringReferencesWorkspace';
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
@@ -195,6 +196,16 @@ function createDefaultTubeInput(unit: UnitSystem): TubeBendInput {
       stockLegLength: 0,
       sawKerf: r(1.6),
       weldGap: r(1.0),
+    },
+    pieCut: {
+      sizingMode: 'by-segments',
+      segmentsPerBend: 6,
+      targetAnglePerSegmentDeg: 15,
+      cutStyle: 'symmetrical',
+      pieClr: r(44.45 * 1.5),
+      segmentTwistDeg: 0,
+      sawKerf: r(1.6),
+      weldGap: 0,
     },
     minClampStraight: 0,
     dieStartOffset: 0,
@@ -629,6 +640,7 @@ export default function App() {
               panelFormingInput,
               bracketInput,
               toolMakingInput,
+              torqueInput,
               weldingInput,
               drillInput,
               wireInput,
@@ -767,6 +779,14 @@ export default function App() {
             stockLegLength: conv(prev.preformed.stockLegLength),
             sawKerf: conv(prev.preformed.sawKerf),
             weldGap: conv(prev.preformed.weldGap),
+          }
+        : undefined,
+      pieCut: prev.pieCut
+        ? {
+            ...prev.pieCut,
+            pieClr: conv(prev.pieCut.pieClr),
+            sawKerf: conv(prev.pieCut.sawKerf),
+            weldGap: conv(prev.pieCut.weldGap),
           }
         : undefined,
       minClampStraight:
@@ -930,6 +950,7 @@ export default function App() {
       panelFormingInput,
       bracketInput,
       toolMakingInput,
+      torqueInput,
       weldingInput,
       drillInput,
       wireInput,
@@ -951,6 +972,7 @@ export default function App() {
       panelFormingInput,
       bracketInput,
       toolMakingInput,
+      torqueInput,
       weldingInput,
       drillInput,
       wireInput,
@@ -1033,6 +1055,7 @@ export default function App() {
       panelFormingInput: JSON.parse(JSON.stringify(panelFormingInput)),
       bracketInput: JSON.parse(JSON.stringify(bracketInput)),
       toolMakingInput: JSON.parse(JSON.stringify(toolMakingInput)),
+      torqueInput: JSON.parse(JSON.stringify(torqueInput)),
       weldingInput: JSON.parse(JSON.stringify(weldingInput)),
       drillInput: JSON.parse(JSON.stringify(drillInput)),
       wireInput: JSON.parse(JSON.stringify(wireInput)),
@@ -1086,6 +1109,7 @@ export default function App() {
       panelFormingInput: nextPanelForming,
       bracketInput: nextBracket,
       toolMakingInput: nextToolMaking,
+      torqueInput: createDefaultTorqueInput(targetUnit === 'in' ? 'imperial' : 'metric'),
       weldingInput: nextWelding,
       drillInput: nextDrill,
       wireInput: nextWire,
@@ -1109,6 +1133,7 @@ export default function App() {
               panelFormingInput,
               bracketInput,
               toolMakingInput,
+              torqueInput,
               weldingInput,
               drillInput,
               wireInput,
@@ -1191,6 +1216,9 @@ export default function App() {
     setToolMakingInput(
       target.toolMakingInput ?? createDefaultToolMakingInput(target.unit)
     );
+    setTorqueInput(
+      target.torqueInput ?? createDefaultTorqueInput(target.unit === 'in' ? 'imperial' : 'metric')
+    );
     setWeldingInput(target.weldingInput ?? createDefaultWeldingInput());
     setDrillInput(target.drillInput ?? createDefaultDrillInput());
     setWireInput(target.wireInput ?? createDefaultWireInput());
@@ -1236,6 +1264,12 @@ export default function App() {
       toolMakingInput: JSON.parse(
         JSON.stringify(
           source.toolMakingInput ?? createDefaultToolMakingInput(source.unit)
+        )
+      ),
+      torqueInput: JSON.parse(
+        JSON.stringify(
+          source.torqueInput ??
+            createDefaultTorqueInput(source.unit === 'in' ? 'imperial' : 'metric')
         )
       ),
       weldingInput: JSON.parse(
@@ -1312,6 +1346,10 @@ export default function App() {
       setToolMakingInput(
         fallback.toolMakingInput ?? createDefaultToolMakingInput(fallback.unit)
       );
+      setTorqueInput(
+        fallback.torqueInput ??
+          createDefaultTorqueInput(fallback.unit === 'in' ? 'imperial' : 'metric')
+      );
       setWeldingInput(fallback.weldingInput ?? createDefaultWeldingInput());
       setDrillInput(fallback.drillInput ?? createDefaultDrillInput());
       setWireInput(fallback.wireInput ?? createDefaultWireInput());
@@ -1335,6 +1373,9 @@ export default function App() {
       imported.bracketInput ?? createDefaultBracketInput(imported.unit);
     const normalizedToolMaking =
       imported.toolMakingInput ?? createDefaultToolMakingInput(imported.unit);
+    const normalizedTorque =
+      imported.torqueInput ??
+      createDefaultTorqueInput(imported.unit === 'in' ? 'imperial' : 'metric');
     const normalizedWelding = imported.weldingInput ?? createDefaultWeldingInput();
     const normalizedDrill = imported.drillInput ?? createDefaultDrillInput();
     const normalizedWire = imported.wireInput ?? createDefaultWireInput();
@@ -1347,6 +1388,7 @@ export default function App() {
       panelFormingInput: normalizedPanelForming,
       bracketInput: normalizedBracket,
       toolMakingInput: normalizedToolMaking,
+      torqueInput: normalizedTorque,
       weldingInput: normalizedWelding,
       drillInput: normalizedDrill,
       wireInput: normalizedWire,
@@ -1655,12 +1697,18 @@ export default function App() {
             onReset={() => setSuspensionInput(createDefaultSuspensionInput())}
           />
         )}
+        {activeTab === 'engineering-ref' && (
+          <EngineeringReferencesWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+          />
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-xs text-slate-500 no-print">
         <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span>FormMet Fabrication Engineering Suite</span>
+            <span>FormMetal - Metal Fabrication &amp; Motorsport Suite</span>
             <button
               type="button"
               onClick={() => setAboutOpen(true)}

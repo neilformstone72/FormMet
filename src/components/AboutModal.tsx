@@ -1,13 +1,31 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookCheck,
   Compass,
+  Download,
+  FileArchive,
   HardDrive,
   Info,
+  Loader2,
+  MonitorDown,
   Wrench,
   X,
 } from 'lucide-react';
+
+interface WindowsArtifact {
+  filename: string;
+  label: string;
+  description: string;
+  sizeBytes: number | null;
+  ready: boolean;
+}
+
+interface BuildState {
+  status: 'idle' | 'building' | 'error';
+  step: string;
+  error: string | null;
+}
 
 interface AboutModalProps {
   isOpen: boolean;
@@ -15,6 +33,50 @@ interface AboutModalProps {
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
+  const [windowsBuilds, setWindowsBuilds] = useState<WindowsArtifact[]>([
+    {
+      filename: 'FormMet-Portable-1.0.0-x64.exe',
+      label: 'Standalone Portable (.exe)',
+      description: 'Single-file offline Windows executable — no installation needed',
+      sizeBytes: null,
+      ready: false,
+    },
+  ]);
+  const [buildState, setBuildState] = useState<BuildState>({
+    status: 'idle',
+    step: '',
+    error: null,
+  });
+  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number>(0);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [zipDownloading, setZipDownloading] = useState(false);
+
+  const isElectronDesktop = Boolean(
+    typeof window !== 'undefined' &&
+      (window as Window & { formmetDesktop?: { isDesktop?: boolean } }).formmetDesktop?.isDesktop
+  );
+
+  const refreshBuilds = useCallback(async () => {
+    try {
+      const res = await fetch('/api/windows-builds', { credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        artifacts?: WindowsArtifact[];
+        buildState?: BuildState;
+      };
+      if (Array.isArray(data.artifacts) && data.artifacts.length > 0) {
+        setWindowsBuilds(data.artifacts);
+      }
+      if (data.buildState) {
+        setBuildState(data.buildState);
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -23,6 +85,132 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen || isElectronDesktop) return;
+    void refreshBuilds();
+  }, [isOpen, isElectronDesktop, refreshBuilds]);
+
+  const formatMB = (bytes: number | null) =>
+    bytes ? `${(bytes / (1024 * 1024)).toFixed(0)} MB` : 'Build & Save';
+
+  const triggerBlobSave = (blob: Blob, filename: string) => {
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+  };
+
+  const downloadReadyArtifact = async (item: WindowsArtifact) => {
+    if (!item.ready || !item.sizeBytes) return;
+    setDownloadingFile(item.filename);
+    setDownloadProgress(0);
+    setDownloadError(null);
+
+    const CHUNK_SIZE = 8 * 1024 * 1024;
+    const chunks: ArrayBuffer[] = [];
+    let offset = 0;
+
+    try {
+      while (offset < item.sizeBytes) {
+        const length = Math.min(CHUNK_SIZE, item.sizeBytes - offset);
+        const url = `/api/download-windows/${encodeURIComponent(item.filename)}?offset=${offset}&length=${length}`;
+        const res = await fetch(url, { credentials: 'same-origin' });
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok || !contentType.includes('application/octet-stream')) {
+          throw new Error(`Unexpected server response (${res.status})`);
+        }
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength !== length) {
+          throw new Error(`Incomplete chunk (${buf.byteLength} of ${length} bytes)`);
+        }
+        chunks.push(buf);
+        offset += buf.byteLength;
+        setDownloadProgress(Math.round((offset / item.sizeBytes) * 100));
+      }
+
+      const blob = new Blob(chunks, { type: 'application/octet-stream' });
+      if (blob.size !== item.sizeBytes) {
+        throw new Error(`Size mismatch (${blob.size} of ${item.sizeBytes} bytes)`);
+      }
+
+      triggerBlobSave(blob, item.filename);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Download failed. Please try again.'
+      );
+      void refreshBuilds();
+    } finally {
+      setDownloadingFile(null);
+    }
+  };
+
+  const handleWindowsAction = async (item: WindowsArtifact) => {
+    if (downloadingFile || buildState.status === 'building') return;
+    setDownloadError(null);
+
+    if (item.ready && item.sizeBytes) {
+      await downloadReadyArtifact(item);
+      return;
+    }
+
+    try {
+      setBuildState({ status: 'building', step: 'Starting Windows build…', error: null });
+      const startRes = await fetch('/api/windows-builds/build', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (!startRes.ok) {
+        throw new Error(`Failed to start build (${startRes.status})`);
+      }
+
+      for (let i = 0; i < 120; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const snapshot = await refreshBuilds();
+        const updated = snapshot?.artifacts?.find((a) => a.filename === item.filename);
+        if (updated?.ready && updated.sizeBytes) {
+          await downloadReadyArtifact(updated);
+          return;
+        }
+        if (snapshot?.buildState?.status === 'error') {
+          throw new Error(snapshot.buildState.error || 'Windows build failed');
+        }
+        if (snapshot?.buildState?.status === 'idle' && !updated?.ready) {
+          throw new Error('Build completed without producing executable');
+        }
+      }
+      throw new Error('Build timed out. Please try downloading the Project ZIP below.');
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Build failed. Try the Project ZIP option below.'
+      );
+    }
+  };
+
+  const handleDownloadProjectZip = async () => {
+    if (zipDownloading) return;
+    setZipDownloading(true);
+    setDownloadError(null);
+    try {
+      const res = await fetch('/api/download-project-zip', { credentials: 'same-origin' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/zip')) {
+        throw new Error(`Failed to create project zip (${res.status})`);
+      }
+      const blob = await res.blob();
+      triggerBlobSave(blob, 'FormMet-Windows-Project.zip');
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Failed to download project archive.'
+      );
+    } finally {
+      setZipDownloading(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -43,7 +231,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
           <div className="flex items-center gap-2">
             <Info className="w-4 h-4 text-blue-600 shrink-0" />
             <h2 id="about-modal-title" className="text-base font-semibold text-slate-900">
-              About FormMet &amp; Engineering Disclaimer
+              About FormMetal &amp; Engineering Disclaimer
             </h2>
           </div>
           <button
@@ -62,14 +250,14 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
           <div className="bg-slate-50 border border-slate-200 rounded-md p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-sm font-bold text-slate-900">
-                FormMet Fabrication &amp; Chassis Engineering Suite
+                FormMetal - Metal Fabrication &amp; Motorsport Suite
               </div>
               <span className="text-[11px] font-mono tabular-nums text-slate-600">
                 v1.0 · Metric (mm / kg) &amp; Imperial (in / lb)
               </span>
             </div>
             <p className="text-slate-600">
-              FormMet is an integrated workshop calculation, 2D/3D CAD export, and chassis
+              FormMetal is an integrated workshop calculation, 2D/3D CAD export, and chassis
               fabrication suite designed for sheet-metal fabricators, rollcage builders,
               race/rally mechanics, and motorsport engineers.
             </p>
@@ -127,6 +315,81 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          {/* Standalone Windows Desktop Downloads */}
+          {!isElectronDesktop && (
+            <div className="border border-blue-200 bg-blue-50/40 rounded-md p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <MonitorDown className="w-4 h-4 text-blue-600" />
+                  Windows Desktop App (Offline)
+                </span>
+                <span className="text-xs font-mono text-slate-500">x64</span>
+              </div>
+              <div className="space-y-2">
+                {windowsBuilds
+                  .filter((item) => item.ready)
+                  .map((item) => {
+                    const isThisDownloading = downloadingFile === item.filename;
+                    const isBuildingThis =
+                      buildState.status === 'building' && !item.ready;
+                    return (
+                      <button
+                        key={item.filename}
+                        type="button"
+                        disabled={downloadingFile !== null || buildState.status === 'building'}
+                        onClick={() => handleWindowsAction(item)}
+                        className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-blue-50 disabled:opacity-70 border border-slate-200 hover:border-blue-300 rounded-md transition-colors cursor-pointer disabled:cursor-wait"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900 truncate">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {isThisDownloading
+                              ? `Downloading ${item.filename}… ${downloadProgress}%`
+                              : item.description}
+                          </div>
+                        </div>
+                        <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0 tabular-nums">
+                          {isBuildingThis ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Download className="w-3.5 h-3.5" />
+                          )}
+                          {isThisDownloading
+                            ? `${downloadProgress}%`
+                            : formatMB(item.sizeBytes)}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                <button
+                  type="button"
+                  disabled={zipDownloading}
+                  onClick={handleDownloadProjectZip}
+                  className="w-full text-left flex items-center justify-between gap-3 px-3 py-2.5 bg-white hover:bg-blue-50 disabled:opacity-70 border border-slate-200 hover:border-blue-300 rounded-md transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 truncate">
+                      Windows Project Kit (.zip)
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Extract ZIP to a local folder &amp; double-click build-windows-installer.bat
+                    </div>
+                  </div>
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0">
+                    <FileArchive className="w-3.5 h-3.5" />
+                    {zipDownloading ? 'Zipping…' : 'ZIP'}
+                  </span>
+                </button>
+              </div>
+              {downloadError && (
+                <p className="text-xs text-red-600 font-medium">{downloadError}</p>
+              )}
+            </div>
+          )}
+
           {/* Engineering & Safety Disclaimer */}
           <div className="bg-amber-50 border border-amber-300 rounded-md p-4 space-y-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-950">
@@ -169,7 +432,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
         {/* Footer */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-slate-200 bg-slate-50 shrink-0">
           <span className="text-[11px] font-mono text-slate-500">
-            FormMet · Precision Sheet, Tube, Chassis &amp; Motorsport Shop Suite
+            FormMetal · Metal Fabrication &amp; Motorsport Suite
           </span>
           <button
             type="button"

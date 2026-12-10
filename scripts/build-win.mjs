@@ -65,9 +65,35 @@ async function findNsisBinary() {
   }
 }
 
+function ensureElectronEntryConfig() {
+  const mainEntry = 'electron/main.cjs';
+  const mainAbs = path.resolve(mainEntry);
+  if (!fs.existsSync(mainAbs)) {
+    throw new Error(
+      `Missing Electron entry file "${mainEntry}". Re-extract the full FormMet Windows Project Kit (.zip) into a clean folder and re-run.`
+    );
+  }
+
+  const pkgPath = path.resolve('package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  if (pkg.main !== mainEntry) {
+    console.log(
+      `[*] Updating package.json "main" from ${JSON.stringify(pkg.main ?? null)} to "${mainEntry}"`
+    );
+    pkg.main = mainEntry;
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+  }
+
+  const distIndex = path.resolve('dist', 'index.html');
+  if (!fs.existsSync(distIndex)) {
+    throw new Error('Vite build did not produce dist/index.html.');
+  }
+}
+
 cleanPreviousRelease();
 run('node scripts/generate-icon.mjs');
 run('npm run build');
+ensureElectronEntryConfig();
 
 const electronBuilderCli = path.resolve('node_modules', 'electron-builder', 'cli.js');
 if (!fs.existsSync(electronBuilderCli)) {

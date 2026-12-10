@@ -78,7 +78,7 @@ function createWindow() {
     height: 920,
     minWidth: 1024,
     minHeight: 700,
-    title: 'FormMet — Sheet Bending & Tube Joint Engineering',
+    title: 'FormMetal - Metal Fabrication & Motorsport Suite',
     backgroundColor: '#F8FAFC',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
     webPreferences: {

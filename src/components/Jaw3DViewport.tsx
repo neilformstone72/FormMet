@@ -20,6 +20,11 @@ import {
   ToolMakingResult,
   UnitSystem,
 } from '../types/engineering';
+import { isExtendedToolId } from '../utils/toolMakingExtendedMath';
+import {
+  buildExtendedTool3DAssembly,
+  Extended3DHandle,
+} from './ToolMakingExtended3D';
 
 interface Jaw3DViewportProps {
   input: ToolMakingInput;
@@ -33,6 +38,7 @@ type CameraPreset = 'iso' | 'front' | 'side' | 'top' | 'bottom';
 const _camTargetPos = new THREE.Vector3();
 const _camTargetLook = new THREE.Vector3();
 const _camTargetUp = new THREE.Vector3(0, 1, 0);
+const _chainDummy = new THREE.Object3D();
 
 interface AnimatedCartridgeRefs {
   kind:
@@ -45,7 +51,9 @@ interface AnimatedCartridgeRefs {
     | 'folder'
     | 'roller'
     | 'wheel'
-    | 'notcher';
+    | 'notcher'
+    | 'extended';
+  extendedHandle?: Extended3DHandle;
   upperHousing: THREE.Group;
   lowerHousing: THREE.Group;
   upperLeftJaw?: THREE.Group;
@@ -63,6 +71,30 @@ interface AnimatedCartridgeRefs {
   fabPivotB?: THREE.Group;
   fabPivotC?: THREE.Group;
   fabExtraGroup?: THREE.Group;
+  rollerDrive?: {
+    driveGroup: THREE.Group;
+    driveBaseZ: number;
+    leftWheel: THREE.Group;
+    rightWheel: THREE.Group;
+    idlerWheel: THREE.Group;
+    idlerRatio: number;
+    idlerBaseAngle: number;
+    topRollSpin?: THREE.Group;
+    chain?: {
+      rollers: THREE.InstancedMesh;
+      plates: THREE.InstancedMesh;
+      linkCount: number;
+      span: number;
+      sprR: number;
+      perimeter: number;
+    };
+  };
+  notcherEndStub?: THREE.Group;
+  notcherEntryArc?: THREE.Group;
+  notcherExitArc?: THREE.Group;
+  notcherCutEdges?: THREE.Object3D[];
+  notcherSawDir?: [number, number, number];
+  notcherGravDir?: [number, number, number];
   springs: Array<{
     mesh: THREE.Mesh;
     kind: 'center' | 'outboard-left' | 'outboard-right' | 'vertical';
@@ -74,6 +106,7 @@ interface AnimatedCartridgeRefs {
   baseYOffsetMm: number;
   upperRestY: number;
   lowerRestY: number;
+  tubeR?: number;
 }
 
 function createHelixSpringGeometry(
@@ -1863,6 +1896,68 @@ function buildSheetFolderAssembly(
   };
 }
 
+function sampleChainStadiumPoint(
+  u: number,
+  span: number,
+  sprR: number,
+  perimeter: number
+): { x: number; y: number; angle: number } {
+  const halfSpan = span * 0.5;
+  const arcLen = Math.PI * sprR;
+  let d = ((u % perimeter) + perimeter) % perimeter;
+
+  if (d < span) {
+    return { x: -halfSpan + d, y: sprR, angle: 0 };
+  }
+  d -= span;
+  if (d < arcLen) {
+    const theta = Math.PI * 0.5 - d / sprR;
+    return {
+      x: halfSpan + Math.cos(theta) * sprR,
+      y: Math.sin(theta) * sprR,
+      angle: theta - Math.PI * 0.5,
+    };
+  }
+  d -= arcLen;
+  if (d < span) {
+    return { x: halfSpan - d, y: -sprR, angle: Math.PI };
+  }
+  d -= span;
+  const theta = -Math.PI * 0.5 - d / sprR;
+  return {
+    x: -halfSpan + Math.cos(theta) * sprR,
+    y: Math.sin(theta) * sprR,
+    angle: theta - Math.PI * 0.5,
+  };
+}
+
+function updateRollerChainInstances(
+  chain: NonNullable<NonNullable<AnimatedCartridgeRefs['rollerDrive']>['chain']>,
+  phase: number
+): void {
+  const { rollers, plates, linkCount, span, sprR, perimeter } = chain;
+  const pitch = perimeter / linkCount;
+  for (let i = 0; i < linkCount; i++) {
+    const uRoller = i * pitch + phase;
+    const pr = sampleChainStadiumPoint(uRoller, span, sprR, perimeter);
+    _chainDummy.position.set(pr.x, pr.y, 0);
+    _chainDummy.rotation.set(0, 0, pr.angle);
+    _chainDummy.scale.set(1, 1, 1);
+    _chainDummy.updateMatrix();
+    rollers.setMatrixAt(i, _chainDummy.matrix);
+
+    const uPlate = uRoller + pitch * 0.5;
+    const pp = sampleChainStadiumPoint(uPlate, span, sprR, perimeter);
+    _chainDummy.position.set(pp.x, pp.y, 0);
+    _chainDummy.rotation.set(0, 0, pp.angle);
+    _chainDummy.scale.set(1, 1, i % 2 === 0 ? 1.12 : 0.78);
+    _chainDummy.updateMatrix();
+    plates.setMatrixAt(i, _chainDummy.matrix);
+  }
+  rollers.instanceMatrix.needsUpdate = true;
+  plates.instanceMatrix.needsUpdate = true;
+}
+
 function buildRingRollerAssembly(
   input: ToolMakingInput,
   result: ToolMakingResult,
@@ -1898,9 +1993,17 @@ function buildRingRollerAssembly(
   const shaftR = shaftDia * 0.5 * sc;
   const rollW = Math.max(18, (workW + 14) * sc);
   const cheekW = span + rollR * 2.8;
-  const cheekH = rollR * 4.8;
   const cheekT = 5.5;
   const cheekZ = rollW * 0.5 + 8;
+
+  const upperRestY = rollR * 2 + 5;
+  const cheekBotY = -rollR * 1.65;
+  // Low outer shoulders stay well below the top of the lower rolls so rolled rings sweep freely upward
+  const shoulderTopY = rollR * 0.55;
+  // Narrow central guide tower ONLY houses the vertical pinch roll slide & bolted Acme nut bridge
+  const towerHalfW = Math.max(shaftR * 2.3, rollR * 0.68);
+  const flareHalfW = Math.min(span * 0.38, towerHalfW + rollR * 0.45);
+  const towerTopY = upperRestY + shaftR * 2.4 + 12;
 
   const root = new THREE.Group();
   const frameGroup = new THREE.Group(); // lowerHousing (Ghost cheek plates!)
@@ -1910,106 +2013,489 @@ function buildRingRollerAssembly(
   const lowerRollR = new THREE.Group();
   const crankGroup = new THREE.Group();
 
-  // Rear Cheek Plate + Base Plate
+  // Heavy Base Plate
   const basePlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cheekW + 18, 6, cheekZ * 2.4)), mats.cheek);
-  basePlate.position.set(0, -rollR * 1.9, 0);
+  basePlate.position.set(0, cheekBotY - 3, 0);
   addEdges(basePlate);
   frameGroup.add(basePlate);
 
-  const rearCheek = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cheekW, cheekH, cheekT)), mats.cheek);
-  rearCheek.position.set(0, rollR * 0.45, -cheekZ);
+  // Open-Top Stepped / Inverted-T Cheek Plate Geometry (wide open over left/right lower rolls + central vertical slide slot)
+  const makeCheekPlateGeo = () => {
+    const halfW = cheekW * 0.5;
+    const ch = 4; // corner chamfer
+    const shape = new THREE.Shape();
+    shape.moveTo(-halfW + ch, cheekBotY);
+    shape.lineTo(halfW - ch, cheekBotY);
+    shape.lineTo(halfW, cheekBotY + ch);
+    shape.lineTo(halfW, shoulderTopY - ch);
+    shape.lineTo(halfW - ch, shoulderTopY);
+    shape.lineTo(flareHalfW, shoulderTopY);
+    shape.lineTo(towerHalfW, shoulderTopY + rollR * 0.65);
+    shape.lineTo(towerHalfW, towerTopY);
+    shape.lineTo(-towerHalfW, towerTopY);
+    shape.lineTo(-towerHalfW, shoulderTopY + rollR * 0.65);
+    shape.lineTo(-flareHalfW, shoulderTopY);
+    shape.lineTo(-halfW + ch, shoulderTopY);
+    shape.lineTo(-halfW, shoulderTopY - ch);
+    shape.lineTo(-halfW, cheekBotY + ch);
+    shape.closePath();
+
+    // Central vertical guide slot for the upper pinch roll shaft
+    const slotHalfW = Math.max(shaftR * 1.08, 3.2);
+    const slotBotY = Math.max(shoulderTopY + 2, upperRestY - rollR * 0.75);
+    const slotTopY = towerTopY - 7;
+    if (slotTopY > slotBotY + 4 && slotHalfW < towerHalfW - 2.5) {
+      const slotHole = new THREE.Path();
+      slotHole.moveTo(-slotHalfW, slotBotY);
+      slotHole.lineTo(slotHalfW, slotBotY);
+      slotHole.lineTo(slotHalfW, slotTopY);
+      slotHole.lineTo(-slotHalfW, slotTopY);
+      slotHole.closePath();
+      shape.holes.push(slotHole);
+    }
+
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: cheekT, bevelEnabled: false });
+    geo.translate(0, 0, -cheekT * 0.5);
+    return trackGeo(geo);
+  };
+
+  const cheekGeo = makeCheekPlateGeo();
+  const rearCheek = new THREE.Mesh(cheekGeo, mats.cheek);
+  rearCheek.position.set(0, 0, -cheekZ);
   addEdges(rearCheek);
   frameGroup.add(rearCheek);
 
-  const frontCheek = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cheekW, cheekH, cheekT)), mats.cheek);
-  frontCheek.position.set(0, rollR * 0.45, cheekZ);
+  const frontCheek = new THREE.Mesh(cheekGeo, mats.cheek);
+  frontCheek.position.set(0, 0, cheekZ);
   addEdges(frontCheek);
   frontCheekGroup.add(frontCheek);
   frameGroup.add(frontCheekGroup);
 
-  // Helper to build each roll + shaft + flange bearings
-  const makeRollSet = (x: number, y: number, addSprocket: boolean) => {
+  // Lower Tie Spacers between cheek plates (below the roll zone so the top stays completely unobstructed)
+  for (const sx of [-cheekW * 0.42, cheekW * 0.42]) {
+    const tieBar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(3.2, 3.2, cheekZ * 2 - cheekT, 14)),
+      mats.shaft
+    );
+    tieBar.rotation.x = Math.PI * 0.5;
+    tieBar.position.set(sx, cheekBotY + 6, 0);
+    frameGroup.add(tieBar);
+  }
+
+  // Front drive plane Z sits cleanly outboard of the front flange bearings so the entire drive train is unobstructed and visible
+  const driveType = input.rollerDriveType ?? 'chain-coupled';
+  const profileMode = input.rollerProfileMode ?? 'flat-bar-rod';
+  const driveZ = cheekZ + cheekT * 0.5 + 9.5;
+  const crankZ = driveZ + 8.5;
+
+  // Procedural Toothed Sprocket / Spur Gear Geometry Builder
+  const makeToothedWheelGeo = (
+    teeth: number,
+    pitchR: number,
+    thick: number,
+    boreR: number,
+    isSprocket: boolean
+  ) => {
+    const shape = new THREE.Shape();
+    const dA = (Math.PI * 2) / teeth;
+    const rTip = isSprocket ? pitchR * 1.08 : pitchR + (2 * pitchR / teeth) * 0.82;
+    const rRoot = Math.max(
+      boreR + 2.0,
+      isSprocket ? pitchR * 0.83 : pitchR - (2 * pitchR / teeth) * 1.05
+    );
+
+    for (let i = 0; i < teeth; i++) {
+      const a = i * dA;
+      if (isSprocket) {
+        // Concave roller-chain sprocket gullet + tapered tooth
+        const a0 = a - dA * 0.46;
+        const a1 = a - dA * 0.25;
+        const a2 = a - dA * 0.11;
+        const a3 = a + dA * 0.11;
+        const a4 = a + dA * 0.25;
+        const a5 = a + dA * 0.46;
+        const pts: [number, number][] = [
+          [Math.cos(a0) * rRoot, Math.sin(a0) * rRoot],
+          [Math.cos(a1) * (rRoot + (pitchR - rRoot) * 0.65), Math.sin(a1) * (rRoot + (pitchR - rRoot) * 0.65)],
+          [Math.cos(a2) * rTip, Math.sin(a2) * rTip],
+          [Math.cos(a3) * rTip, Math.sin(a3) * rTip],
+          [Math.cos(a4) * (rRoot + (pitchR - rRoot) * 0.65), Math.sin(a4) * (rRoot + (pitchR - rRoot) * 0.65)],
+          [Math.cos(a5) * rRoot, Math.sin(a5) * rRoot],
+        ];
+        if (i === 0) shape.moveTo(pts[0][0], pts[0][1]);
+        else shape.lineTo(pts[0][0], pts[0][1]);
+        for (let p = 1; p < pts.length; p++) shape.lineTo(pts[p][0], pts[p][1]);
+      } else {
+        // Mod-3 involute-profile spur gear tooth centered strictly at angle i * dA
+        const a0 = a - dA * 0.31;
+        const a1 = a - dA * 0.22;
+        const a2 = a - dA * 0.13;
+        const a3 = a + dA * 0.13;
+        const a4 = a + dA * 0.22;
+        const a5 = a + dA * 0.31;
+        const pts: [number, number][] = [
+          [Math.cos(a0) * rRoot, Math.sin(a0) * rRoot],
+          [Math.cos(a1) * pitchR, Math.sin(a1) * pitchR],
+          [Math.cos(a2) * rTip, Math.sin(a2) * rTip],
+          [Math.cos(a3) * rTip, Math.sin(a3) * rTip],
+          [Math.cos(a4) * pitchR, Math.sin(a4) * pitchR],
+          [Math.cos(a5) * rRoot, Math.sin(a5) * rRoot],
+        ];
+        if (i === 0) shape.moveTo(pts[0][0], pts[0][1]);
+        else shape.lineTo(pts[0][0], pts[0][1]);
+        for (let p = 1; p < pts.length; p++) shape.lineTo(pts[p][0], pts[p][1]);
+      }
+    }
+    shape.closePath();
+
+    // Central shaft bore
+    const boreHole = new THREE.Path();
+    boreHole.absarc(0, 0, Math.max(2, boreR), 0, Math.PI * 2, true);
+    shape.holes.push(boreHole);
+
+    // Machined lightening holes around the web when diameter permits
+    const webMidR = (boreR + rRoot) * 0.52;
+    const holeR = (rRoot - boreR) * 0.21;
+    if (holeR >= 1.8 && webMidR > boreR + holeR + 1.5) {
+      const holeCount = isSprocket ? 4 : 5;
+      for (let h = 0; h < holeCount; h++) {
+        const ha = (h / holeCount) * Math.PI * 2;
+        const wh = new THREE.Path();
+        wh.absarc(Math.cos(ha) * webMidR, Math.sin(ha) * webMidR, holeR, 0, Math.PI * 2, true);
+        shape.holes.push(wh);
+      }
+    }
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: thick,
+      bevelEnabled: true,
+      bevelThickness: 0.3,
+      bevelSize: 0.22,
+      bevelSegments: 1,
+    });
+    geo.translate(0, 0, -thick * 0.5);
+    return trackGeo(geo);
+  };
+
+  // Helper to build a single work roll + shaft centered at local (0, 0, 0) so rotation.z spins cleanly in place
+  const makeRollSet = (role: 'lower-left' | 'lower-right' | 'upper') => {
     const rGroup = new THREE.Group();
-    rGroup.position.set(x, y, 0);
-    const rollMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(rollR, rollR, rollW, 32)), mats.rolls);
-    rollMesh.rotation.x = Math.PI * 0.5;
-    rollMesh.castShadow = true;
-    addEdges(rollMesh, 30);
+
+    if (profileMode === 'flat-bar-rod') {
+      const rollMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(rollR, rollR, rollW, 32)), mats.rolls);
+      rollMesh.rotation.x = Math.PI * 0.5;
+      rollMesh.castShadow = true;
+      addEdges(rollMesh, 30);
+      rGroup.add(rollMesh);
+      // Side guide collars for flat bar tracking
+      for (const cz of [-rollW * 0.44, rollW * 0.44]) {
+        const collar = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(rollR * 1.07, rollR * 1.07, 2.6, 28)),
+          mats.bearing
+        );
+        collar.rotation.x = Math.PI * 0.5;
+        collar.position.z = cz;
+        addEdges(collar, 30);
+        rGroup.add(collar);
+      }
+    } else {
+      // Grooved split-die rollers for square or round tube forming
+      const grooveW = rollW * 0.52;
+      const flangeW = (rollW - grooveW) * 0.5;
+      const grooveCore = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(rollR * 0.78, rollR * 0.78, grooveW, 32)),
+        mats.rolls
+      );
+      grooveCore.rotation.x = Math.PI * 0.5;
+      grooveCore.castShadow = true;
+      rGroup.add(grooveCore);
+      for (const fz of [-(grooveW + flangeW) * 0.5, (grooveW + flangeW) * 0.5]) {
+        const flange = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(rollR * 1.05, rollR * 1.05, flangeW, 32)),
+          mats.rolls
+        );
+        flange.rotation.x = Math.PI * 0.5;
+        flange.position.z = fz;
+        flange.castShadow = true;
+        addEdges(flange, 30);
+        rGroup.add(flange);
+      }
+    }
+
+    // Visual keyway/index bar on roll face so rotation is immediately readable during animation
+    const indexKey = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(shaftR * 0.65, rollR * 0.45, rollW + 1.4)),
+      mats.accent
+    );
+    indexKey.position.set(0, shaftR + rollR * 0.22, 0);
+    rGroup.add(indexKey);
+
+    // Shaft length tailored to role (left shaft extends to hand crank; right extends through front sprocket/gear)
+    const zBack = -cheekZ - cheekT * 0.5 - 5.5;
+    const zFront =
+      role === 'lower-left'
+        ? crankZ + 3.5
+        : role === 'lower-right'
+          ? driveZ + 4.5
+          : cheekZ + cheekT * 0.5 + 5.5;
+    const shaftLen = zFront - zBack;
     const shaftMesh = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(shaftR, shaftR, cheekZ * 2.6 + (addSprocket ? 16 : 6), 20)),
+      trackGeo(new THREE.CylinderGeometry(shaftR, shaftR, shaftLen, 20)),
       mats.shaft
     );
     shaftMesh.rotation.x = Math.PI * 0.5;
-    rGroup.add(rollMesh, shaftMesh);
+    shaftMesh.position.z = (zBack + zFront) * 0.5;
+    rGroup.add(shaftMesh);
 
-    if (addSprocket) {
-      const spr = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(rollR * 0.72, rollR * 0.72, 3.2, 16)), mats.accent);
-      spr.rotation.x = Math.PI * 0.5;
-      spr.position.z = -cheekZ - 9;
-      rGroup.add(spr);
-    }
     return rGroup;
   };
 
-  const lowerL = makeRollSet(-span * 0.5, 0, true);
-  const lowerR = makeRollSet(span * 0.5, 0, true);
-  lowerRollL.add(lowerL);
-  lowerRollR.add(lowerR);
+  // Position lowerRollL & lowerRollR at their true shaft axes so rotation.z spins each roll in place!
+  lowerRollL.position.set(-span * 0.5, 0, 0);
+  lowerRollR.position.set(span * 0.5, 0, 0);
+  lowerRollL.add(makeRollSet('lower-left'));
+  lowerRollR.add(makeRollSet('lower-right'));
   root.add(lowerRollL, lowerRollR);
 
-  // Chain Loop connecting lower sprockets
-  const chainLoop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(span, rollR * 1.44, 2.4)),
-    mats.shaft
-  );
-  chainLoop.position.set(0, 0, -cheekZ - 9);
-  frameGroup.add(chainLoop);
-
-  // Flange Bearing Housings on cheek plates
+  // Flange Bearing Housings on cheek plates for lower drive rolls (rear & front)
   for (const sx of [-span * 0.5, span * 0.5]) {
-    for (const sz of [-cheekZ - cheekT * 0.5 - 2, cheekZ + cheekT * 0.5 + 2]) {
-      const brg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(shaftR * 3.8, shaftR * 3.8, 4)), mats.bearing);
-      brg.position.set(sx, 0, sz);
-      addEdges(brg);
-      frameGroup.add(brg);
-    }
+    const rearBrg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(shaftR * 3.8, shaftR * 3.8, 4)), mats.bearing);
+    rearBrg.position.set(sx, 0, -cheekZ - cheekT * 0.5 - 2);
+    addEdges(rearBrg);
+    frameGroup.add(rearBrg);
+
+    const frontBrg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(shaftR * 3.8, shaftR * 3.8, 4)), mats.bearing);
+    frontBrg.position.set(sx, 0, cheekZ + cheekT * 0.5 + 2);
+    addEdges(frontBrg);
+    frontCheekGroup.add(frontBrg);
   }
 
-  // Hand Crank on front-left drive shaft
-  crankGroup.position.set(-span * 0.5, 0, cheekZ + 14);
+  // Front Synchronized Drive Mechanism Group (Toothed Sprockets + Articulated Roller Chain + Tensioner, OR Meshing 3-Gear Spur Train)
+  const driveGroup = new THREE.Group();
+  driveGroup.position.set(0, 0, driveZ);
+  const leftWheelGroup = new THREE.Group();
+  leftWheelGroup.position.set(-span * 0.5, 0, 0);
+  const rightWheelGroup = new THREE.Group();
+  rightWheelGroup.position.set(span * 0.5, 0, 0);
+  const idlerWheelGroup = new THREE.Group();
+
+  let idlerRatio = 1;
+  let idlerBaseAngle = 0;
+  let chainAnimRef: NonNullable<AnimatedCartridgeRefs['rollerDrive']>['chain'];
+
+  const addWheelHubDetail = (wheelGrp: THREE.Group, hubR: number, thick: number) => {
+    const hub = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(hubR, hubR, thick + 3.2, 18)),
+      mats.shaft
+    );
+    hub.rotation.x = Math.PI * 0.5;
+    addEdges(hub, 32);
+    const keyTab = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(Math.max(1.8, shaftR * 0.42), Math.max(2.0, shaftR * 0.42), thick + 3.6)),
+      mats.bearing
+    );
+    keyTab.position.set(0, shaftR * 0.95, 0);
+    const capBolt = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(Math.max(1.8, shaftR * 0.45), Math.max(1.8, shaftR * 0.45), 2.2, 6)),
+      mats.bearing
+    );
+    capBolt.rotation.x = Math.PI * 0.5;
+    capBolt.position.z = thick * 0.5 + 2.2;
+    wheelGrp.add(hub, keyTab, capBolt);
+  };
+
+  if (driveType === 'chain-coupled') {
+    // 2× 15T ANSI #40 Sprockets + Articulated Roller Chain + Slotted Tensioner Idler Sprocket
+    const sprTeeth = 15;
+    const idlerTeeth = 10;
+    const sprR = Math.min(rollR * 0.78, span * 0.26);
+    const sprThick = 3.2;
+    const idlerR = Math.max(5.0, Math.min(sprR * 0.52, (-cheekBotY - sprR - 1.5) * 0.48));
+    idlerRatio = sprR / idlerR;
+
+    const sprGeo = makeToothedWheelGeo(sprTeeth, sprR, sprThick, shaftR * 0.95, true);
+    const sprL = new THREE.Mesh(sprGeo, mats.accent);
+    addEdges(sprL, 32);
+    leftWheelGroup.add(sprL);
+    addWheelHubDetail(leftWheelGroup, shaftR * 1.45, sprThick);
+
+    const sprRMesh = new THREE.Mesh(sprGeo, mats.accent);
+    addEdges(sprRMesh, 32);
+    rightWheelGroup.add(sprRMesh);
+    addWheelHubDetail(rightWheelGroup, shaftR * 1.45, sprThick);
+
+    // Adjustable Tensioner Idler Sprocket + Slotted Bracket below the bottom chain run
+    const idlerY = -sprR - idlerR + 0.5;
+    idlerWheelGroup.position.set(0, idlerY, 0);
+    const idlerGeo = makeToothedWheelGeo(idlerTeeth, idlerR, sprThick, Math.max(2.2, shaftR * 0.5), true);
+    const idlerMesh = new THREE.Mesh(idlerGeo, mats.accent);
+    addEdges(idlerMesh, 32);
+    const idlerPin = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(Math.max(2.2, shaftR * 0.48), Math.max(2.2, shaftR * 0.48), 9.5, 14)),
+      mats.shaft
+    );
+    idlerPin.rotation.x = Math.PI * 0.5;
+    idlerPin.position.z = -3.2;
+    idlerWheelGroup.add(idlerMesh, idlerPin);
+
+    // Slotted tensioner mounting bracket anchored back toward the front cheek plate
+    const tensionerBracket = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(8, idlerR * 2.2 + 8, 3.2)),
+      mats.bearing
+    );
+    tensionerBracket.position.set(0, idlerY + 4, -5.2);
+    addEdges(tensionerBracket);
+    driveGroup.add(tensionerBracket);
+
+    // Articulated Roller Chain Loop (InstancedMesh rollers + alternating figure-8 side link plates)
+    const perimeter = 2 * span + 2 * Math.PI * sprR;
+    const toothPitch = (2 * Math.PI * sprR) / sprTeeth;
+    const linkCount = Math.max(24, Math.round(perimeter / toothPitch) & ~1);
+    const linkPitch = perimeter / linkCount;
+
+    const rollerGeo = trackGeo(new THREE.CylinderGeometry(linkPitch * 0.27, linkPitch * 0.27, sprThick + 2.4, 10));
+    rollerGeo.rotateX(Math.PI * 0.5);
+    const chainRollers = new THREE.InstancedMesh(rollerGeo, mats.shaft, linkCount);
+    chainRollers.frustumCulled = false;
+
+    const plateGeo = trackGeo(new THREE.BoxGeometry(linkPitch * 1.08, linkPitch * 0.62, sprThick + 1.8));
+    const chainPlates = new THREE.InstancedMesh(plateGeo, mats.bearing, linkCount);
+    chainPlates.frustumCulled = false;
+
+    chainAnimRef = {
+      rollers: chainRollers,
+      plates: chainPlates,
+      linkCount,
+      span,
+      sprR,
+      perimeter,
+    };
+    updateRollerChainInstances(chainAnimRef, 0);
+    driveGroup.add(chainRollers, chainPlates);
+  } else {
+    // 3-Gear Meshing Mod-3 Spur Gear Train (Left 18T Drive <-> Center 16T Idler <-> Right 18T Drive)
+    const zDrive = 18;
+    const zIdler = 16;
+    const moduleUnit = span / (zDrive + zIdler);
+    const rDrive = moduleUnit * zDrive * 0.5;
+    const rIdler = moduleUnit * zIdler * 0.5;
+    const gearThick = 4.6;
+    idlerRatio = zDrive / zIdler;
+    idlerBaseAngle = Math.PI / zIdler;
+
+    const driveGearGeo = makeToothedWheelGeo(zDrive, rDrive, gearThick, shaftR * 0.95, false);
+    const leftGear = new THREE.Mesh(driveGearGeo, mats.accent);
+    addEdges(leftGear, 32);
+    leftWheelGroup.add(leftGear);
+    addWheelHubDetail(leftWheelGroup, shaftR * 1.5, gearThick);
+
+    const rightGear = new THREE.Mesh(driveGearGeo, mats.accent);
+    addEdges(rightGear, 32);
+    rightWheelGroup.add(rightGear);
+    addWheelHubDetail(rightWheelGroup, shaftR * 1.5, gearThick);
+
+    // Center Meshing Idler Gear on fixed hardened stub shaft mounted to front cheek plate
+    idlerWheelGroup.position.set(0, 0, 0);
+    idlerWheelGroup.rotation.z = idlerBaseAngle;
+    const idlerGearGeo = makeToothedWheelGeo(zIdler, rIdler, gearThick, shaftR * 0.78, false);
+    const idlerGear = new THREE.Mesh(idlerGearGeo, mats.rolls);
+    addEdges(idlerGear, 32);
+    idlerWheelGroup.add(idlerGear);
+    addWheelHubDetail(idlerWheelGroup, shaftR * 1.25, gearThick);
+
+    // Idler stub shaft boss bridging back to front cheek plate
+    const idlerBoss = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(shaftR * 1.1, shaftR * 1.3, 8.5, 16)),
+      mats.bearing
+    );
+    idlerBoss.rotation.x = Math.PI * 0.5;
+    idlerBoss.position.set(0, 0, -5.0);
+    addEdges(idlerBoss, 30);
+    driveGroup.add(idlerBoss);
+  }
+
+  driveGroup.add(leftWheelGroup, rightWheelGroup, idlerWheelGroup);
+  root.add(driveGroup);
+
+  // Hand Crank on extended front-left drive shaft (outboard of left sprocket/gear)
+  crankGroup.position.set(-span * 0.5, 0, crankZ);
+  const crankHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(shaftR * 1.35, shaftR * 1.35, 5.5, 18)), mats.bearing);
+  crankHub.rotation.x = Math.PI * 0.5;
+  addEdges(crankHub, 30);
   const crankArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7, 36, 4)), mats.accent);
   crankArm.position.set(0, 16, 0);
   addEdges(crankArm);
   const crankKnob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.2, 16, 16)), mats.shaft);
   crankKnob.rotation.x = Math.PI * 0.5;
   crankKnob.position.set(0, 32, 9);
-  crankGroup.add(crankArm, crankKnob);
+  crankGroup.add(crankHub, crankArm, crankKnob);
   root.add(crankGroup);
 
-  // Upper Pinch Roll + Sliding Blocks + Top Bridge + Acme Screw
-  const upperRestY = rollR * 2 + 5;
-  const topRoll = makeRollSet(0, 0, false);
-  topPinchGroup.add(topRoll);
-  topPinchGroup.position.set(0, upperRestY, 0);
-
-  const topBridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(cheekW + 10, 6, cheekZ * 2.2)), mats.bearing);
-  topBridge.position.set(0, cheekH * 0.45 + rollR * 0.45 + 3, 0);
+  // Compact Bolted Center Acme Nut Bridge (spans ONLY the narrow central tower — open top over both lower rolls!)
+  const bridgeW = towerHalfW * 2 + 4;
+  const bridgeD = cheekZ * 2 + cheekT + 4;
+  const topBridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bridgeW, 6, bridgeD)), mats.bearing);
+  topBridge.position.set(0, towerTopY + 3, 0);
   addEdges(topBridge);
   frameGroup.add(topBridge);
 
-  const acmeScrew = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.5, 3.5, 34, 16)), mats.shaft);
-  acmeScrew.position.set(0, cheekH * 0.45 + rollR * 0.45 + 16, 0);
-  const screwHandle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.8, 1.8, 32, 12)), mats.accent);
+  // Bronze Acme Nut Boss + 4 Removable Bridge Bolts
+  const acmeNut = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.6, 5.6, 7, 16)), mats.accent);
+  acmeNut.position.set(0, towerTopY + 7.5, 0);
+  addEdges(acmeNut, 32);
+  frameGroup.add(acmeNut);
+
+  for (const bx of [-towerHalfW * 0.62, towerHalfW * 0.62]) {
+    for (const bz of [-cheekZ, cheekZ]) {
+      const boltHead = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 2.5, 6)), mats.shaft);
+      boltHead.position.set(bx, towerTopY + 7.2, bz);
+      frameGroup.add(boltHead);
+    }
+  }
+
+  // Upper Pinch Roll + Sliding Bearing Blocks + Thrust Yoke + Acme Screw
+  const topRollSpinGroup = makeRollSet('upper');
+  topPinchGroup.add(topRollSpinGroup);
+  topPinchGroup.position.set(0, upperRestY, 0);
+
+  // Twin Sliding Bearing Blocks riding inside the center tower slots
+  const blockW = shaftR * 3.2;
+  const blockH = shaftR * 3.0;
+  for (const sz of [-cheekZ - cheekT * 0.5 - 2, cheekZ + cheekT * 0.5 + 2]) {
+    const slideBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(blockW, blockH, 4.5)), mats.bearing);
+    slideBlock.position.set(0, 0, sz);
+    addEdges(slideBlock);
+    topPinchGroup.add(slideBlock);
+  }
+
+  // Compact Upper Thrust Yoke Bar linking the sliding blocks to the Acme screw
+  const yokeY = blockH * 0.5 + 2.5;
+  const thrustYoke = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(blockW * 0.85, 4.5, cheekZ * 2 + cheekT + 9)),
+    mats.shaft
+  );
+  thrustYoke.position.set(0, yokeY, 0);
+  addEdges(thrustYoke);
+  topPinchGroup.add(thrustYoke);
+
+  // Acme Screw seated on the thrust yoke and threading up through the stationary center nut bridge
+  const screwLen = (towerTopY - upperRestY) + 28;
+  const acmeScrew = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.2, screwLen, 16)), mats.shaft);
+  acmeScrew.position.set(0, yokeY + screwLen * 0.5 + 1.5, 0);
+  const screwHandle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.8, 1.8, 30, 12)), mats.accent);
   screwHandle.rotation.z = Math.PI * 0.5;
-  screwHandle.position.set(0, cheekH * 0.45 + rollR * 0.45 + 32, 0);
+  screwHandle.position.set(0, yokeY + screwLen + 1.5, 0);
   topPinchGroup.add(acmeScrew, screwHandle);
 
-  // Curved Workpiece Ring Segment passing through 3 rolls
-  const ringR = Math.max(span * 0.95, 72);
+  // Curved Workpiece Ring Sweeping Cleanly Through the 3 Rolls and Rising Unobstructed Past the Open Shoulders
+  const ringR = Math.max(span * 0.9, 64);
+  const barT = 3.5;
+  const ringCenterY = Math.sqrt(Math.max(100, Math.pow(ringR + rollR, 2) - Math.pow(span * 0.5, 2)));
   const arcShape = new THREE.Shape();
-  const startA = -Math.PI * 0.72;
-  const endA = -Math.PI * 0.28;
-  const segs = 28;
+  // 200° arc sweeping up & past both open outer shoulders (clear demonstration of open-top ring capacity)
+  const startA = -Math.PI * 1.04;
+  const endA = Math.PI * 0.04;
+  const segs = 40;
   for (let i = 0; i <= segs; i++) {
     const a = startA + (i / segs) * (endA - startA);
     const px = Math.cos(a) * ringR;
@@ -2019,12 +2505,12 @@ function buildRingRollerAssembly(
   }
   for (let i = segs; i >= 0; i--) {
     const a = startA + (i / segs) * (endA - startA);
-    arcShape.lineTo(Math.cos(a) * (ringR - 3.5), Math.sin(a) * (ringR - 3.5));
+    arcShape.lineTo(Math.cos(a) * (ringR - barT), Math.sin(a) * (ringR - barT));
   }
   arcShape.closePath();
   const barW = Math.max(6, workW * sc * 0.75);
   const sheetGeo = trackGeo(new THREE.ExtrudeGeometry(arcShape, { depth: barW, bevelEnabled: false }));
-  sheetGeo.translate(0, ringR + rollR + 1.5, -barW * 0.5);
+  sheetGeo.translate(0, ringCenterY, -barW * 0.5);
   const sheetMesh = new THREE.Mesh(sheetGeo, mats.sheet);
 
   root.add(frameGroup, topPinchGroup, sheetMesh);
@@ -2040,6 +2526,17 @@ function buildRingRollerAssembly(
       fabPivotB: lowerRollL,
       fabPivotC: lowerRollR,
       fabExtraGroup: frontCheekGroup,
+      rollerDrive: {
+        driveGroup,
+        driveBaseZ: driveZ,
+        leftWheel: leftWheelGroup,
+        rightWheel: rightWheelGroup,
+        idlerWheel: idlerWheelGroup,
+        idlerRatio,
+        idlerBaseAngle,
+        topRollSpin: topRollSpinGroup,
+        chain: chainAnimRef,
+      },
       springs: [],
       maxStrokeMm: 10,
       maxSlideMm: 0,
@@ -2231,6 +2728,145 @@ function buildEnglishWheelAssembly(
   };
 }
 
+function createHollowSaddleSectionGeometry(
+  rIn: number,
+  rOut: number,
+  phiStart: number,
+  phiLen: number,
+  zStartFn: (phi: number, r: number) => number,
+  zEndFn: (phi: number, r: number) => number,
+  radialSegs = 40,
+  axialSegs = 3
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const isClosedRing = phiLen >= Math.PI * 1.999;
+
+  const pushVert = (x: number, y: number, z: number) => {
+    const idx = positions.length / 3;
+    positions.push(x, y, z);
+    return idx;
+  };
+
+  // Helper to sample (x, y, z) on wall radius r
+  const sampleZ0 = new Float64Array((radialSegs + 1) * 2);
+  const sampleZ1 = new Float64Array((radialSegs + 1) * 2);
+  const sampleCos = new Float64Array(radialSegs + 1);
+  const sampleSin = new Float64Array(radialSegs + 1);
+  for (let v = 0; v <= radialSegs; v++) {
+    const phi = phiStart + (v / radialSegs) * phiLen;
+    sampleCos[v] = Math.cos(phi);
+    sampleSin[v] = Math.sin(phi);
+    const z0In = zStartFn(phi, rIn);
+    const z1In = Math.max(z0In + 0.05, zEndFn(phi, rIn));
+    const z0Out = zStartFn(phi, rOut);
+    const z1Out = Math.max(z0Out + 0.05, zEndFn(phi, rOut));
+    sampleZ0[v * 2] = z0In;
+    sampleZ1[v * 2] = z1In;
+    sampleZ0[v * 2 + 1] = z0Out;
+    sampleZ1[v * 2 + 1] = z1Out;
+  }
+
+  // 1. Outer cylindrical wall (normal = +R_hat)
+  const outGrid: number[][] = [];
+  for (let u = 0; u <= axialSegs; u++) {
+    const uf = u / axialSegs;
+    const row: number[] = [];
+    for (let v = 0; v <= radialSegs; v++) {
+      const z = sampleZ0[v * 2 + 1] + uf * (sampleZ1[v * 2 + 1] - sampleZ0[v * 2 + 1]);
+      row.push(pushVert(rOut * sampleCos[v], rOut * sampleSin[v], z));
+    }
+    outGrid.push(row);
+  }
+  for (let u = 0; u < axialSegs; u++) {
+    for (let v = 0; v < radialSegs; v++) {
+      const a = outGrid[u][v];
+      const b = outGrid[u][v + 1];
+      const c = outGrid[u + 1][v + 1];
+      const d = outGrid[u + 1][v];
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  // 2. Inner cylindrical wall (normal = -R_hat)
+  const inGrid: number[][] = [];
+  for (let u = 0; u <= axialSegs; u++) {
+    const uf = u / axialSegs;
+    const row: number[] = [];
+    for (let v = 0; v <= radialSegs; v++) {
+      const z = sampleZ0[v * 2] + uf * (sampleZ1[v * 2] - sampleZ0[v * 2]);
+      row.push(pushVert(rIn * sampleCos[v], rIn * sampleSin[v], z));
+    }
+    inGrid.push(row);
+  }
+  for (let u = 0; u < axialSegs; u++) {
+    for (let v = 0; v < radialSegs; v++) {
+      const a = inGrid[u][v];
+      const b = inGrid[u][v + 1];
+      const c = inGrid[u + 1][v + 1];
+      const d = inGrid[u + 1][v];
+      indices.push(a, c, b, a, d, c);
+    }
+  }
+
+  // 3. Start cap wall (u = 0, facing -Z)
+  const startIn: number[] = [];
+  const startOut: number[] = [];
+  for (let v = 0; v <= radialSegs; v++) {
+    startIn.push(pushVert(rIn * sampleCos[v], rIn * sampleSin[v], sampleZ0[v * 2]));
+    startOut.push(pushVert(rOut * sampleCos[v], rOut * sampleSin[v], sampleZ0[v * 2 + 1]));
+  }
+  for (let v = 0; v < radialSegs; v++) {
+    indices.push(startIn[v], startIn[v + 1], startOut[v + 1]);
+    indices.push(startIn[v], startOut[v + 1], startOut[v]);
+  }
+
+  // 4. End cap wall (u = axialSegs, facing +Z)
+  const endIn: number[] = [];
+  const endOut: number[] = [];
+  for (let v = 0; v <= radialSegs; v++) {
+    endIn.push(pushVert(rIn * sampleCos[v], rIn * sampleSin[v], sampleZ1[v * 2]));
+    endOut.push(pushVert(rOut * sampleCos[v], rOut * sampleSin[v], sampleZ1[v * 2 + 1]));
+  }
+  for (let v = 0; v < radialSegs; v++) {
+    indices.push(endIn[v], endOut[v + 1], endIn[v + 1]);
+    indices.push(endIn[v], endOut[v], endOut[v + 1]);
+  }
+
+  // 5. Sector side cut faces when open arc
+  if (!isClosedRing) {
+    const s0In: number[] = [];
+    const s0Out: number[] = [];
+    const s1In: number[] = [];
+    const s1Out: number[] = [];
+    const vr = radialSegs;
+    for (let u = 0; u <= axialSegs; u++) {
+      const uf = u / axialSegs;
+      const z0i = sampleZ0[0] + uf * (sampleZ1[0] - sampleZ0[0]);
+      const z0o = sampleZ0[1] + uf * (sampleZ1[1] - sampleZ0[1]);
+      s0In.push(pushVert(rIn * sampleCos[0], rIn * sampleSin[0], z0i));
+      s0Out.push(pushVert(rOut * sampleCos[0], rOut * sampleSin[0], z0o));
+
+      const z1i = sampleZ0[vr * 2] + uf * (sampleZ1[vr * 2] - sampleZ0[vr * 2]);
+      const z1o = sampleZ0[vr * 2 + 1] + uf * (sampleZ1[vr * 2 + 1] - sampleZ0[vr * 2 + 1]);
+      s1In.push(pushVert(rIn * sampleCos[vr], rIn * sampleSin[vr], z1i));
+      s1Out.push(pushVert(rOut * sampleCos[vr], rOut * sampleSin[vr], z1o));
+    }
+    for (let u = 0; u < axialSegs; u++) {
+      indices.push(s0In[u], s0Out[u], s0Out[u + 1]);
+      indices.push(s0In[u], s0Out[u + 1], s0In[u + 1]);
+      indices.push(s1In[u], s1Out[u + 1], s1Out[u]);
+      indices.push(s1In[u], s1In[u + 1], s1Out[u + 1]);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildTubeNotcherAssembly(
   input: ToolMakingInput,
   result: ToolMakingResult,
@@ -2245,7 +2881,7 @@ function buildTubeNotcherAssembly(
     edgeLine: THREE.LineBasicMaterial;
   },
   disposables: { geometries: THREE.BufferGeometry[] }
-): { group: THREE.Group; anim: AnimatedCartridgeRefs; sheetMesh: THREE.Mesh } {
+): { group: THREE.Group; anim: AnimatedCartridgeRefs; sheetMesh: THREE.Object3D } {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     disposables.geometries.push(g);
     return g;
@@ -2257,10 +2893,44 @@ function buildTubeNotcherAssembly(
   const ns = result.tubeNotcherSummary;
   const tubeOD = ((ns?.maxTubeOD ?? 50.8) * toMm) * 0.48;
   const tubeR = Math.max(8, tubeOD * 0.5);
+  const tubeRIn = tubeR * 0.78;
+  const sawR = tubeR * 1.008;
   const angleRad = ((ns?.cutAngleDeg ?? 45) * Math.PI) / 180;
   const compoundEnabled = Boolean(ns?.compoundEnabled);
   const betaRad = compoundEnabled ? ((ns?.compoundAngleDeg ?? 0) * Math.PI) / 180 : 0;
   const spindleR = Math.max(3.5, (((ns?.spindleDia ?? 19.05) * toMm) * 0.48) * 0.5);
+
+  // Exact hole-saw direction & intersection curves in pitchGroup local tube coordinates
+  const ux = Math.sin(angleRad);
+  const uy = -Math.cos(angleRad) * Math.sin(betaRad);
+  const uz = Math.cos(angleRad) * Math.cos(betaRad);
+  const Aeff = Math.max(0.08, ux * ux + uy * uy);
+
+  const rawZBounds = (phi: number, r: number): [number, number] => {
+    const x = r * Math.cos(phi);
+    const y = r * Math.sin(phi);
+    const t0 = x * ux + y * uy;
+    const disc = Math.max(1e-4, t0 * t0 + Aeff * (sawR * sawR - r * r));
+    const rootDisc = Math.sqrt(disc);
+    return [(t0 * uz - rootDisc) / Aeff, (t0 * uz + rootDisc) / Aeff];
+  };
+
+  let rawMinZ = 0;
+  let rawMaxZ = 0;
+  for (let i = 0; i < 48; i++) {
+    const phi = (i / 48) * Math.PI * 2;
+    const [zf, zb] = rawZBounds(phi, tubeR);
+    if (zf < rawMinZ) rawMinZ = zf;
+    if (zb > rawMaxZ) rawMaxZ = zb;
+  }
+  const maxSpanLimit = 42;
+  const rawMaxAbs = Math.max(Math.abs(rawMinZ), Math.abs(rawMaxZ));
+  const zScale = rawMaxAbs > maxSpanLimit ? maxSpanLimit / rawMaxAbs : 1;
+
+  const zFrontFn = (phi: number, r: number) => rawZBounds(phi, r)[0] * zScale;
+  const zBackFn = (phi: number, r: number) => rawZBounds(phi, r)[1] * zScale;
+  const minZFront = rawMinZ * zScale;
+  const maxZBack = rawMaxZ * zScale;
 
   const root = new THREE.Group();
   const baseGroup = new THREE.Group(); // lowerHousing
@@ -2297,7 +2967,7 @@ function buildTubeNotcherAssembly(
 
   // 3. 4140 Spindle Shaft + Bi-Metal Hole Saw (along +X into tube V-saddle)
   const spindleRestX = -tubeR - 4;
-  const maxNotcherStroke = 2 * tubeR + 5; // plunges from dx = -tubeR-3 cleanly past +tubeR+2
+  const maxNotcherStroke = 2 * tubeR + 8; // plunges from dx = -tubeR-3 cleanly past +tubeR+5
   spindlePlunge.position.set(spindleRestX, 8, 0);
   const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(spindleR, spindleR, 92, 20)), mats.spindle);
   shaft.rotation.z = Math.PI * 0.5;
@@ -2305,14 +2975,30 @@ function buildTubeNotcherAssembly(
   spindlePlunge.add(shaft);
 
   const holeSawCup = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(tubeR, tubeR, 26, 28, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(sawR, sawR, 26, 32, 1, true)),
     mats.holeSaw
   );
   holeSawCup.rotation.z = Math.PI * 0.5;
   holeSawCup.position.set(22, 0, 0);
   sawSpin.add(holeSawCup);
 
-  const cupCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(tubeR, tubeR, 3, 28)), mats.holeSaw);
+  // Bi-Metal Hole Saw Cutting Teeth Ring
+  const teethGroup = new THREE.Group();
+  const toothCount = 22;
+  for (let i = 0; i < toothCount; i++) {
+    const a = (i / toothCount) * Math.PI * 2;
+    const tooth = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.95, 2.6, 3)),
+      mats.spindle
+    );
+    tooth.rotation.z = -Math.PI * 0.5;
+    tooth.rotation.x = a;
+    tooth.position.set(35.3, Math.sin(a) * (sawR - 0.25), Math.cos(a) * (sawR - 0.25));
+    teethGroup.add(tooth);
+  }
+  sawSpin.add(teethGroup);
+
+  const cupCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(sawR, sawR, 3, 32)), mats.holeSaw);
   cupCap.rotation.z = Math.PI * 0.5;
   cupCap.position.set(9, 0, 0);
   sawSpin.add(cupCap);
@@ -2324,7 +3010,7 @@ function buildTubeNotcherAssembly(
   clampGroup.rotation.y = Math.PI * 0.5 - angleRad;
 
   const halfNotch3D = Math.min(34, ((ns?.notchLengthAlongAxis ?? 50.8) * toMm) * 0.48 * 0.5);
-  const zFrontSafe = Math.max(tubeR + 6, halfNotch3D + 5);
+  const zFrontSafe = Math.max(tubeR + 6, halfNotch3D + 5, Math.ceil(maxZBack) + 4);
   const troughLen = 36;
   const clampCenterZ = zFrontSafe + troughLen * 0.5;
   const vVertexY = -tubeR * Math.SQRT2;
@@ -2543,24 +3229,109 @@ function buildTubeNotcherAssembly(
     pitchGroup.add(bridgeBar, weldNut, clampScrew, tHandle, shoeR, shoeL);
   }
 
-  // Clamped pipe extends cleanly through cut plane (z = 0) from front overhang (-28) past clamp tail (+troughEnd)
-  const pipeFront = -Math.max(24, halfNotch3D + 6);
-  const pipeBack = clampCenterZ + troughLen * 0.5 + 14;
-  const pipeLen = pipeBack - pipeFront;
-  const sheetMesh = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(tubeR, tubeR, pipeLen, 28)),
-    mats.tubeWork
+  // 5. Exact 4-Piece Hollow Pipe Assembly (seamless at s=0; cleanly severs bottom, top & side walls at breakthrough)
+  const pipeFront = Math.min(-26, Math.floor(minZFront) - 16);
+  const pipeBack = clampCenterZ + troughLen * 0.5 + 16;
+  const phiSaw = Math.hypot(ux, uy) > 1e-5 ? Math.atan2(uy, ux) : 0;
+
+  const tubeWorkGroup = new THREE.Group();
+  const notcherCutEdges: THREE.Object3D[] = [];
+  const attachCutEdge = (mesh: THREE.Mesh) => {
+    const lines = new THREE.LineSegments(
+      trackGeo(new THREE.EdgesGeometry(mesh.geometry, 32)),
+      mats.edgeLine
+    );
+    lines.visible = false;
+    mesh.add(lines);
+    notcherCutEdges.push(lines);
+  };
+
+  // Piece 1: Kept Clamped Pipe (+Z side in V-cradle, ending in exact 3D fishmouth/saddle notch)
+  const keptGeo = trackGeo(
+    createHollowSaddleSectionGeometry(
+      tubeRIn,
+      tubeR,
+      0,
+      Math.PI * 2,
+      zBackFn,
+      () => pipeBack,
+      48,
+      3
+    )
   );
-  sheetMesh.rotation.x = Math.PI * 0.5;
-  sheetMesh.position.set(0, 0, (pipeFront + pipeBack) * 0.5);
-  pitchGroup.add(sheetMesh);
+  const keptMesh = new THREE.Mesh(keptGeo, mats.tubeWork);
+  attachCutEdge(keptMesh);
+  tubeWorkGroup.add(keptMesh);
+
+  // Piece 2: Inline Severed End Stub (-Z side inline with clamped pipe, matching saddle end)
+  const stubMidZ = (pipeFront + minZFront * 0.5) * 0.5;
+  const stubGeo = trackGeo(
+    createHollowSaddleSectionGeometry(
+      tubeRIn,
+      tubeR,
+      0,
+      Math.PI * 2,
+      () => pipeFront,
+      zFrontFn,
+      48,
+      3
+    )
+  );
+  stubGeo.translate(0, 0, -stubMidZ);
+  const stubMesh = new THREE.Mesh(stubGeo, mats.tubeWork);
+  attachCutEdge(stubMesh);
+  const notcherEndStub = new THREE.Group();
+  notcherEndStub.position.set(0, 0, stubMidZ);
+  notcherEndStub.userData.baseZ = stubMidZ;
+  notcherEndStub.add(stubMesh);
+  tubeWorkGroup.add(notcherEndStub);
+
+  // Piece 3: Entry-Wall Curved Arc Section (near wall facing hole saw)
+  const entryGeo = trackGeo(
+    createHollowSaddleSectionGeometry(
+      tubeRIn,
+      tubeR,
+      phiSaw + Math.PI * 0.5,
+      Math.PI,
+      zFrontFn,
+      zBackFn,
+      24,
+      3
+    )
+  );
+  const entryMesh = new THREE.Mesh(entryGeo, mats.tubeWork);
+  attachCutEdge(entryMesh);
+  const notcherEntryArc = new THREE.Group();
+  notcherEntryArc.add(entryMesh);
+  tubeWorkGroup.add(notcherEntryArc);
+
+  // Piece 4: Matching Exit-Wall Curved Arc Section (far wall)
+  const exitGeo = trackGeo(
+    createHollowSaddleSectionGeometry(
+      tubeRIn,
+      tubeR,
+      phiSaw - Math.PI * 0.5,
+      Math.PI,
+      zFrontFn,
+      zBackFn,
+      24,
+      3
+    )
+  );
+  const exitMesh = new THREE.Mesh(exitGeo, mats.tubeWork);
+  attachCutEdge(exitMesh);
+  const notcherExitArc = new THREE.Group();
+  notcherExitArc.add(exitMesh);
+  tubeWorkGroup.add(notcherExitArc);
+
+  pitchGroup.add(tubeWorkGroup);
   clampGroup.add(pitchGroup);
 
   root.add(baseGroup, bearingGroup, spindlePlunge, clampGroup);
 
   return {
     group: root,
-    sheetMesh,
+    sheetMesh: tubeWorkGroup,
     anim: {
       kind: 'notcher',
       upperHousing: bearingGroup,
@@ -2568,12 +3339,19 @@ function buildTubeNotcherAssembly(
       fabPivotA: spindlePlunge,
       fabPivotB: sawSpin,
       fabExtraGroup: clampGroup,
+      notcherEndStub,
+      notcherEntryArc,
+      notcherExitArc,
+      notcherCutEdges,
+      notcherSawDir: [ux, uy, uz],
+      notcherGravDir: [0, -Math.cos(betaRad), -Math.sin(betaRad)],
       springs: [],
       maxStrokeMm: maxNotcherStroke,
       maxSlideMm: 0,
       baseYOffsetMm: spindleRestX,
       upperRestY: 8,
       lowerRestY: 0,
+      tubeR,
     },
   };
 }
@@ -2588,6 +3366,11 @@ function applyCartridgeKinematics(
   const s = Math.max(0, Math.min(1, strokePct / 100));
   const e = Math.max(0, Math.min(1, explodePct / 100));
   const expHousingY = e * 18;
+
+  if (anim.kind === 'extended' && anim.extendedHandle) {
+    anim.extendedHandle.apply(s, e);
+    return;
+  }
 
   if (anim.kind === 'tslot') {
     const expLift = e * 24;
@@ -2656,18 +3439,30 @@ function applyCartridgeKinematics(
     anim.upperHousing.position.y = anim.upperRestY - s * 7 + e * 28;
     anim.lowerHousing.position.y = -e * 8;
     if (anim.fabExtraGroup) {
-      anim.fabExtraGroup.position.z = e * 22;
+      anim.fabExtraGroup.position.z = e * 14;
     }
     if (anim.fabPivotA) {
       anim.fabPivotA.rotation.z = -spinRad;
-      anim.fabPivotA.position.z = anim.fabPivotA.userData.baseZ ?? anim.fabPivotA.position.z;
       if (anim.fabPivotA.userData.baseZ === undefined) {
         anim.fabPivotA.userData.baseZ = anim.fabPivotA.position.z;
       }
-      anim.fabPivotA.position.z = (anim.fabPivotA.userData.baseZ as number) + e * 24;
+      anim.fabPivotA.position.z = (anim.fabPivotA.userData.baseZ as number) + e * 38;
     }
     if (anim.fabPivotB) anim.fabPivotB.rotation.z = -spinRad;
     if (anim.fabPivotC) anim.fabPivotC.rotation.z = -spinRad;
+    if (anim.rollerDrive) {
+      const rd = anim.rollerDrive;
+      rd.driveGroup.position.z = rd.driveBaseZ + e * 26;
+      rd.leftWheel.rotation.z = -spinRad;
+      rd.rightWheel.rotation.z = -spinRad;
+      rd.idlerWheel.rotation.z = rd.idlerBaseAngle + spinRad * rd.idlerRatio;
+      if (rd.topRollSpin) {
+        rd.topRollSpin.rotation.z = spinRad;
+      }
+      if (rd.chain) {
+        updateRollerChainInstances(rd.chain, spinRad * rd.chain.sprR);
+      }
+    }
     return;
   }
 
@@ -2700,6 +3495,69 @@ function applyCartridgeKinematics(
     if (anim.fabExtraGroup) {
       anim.fabExtraGroup.position.x = 34 + e * 22;
     }
+    if (anim.notcherCutEdges) {
+      const showEdges = s >= 0.12;
+      for (let i = 0; i < anim.notcherCutEdges.length; i++) {
+        anim.notcherCutEdges[i].visible = showEdges;
+      }
+    }
+
+    const [sx, sy, sz] = anim.notcherSawDir ?? [1, 0, 0];
+    const [gx, gy, gz] = anim.notcherGravDir ?? [0, -1, 0];
+    const dropFrac = s >= 0.75 ? (s - 0.75) / 0.25 : 0;
+    const fallDist = dropFrac * dropFrac * 34;
+
+    // 1. Severed Inline Pipe End Stub drops away cleanly on breakthrough
+    if (anim.notcherEndStub) {
+      const baseZ = (anim.notcherEndStub.userData.baseZ as number) ?? -25;
+      if (s < 0.75) {
+        anim.notcherEndStub.position.set(0, 0, baseZ);
+        anim.notcherEndStub.rotation.set(0, 0, 0);
+      } else {
+        anim.notcherEndStub.position.set(
+          gx * fallDist + sx * (dropFrac * 3),
+          gy * fallDist + sy * (dropFrac * 3),
+          baseZ + gz * fallDist - dropFrac * 5 + sz * (dropFrac * 3)
+        );
+        anim.notcherEndStub.rotation.set(-dropFrac * 0.85, dropFrac * 0.25, dropFrac * 0.35);
+      }
+    }
+
+    // 2. Near Entry-Wall Curved Arc Section separates as teeth clear centerline and drops away on breakthrough
+    if (anim.notcherEntryArc) {
+      const pushIn = s >= 0.45 && s < 0.75 ? ((s - 0.45) / 0.30) * 3.5 : s >= 0.75 ? 3.5 : 0;
+      const arcFall = fallDist * 0.92;
+      anim.notcherEntryArc.position.set(
+        sx * pushIn + gx * arcFall,
+        sy * pushIn + gy * arcFall,
+        sz * pushIn + gz * arcFall
+      );
+      if (s < 0.45) {
+        anim.notcherEntryArc.rotation.set(0, 0, 0);
+      } else if (s < 0.75) {
+        const settle = (s - 0.45) / 0.30;
+        anim.notcherEntryArc.rotation.set(settle * 0.04, 0, settle * 0.05);
+      } else {
+        anim.notcherEntryArc.rotation.set(dropFrac * 1.4, -dropFrac * 0.8, dropFrac * 1.1);
+      }
+    }
+
+    // 3. Matching Far Exit-Wall Curved Arc Section ejects outward along saw travel and drops away on breakthrough
+    if (anim.notcherExitArc) {
+      const pushOut = dropFrac * 9;
+      const arcFall = fallDist * 0.98;
+      anim.notcherExitArc.position.set(
+        sx * pushOut + gx * arcFall,
+        sy * pushOut + gy * arcFall,
+        sz * pushOut + gz * arcFall
+      );
+      if (s < 0.75) {
+        anim.notcherExitArc.rotation.set(0, 0, 0);
+      } else {
+        anim.notcherExitArc.rotation.set(-dropFrac * 1.2, dropFrac * 0.9, -dropFrac * 1.4);
+      }
+    }
+
     anim.upperHousing.position.y = anim.upperRestY + e * 18;
     anim.lowerHousing.position.y = -e * 10;
     return;
@@ -2951,6 +3809,17 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       transparent: true,
       opacity: 0.58,
     });
+    const tubeWorkMat = new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      metalness: 0.72,
+      roughness: 0.28,
+    });
+    const holeSawMat = new THREE.MeshStandardMaterial({
+      color: isBronze ? 0xd99b43 : isD2 ? 0xb8c4d4 : 0xcbd5e1,
+      metalness: 0.88,
+      roughness: 0.22,
+      side: THREE.DoubleSide,
+    });
     const edgeMat = new THREE.LineBasicMaterial({
       color: 0x0f172a,
       transparent: true,
@@ -2960,9 +3829,42 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
     const disposables: { geometries: THREE.BufferGeometry[] } = { geometries: [] };
     const assemblyRoot = new THREE.Group();
     const cartridgeAnims: AnimatedCartridgeRefs[] = [];
-    const sheetMeshes: THREE.Mesh[] = [];
+    const sheetMeshes: THREE.Object3D[] = [];
+    let extendedSpanDist: number | null = null;
 
-    if (input.toolId === 'sheet-metal-folder') {
+    if (isExtendedToolId(input.toolId)) {
+      const built = buildExtendedTool3DAssembly(
+        input,
+        result,
+        {
+          housing: housingMat,
+          jaw: jawMat,
+          lowerDie: lowerDieMat,
+          accent: urethaneMat,
+          pin: pinMat,
+          spring: springMat,
+          sheet: sheetMat,
+          tubeWork: tubeWorkMat,
+          edgeLine: edgeMat,
+        },
+        disposables
+      );
+      assemblyRoot.add(built.group);
+      extendedSpanDist = built.spanDist;
+      cartridgeAnims.push({
+        kind: 'extended',
+        extendedHandle: built.handle,
+        upperHousing: built.group,
+        lowerHousing: built.group,
+        springs: [],
+        maxStrokeMm: 0,
+        maxSlideMm: 0,
+        baseYOffsetMm: 0,
+        upperRestY: 0,
+        lowerRestY: 0,
+      });
+      sheetMeshes.push(built.sheetMesh);
+    } else if (input.toolId === 'sheet-metal-folder') {
       const built = buildSheetFolderAssembly(
         input,
         result,
@@ -3027,9 +3929,9 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
           base: lowerDieMat,
           housing: housingMat,
           spindle: pinMat,
-          holeSaw: jawMat,
+          holeSaw: holeSawMat,
           accent: urethaneMat,
-          tubeWork: sheetMat,
+          tubeWork: tubeWorkMat,
           edgeLine: edgeMat,
         },
         disposables
@@ -3180,17 +4082,19 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
     scene.add(assemblyRoot);
 
     const spanDist =
-      input.toolId === 'sheet-metal-folder' || input.toolId === 'english-wheel'
-        ? 155
-        : input.toolId === 'ring-roller' || input.toolId === 'tube-notcher'
-          ? 135
-          : input.toolId === 't-slot-clamps'
-            ? 118
-            : input.toolId === 'broaching-guide'
-              ? Math.max(88, (input.broachBossLength ?? 25) * toMm * 2.7 + 45)
-              : input.toolId === 'shrinker-stretcher-jaws' && input.jawAction === 'paired-set'
-                ? Math.max(95, input.cartridgeWidth * toMm * 2.5)
-                : Math.max(70, input.cartridgeWidth * toMm * 1.9);
+      extendedSpanDist !== null
+        ? extendedSpanDist
+        : input.toolId === 'sheet-metal-folder' || input.toolId === 'english-wheel'
+          ? 155
+          : input.toolId === 'ring-roller' || input.toolId === 'tube-notcher'
+            ? 135
+            : input.toolId === 't-slot-clamps'
+              ? 118
+              : input.toolId === 'broaching-guide'
+                ? Math.max(88, (input.broachBossLength ?? 25) * toMm * 2.7 + 45)
+                : input.toolId === 'shrinker-stretcher-jaws' && input.jawAction === 'paired-set'
+                  ? Math.max(95, input.cartridgeWidth * toMm * 2.5)
+                  : Math.max(70, input.cartridgeWidth * toMm * 1.9);
 
     let camAnimating = false;
     const setCameraPreset = (preset: CameraPreset) => {
@@ -3318,6 +4222,8 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       pinMat.dispose();
       springMat.dispose();
       sheetMat.dispose();
+      tubeWorkMat.dispose();
+      holeSawMat.dispose();
       edgeMat.dispose();
       envTex.dispose();
       pmrem.dispose();
@@ -3353,54 +4259,58 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
   }, [isFullWindow]);
 
   const actionTitle =
-    input.toolId === 'sheet-metal-folder'
-      ? `Sheet Metal Folder (${result.sheetFolderSummary?.folderStyle === 'box-and-pan' ? 'Box & Pan Finger Brake' : 'Straight Leaf Folder'})`
-      : input.toolId === 'ring-roller'
-        ? `3-Roll Ring & Tube Roller (${input.rollerProfileMode === 'square-tube' ? 'Square Tube Rolls' : input.rollerProfileMode === 'round-tube' ? 'Round Tube Rolls' : 'Flat Bar & Rod'})`
-        : input.toolId === 'english-wheel'
-          ? `English Wheel Planishing Frame (${input.wheelFrameType === 'floor-cframe' ? 'Floor C-Frame' : 'Benchtop RHS'})`
-          : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
-            ? `Hole-Saw Tube Notcher (${result.tubeNotcherSummary.cutAngleDeg}° Swivel${
-                result.tubeNotcherSummary.compoundEnabled
-                  ? ` + ${result.tubeNotcherSummary.compoundAngleDeg}° Compound Tilt`
-                  : ' · Level'
-              })`
-            : input.toolId === 't-slot-clamps'
-              ? `T-Slot Workholding (${input.tslotClampStyle === 'eccentric-cam-edge' ? 'Eccentric Hex Cam Edge Clamp' : input.tslotClampStyle === 'articulating-v-strap' ? 'Articulating V-Jaw Strap' : input.tslotClampStyle === 'step-finger-wedge' ? 'Split Wedge Finger Clamp' : 'Swivel Toe Clamp Dog'})`
-              : input.toolId === 'broaching-guide'
-                ? `Broaching Guide (${input.broachType === 'keyway' ? 'Slotted Keyway + Shims' : input.broachType === 'hex-hole' ? 'Hexagon Push Broach' : 'Square Hole Push Broach'})`
-                : input.toolId === 'joggling-dies'
-                  ? `Joggling Dies (${input.joggleStyle === 'curved-flange-walk' ? 'Curved Flange Walk' : 'Straight Lap Step'})`
-                  : input.toolId === 'bead-forming-dies'
-                    ? `Bead Forming Dies (${input.beadProfileType === 'round-rib' ? 'Round Swage Rib' : input.beadProfileType === 'flat-top-hat' ? 'Flat-Top Channel' : 'Edge Flute'})`
-                    : input.jawAction === 'shrink'
-                      ? 'Shrinker Jaws (Inward Wedge Gather)'
-                      : input.jawAction === 'stretch'
-                        ? 'Stretcher Jaws (Outward Wedge Spread)'
-                        : 'Paired Shrinker (Left) + Stretcher (Right)';
+    result.extendedSummary
+      ? result.extendedSummary.viewportTitle
+      : input.toolId === 'sheet-metal-folder'
+        ? `Sheet Metal Folder (${result.sheetFolderSummary?.folderStyle === 'box-and-pan' ? 'Box & Pan Finger Brake' : 'Straight Leaf Folder'})`
+        : input.toolId === 'ring-roller'
+          ? `3-Roll Ring & Tube Roller (${input.rollerProfileMode === 'square-tube' ? 'Square Tube Rolls' : input.rollerProfileMode === 'round-tube' ? 'Round Tube Rolls' : 'Flat Bar & Rod'})`
+          : input.toolId === 'english-wheel'
+            ? `English Wheel Planishing Frame (${input.wheelFrameType === 'floor-cframe' ? 'Floor C-Frame' : 'Benchtop RHS'})`
+            : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
+              ? `Hole-Saw Tube Notcher (${result.tubeNotcherSummary.cutAngleDeg}° Swivel${
+                  result.tubeNotcherSummary.compoundEnabled
+                    ? ` + ${result.tubeNotcherSummary.compoundAngleDeg}° Compound Tilt`
+                    : ' · Level'
+                })`
+              : input.toolId === 't-slot-clamps'
+                ? `T-Slot Workholding (${input.tslotClampStyle === 'eccentric-cam-edge' ? 'Eccentric Hex Cam Edge Clamp' : input.tslotClampStyle === 'articulating-v-strap' ? 'Articulating V-Jaw Strap' : input.tslotClampStyle === 'step-finger-wedge' ? 'Split Wedge Finger Clamp' : 'Swivel Toe Clamp Dog'})`
+                : input.toolId === 'broaching-guide'
+                  ? `Broaching Guide (${input.broachType === 'keyway' ? 'Slotted Keyway + Shims' : input.broachType === 'hex-hole' ? 'Hexagon Push Broach' : 'Square Hole Push Broach'})`
+                  : input.toolId === 'joggling-dies'
+                    ? `Joggling Dies (${input.joggleStyle === 'curved-flange-walk' ? 'Curved Flange Walk' : 'Straight Lap Step'})`
+                    : input.toolId === 'bead-forming-dies'
+                      ? `Bead Forming Dies (${input.beadProfileType === 'round-rib' ? 'Round Swage Rib' : input.beadProfileType === 'flat-top-hat' ? 'Flat-Top Channel' : 'Edge Flute'})`
+                      : input.jawAction === 'shrink'
+                        ? 'Shrinker Jaws (Inward Wedge Gather)'
+                        : input.jawAction === 'stretch'
+                          ? 'Stretcher Jaws (Outward Wedge Spread)'
+                          : 'Paired Shrinker (Left) + Stretcher (Right)';
 
   const subMeta =
-    input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary
-      ? `· ${result.sheetFolderSummary.bendWidth} ${unit} Width · ${
-          result.sheetFolderSummary.folderStyle === 'box-and-pan'
-            ? `${result.sheetFolderSummary.fingerCount} Varied Fingers (≥${result.sheetFolderSummary.minFingerWidth}${unit})`
-            : 'Full-Width Nose Bar'
-        } · ${result.sheetFolderSummary.braceType === 'angle-iron-truss' ? 'Angle-Iron Triangle' : 'Tension Rod'} · Leaf Bow ${result.sheetFolderSummary.leafCenterDeflection} ${unit}`
-      : input.toolId === 'ring-roller' && result.ringRollerSummary
-        ? `· Span ${result.ringRollerSummary.lowerRollSpan} ${unit} · Min Ring Ø${result.ringRollerSummary.minAchievableRingDia} ${unit} · ${result.ringRollerSummary.pinchForceKN} kN`
-        : input.toolId === 'english-wheel' && result.englishWheelSummary
-          ? `· Throat ${result.englishWheelSummary.throatDepth} ${unit} · Wheel Ø${result.englishWheelSummary.upperWheelDia} ${unit} · Flex ${result.englishWheelSummary.frameTipDeflection} ${unit}`
-          : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
-            ? `· Eff ${result.tubeNotcherSummary.effectiveCompoundAngleDeg}° · Max Ø${result.tubeNotcherSummary.maxTubeOD} ${unit} · ${result.tubeNotcherSummary.recommendedHoleSawRpmSteel} RPM Steel`
-            : input.toolId === 't-slot-clamps' && result.tslotSummary
-              ? `· ${result.tslotSummary.studThreadLabel} · Bite ${result.tslotSummary.horizontalEdgeBiteKN} kN · Pull-Down ${result.tslotSummary.verticalPulldownForceKN} kN`
-              : input.toolId === 'broaching-guide' && result.broachSummary
-                ? `· Pilot ${result.broachSummary.nearestMetricDrill} · ${result.broachSummary.totalPasses} Pass${result.broachSummary.totalPasses > 1 ? 'es' : ''} · ${result.broachSummary.peakArborForceTons}T`
-                : input.toolId === 'joggling-dies'
-                  ? `· Step ${input.joggleOffsetDepth.toFixed(unit === 'in' ? 3 : 2)} ${unit} · Clear ${result.joggleHorizontalClearance.toFixed(unit === 'in' ? 3 : 2)} ${unit}`
-                  : input.toolId === 'bead-forming-dies'
-                    ? `· Punch ${input.beadWidth.toFixed(1)} × ${input.beadDepth.toFixed(1)} ${unit} · Cavity ${result.beadFemaleWidth.toFixed(unit === 'in' ? 3 : 2)} ${unit}`
-                    : `· Ramp ${input.wedgeRampAngleDeg}° · Slide ${result.horizontalSlidePerStroke.toFixed(unit === 'in' ? 3 : 2)} ${unit}/half`;
+    result.extendedSummary
+      ? result.extendedSummary.viewportSubMeta
+      : input.toolId === 'sheet-metal-folder' && result.sheetFolderSummary
+        ? `· ${result.sheetFolderSummary.bendWidth} ${unit} Width · ${
+            result.sheetFolderSummary.folderStyle === 'box-and-pan'
+              ? `${result.sheetFolderSummary.fingerCount} Varied Fingers (≥${result.sheetFolderSummary.minFingerWidth}${unit})`
+              : 'Full-Width Nose Bar'
+          } · ${result.sheetFolderSummary.braceType === 'angle-iron-truss' ? 'Angle-Iron Triangle' : 'Tension Rod'} · Leaf Bow ${result.sheetFolderSummary.leafCenterDeflection} ${unit}`
+        : input.toolId === 'ring-roller' && result.ringRollerSummary
+          ? `· Span ${result.ringRollerSummary.lowerRollSpan} ${unit} · Min Ring Ø${result.ringRollerSummary.minAchievableRingDia} ${unit} · ${result.ringRollerSummary.pinchForceKN} kN`
+          : input.toolId === 'english-wheel' && result.englishWheelSummary
+            ? `· Throat ${result.englishWheelSummary.throatDepth} ${unit} · Wheel Ø${result.englishWheelSummary.upperWheelDia} ${unit} · Flex ${result.englishWheelSummary.frameTipDeflection} ${unit}`
+            : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
+              ? `· Eff ${result.tubeNotcherSummary.effectiveCompoundAngleDeg}° · Max Ø${result.tubeNotcherSummary.maxTubeOD} ${unit} · ${result.tubeNotcherSummary.recommendedHoleSawRpmSteel} RPM Steel`
+              : input.toolId === 't-slot-clamps' && result.tslotSummary
+                ? `· ${result.tslotSummary.studThreadLabel} · Bite ${result.tslotSummary.horizontalEdgeBiteKN} kN · Pull-Down ${result.tslotSummary.verticalPulldownForceKN} kN`
+                : input.toolId === 'broaching-guide' && result.broachSummary
+                  ? `· Pilot ${result.broachSummary.nearestMetricDrill} · ${result.broachSummary.totalPasses} Pass${result.broachSummary.totalPasses > 1 ? 'es' : ''} · ${result.broachSummary.peakArborForceTons}T`
+                  : input.toolId === 'joggling-dies'
+                    ? `· Step ${input.joggleOffsetDepth.toFixed(unit === 'in' ? 3 : 2)} ${unit} · Clear ${result.joggleHorizontalClearance.toFixed(unit === 'in' ? 3 : 2)} ${unit}`
+                    : input.toolId === 'bead-forming-dies'
+                      ? `· Punch ${input.beadWidth.toFixed(1)} × ${input.beadDepth.toFixed(1)} ${unit} · Cavity ${result.beadFemaleWidth.toFixed(unit === 'in' ? 3 : 2)} ${unit}`
+                      : `· Ramp ${input.wedgeRampAngleDeg}° · Slide ${result.horizontalSlidePerStroke.toFixed(unit === 'in' ? 3 : 2)} ${unit}/half`;
 
   return (
     <div

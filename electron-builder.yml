@@ -1,10 +1,14 @@
 appId: com.formmet.fabrication
 productName: FormMet
 copyright: Copyright © 2026 FormMet
+extends: null
 npmRebuild: false
 nodeGypRebuild: false
 buildDependenciesFromSource: false
+extraMetadata:
+  main: electron/main.cjs
 directories:
+  app: .
   output: release
   buildResources: build
 files:

@@ -700,17 +700,19 @@ export function buildTubeCadDocument(
     addPolyline3D(doc, lRings, rings[0], true);
     addPolyline3D(doc, lRings, rings[rings.length - 1], true);
 
-    if (result.preformedPlan) {
-      for (const seamSt of result.preformedPlan.weldSeamStations) {
-        const seamRing = getStationProfileRing(
-          seamSt,
-          input.shape,
-          input.outerDiameter * 1.02,
-          input.widthPerp * 1.02,
-          radialSegs
-        );
-        addPolyline3D(doc, lSeams, seamRing, true);
-      }
+    const cadWeldSeams =
+      result.preformedPlan?.weldSeamStations ??
+      result.pieCutPlan?.weldSeamStations ??
+      [];
+    for (const seamSt of cadWeldSeams) {
+      const seamRing = getStationProfileRing(
+        seamSt,
+        input.shape,
+        input.outerDiameter * 1.02,
+        input.widthPerp * 1.02,
+        radialSegs
+      );
+      addPolyline3D(doc, lSeams, seamRing, true);
     }
   }
 

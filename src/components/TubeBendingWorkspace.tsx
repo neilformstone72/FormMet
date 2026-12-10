@@ -22,6 +22,9 @@ import {
 import { ALL_GUIDE_TUBE_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSamples';
 import {
   FixedStockFitConfig,
+  PieCutConfig,
+  PieCutSizingMode,
+  PieCutStyle,
   PreformedBendConfig,
   PreformedStockPresetId,
   TubeBendInput,
@@ -36,6 +39,7 @@ import {
 import { exportTubeCAD, exportTubeCSV } from '../utils/exporters';
 import {
   calibrateSpringbackCurve,
+  createDefaultPieCutConfig,
   createDefaultPreformedConfig,
 } from '../utils/tubeBendMath';
 
@@ -157,6 +161,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const [canvasTick, setCanvasTick] = useState(0);
   const [dragging, setDragging] = useState<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const [selectedStockUnit, setSelectedStockUnit] = useState(1);
+  const [selectedPieBendIdx, setSelectedPieBendIdx] = useState(0);
   const [toolingProfiles, setToolingProfiles] = useState<TubeToolingProfile[]>(() =>
     loadSavedToolingProfiles()
   );
@@ -185,6 +190,8 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const fabMethod: TubeFabMethod = input.fabMethod ?? 'rotary-draw';
   const preformedCfg: PreformedBendConfig =
     input.preformed ?? createDefaultPreformedConfig(input.outerDiameter, unit);
+  const pieCfg: PieCutConfig =
+    input.pieCut ?? createDefaultPieCutConfig(input.outerDiameter, unit);
   const fixedStockCfg: FixedStockFitConfig = input.fixedStock ?? {
     enabled: false,
     stockLength: Number((unit === 'in' ? 40 : 1000).toFixed(unit === 'in' ? 2 : 0)),
@@ -275,6 +282,13 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
     });
   };
 
+  const updatePieCut = (patch: Partial<PieCutConfig>) => {
+    onChange({
+      ...input,
+      pieCut: { ...pieCfg, ...patch },
+    });
+  };
+
   const applyPreformedPreset = (presetId: PreformedStockPresetId) => {
     if (presetId === 'custom') {
       updatePreformed({ presetId: 'custom' });
@@ -314,6 +328,10 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
             stockClr: Number((d * activeStockPreset.clrMultiplierD).toFixed(dec)),
           }
         : preformedCfg,
+      pieCut: {
+        ...pieCfg,
+        pieClr: Number((d * 1.5).toFixed(dec)),
+      },
     });
   };
 
@@ -685,9 +703,17 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
         let gCol: number;
         let bCol: number;
         if (isBend) {
-          rCol = Math.round(28 + diff * 52 + fillDiff * 14 + spec * 90);
-          gCol = Math.round(78 + diff * 105 + fillDiff * 36 + spec * 115);
-          bCol = Math.round(168 + diff * 78 + fillDiff * 48 + spec * 85);
+          const isAltPie =
+            result.fabMethod === 'pie-cut' && ((s1.piePieceIndex ?? 0) % 2 === 1);
+          if (isAltPie) {
+            rCol = Math.round(48 + diff * 64 + fillDiff * 18 + spec * 88);
+            gCol = Math.round(108 + diff * 102 + fillDiff * 34 + spec * 108);
+            bCol = Math.round(182 + diff * 64 + fillDiff * 44 + spec * 78);
+          } else {
+            rCol = Math.round(28 + diff * 52 + fillDiff * 14 + spec * 90);
+            gCol = Math.round(78 + diff * 105 + fillDiff * 36 + spec * 115);
+            bCol = Math.round(168 + diff * 78 + fillDiff * 48 + spec * 85);
+          }
         } else {
           rCol = Math.round(68 + diff * 102 + fillDiff * 24 + spec * 78);
           gCol = Math.round(82 + diff * 108 + fillDiff * 28 + spec * 82);
@@ -911,19 +937,22 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
       drawCenterlineAndMarkers(0.5);
     }
 
-    // 2b. Draw butt-weld seam rings in Pre-Formed Weld-Up mode
-    if (
-      result.fabMethod === 'preformed-weld' &&
-      result.preformedPlan &&
-      result.preformedPlan.weldSeamStations.length > 0
-    ) {
+    // 2b. Draw butt-weld / miter-weld seam rings in Pre-Formed Weld-Up & Pie-Cut modes
+    const activeWeldSeamStations =
+      result.fabMethod === 'preformed-weld' && result.preformedPlan
+        ? result.preformedPlan.weldSeamStations
+        : result.fabMethod === 'pie-cut' && result.pieCutPlan
+          ? result.pieCutPlan.weldSeamStations
+          : [];
+    if (activeWeldSeamStations.length > 0) {
       ctx.save();
-      result.preformedPlan.weldSeamStations.forEach((st) => {
+      const ringScale = result.fabMethod === 'pie-cut' ? 1.028 : 1.035;
+      activeWeldSeamStations.forEach((st) => {
         const seamPts = profile.outer.map((ptProfile) =>
           project({
-            x: st.pos.x + st.secU.x * ptProfile.u * 1.035 + st.secV.x * ptProfile.v * 1.035,
-            y: st.pos.y + st.secU.y * ptProfile.u * 1.035 + st.secV.y * ptProfile.v * 1.035,
-            z: st.pos.z + st.secU.z * ptProfile.u * 1.035 + st.secV.z * ptProfile.v * 1.035,
+            x: st.pos.x + st.secU.x * ptProfile.u * ringScale + st.secV.x * ptProfile.v * ringScale,
+            y: st.pos.y + st.secU.y * ptProfile.u * ringScale + st.secV.y * ptProfile.v * ringScale,
+            z: st.pos.z + st.secU.z * ptProfile.u * ringScale + st.secV.z * ptProfile.v * ringScale,
           })
         );
         if (seamPts.length < 3) return;
@@ -931,10 +960,10 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
         seamPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
         ctx.closePath();
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
-        ctx.lineWidth = 4.4;
+        ctx.lineWidth = result.fabMethod === 'pie-cut' ? 3.4 : 4.4;
         ctx.stroke();
         ctx.strokeStyle = '#F97316';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = result.fabMethod === 'pie-cut' ? 1.8 : 2.4;
         ctx.stroke();
       });
       ctx.restore();
@@ -976,6 +1005,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   }, [input, result, orbitYaw, orbitPitch, zoom, renderMode, showCenterline, canvasTick]);
 
   const plan = result.preformedPlan;
+  const piePlan = result.pieCutPlan;
 
   return (
     <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5">
@@ -985,12 +1015,16 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
             {fabMethod === 'preformed-weld'
               ? 'Pre-Formed Bend Cut & Weld Assembly'
-              : 'Tube & Pipe Rotary Draw Bending'}
+              : fabMethod === 'pie-cut'
+                ? 'Pie Cut (Mitered Slice) Tube Fabrication'
+                : 'Tube & Pipe Rotary Draw Bending'}
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
             {fabMethod === 'preformed-weld'
               ? 'Commercial elbow/donut angular nesting, extrados/intrados saw marks, straight spool lengths, and butt-weld fit-up'
-              : 'Centerline radius (CLR), outer wall thinning, ovalization, mandrel selection, springback, and LRA bend marks'}
+              : fabMethod === 'pie-cut'
+                ? 'Mitered slice count, angle per segment, saw cut angle (±φ), 180° flip rotation, clocking twist, and TIG weld layout'
+                : 'Centerline radius (CLR), outer wall thinning, ovalization, mandrel selection, springback, and LRA bend marks'}
           </p>
         </div>
 
@@ -1104,11 +1138,12 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
             <h2 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
               Fabrication Method
             </h2>
-            <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-md">
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-md">
               {(
                 [
                   { id: 'rotary-draw', label: 'Rotary Draw' },
-                  { id: 'preformed-weld', label: 'Pre-Formed Weld' },
+                  { id: 'preformed-weld', label: 'Pre-Formed' },
+                  { id: 'pie-cut', label: 'Pie Cut' },
                 ] as const
               ).map((mode) => (
                 <button
@@ -1119,9 +1154,10 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                       ...input,
                       fabMethod: mode.id,
                       preformed: input.preformed ?? preformedCfg,
+                      pieCut: input.pieCut ?? pieCfg,
                     })
                   }
-                  className={`py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                  className={`py-1.5 px-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
                     fabMethod === mode.id
                       ? 'bg-white text-blue-700 font-semibold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -1134,7 +1170,9 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
             <p className="text-[11px] text-slate-500 leading-snug">
               {fabMethod === 'preformed-weld'
                 ? 'Cut & butt-weld commercial 45°/90°/180° elbows or 360° donuts with straight tube spools.'
-                : 'Bend continuous straight stock on an in-house rotary draw bender.'}
+                : fabMethod === 'pie-cut'
+                  ? 'Form tight or custom-radius bends from straight tube by cutting alternating mitered pie wedges and welding.'
+                  : 'Bend continuous straight stock on an in-house rotary draw bender.'}
             </p>
           </div>
 
@@ -1231,6 +1269,13 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                             ),
                           }
                         : preformedCfg,
+                      pieCut: {
+                        ...pieCfg,
+                        pieClr: Math.max(
+                          Number((nextOd * 0.6).toFixed(dec)),
+                          pieCfg.pieClr
+                        ),
+                      },
                     });
                   }}
                   className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
@@ -1621,7 +1666,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 </div>
               </div>
             </div>
-          ) : (
+          ) : fabMethod === 'preformed-weld' ? (
             <div className="p-4 space-y-3">
               <h2 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
                 Commercial Bend Stock
@@ -1781,6 +1826,299 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="p-4 space-y-3">
+              <h2 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
+                Pie Cut Setup
+              </h2>
+
+              <div>
+                <span className="block text-xs font-medium text-slate-600 mb-1">
+                  Sizing Mode
+                </span>
+                <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-md">
+                  {(
+                    [
+                      { id: 'by-segments', label: 'By Segments (N)' },
+                      { id: 'by-angle', label: 'By Angle / Pie' },
+                    ] as Array<{ id: PieCutSizingMode; label: string }>
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => updatePieCut({ sizingMode: m.id })}
+                      className={`py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+                        pieCfg.sizingMode === m.id
+                          ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-[11px] font-medium text-slate-500 mb-1">
+                  Common 90° Pie Cut Presets
+                </span>
+                <div className="grid grid-cols-4 gap-1">
+                  {(
+                    [
+                      { label: '6×15°', segs: 6, ang: 15, title: '6 pies × 15° (±7.5° saw)' },
+                      { label: '5×18°', segs: 5, ang: 18, title: '5 pies × 18° (±9.0° saw)' },
+                      { label: '10×9°', segs: 10, ang: 9, title: '10 pies × 9° (±4.5° saw)' },
+                      { label: '4×22.5°', segs: 4, ang: 22.5, title: '4 pies × 22.5° (±11.25° saw)' },
+                    ] as const
+                  ).map((pr) => {
+                    const active =
+                      pieCfg.sizingMode === 'by-segments'
+                        ? pieCfg.segmentsPerBend === pr.segs
+                        : Math.abs(pieCfg.targetAnglePerSegmentDeg - pr.ang) < 0.1;
+                    return (
+                      <button
+                        key={pr.label}
+                        type="button"
+                        title={pr.title}
+                        onClick={() =>
+                          updatePieCut({
+                            segmentsPerBend: pr.segs,
+                            targetAnglePerSegmentDeg: pr.ang,
+                          })
+                        }
+                        className={`px-1 py-1 text-[10px] font-mono rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-blue-50 text-blue-700 border-blue-400 font-semibold'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        {pr.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {pieCfg.sizingMode === 'by-segments' ? (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Segments / Bend
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={36}
+                      step={1}
+                      value={pieCfg.segmentsPerBend}
+                      onChange={(e) =>
+                        updatePieCut({
+                          segmentsPerBend: Math.min(
+                            36,
+                            Math.max(1, Math.round(Number(e.target.value) || 6))
+                          ),
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Angle / Pie (°)
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={45}
+                      step={0.5}
+                      value={pieCfg.targetAnglePerSegmentDeg}
+                      onChange={(e) =>
+                        updatePieCut({
+                          targetAnglePerSegmentDeg: Math.min(
+                            45,
+                            Math.max(2, Number(e.target.value) || 15)
+                          ),
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-medium text-slate-600">
+                      Pie CLR ({unit})
+                    </label>
+                    <span className="text-[11px] font-mono tabular-nums text-blue-600 font-semibold">
+                      {result.clrOverDRatio.toFixed(2)}×D
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    step={unit === 'in' ? 0.125 : 2}
+                    min={input.outerDiameter * 0.55}
+                    value={pieCfg.pieClr}
+                    onChange={(e) => {
+                      const minClr = Number((input.outerDiameter * 0.55).toFixed(dec));
+                      updatePieCut({
+                        pieClr: Math.max(minClr, Number(e.target.value) || minClr),
+                      });
+                    }}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-xs font-medium text-slate-600 mb-1">
+                  Pie Cut Style
+                </span>
+                <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-md">
+                  {(
+                    [
+                      { id: 'symmetrical', label: 'Symmetrical Pies' },
+                      { id: 'lobster-back', label: 'Lobster-Back Ends' },
+                    ] as Array<{ id: PieCutStyle; label: string }>
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => updatePieCut({ cutStyle: st.id })}
+                      className={`py-1 text-[11px] font-medium rounded cursor-pointer whitespace-nowrap ${
+                        pieCfg.cutStyle === st.id
+                          ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-500 mt-1 leading-snug">
+                  {pieCfg.cutStyle === 'symmetrical'
+                    ? 'N identical double-mitered wedges (±φ° each end); flip tube 180° after every saw cut.'
+                    : 'Square outer ends (2 half-slices + N−1 full slices) for flush square-cut butt welds to straight spools.'}
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-600">
+                    Clocking Twist / Joint (°)
+                  </label>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    0° = planar bend
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={-90}
+                    max={90}
+                    step={5}
+                    value={pieCfg.segmentTwistDeg}
+                    onChange={(e) =>
+                      updatePieCut({
+                        segmentTwistDeg: Math.min(
+                          90,
+                          Math.max(-90, Number(e.target.value) || 0)
+                        ),
+                      })
+                    }
+                    className="w-20 px-2 py-1 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                  />
+                  <div className="flex-1 grid grid-cols-4 gap-1">
+                    {[0, 15, -15, 30].map((tw) => (
+                      <button
+                        key={tw}
+                        type="button"
+                        onClick={() => updatePieCut({ segmentTwistDeg: tw })}
+                        className={`py-1 text-[10px] font-mono rounded border cursor-pointer ${
+                          Math.abs(pieCfg.segmentTwistDeg - tw) < 0.05
+                            ? 'bg-blue-50 text-blue-700 border-blue-400 font-semibold'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {tw > 0 ? `+${tw}°` : `${tw}°`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Saw Kerf ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={unit === 'in' ? 0.01 : 0.2}
+                    value={pieCfg.sawKerf}
+                    onChange={(e) =>
+                      updatePieCut({
+                        sawKerf: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Weld Gap ({unit})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={unit === 'in' ? 0.01 : 0.2}
+                    value={pieCfg.weldGap}
+                    onChange={(e) =>
+                      updatePieCut({
+                        weldGap: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full px-2 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Cut Tool Kerf Presets
+                  </span>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                    {pieCfg.sawKerf.toFixed(unit === 'in' ? 3 : 1)} {unit}
+                  </span>
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {SAW_KERF_PRESETS.map((preset) => {
+                    const targetVal = unit === 'in' ? preset.kerfIn : preset.kerfMm;
+                    const tol = unit === 'in' ? 0.002 : 0.05;
+                    const active = Math.abs(pieCfg.sawKerf - targetVal) <= tol;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={unit === 'in' ? preset.descIn : preset.descMm}
+                        onClick={() => updatePieCut({ sawKerf: targetVal })}
+                        className={`px-1 py-1 text-[10px] font-medium rounded border transition-colors cursor-pointer truncate ${
+                          active
+                            ? 'bg-blue-50 text-blue-700 border-blue-400 font-semibold'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        {unit === 'in' ? preset.labelIn : preset.labelMm}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           )}
 
           {/* LRA Multi-Bend Chain */}
@@ -1819,7 +2157,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className={`grid gap-1.5 ${fabMethod === 'pie-cut' ? 'grid-cols-4' : 'grid-cols-3'}`}>
                     <div>
                       <label className="block text-[10px] text-slate-500">L ({unit})</label>
                       <input
@@ -1863,6 +2201,29 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                         className="w-full px-1.5 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
                       />
                     </div>
+                    {fabMethod === 'pie-cut' && (
+                      <div>
+                        <label className="block text-[10px] text-slate-500">Segs</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={36}
+                          step={1}
+                          placeholder="Auto"
+                          value={b.pieSegmentsOverride ?? ''}
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            updateBend(idx, {
+                              pieSegmentsOverride:
+                                raw === ''
+                                  ? undefined
+                                  : Math.min(36, Math.max(1, Math.round(Number(raw) || 1))),
+                            });
+                          }}
+                          className="w-full px-1.5 py-1 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -2076,6 +2437,94 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 </div>
               </div>
             </div>
+          ) : fabMethod === 'pie-cut' && piePlan ? (
+            (() => {
+              const primaryPie =
+                piePlan.bends[Math.min(selectedPieBendIdx, Math.max(0, piePlan.bends.length - 1))] ??
+                piePlan.bends[0];
+              return (
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Total Pie Slices
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-blue-600">
+                      {piePlan.totalPiePieces}
+                      <span className="text-xs font-normal text-slate-500 ml-1">pcs</span>
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      {piePlan.bends.length} bend{piePlan.bends.length === 1 ? '' : 's'} ·{' '}
+                      {piePlan.cutStyle === 'lobster-back' ? 'Lobster-back' : 'Symmetrical'}
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Angle / Segment
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-slate-900">
+                      {primaryPie ? primaryPie.anglePerSegmentDeg.toFixed(1) : '0.0'}°
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-blue-700 font-medium">
+                      Saw miter ±{primaryPie ? primaryPie.sawMiterAngleDeg.toFixed(2) : '0.00'}°
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Cut &amp; Joint Rot
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-slate-900">
+                      180°
+                      <span className="text-xs font-normal text-slate-500 ml-1">flip</span>
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      {primaryPie && Math.abs(primaryPie.segmentTwistDeg) > 0.01
+                        ? `Twist ${primaryPie.segmentTwistDeg > 0 ? '+' : ''}${primaryPie.segmentTwistDeg.toFixed(1)}°/jt`
+                        : `Plane rot ${primaryPie ? primaryPie.planeRotationDeg.toFixed(0) : 0}°`}
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Raw Tube Stock
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-slate-900">
+                      {piePlan.totalRawTubeLength.toFixed(dec)}
+                      <span className="text-xs font-normal text-slate-400 ml-1">{unit}</span>
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      Pies {piePlan.totalPieStockLength.toFixed(dec)} {unit}
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Miter Weld Seams
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-orange-600">
+                      {piePlan.totalWeldJoints}
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-slate-500">
+                      {piePlan.totalSawCuts} cuts · {piePlan.totalWeldLength.toFixed(unit === 'in' ? 1 : 0)} {unit} bead
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+                    <div className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">
+                      Pie Cut CLR
+                    </div>
+                    <div className="mt-1 text-2xl font-mono font-semibold tabular-nums text-slate-900">
+                      {piePlan.pieClr.toFixed(dec)}
+                      <span className="text-xs font-normal text-slate-400 ml-1">{unit}</span>
+                    </div>
+                    <div className="text-[11px] font-mono tabular-nums text-emerald-700">
+                      {result.clrOverDRatio.toFixed(2)}×D · 0% thinning
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
               <div className="bg-white border border-slate-200 rounded-lg p-3.5">
@@ -2320,11 +2769,16 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     </span>
                     <span className="flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 bg-blue-500 inline-block" />{' '}
-                      {fabMethod === 'preformed-weld' ? 'Pre-Formed Bend' : 'Bend Zone'}
+                      {fabMethod === 'preformed-weld'
+                        ? 'Pre-Formed Bend'
+                        : fabMethod === 'pie-cut'
+                          ? 'Pie-Cut Bend'
+                          : 'Bend Zone'}
                     </span>
-                    {fabMethod === 'preformed-weld' && (
+                    {(fabMethod === 'preformed-weld' || fabMethod === 'pie-cut') && (
                       <span className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 bg-orange-500 inline-block" /> Butt-Weld Seam
+                        <span className="w-2.5 h-2.5 bg-orange-500 inline-block" />{' '}
+                        {fabMethod === 'pie-cut' ? 'Miter Weld Seam' : 'Butt-Weld Seam'}
                       </span>
                     )}
                   </span>
@@ -2494,6 +2948,228 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   </div>
                 </div>
               </div>
+            ) : fabMethod === 'pie-cut' && piePlan && piePlan.bends.length > 0 ? (
+              (() => {
+                const safeIdx = Math.min(selectedPieBendIdx, piePlan.bends.length - 1);
+                const bp = piePlan.bends[safeIdx];
+                const N = bp.segmentCount;
+                const phiRad = (bp.sawMiterAngleDeg * Math.PI) / 180;
+
+                // Top fan geometry: polygonal mitered wedges forming the bend arc
+                const fanCx = 120;
+                const fanCy = 98;
+                const fanRMid = 54;
+                const halfTube = Math.min(18, Math.max(9, (input.outerDiameter / Math.max(1, bp.clr)) * fanRMid * 0.5));
+                const fanROut = fanRMid + halfTube;
+                const fanRIn = Math.max(12, fanRMid - halfTube);
+                const totalDeg = Math.min(180, bp.bendAngleDeg);
+                const startFanDeg = -90 - totalDeg * 0.5;
+
+                // Build wedge angular intervals (lobster-back has half-slices on ends)
+                const wedgeSpans: Array<{ a0: number; a1: number; isHalf: boolean }> = [];
+                if (piePlan.cutStyle === 'lobster-back') {
+                  const halfA = bp.anglePerSegmentDeg * 0.5;
+                  let cur = startFanDeg;
+                  wedgeSpans.push({ a0: cur, a1: cur + halfA, isHalf: true });
+                  cur += halfA;
+                  for (let i = 0; i < N - 1; i++) {
+                    wedgeSpans.push({ a0: cur, a1: cur + bp.anglePerSegmentDeg, isHalf: false });
+                    cur += bp.anglePerSegmentDeg;
+                  }
+                  wedgeSpans.push({ a0: cur, a1: cur + halfA, isHalf: true });
+                } else {
+                  let cur = startFanDeg;
+                  for (let i = 0; i < N; i++) {
+                    wedgeSpans.push({ a0: cur, a1: cur + bp.anglePerSegmentDeg, isHalf: false });
+                    cur += bp.anglePerSegmentDeg;
+                  }
+                }
+
+                // Bottom saw-cutting layout strip (head-to-tail alternating trapezoids on straight tube)
+                const stripCount = Math.min(6, bp.pieceCount);
+                const stripX0 = 16;
+                const stripW = 208;
+                const stripYTop = 136;
+                const stripH = 26;
+                const cellW = stripW / stripCount;
+                const slantPx = Math.min(cellW * 0.34, Math.tan(phiRad) * stripH * 0.65);
+
+                return (
+                  <div className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between space-y-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold text-slate-900 uppercase tracking-wider">
+                          Pie Slice &amp; Saw Layout
+                        </h3>
+                        {piePlan.bends.length > 1 && (
+                          <div className="flex items-center gap-1">
+                            {piePlan.bends.map((bItem, i) => (
+                              <button
+                                key={bItem.bendIndex}
+                                type="button"
+                                onClick={() => setSelectedPieBendIdx(i)}
+                                className={`px-1.5 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                                  safeIdx === i
+                                    ? 'bg-blue-600 text-white border-blue-600'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                B{bItem.bendIndex + 1}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Set saw to <strong className="text-slate-800">±{bp.sawMiterAngleDeg.toFixed(2)}°</strong> from square and{' '}
+                        <strong className="text-slate-800">flip tube 180°</strong> between cuts.
+                      </p>
+                    </div>
+
+                    <svg viewBox="0 0 240 190" className="w-full h-48">
+                      {/* Top: Assembled Pie-Cut Arc */}
+                      {wedgeSpans.map((ws, i) => {
+                        const r0 = (ws.a0 * Math.PI) / 180;
+                        const r1 = (ws.a1 * Math.PI) / 180;
+                        const p0o = `${(fanCx + fanROut * Math.cos(r0)).toFixed(1)},${(fanCy + fanROut * Math.sin(r0)).toFixed(1)}`;
+                        const p1o = `${(fanCx + fanROut * Math.cos(r1)).toFixed(1)},${(fanCy + fanROut * Math.sin(r1)).toFixed(1)}`;
+                        const p1i = `${(fanCx + fanRIn * Math.cos(r1)).toFixed(1)},${(fanCy + fanRIn * Math.sin(r1)).toFixed(1)}`;
+                        const p0i = `${(fanCx + fanRIn * Math.cos(r0)).toFixed(1)},${(fanCy + fanRIn * Math.sin(r0)).toFixed(1)}`;
+                        const fill = ws.isHalf
+                          ? '#0D9488'
+                          : i % 2 === 0
+                            ? '#2563EB'
+                            : '#38BDF8';
+                        return (
+                          <polygon
+                            key={i}
+                            points={`${p0o} ${p1o} ${p1i} ${p0i}`}
+                            fill={fill}
+                            fillOpacity="0.88"
+                            stroke="#F97316"
+                            strokeWidth="1.2"
+                          />
+                        );
+                      })}
+                      {/* Centerline dashed arc */}
+                      <circle
+                        cx={fanCx}
+                        cy={fanCy}
+                        r={fanRMid}
+                        fill="none"
+                        stroke="#0F172A"
+                        strokeOpacity="0.35"
+                        strokeWidth="1"
+                        strokeDasharray="3,2"
+                      />
+                      <text
+                        x="120"
+                        y="16"
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontWeight="600"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="#1E3A8A"
+                      >
+                        B{bp.bendIndex + 1}: {bp.pieceCount} pcs × {bp.anglePerSegmentDeg.toFixed(1)}° ({bp.bendAngleDeg.toFixed(0)}° total)
+                      </text>
+                      <text
+                        x="120"
+                        y="112"
+                        textAnchor="middle"
+                        fontSize="8.5"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="#64748B"
+                      >
+                        CLR {bp.clr.toFixed(dec)} {unit} · Saw ±{bp.sawMiterAngleDeg.toFixed(2)}°
+                      </text>
+
+                      {/* Divider */}
+                      <line x1="12" y1="122" x2="228" y2="122" stroke="#E2E8F0" strokeWidth="1" />
+                      <text
+                        x="16"
+                        y="132"
+                        fontSize="8"
+                        fontWeight="600"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="#475569"
+                      >
+                        STRAIGHT TUBE SAW LAYOUT (FLIP 180° EACH CUT)
+                      </text>
+
+                      {/* Bottom: Head-to-Tail Straight Tube Cutting Strip */}
+                      {Array.from({ length: stripCount }).map((_, idx) => {
+                        const xL = stripX0 + idx * cellW;
+                        const xR = xL + cellW;
+                        // Alternating miter direction head-to-tail
+                        const topLeft = idx === 0 ? xL + slantPx * 0.5 : xL + (idx % 2 === 0 ? slantPx : -slantPx);
+                        const botLeft = idx === 0 ? xL - slantPx * 0.5 : xL + (idx % 2 === 0 ? -slantPx : slantPx);
+                        const topRight = xR + (idx % 2 === 0 ? -slantPx : slantPx);
+                        const botRight = xR + (idx % 2 === 0 ? slantPx : -slantPx);
+                        return (
+                          <g key={idx}>
+                            <polygon
+                              points={`${topLeft.toFixed(1)},${stripYTop} ${topRight.toFixed(1)},${stripYTop} ${botRight.toFixed(1)},${stripYTop + stripH} ${botLeft.toFixed(1)},${stripYTop + stripH}`}
+                              fill={idx % 2 === 0 ? '#DBEAFE' : '#E0F2FE'}
+                              stroke="#2563EB"
+                              strokeWidth="1"
+                            />
+                            <text
+                              x={(xL + xR) * 0.5}
+                              y={stripYTop + stripH * 0.5 + 3}
+                              textAnchor="middle"
+                              fontSize="8.5"
+                              fontWeight="600"
+                              fontFamily="IBM Plex Mono, monospace"
+                              fill="#1E40AF"
+                            >
+                              P{idx + 1}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      <text
+                        x="120"
+                        y="177"
+                        textAnchor="middle"
+                        fontSize="8.5"
+                        fontFamily="IBM Plex Mono, monospace"
+                        fill="#475569"
+                      >
+                        L_out {bp.outerLength.toFixed(dec)} · L_in {bp.innerLength.toFixed(dec)} {unit}
+                        {bp.pieceCount > stripCount ? ` (showing ${stripCount}/${bp.pieceCount})` : ''}
+                      </text>
+                    </svg>
+
+                    <div className="border-t border-slate-200 pt-3 grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+                      <div>
+                        <div className="text-[10px] text-slate-500 uppercase">Long Side (L_out)</div>
+                        <div className="font-semibold text-blue-700">
+                          {bp.outerLength.toFixed(dec)} {unit}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500 uppercase">Short Side (L_in)</div>
+                        <div className="font-semibold text-slate-900">
+                          {bp.innerLength.toFixed(dec)} {unit}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500 uppercase">Centerline (L_cl)</div>
+                        <div className="font-semibold text-slate-900">
+                          {bp.centerlineLength.toFixed(dec)} {unit}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-slate-500 uppercase">Saw Miter / Flip</div>
+                        <div className="font-semibold text-orange-600">
+                          ±{bp.sawMiterAngleDeg.toFixed(2)}° · 180°
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
             ) : (
               <div className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between space-y-4">
                 <div>
@@ -2732,6 +3408,199 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                           </tr>
                         ))
                       )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : fabMethod === 'pie-cut' && piePlan ? (
+            <div className="space-y-5">
+              {/* Pie-Cut Bend & Saw Setup Schedule */}
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Pie-Cut Bend &amp; Saw Setup Schedule
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      {piePlan.totalPiePieces} pie slices · {piePlan.totalSawCuts} saw cuts (kerf{' '}
+                      {piePlan.sawKerf.toFixed(dec)} {unit}) · {piePlan.totalWeldJoints} TIG miter seams
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
+                      2D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
+                      2D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dxf')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
+                      3D DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
+                      3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCSV(result, unit)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                      Export Pie Cut CSV
+                    </button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-2.5 font-semibold">Bend</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Bend Angle</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Segments</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Angle / Seg</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Saw Miter (±φ)</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Saw Flip</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Plane Rot</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Twist / Jt</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Long L_out ({unit})</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">CL Len ({unit})</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Short L_in ({unit})</th>
+                        <th className="px-4 py-2.5 font-semibold text-right">Stock ({unit})</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                      {piePlan.bends.map((bp) => (
+                        <tr
+                          key={bp.bendIndex}
+                          onClick={() => setSelectedPieBendIdx(bp.bendIndex)}
+                          className={`hover:bg-slate-50 cursor-pointer ${
+                            selectedPieBendIdx === bp.bendIndex ? 'bg-blue-50/40' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-2.5 font-semibold text-slate-900">
+                            B{bp.bendIndex + 1}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
+                            {bp.bendAngleDeg.toFixed(1)}°
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-blue-700 font-semibold">
+                            {bp.pieceCount}
+                            {piePlan.cutStyle === 'lobster-back' ? ` (${bp.segmentCount}eq)` : ''}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-slate-900">
+                            {bp.anglePerSegmentDeg.toFixed(2)}°
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-orange-600">
+                            ±{bp.sawMiterAngleDeg.toFixed(2)}°
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-slate-700">
+                            {bp.cutFlipRotationDeg.toFixed(0)}°
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-slate-700">
+                            {bp.planeRotationDeg.toFixed(1)}°
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-slate-700">
+                            {bp.segmentTwistDeg > 0
+                              ? `+${bp.segmentTwistDeg.toFixed(1)}°`
+                              : `${bp.segmentTwistDeg.toFixed(1)}°`}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold text-blue-700">
+                            {bp.outerLength.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-slate-700">
+                            {bp.centerlineLength.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-slate-900">
+                            {bp.innerLength.toFixed(dec)}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold text-slate-900">
+                            {bp.stockConsumedLength.toFixed(dec)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Piece-by-Piece Assembly & Clocking Rotation Sequence */}
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Piece-by-Piece Assembly &amp; Clocking Rotation Sequence ({piePlan.assemblyPieces.length} Pieces)
+                  </h3>
+                  <span className="text-xs font-mono text-slate-500">
+                    Weld gap: {piePlan.weldGap.toFixed(dec)} {unit} · Total weld bead:{' '}
+                    {piePlan.totalWeldLength.toFixed(unit === 'in' ? 2 : 1)} {unit}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-2.5 font-semibold">#</th>
+                        <th className="px-3 py-2.5 font-semibold">Piece</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Start / End Miter</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Long L_out ({unit})</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Short L_in ({unit})</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Joint Rot (°)</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Cum. Clock (°)</th>
+                        <th className="px-3 py-2.5 font-semibold text-right">Tape Offset ({unit})</th>
+                        <th className="px-4 py-2.5 font-semibold">Fit-Up Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                      {piePlan.assemblyPieces.map((piece) => (
+                        <tr key={piece.seqNo} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 text-slate-500">{piece.seqNo}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900">
+                            {piece.pieceId}
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-700">
+                            {piece.startCutAngleDeg.toFixed(2)}° / {piece.endCutAngleDeg.toFixed(2)}°
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold text-blue-700">
+                            {piece.outerLength.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-700">
+                            {piece.innerLength.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold text-orange-600">
+                            {piece.assemblyRotationDeg > 0
+                              ? `+${piece.assemblyRotationDeg.toFixed(1)}°`
+                              : `${piece.assemblyRotationDeg.toFixed(1)}°`}
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-900">
+                            {piece.cumulativeClockingDeg.toFixed(1)}°
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-700">
+                            {Math.abs(piece.circumferentialOffset) > 0.001
+                              ? `${piece.circumferentialOffset > 0 ? '+' : ''}${piece.circumferentialOffset.toFixed(dec)}`
+                              : '0'}
+                          </td>
+                          <td className="px-4 py-2 font-sans text-slate-600">{piece.note}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

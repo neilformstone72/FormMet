@@ -12,6 +12,7 @@ import {
   TubeBendInput,
   UnitSystem,
   WeldingInput,
+  FastenerTorqueInput,
   WireSpecInput,
   WorkspaceTab,
 } from '../types/engineering';
@@ -32,6 +33,7 @@ export interface SavedProjectRecord {
   panelFormingInput?: PanelFormingInput;
   bracketInput?: BracketDesignInput;
   toolMakingInput?: ToolMakingInput;
+  torqueInput?: FastenerTorqueInput;
   weldingInput?: WeldingInput;
   drillInput?: DrillSpeedInput;
   wireInput?: WireSpecInput;

@@ -23,6 +23,12 @@ import {
   TubeNotcherClampStyle,
   UnitSystem,
 } from '../types/engineering';
+import {
+  calculateExtendedToolMaking,
+  convertExtendedParamsUnits,
+  EXTENDED_TOOL_CATALOG,
+  isExtendedToolId,
+} from './toolMakingExtendedMath';
 
 export interface ToolCatalogEntry {
   id: ToolMakingToolId;
@@ -115,6 +121,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Adjustable 0°–90° swivel coper with optional 0°–90° compound pipe tilt cradle, sealed 4140 spindle & RPM guide.',
     status: 'active',
   },
+  ...EXTENDED_TOOL_CATALOG,
 ];
 
 export interface TSlotTableSpec {
@@ -682,6 +689,7 @@ export function convertToolMakingInputUnits(
     notcherMaxTubeOD: prev.notcherMaxTubeOD !== undefined ? c(prev.notcherMaxTubeOD) : undefined,
     notcherSpindleDia: prev.notcherSpindleDia !== undefined ? c(prev.notcherSpindleDia) : undefined,
     notcherWallOffset: prev.notcherWallOffset !== undefined ? c(prev.notcherWallOffset) : undefined,
+    extParams: convertExtendedParamsUnits(prev.toolId, prev.extParams, nextUnit),
   };
 }
 
@@ -689,6 +697,9 @@ export function calculateToolMaking(
   input: ToolMakingInput,
   unit: UnitSystem
 ): ToolMakingResult {
+  if (isExtendedToolId(input.toolId)) {
+    return calculateExtendedToolMaking(input, unit);
+  }
   const toMm = unit === 'in' ? 25.4 : 1;
   const fromMm = unit === 'in' ? 1 / 25.4 : 1;
   const dec = unit === 'in' ? 3 : 2;
@@ -1982,13 +1993,13 @@ export function calculateToolMaking(
     const bom: ToolBillItem[] = [
       {
         itemNo: 1,
-        partName: 'Laser/Plasma Twin Side Cheek Plates + Bearing Mounts',
+        partName: 'Open-Top Stepped Side Cheek Plates + Narrow Bolted Acme Bridge',
         qty: 2,
         material: 'Mild Steel Plate',
         rawStockSize: `${fmtDim(spanMm + 120, 0)} × ${fmtDim(210, 0)} × ${fmtDim(cheekThickMm, 0)}`,
-        finishedSize: `Lower centers ${fmtDim(spanMm, 0)} · Top guide slot ${fmtDim(bestTravelMm + 20, 0)}`,
+        finishedSize: `Lower centers ${fmtDim(spanMm, 0)} · Open outer shoulders · Center tower slot ${fmtDim(bestTravelMm + 20, 0)}`,
         toleranceSpec: 'Match-drill both plates clamped together (±0.15 mm)',
-        notes: 'Bolt top bridge removable so closed welded rings slide off the roll shaft',
+        notes: 'Keep outer shoulders low & bridge narrow at center tower so full 360° rings sweep clear; unbolt bridge to lift off closed rings',
       },
       {
         itemNo: 2,
@@ -2032,7 +2043,10 @@ export function calculateToolMaking(
         itemNo: 5,
         partName: `Acme Pinch Screw Tr${Math.round(screwDiaMm)} + ${sprocketSpec}`,
         qty: 1,
-        material: '4140 Acme Screw + Bronze Nut + Roller Chain',
+        material:
+          driveType === 'chain-coupled'
+            ? '4140 Acme Screw + Bronze Nut + #40 Roller Chain & Sprockets'
+            : '4140 Acme Screw + Bronze Nut + Hardened Mod-3 Spur Gears',
         rawStockSize: `Screw Ø${fmtDim(screwDiaMm, 0)} × ${fmtDim(bestTravelMm + 110, 0)}L + ${sprocketSpec}`,
         finishedSize: `Pinch thrust ${pinchForceKN.toFixed(1)} kN`,
         toleranceSpec: 'Include thrust bearing washer under screw collar',
@@ -2059,19 +2073,25 @@ export function calculateToolMaking(
       },
       {
         opNumber: 'OP 30',
-        operation: 'Weld Base Channel & Removable Top Bridge',
+        operation: 'Weld Base Channel & Bolt Narrow Center Acme Nut Bridge',
         machine: 'MIG Welder + Machinist Square',
         workholding: 'Bolt shafts through bearings before final base tacking',
         datumAndTolerance: 'Twist < 0.25 mm across base plate',
-        instruction: `Assemble cheek plates with spacer bars and bearings on temporary dummy shafts so plates stay square while welding base channel and top Acme nut bridge.`,
+        instruction: `Assemble the open-top cheek plates with lower tie spacers and bearings on temporary dummy shafts so plates stay square while welding the base channel. Bolt the narrow removable Acme nut bridge across the central guide towers only, leaving both outer roll shoulders completely open for full-circle rolling.`,
       },
       {
         opNumber: 'OP 40',
-        operation: 'Install Drive Sprockets, Chain Idler & Acme Thrust Screw',
+        operation:
+          driveType === 'chain-coupled'
+            ? 'Install Drive Sprockets, #40 Roller Chain, Tension Idler & Acme Screw'
+            : 'Install Meshing Mod-3 Spur Gears, Center Idler Pinion & Acme Screw',
         machine: 'Bench Assembly',
         workholding: 'Welded frame on heavy bench',
         datumAndTolerance: `Min ring Ø${fmtDim(minRingOD_mm, 0)} in ${Math.max(4, Math.round(bestTravelMm / 6))}–${Math.max(6, Math.round(bestTravelMm / 4))} passes`,
-        instruction: `Fit ${sprocketSpec} on the lower shafts with an adjustable chain tensioner. Step top pinch roll down 1/4 turn per pass — never attempt tight bends in a single pass.`,
+        instruction:
+          driveType === 'chain-coupled'
+            ? `Key ${sprocketSpec} onto the front-extended lower shafts, wrap the #40 roller chain loop, and set the slotted bottom tensioner idler for ~6 mm mid-span play. Step top pinch roll down 1/4 turn per pass — never attempt tight bends in a single pass.`
+            : `Key ${sprocketSpec} onto the front-extended lower shafts and mount the hardened 16T center idler stub shaft so both lower rolls turn in the same direction with ~0.15 mm gear backlash. Step top pinch roll down 1/4 turn per pass — never attempt tight bends in a single pass.`,
       },
     ];
 

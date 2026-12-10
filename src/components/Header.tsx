@@ -26,12 +26,13 @@ const NAV_ITEMS: Array<{ id: WorkspaceTab; label: string }> = [
   { id: 'joint', label: 'Joint Profiling' },
   { id: 'cage', label: 'Cage Assembly' },
   { id: 'suspension', label: 'Suspension' },
+  { id: 'wiring', label: 'Wiring' },
   { id: 'tool-making', label: 'Tool Making' },
   { id: 'welding', label: 'Welding' },
   { id: 'drilling', label: 'Drilling' },
-  { id: 'wiring', label: 'Wiring' },
   { id: 'materials', label: 'Materials' },
   { id: 'torque', label: 'Torque Spec' },
+  { id: 'engineering-ref', label: 'Engineering References & Calculators' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -52,13 +53,19 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3 sm:gap-4">
         {/* Zone 1: Brand wordmark + Active Project Switcher */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onSelectTab('sheet')}
-            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            FormMet
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onSelectTab('sheet')}
+              className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+              title="FormMetal - Metal Fabrication & Motorsport Suite"
+            >
+              FormMetal
+            </button>
+            <span className="hidden xl:inline text-[11px] font-semibold text-slate-500 border-l border-slate-200 pl-2.5 whitespace-nowrap">
+              Metal Fabrication &amp; Motorsport Suite
+            </span>
+          </div>
 
           <button
             type="button"
