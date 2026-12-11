@@ -1,11 +1,10 @@
 import {
   BrakeBellInput,
+  BrakeBrand,
   FloatingBobbinInput,
+  MOTORSPORT_CALIPER_CATALOG,
+  MOTORSPORT_ROTOR_CATALOG,
   RadialAdapterInput,
-  WILWOOD_CALIPER_CATALOG,
-  WILWOOD_ROTOR_CATALOG,
-  WilwoodCaliperSpec,
-  WilwoodRotorSpec,
 } from './raceRallyExtendedMath2';
 
 export type CompetitionDiscipline =
@@ -173,6 +172,7 @@ export const VEHICLE_PLATFORMS: VehiclePlatformPreset[] = [
 
 export interface SuggestedBrakeCombination {
   id: string;
+  brand: 'ap-racing' | 'brembo' | 'alcon' | 'wilwood';
   name: string;
   badge: 'Recommended' | 'Maximum Disc Fit' | 'Ultralight Sprint' | 'Budget Track';
   wheelSizeIn: number;
@@ -187,6 +187,7 @@ export interface SuggestedBrakeCombination {
   rotorBoltPcdMm: number;
   numRotorBolts: number;
   mountingType: 'bolted' | 'floating-bobbins';
+  facePattern?: string;
   caliperPresetId: string;
   caliperName: string;
   caliperType: 'lug' | 'radial';
@@ -208,7 +209,43 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   // 13" WHEEL COMBINATIONS
   // ==========================================
   {
+    id: 'pkg-13in-gravel-ap-historic',
+    brand: 'ap-racing',
+    name: '13" Wheel FIA Historic Rally (AP Racing CP2361 Monte Carlo + 267mm J-Hook)',
+    badge: 'Recommended',
+    wheelSizeIn: 13,
+    discipline: 'gravel-rally',
+    targetVehicleIds: ['ford-escort-mk2', 'classic-mini', 'all'],
+    rotorPresetId: 'ap-cp2837-267',
+    rotorName: 'AP Racing CP2837 267mm × 21mm (10.50")',
+    rotorDiaMm: 267.0,
+    rotorDiaIn: 10.51,
+    rotorThicknessMm: 21.0,
+    rotorBoltPcdMm: 139.7,
+    numRotorBolts: 6,
+    mountingType: 'bolted',
+    facePattern: 'J-Hook Directional',
+    caliperPresetId: 'ap-cp2361-historic',
+    caliperName: 'AP Racing CP2361 Monte Carlo 4-Pot (Lug 3.50")',
+    caliperType: 'lug',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 9.0,
+    estimatedSpokeClearanceMm: 11.0,
+    barrelStatus: 'Tight (6-12mm)',
+    spokeStatus: 'Generous (>8mm)',
+    thermalEnvelopeNote: 'Authentic Group 4 / FIA Historic rally specification rated to 620°C with 48-vane directional cooling.',
+    packageTotalMassKg: 5.9,
+    keyAdvantages: [
+      'Direct period-correct FIA homologated Monte Carlo 4-pot caliper for 13" Group 4 wheels.',
+      'J-Hook friction face continuously clears mud, gravel dust, and pad gas on forest stages.',
+      'Low-profile 33mm outer caliper half clears Minilite & Revolution 13" spokes without spacers.',
+    ],
+    description:
+      'The genuine works historic rally package trusted on Escort Mk1/Mk2 RS1800 and classic FIA stage cars.',
+  },
+  {
     id: 'pkg-13in-gravel-powerlite',
+    brand: 'wilwood',
     name: '13" Wheel Forest Rally Ultralight Spec (Powerlite 4-Pot + 10.25" Disc)',
     badge: 'Recommended',
     wheelSizeIn: 13,
@@ -242,6 +279,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   },
   {
     id: 'pkg-13in-tarmac-maxfit',
+    brand: 'wilwood',
     name: '13" Wheel Tarmac Sprint Spec (Powerlite 4-Pot + 10.75" Max Fit Disc)',
     badge: 'Maximum Disc Fit',
     wheelSizeIn: 13,
@@ -278,7 +316,42 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   // 14" WHEEL COMBINATIONS
   // ==========================================
   {
+    id: 'pkg-14in-alcon-historic',
+    brand: 'alcon',
+    name: '14" Wheel Historic Tarmac (Alcon Vintage 4-Pot + 280mm C-Groove Disc)',
+    badge: 'Recommended',
+    wheelSizeIn: 14,
+    discipline: 'tarmac-rally',
+    targetVehicleIds: ['ford-escort-mk2', 'classic-mini', 'all'],
+    rotorPresetId: 'alcon-280-22',
+    rotorName: 'Alcon Clubman 280mm × 22mm (11.02")',
+    rotorDiaMm: 280.0,
+    rotorDiaIn: 11.02,
+    rotorThicknessMm: 22.0,
+    rotorBoltPcdMm: 145.0,
+    numRotorBolts: 6,
+    mountingType: 'bolted',
+    facePattern: 'C-Groove Crescent',
+    caliperPresetId: 'alcon-historic-lug',
+    caliperName: 'Alcon Vintage Historic 4-Pot (Lug 3.50")',
+    caliperType: 'lug',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 14.8,
+    estimatedSpokeClearanceMm: 10.5,
+    barrelStatus: 'Optimal (12-18mm)',
+    spokeStatus: 'Generous (>8mm)',
+    thermalEnvelopeNote: 'C-Groove crescent slots deliver consistent bite and pad conditioning up to 640°C.',
+    packageTotalMassKg: 6.4,
+    keyAdvantages: [
+      'Alcon crescent C-Groove pattern resists thermal cracking compared to cross-drilled discs.',
+      'Compact 3.50" lug mount drops onto classic rally uprights with minimal bracket offset.',
+    ],
+    description:
+      'High-pedigree British motorsport package for 14" classic touring and historic tarmac rally cars.',
+  },
+  {
     id: 'pkg-14in-gt-powerlite',
+    brand: 'wilwood',
     name: '14" Wheel Clubman Spec (Powerlite 4-Pot + 11.00" × 0.81" Disc)',
     badge: 'Recommended',
     wheelSizeIn: 14,
@@ -314,7 +387,113 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   // 15" WHEEL COMBINATIONS
   // ==========================================
   {
+    id: 'pkg-15in-ap-pro5000r',
+    brand: 'ap-racing',
+    name: '15" Wheel Works Tarmac Rally (AP Racing Pro 5000 R CP9440 + 304mm × 28mm J-Hook)',
+    badge: 'Recommended',
+    wheelSizeIn: 15,
+    discipline: 'tarmac-rally',
+    targetVehicleIds: ['ford-escort-mk2', 'sierra-cosworth', 'mazda-miata-na-nb', 'honda-civic-eg-ek', 'all'],
+    rotorPresetId: 'ap-cp3580-304',
+    rotorName: 'AP Racing CP3580 304mm × 28mm (11.97")',
+    rotorDiaMm: 304.0,
+    rotorDiaIn: 11.97,
+    rotorThicknessMm: 28.0,
+    rotorBoltPcdMm: 177.8,
+    numRotorBolts: 8,
+    mountingType: 'bolted',
+    facePattern: 'J-Hook Directional',
+    caliperPresetId: 'ap-cp9440-pro5000r',
+    caliperName: 'AP Racing Pro 5000 R CP9440 (Radial 152mm 4-Pot)',
+    caliperType: 'radial',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 12.0,
+    estimatedSpokeClearanceMm: 7.5,
+    barrelStatus: 'Optimal (12-18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: 'Pro 5000 R Radi-CAL asymmetric body & 28mm J-Hook rotor rated to 720°C sustained tarmac stage abuse.',
+    packageTotalMassKg: 8.6,
+    keyAdvantages: [
+      'Asymmetric Radi-CAL forging delivers unmatched stiffness-to-weight ratio (2.1 kg caliper).',
+      'Standard 152mm radial mount with 304×28mm J-Hook rotor clears 15" motorsport rally rims cleanly.',
+      '48 curved cooling vanes eliminate fade across long Alpine or Irish tarmac special stages.',
+    ],
+    description:
+      'The gold-standard 15" tarmac rally & clubman circuit package featuring AP Racing Pro 5000 R technology.',
+  },
+  {
+    id: 'pkg-15in-brembo-groupn',
+    brand: 'brembo',
+    name: '15" Wheel Group N Gravel & Tarmac (Brembo Group N 4-Pot + 295mm × 28mm)',
+    badge: 'Recommended',
+    wheelSizeIn: 15,
+    discipline: 'gravel-rally',
+    targetVehicleIds: ['ford-escort-mk2', 'sierra-cosworth', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'brembo-295-28',
+    rotorName: 'Brembo Racing 295mm × 28mm (11.61")',
+    rotorDiaMm: 295.0,
+    rotorDiaIn: 11.61,
+    rotorThicknessMm: 28.0,
+    rotorBoltPcdMm: 177.8,
+    numRotorBolts: 8,
+    mountingType: 'bolted',
+    facePattern: 'Type-3 Slotted',
+    caliperPresetId: 'brembo-groupn-4pot',
+    caliperName: 'Brembo Racing Group N Rally (Radial 152mm 4-Pot)',
+    caliperType: 'radial',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 17.0,
+    estimatedSpokeClearanceMm: 8.0,
+    barrelStatus: 'Optimal (12-18mm)',
+    spokeStatus: 'Generous (>8mm)',
+    thermalEnvelopeNote: 'Forged monobloc Group N caliper & 28mm Type-3 rotor shrug off stone impacts and 680°C gravel stages.',
+    packageTotalMassKg: 8.8,
+    keyAdvantages: [
+      'Generous 17mm barrel gap prevents gravel stones from jamming between caliper and 15" rally wheel.',
+      'Forged monobloc construction gives ultra-firm pedal modulation on loose surfaces.',
+      'Type-3 slotted disc face cleans mud and debris rapidly while resisting thermal glazing.',
+    ],
+    description:
+      'Proven WRC Group N gravel specification tailored for 15" motorsport rally wheels.',
+  },
+  {
+    id: 'pkg-15in-alcon-car97',
+    brand: 'alcon',
+    name: '15" Wheel Rally Benchmark (Alcon CAR97 4-Pot + 295mm × 25.4mm C-Groove)',
+    badge: 'Ultralight Sprint',
+    wheelSizeIn: 15,
+    discipline: 'gravel-rally',
+    targetVehicleIds: ['ford-escort-mk2', 'sierra-cosworth', 'mazda-miata-na-nb', 'honda-civic-eg-ek', 'all'],
+    rotorPresetId: 'alcon-295-254',
+    rotorName: 'Alcon Vintage Rally 295mm × 25.4mm (11.61")',
+    rotorDiaMm: 295.0,
+    rotorDiaIn: 11.61,
+    rotorThicknessMm: 25.4,
+    rotorBoltPcdMm: 177.8,
+    numRotorBolts: 8,
+    mountingType: 'bolted',
+    facePattern: 'C-Groove Crescent',
+    caliperPresetId: 'alcon-car97-4pot',
+    caliperName: 'Alcon CAR97 4-Piston (Radial 152mm Rally Benchmark)',
+    caliperType: 'radial',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 17.0,
+    estimatedSpokeClearanceMm: 8.0,
+    barrelStatus: 'Optimal (12-18mm)',
+    spokeStatus: 'Generous (>8mm)',
+    thermalEnvelopeNote: 'Lightweight 25.4mm C-Groove disc & CAR97 caliper rated to 660°C with crisp initial bite.',
+    packageTotalMassKg: 7.9,
+    keyAdvantages: [
+      '152mm radial mounting with compact 38mm outer profile fits effortlessly inside 15" rally wheels.',
+      '17mm barrel clearance provides safe stone-shedding margin for forest & gravel stages.',
+      'Stainless steel pistons with thermal barrier reduce brake fluid heat soak.',
+    ],
+    description:
+      'Alcon CAR97 rally classic combining low unsprung mass with championship-proven durability.',
+  },
+  {
     id: 'pkg-15in-tarmac-dynapro',
+    brand: 'wilwood',
     name: '15" Wheel Tarmac Rally & Track Benchmark (Dynapro Radial + 12.19" × 0.81" Disc)',
     badge: 'Recommended',
     wheelSizeIn: 15,
@@ -348,6 +527,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   },
   {
     id: 'pkg-15in-heavy-superlite',
+    brand: 'wilwood',
     name: '15" Wheel Severe Endurance Spec (Superlite 4R + 11.75" × 1.25" Heavy Duty Disc)',
     badge: 'Maximum Disc Fit',
     wheelSizeIn: 15,
@@ -381,6 +561,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   },
   {
     id: 'pkg-15in-miata-ultralight',
+    brand: 'wilwood',
     name: '15" Wheel Lightweight Sprint (Dynalite + 11.75" × 0.81" Ultralite Disc)',
     badge: 'Ultralight Sprint',
     wheelSizeIn: 15,
@@ -417,7 +598,113 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   // 17" WHEEL COMBINATIONS
   // ==========================================
   {
+    id: 'pkg-17in-ap-cp9660-330',
+    brand: 'ap-racing',
+    name: '17" Wheel Touring & Time Attack (AP Racing Pro 5000 R CP9660 6-Pot + 330mm × 32mm J-Hook)',
+    badge: 'Recommended',
+    wheelSizeIn: 17,
+    discipline: 'circuit-racing',
+    targetVehicleIds: ['bmw-e36-e46', 'sierra-cosworth', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'ap-cp3580-330-32',
+    rotorName: 'AP Racing CP3580 330mm × 32mm (13.00")',
+    rotorDiaMm: 330.0,
+    rotorDiaIn: 12.99,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 215.9,
+    numRotorBolts: 12,
+    mountingType: 'floating-bobbins',
+    facePattern: 'J-Hook Directional',
+    caliperPresetId: 'ap-cp9660-pro5000r',
+    caliperName: 'AP Racing Pro 5000 R CP9660 (Radial 180mm 6-Pot)',
+    caliperType: 'radial',
+    pistonCount: 6,
+    estimatedBarrelClearanceMm: 22.5,
+    estimatedSpokeClearanceMm: 6.0,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: 'BTCC / GT4 grade 330×32mm J-Hook floating assembly rated to 760°C with CP3845 bobbins.',
+    packageTotalMassKg: 10.6,
+    keyAdvantages: [
+      'Featherweight 2.8 kg forged 6-piston Radi-CAL caliper with ventilated stainless steel pistons.',
+      '12-bobbin floating drive eliminates rotor coning under heavy consecutive track braking zones.',
+      'Clears 17" Apex ARC-8, BBS, and Team Dynamics Pro Race 1.2 wheels with 22.5mm barrel margin.',
+    ],
+    description:
+      'The ultimate 17" circuit racing brake package combining Radi-CAL stiffness with 330×32mm J-Hook floating discs.',
+  },
+  {
+    id: 'pkg-17in-brembo-pista-332',
+    brand: 'brembo',
+    name: '17" Wheel Super 2000 & Track (Brembo Pista FF4 Monobloc + 332mm × 32mm Type-3)',
+    badge: 'Maximum Disc Fit',
+    wheelSizeIn: 17,
+    discipline: 'circuit-racing',
+    targetVehicleIds: ['bmw-e36-e46', 'sierra-cosworth', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'brembo-racing-332',
+    rotorName: 'Brembo Racing 332mm × 32mm (13.07")',
+    rotorDiaMm: 332.0,
+    rotorDiaIn: 13.07,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 215.0,
+    numRotorBolts: 10,
+    mountingType: 'floating-bobbins',
+    facePattern: 'Type-3 Slotted',
+    caliperPresetId: 'brembo-gt-4pot',
+    caliperName: 'Brembo Gran Turismo GT4 (Radial 180mm 4-Pot)',
+    caliperType: 'radial',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 21.8,
+    estimatedSpokeClearanceMm: 6.0,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: '72-vane Brembo Racing 332×32mm rotor delivers massive airflow and zero fade up to 750°C.',
+    packageTotalMassKg: 11.0,
+    keyAdvantages: [
+      '72 curved cooling vanes pump high-velocity air through the rotor core during endurance stints.',
+      '10-bobbin floating McLaren-type H-bobbin hardware prevents thermal warping.',
+      'Standard 180mm radial spacing matches Brembo motorsport upright and adapter plates.',
+    ],
+    description:
+      'Super 2000 and GT club racing package engineered around Brembo 72-vane Type-3 slotted floating rotors.',
+  },
+  {
+    id: 'pkg-17in-alcon-ta4-330',
+    brand: 'alcon',
+    name: '17" Wheel Touring & Tarmac (Alcon TA4 Monobloc 4-Pot + 330mm × 32mm C-Groove)',
+    badge: 'Recommended',
+    wheelSizeIn: 17,
+    discipline: 'tarmac-rally',
+    targetVehicleIds: ['bmw-e36-e46', 'sierra-cosworth', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'alcon-330-32',
+    rotorName: 'Alcon Supercars 330mm × 32mm (13.00")',
+    rotorDiaMm: 330.0,
+    rotorDiaIn: 12.99,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 210.0,
+    numRotorBolts: 12,
+    mountingType: 'floating-bobbins',
+    facePattern: 'C-Groove Crescent',
+    caliperPresetId: 'alcon-ta4-4pot',
+    caliperName: 'Alcon TA4 Time Attack 4-Piston (Radial 152mm)',
+    caliperType: 'radial',
+    pistonCount: 4,
+    estimatedBarrelClearanceMm: 24.0,
+    estimatedSpokeClearanceMm: 8.5,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Generous (>8mm)',
+    thermalEnvelopeNote: 'Touring Car grade 330×32mm C-Groove rotor & monobloc TA4 caliper rated to 740°C.',
+    packageTotalMassKg: 10.7,
+    keyAdvantages: [
+      'Compact 39.5mm outer caliper body offers best-in-class wheel spoke clearance on 17" rims.',
+      '12-bobbin floating drive with crescent C-Groove slots delivers rock-steady pedal feel.',
+      '24mm barrel gap easily clears wheel weights and brake ducting.',
+    ],
+    description:
+      'High-stiffness Alcon monobloc 4-pot kit designed for 17" tarmac rally and touring cars.',
+  },
+  {
     id: 'pkg-17in-track-superlite',
+    brand: 'wilwood',
     name: '17" Wheel Track & Time Attack Benchmark (Superlite 4R + 12.88" × 1.25" Floating Disc)',
     badge: 'Recommended',
     wheelSizeIn: 17,
@@ -451,6 +738,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   },
   {
     id: 'pkg-17in-max-rotor-gt',
+    brand: 'wilwood',
     name: '17" Wheel Maximum Diameter Fit (Superlite 4R + 13.06" × 1.25" Disc)',
     badge: 'Maximum Disc Fit',
     wheelSizeIn: 17,
@@ -487,9 +775,115 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
   // 18" WHEEL COMBINATIONS
   // ==========================================
   {
-    id: 'pkg-18in-endurance-1400',
-    name: '18" Wheel Pro Endurance Spec (Superlite 4R + 14.00" × 1.25" / 355mm Disc)',
+    id: 'pkg-18in-ap-pro5000r-355',
+    brand: 'ap-racing',
+    name: '18" Wheel Time Attack & GT3 (AP Racing Pro 5000 R CP9660 6-Pot + 355mm × 32mm 72-Vane)',
     badge: 'Recommended',
+    wheelSizeIn: 18,
+    discipline: 'circuit-racing',
+    targetVehicleIds: ['bmw-e36-e46', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'ap-cp3784-355',
+    rotorName: 'AP Racing CP3784 355mm × 32mm (13.98")',
+    rotorDiaMm: 355.0,
+    rotorDiaIn: 13.98,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 235.0,
+    numRotorBolts: 12,
+    mountingType: 'floating-bobbins',
+    facePattern: 'J-Hook Directional',
+    caliperPresetId: 'ap-cp9660-pro5000r',
+    caliperName: 'AP Racing Pro 5000 R CP9660 (Radial 180mm 6-Pot)',
+    caliperType: 'radial',
+    pistonCount: 6,
+    estimatedBarrelClearanceMm: 22.5,
+    estimatedSpokeClearanceMm: 6.0,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: '72-vane J-Hook 355×32mm disc & CP9660 Radi-CAL rated to 780°C for Time Attack & endurance.',
+    packageTotalMassKg: 12.1,
+    keyAdvantages: [
+      'Industry-leading 72-vane directional J-Hook iron ring maximizes thermal throughput.',
+      'CP9660 asymmetric 6-pot caliper saves over 2 kg per corner versus comparable OEM monoblocs.',
+      'Full 12-bobbin float-in-bell drive eliminates judder and pedal knock-back.',
+    ],
+    description:
+      'Flagship 18" Time Attack & endurance package used across BMW M3, Evo, STI, and GT3 club racers.',
+  },
+  {
+    id: 'pkg-18in-brembo-pista-355',
+    brand: 'brembo',
+    name: '18" Wheel GT3 Pista Spec (Brembo Pista FF6 Monobloc 6-Pot + 355mm × 32mm)',
+    badge: 'Maximum Disc Fit',
+    wheelSizeIn: 18,
+    discipline: 'circuit-racing',
+    targetVehicleIds: ['bmw-e36-e46', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'brembo-gt3-355',
+    rotorName: 'Brembo Racing GT3 355mm × 32mm (13.98")',
+    rotorDiaMm: 355.0,
+    rotorDiaIn: 13.98,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 228.6,
+    numRotorBolts: 10,
+    mountingType: 'floating-bobbins',
+    facePattern: 'Type-3 Slotted',
+    caliperPresetId: 'brembo-pista-ff6',
+    caliperName: 'Brembo Pista FF6 (Radial 180mm Forged Monobloc 6-Pot)',
+    caliperType: 'radial',
+    pistonCount: 6,
+    estimatedBarrelClearanceMm: 22.0,
+    estimatedSpokeClearanceMm: 5.0,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: 'Forged billet monobloc Pista FF6 caliper with quick-release pad bridge rated to 780°C.',
+    packageTotalMassKg: 12.4,
+    keyAdvantages: [
+      'Asymmetric ventilated titanium/steel piston inserts keep brake fluid below boiling thresholds.',
+      '72-vane Type-3 slotted GT3 rotor provides ferocious initial bite and fade immunity.',
+      'M12 × 180mm radial mounting delivers zero caliper deflection under 1.8G slick-tire braking.',
+    ],
+    description:
+      'Purebred Italian motorsport 6-piston monobloc setup for high-horsepower 18" circuit & GT builds.',
+  },
+  {
+    id: 'pkg-18in-alcon-cr6420-355',
+    brand: 'alcon',
+    name: '18" Wheel Supercars & GT Spec (Alcon CR6420 6-Pot + 355mm × 32mm C-Groove)',
+    badge: 'Recommended',
+    wheelSizeIn: 18,
+    discipline: 'circuit-racing',
+    targetVehicleIds: ['bmw-e36-e46', 'subaru-impreza-wrx', 'all'],
+    rotorPresetId: 'alcon-355-32',
+    rotorName: 'Alcon TA6 355mm × 32mm (13.98")',
+    rotorDiaMm: 355.0,
+    rotorDiaIn: 13.98,
+    rotorThicknessMm: 32.0,
+    rotorBoltPcdMm: 228.6,
+    numRotorBolts: 12,
+    mountingType: 'floating-bobbins',
+    facePattern: 'C-Groove Crescent',
+    caliperPresetId: 'alcon-cr6420-6pot',
+    caliperName: 'Alcon CR6420 6-Piston (Radial 180mm Touring Car)',
+    caliperType: 'radial',
+    pistonCount: 6,
+    estimatedBarrelClearanceMm: 22.5,
+    estimatedSpokeClearanceMm: 5.5,
+    barrelStatus: 'Clear (>18mm)',
+    spokeStatus: 'Clear (4-8mm)',
+    thermalEnvelopeNote: '72-vane C-Groove 355×32mm disc with Alcon turbine drive bobbins rated to 770°C.',
+    packageTotalMassKg: 12.5,
+    keyAdvantages: [
+      'Monobloc CR6420 touring car caliper provides linear, progressive threshold modulation.',
+      'Alcon turbine M8 drive bobbins absorb heavy endurance braking torque without bell wear.',
+      'C-Groove face geometry maximizes pad life across multi-hour endurance races.',
+    ],
+    description:
+      'Championship-grade Alcon 6-piston monobloc package engineered for 18" Time Attack and GT endurance cars.',
+  },
+  {
+    id: 'pkg-18in-endurance-1400',
+    brand: 'wilwood',
+    name: '18" Wheel Pro Endurance Spec (Superlite 4R + 14.00" × 1.25" / 355mm Disc)',
+    badge: 'Budget Track',
     wheelSizeIn: 18,
     discipline: 'circuit-racing',
     targetVehicleIds: ['bmw-e36-e46', 'subaru-impreza-wrx', 'all'],
@@ -501,6 +895,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
     rotorBoltPcdMm: 222.25,
     numRotorBolts: 12,
     mountingType: 'floating-bobbins',
+    facePattern: 'GT Slotted',
     caliperPresetId: 'superlite-4r-radial',
     caliperName: 'Wilwood Forged Superlite 4R (Radial 180mm)',
     caliperType: 'radial',
@@ -514,7 +909,7 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
     keyAdvantages: [
       'Full 14.00" (355.6mm) floating disc diameter fills 18" rim with commanding presence.',
       'Floating bobbin drive accommodates 0.75mm thermal expansion without rotor distortion.',
-      'Ample 32mm barrel clearance accommodates motorsport tire pressure sensors and cooling ducts.',
+      'Cost-effective replacement rings and pads for frequent track days.',
     ],
     description:
       'The premier high-horsepower circuit and GT racing package for 18" wheels on M3, Evo, STI, and Skyline GT-R platforms.',
@@ -524,34 +919,52 @@ export const SUGGESTED_BRAKE_PACKAGES: SuggestedBrakeCombination[] = [
 export function findSuggestedBrakeCombinations(
   wheelSizeIn: number,
   platformId?: string,
-  discipline?: CompetitionDiscipline
+  discipline?: CompetitionDiscipline,
+  brand: BrakeBrand = 'all'
 ): SuggestedBrakeCombination[] {
   const targetDia = wheelSizeIn || 15;
 
-  let matches = SUGGESTED_BRAKE_PACKAGES.filter((pkg) => {
-    // Check if rim size matches
-    return pkg.wheelSizeIn === targetDia;
-  });
-
-  // If no exact match for this rim size, fallback to closest available
-  if (matches.length === 0) {
-    if (targetDia <= 13) {
-      matches = SUGGESTED_BRAKE_PACKAGES.filter((p) => p.wheelSizeIn === 13);
-    } else if (targetDia === 14) {
-      // 14" wheels can run 13" setups with extra barrel clearance
-      matches = SUGGESTED_BRAKE_PACKAGES.filter((p) => p.wheelSizeIn === 13);
-    } else if (targetDia === 16) {
-      // 16" wheels can comfortably run 15" setups
-      matches = SUGGESTED_BRAKE_PACKAGES.filter((p) => p.wheelSizeIn === 15);
-    } else {
-      matches = SUGGESTED_BRAKE_PACKAGES.filter((p) => p.wheelSizeIn === 17);
+  const filterByWheel = (list: SuggestedBrakeCombination[]) => {
+    let matches = list.filter((pkg) => pkg.wheelSizeIn === targetDia);
+    if (matches.length === 0) {
+      if (targetDia <= 13) {
+        matches = list.filter((p) => p.wheelSizeIn === 13);
+      } else if (targetDia === 14) {
+        matches = list.filter((p) => p.wheelSizeIn === 14 || p.wheelSizeIn === 13);
+      } else if (targetDia === 16) {
+        matches = list.filter((p) => p.wheelSizeIn === 15);
+      } else if (targetDia >= 18) {
+        matches = list.filter((p) => p.wheelSizeIn === 18 || p.wheelSizeIn === 17);
+      } else {
+        matches = list.filter((p) => p.wheelSizeIn === 17);
+      }
     }
+    return matches;
+  };
+
+  const pool =
+    brand && brand !== 'all'
+      ? SUGGESTED_BRAKE_PACKAGES.filter((p) => p.brand === brand)
+      : SUGGESTED_BRAKE_PACKAGES;
+
+  let matches = filterByWheel(pool);
+  // If brand has no packages at this exact rim size, show closest packages from that brand
+  if (matches.length === 0 && pool.length > 0) {
+    matches = [...pool].sort(
+      (a, b) => Math.abs(a.wheelSizeIn - targetDia) - Math.abs(b.wheelSizeIn - targetDia)
+    );
   }
 
   // Sort: platform matches first, then discipline matches, then 'Recommended' badge
   return matches.sort((a, b) => {
-    const aPlat = platformId && (a.targetVehicleIds.includes(platformId) || a.targetVehicleIds.includes('all')) ? 1 : 0;
-    const bPlat = platformId && (b.targetVehicleIds.includes(platformId) || b.targetVehicleIds.includes('all')) ? 1 : 0;
+    const aPlat =
+      platformId && (a.targetVehicleIds.includes(platformId) || a.targetVehicleIds.includes('all'))
+        ? 1
+        : 0;
+    const bPlat =
+      platformId && (b.targetVehicleIds.includes(platformId) || b.targetVehicleIds.includes('all'))
+        ? 1
+        : 0;
     if (aPlat !== bPlat) return bPlat - aPlat;
 
     const aDisc = discipline && a.discipline === discipline ? 1 : 0;

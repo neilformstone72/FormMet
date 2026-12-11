@@ -3,7 +3,9 @@ import {
   AlertTriangle,
   Download,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
+  Layers,
   RotateCcw,
 } from 'lucide-react';
 import { MATERIAL_DATABASE } from '../data/materials';
@@ -19,9 +21,13 @@ import {
   exportBracketCAD,
   exportBracketCSV,
   exportBracketFlatSVG,
-  exportBracketTemplateHTML,
+  exportBracketTemplatePDF,
 } from '../utils/exporters';
 import { convertMassFromKg, massUnitLabel } from '../utils/units';
+import {
+  pushFlatPartToSheetNest,
+  pushQuoteItemsToEstimator,
+} from '../utils/workshopBridge';
 
 interface BracketDesignWorkspaceProps {
   unit: UnitSystem;
@@ -43,6 +49,7 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
   onReset,
 }) => {
   const [viewMode, setViewMode] = useState<BracketViewMode>('split');
+  const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'nest' | 'quote'>('idle');
   const dec = unit === 'in' ? 3 : 2;
   const smallDec = unit === 'in' ? 2 : 1;
 
@@ -993,11 +1000,21 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => exportBracketTemplateHTML(input, result, unit)}
+                onClick={() => exportBracketTemplatePDF(input, result, unit, '1to1')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer"
+                title="Download exact 1:1 actual-size PDF template (auto-tiled across sheets if larger than A4/Letter)"
               >
                 <Download className="w-3.5 h-3.5" />
                 1:1 Template PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => exportBracketTemplatePDF(input, result, unit, 'fit-page')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                title="Download single-page PDF scaled proportionally to fit A4 / US Letter paper"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Fit-to-Page PDF
               </button>
               <button
                 type="button"
@@ -1046,6 +1063,65 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                 Cut CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  pushFlatPartToSheetNest({
+                    sourceTool: 'Brackets & Gussets',
+                    name: `${input.bracketType} (${Math.round(result.flatBlankWidth * mmScale)}×${Math.round(result.flatBlankHeight * mmScale)}mm)`,
+                    qty: Math.max(1, input.quantity || 1),
+                    widthMm: result.flatBlankWidth * mmScale,
+                    heightMm: result.flatBlankHeight * mmScale,
+                    thicknessMm: input.thickness * mmScale,
+                    materialLabel: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId}`,
+                    outerOutline: result.flatOutlinePts.map((p) => ({
+                      x: p.x * mmScale,
+                      y: p.y * mmScale,
+                    })),
+                    holes: result.flatHoles.map((h) => ({
+                      x: h.x * mmScale,
+                      y: h.y * mmScale,
+                      diaMm: h.dia * mmScale,
+                    })),
+                    bendLines: result.bendLines.map((b) => ({
+                      from: { x: b.x1 * mmScale, y: b.y1 * mmScale },
+                      to: { x: b.x2 * mmScale, y: b.y2 * mmScale },
+                    })),
+                  });
+                  setBridgeFlash('nest');
+                  setTimeout(() => setBridgeFlash('idle'), 2200);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                title="Add flat pattern and quantity to the Multi-Part 2D Sheet Nesting queue"
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                {bridgeFlash === 'nest' ? 'Added to Nest!' : 'Add to Sheet Nest'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  const qty = Math.max(1, input.quantity || 1);
+                  pushQuoteItemsToEstimator([
+                    {
+                      category: 'sheet-plate',
+                      description: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId} ${input.bracketType} Bracket`,
+                      qty,
+                      unitLabel: 'pcs',
+                      unitCost: Math.max(6, Math.round(result.partMassKg * 16 + 5)),
+                      unitWeightKg: Number(result.partMassKg.toFixed(3)),
+                    },
+                  ]);
+                  setBridgeFlash('quote');
+                  setTimeout(() => setBridgeFlash('idle'), 2200);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer"
+                title="Add bracket batch to Ref 30 Job Quote BOM"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                {bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}
               </button>
             </div>
           </div>

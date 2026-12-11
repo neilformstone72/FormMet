@@ -5,6 +5,8 @@ import {
   Download,
   FileCode2,
   FileSpreadsheet,
+  Maximize2,
+  Printer,
   RotateCcw,
 } from 'lucide-react';
 import { STANDARD_TUBE_PRESETS } from '../data/materials';
@@ -20,6 +22,7 @@ import {
 import {
   exportJointCAD,
   exportJointCSV,
+  exportJointTemplatePDF,
   exportJointTemplateSVG,
 } from '../utils/exporters';
 import { sampleCrossSection } from '../utils/jointProfileMath';
@@ -1816,6 +1819,24 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   >
                     <Download className="w-3 h-3 text-blue-600" />
                     1:1 SVG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportJointTemplatePDF(input, result, unit, '1to1')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export exact 1:1 actual-size printable PDF wrap-around cope template"
+                  >
+                    <Printer className="w-3 h-3 text-slate-700" />
+                    1:1 PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportJointTemplatePDF(input, result, unit, 'fit-page')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export scaled Fit-to-Page single-sheet PDF cope template"
+                  >
+                    <Maximize2 className="w-3 h-3 text-amber-600" />
+                    Fit PDF
                   </button>
                   <button
                     type="button"

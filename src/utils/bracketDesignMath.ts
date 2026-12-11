@@ -548,13 +548,17 @@ export function calculateBracketDesign(
       flatOutline.push({ x: apexX + notchMm * cosA, y: apexY + notchMm * sinA });
     }
 
-    // Shift flatOutline so minX = 0, minY = 0
-    const minX = Math.min(...flatOutline.map((p) => p.x));
-    const minY = Math.min(...flatOutline.map((p) => p.y));
-    flatOutline.forEach((p) => {
-      p.x -= minX;
-      p.y -= minY;
-    });
+    // Shift flatOutline so minX = 0, minY = 0 in a single pass
+    let minX = Infinity;
+    let minY = Infinity;
+    for (let i = 0; i < flatOutline.length; i++) {
+      if (flatOutline[i].x < minX) minX = flatOutline[i].x;
+      if (flatOutline[i].y < minY) minY = flatOutline[i].y;
+    }
+    for (let i = 0; i < flatOutline.length; i++) {
+      flatOutline[i].x -= minX;
+      flatOutline[i].y -= minY;
+    }
 
     if (input.includeLighteningHole) {
       const cx = (apexX - minX + (endAx - minX) + (endBx - minX)) / 3;
@@ -568,38 +572,48 @@ export function calculateBracketDesign(
       });
     }
 
-    flatOutline.forEach((p) => formedOutline.push({ ...p }));
-    flatHoles.forEach((h) => formedHoles.push({ ...h }));
-
-    flatBlankWidthMm = Math.max(...flatOutline.map((p) => p.x));
-    flatBlankHeightMm = Math.max(...flatOutline.map((p) => p.y));
+    for (let i = 0; i < flatOutline.length; i++) {
+      formedOutline.push({ x: flatOutline[i].x, y: flatOutline[i].y });
+    }
+    for (let i = 0; i < flatHoles.length; i++) {
+      formedHoles.push({ ...flatHoles[i] });
+    }
     minBoltEdgeMarginMm = boltDiaMm * 1.5;
   }
 
-  // Normalize flatOutline & holes to origin (0,0)
-  const rawMinX = Math.min(...flatOutline.map((p) => p.x));
-  const rawMinY = Math.min(...flatOutline.map((p) => p.y));
+  // Normalize flatOutline & holes to origin (0,0) and compute extents in a single pass
+  let rawMinX = Infinity;
+  let rawMinY = Infinity;
+  let rawMaxX = -Infinity;
+  let rawMaxY = -Infinity;
+  for (let i = 0; i < flatOutline.length; i++) {
+    const p = flatOutline[i];
+    if (p.x < rawMinX) rawMinX = p.x;
+    if (p.y < rawMinY) rawMinY = p.y;
+    if (p.x > rawMaxX) rawMaxX = p.x;
+    if (p.y > rawMaxY) rawMaxY = p.y;
+  }
   if (Math.abs(rawMinX) > 1e-6 || Math.abs(rawMinY) > 1e-6) {
-    flatOutline.forEach((p) => {
-      p.x -= rawMinX;
-      p.y -= rawMinY;
-    });
-    flatHoles.forEach((h) => {
-      h.x -= rawMinX;
-      h.y -= rawMinY;
-    });
-    bendLines.forEach((b) => {
-      b.x1 -= rawMinX;
-      b.y1 -= rawMinY;
-      b.x2 -= rawMinX;
-      b.y2 -= rawMinY;
-    });
+    for (let i = 0; i < flatOutline.length; i++) {
+      flatOutline[i].x -= rawMinX;
+      flatOutline[i].y -= rawMinY;
+    }
+    for (let i = 0; i < flatHoles.length; i++) {
+      flatHoles[i].x -= rawMinX;
+      flatHoles[i].y -= rawMinY;
+    }
+    for (let i = 0; i < bendLines.length; i++) {
+      bendLines[i].x1 -= rawMinX;
+      bendLines[i].y1 -= rawMinY;
+      bendLines[i].x2 -= rawMinX;
+      bendLines[i].y2 -= rawMinY;
+    }
+    rawMaxX -= rawMinX;
+    rawMaxY -= rawMinY;
   }
 
-  const maxFlatX = Math.max(...flatOutline.map((p) => p.x));
-  const maxFlatY = Math.max(...flatOutline.map((p) => p.y));
-  flatBlankWidthMm = maxFlatX;
-  flatBlankHeightMm = maxFlatY;
+  flatBlankWidthMm = Number.isFinite(rawMaxX) ? rawMaxX : 0;
+  flatBlankHeightMm = Number.isFinite(rawMaxY) ? rawMaxY : 0;
 
   // Bolt hole edge margin & strength checks
   const hasBoltHoles =

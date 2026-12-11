@@ -330,15 +330,6 @@ export function calculateSuspensionAnalysis(
   );
   const tieRodHeightErrorMm = Number((rackInZ - boundedIdealRackZ).toFixed(1));
 
-  const staticFrontRollCenterZMm = icFront
-    ? Number(
-        (
-          (0 - icFront.x === 0 ? 0 : (icFront.y * 0 - 0 * icFront.x) / (0 - icFront.x)) ||
-          ((icFront.y * 740) / Math.max(100, Math.abs(icFront.x) + 740))
-        ).toFixed(1)
-      )
-    : 45;
-
   // Compute exact Roll Center height using Tire Contact Patch (y=0, z=0) -> IC line intersecting Car Centerline (y = -720 mm)
   const halfTrackMm = 735;
   const computeRcAt = (
@@ -625,12 +616,19 @@ export function calculateSuspensionAnalysis(
   const bumpSteerSlopeDegPer25Mm = Number(
     (Math.abs(pBump25.bumpSteerDeg - pDroop25.bumpSteerDeg) / 2).toFixed(3)
   );
-  const bumpSteerValues = sweep.map((s) => s.bumpSteerDeg);
-  const maxBumpSteerDeg = Number(
-    Math.max(...bumpSteerValues.map((v) => Math.abs(v))).toFixed(2)
-  );
+  let maxAbsBumpSteer = 0;
+  let minBumpSteer = Infinity;
+  let maxBumpSteer = -Infinity;
+  for (let i = 0; i < sweep.length; i++) {
+    const v = sweep[i].bumpSteerDeg;
+    const absV = Math.abs(v);
+    if (absV > maxAbsBumpSteer) maxAbsBumpSteer = absV;
+    if (v < minBumpSteer) minBumpSteer = v;
+    if (v > maxBumpSteer) maxBumpSteer = v;
+  }
+  const maxBumpSteerDeg = Number(maxAbsBumpSteer.toFixed(2));
   const bumpSteerRangeDeg = Number(
-    (Math.max(...bumpSteerValues) - Math.min(...bumpSteerValues)).toFixed(2)
+    (sweep.length > 0 ? maxBumpSteer - minBumpSteer : 0).toFixed(2)
   );
   const camberGainDegPer25Mm = Number(
     ((pBump25.camberChangeDeg - pDroop25.camberChangeDeg) / 2).toFixed(2)

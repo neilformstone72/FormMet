@@ -2,8 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   BookOpen,
+  Box,
+  Calculator,
+  Car,
   Compass,
   Disc,
+  Droplets,
   FileSpreadsheet,
   Flag,
   Flame,
@@ -12,12 +16,15 @@ import {
   Maximize2,
   MoveHorizontal,
   Printer,
+  RefreshCw,
   RotateCcw,
   Ruler,
   Scale,
+  Scissors,
   ShieldCheck,
   Sliders,
   SlidersHorizontal,
+  Triangle,
   Wind,
   Wrench,
   Zap,
@@ -44,17 +51,19 @@ import {
   Extended2ToolId,
 } from '../utils/raceRallyExtendedMath2';
 import {
-  exportExtendedRaceRallyShopCardHTML,
   exportExtendedRaceRallyTableCSV,
-  exportRaceRallyShopCardHTML,
   exportRaceRallyTableCSV,
-  exportRefShopCardHTML,
   exportRefTableCSV,
 } from '../utils/engineeringRefExporters';
 import {
-  exportExtended2ShopCardHTML,
   exportExtended2TableCSV,
 } from '../utils/engineeringRefExporters2';
+import {
+  exportExtended2ShopCardPDF,
+  exportExtendedRaceRallyShopCardPDF,
+  exportRaceRallyShopCardPDF,
+  exportRefShopCardPDF,
+} from '../utils/refShopCardPdf';
 import {
   LimitsFitsPanel,
   ThreadsThreeWirePanel,
@@ -88,24 +97,100 @@ import {
   PieCutsMergesPanel,
   SurgeTanksPanel,
 } from './RaceRallyRefPanelsD';
-import { WilwoodBrakeBellsPanel } from './WilwoodBrakeBellsPanel';
+import {
+  BrakeBiasTransferPayload,
+  WilwoodBrakeBellsPanel,
+} from './WilwoodBrakeBellsPanel';
 import { FloatingBobbinsPanel } from './FloatingBobbinsPanel';
 import { RadialCaliperAdapterPanel } from './RadialCaliperAdapterPanel';
+import { DrySumpTankPanel } from './DrySumpTankPanel';
 import {
   SuggestedBrakeCombination,
   VehiclePlatformPreset,
 } from '../utils/brakeCombinationsAdvisor';
+import {
+  createDefaultWorkshopFabState,
+  WorkshopFabState,
+  WorkshopFabToolId,
+} from '../utils/workshopFabMath';
+import {
+  exportWorkshopFabCSV,
+  exportWorkshopFabShopCardPDF,
+} from '../utils/workshopFabExporters';
+import {
+  StockCutOptimizerPanel,
+  WishboneJigPanel,
+} from './WorkshopFabPanelsA';
+import {
+  ChassisGussetPanel,
+  JobQuoteEstimatorPanel,
+  SquareToRoundPanel,
+} from './WorkshopFabPanelsB';
+import { SheetNestingPanel } from './SheetNestingPanel';
+import {
+  BumpSteerShimPanel,
+  ScrutineeringSignOffPanel,
+  ScrutineeringTorqueBridge,
+  TracksideCornerWeightPanel,
+} from './TracksideSetupPanel';
+import {
+  applyCarProfileToEngineeringRefs,
+  CarProfile,
+} from '../utils/carProfileStorage';
+import {
+  calculateBumpSteerAndShim,
+  calculateCornerWeightSetup,
+  createDefaultBumpSteerInput,
+  createDefaultSetupForCar,
+  exportScrutineeringSignOffPDF,
+  exportTracksideSetupSheetPDF,
+  loadScrutineeringPack,
+} from '../utils/tracksideSetupMath';
+import {
+  createDefaultCustomWorkshopState,
+  CustomWorkshopState,
+  CustomWorkshopToolId,
+} from '../utils/customWorkshopMathB';
+import {
+  exportCustomWorkshopCSV,
+  exportCustomWorkshopShopCardPDF,
+} from '../utils/customWorkshopExporters';
+import {
+  CoolingSizingPanel,
+  IntakePlenumPanel,
+  PedalBoxClutchPanel,
+  PropshaftSwapPanel,
+} from './CustomWorkshopPanelsA';
+import {
+  CustomFuelTankPanel,
+  HardlineFlarePanel,
+  LouvreLayoutPanel,
+  PlasmaOxyCuttingPanel,
+  WheelTubSweeperPanel,
+} from './CustomWorkshopPanelsB';
 
 interface EngineeringReferencesWorkspaceProps {
   unit: UnitSystem;
   onUnitChange: (unit: UnitSystem) => void;
+  activeCarProfile: CarProfile;
+  carSyncVersion: number;
+  onOpenCarProfile: () => void;
+  onSyncCarProfile: () => void;
+  requestedRefTool?: { toolId: string; seq: number } | null;
+  cageCutLengthsMm?: Array<{ label: string; lengthMm: number }>;
+  torqueSpecSummary?: ScrutineeringTorqueBridge;
 }
+
+type TracksideToolId = 'trackside-setup' | 'bump-steer-shim' | 'scrutineering-pack';
 
 type CombinedRefToolId =
   | EngineeringRefToolId
   | RaceRallyRefToolId
   | ExtendedRaceRallyToolId
-  | Extended2ToolId;
+  | Extended2ToolId
+  | WorkshopFabToolId
+  | TracksideToolId
+  | CustomWorkshopToolId;
 
 const HANDBOOK_IDS: EngineeringRefToolId[] = [
   'limits-fits',
@@ -130,6 +215,16 @@ const EXTENDED2_IDS: Extended2ToolId[] = [
   'brake-bells-brackets',
   'floating-bobbins',
   'radial-caliper-adapters',
+  'dry-sump-oil-tank',
+];
+
+const WORKSHOP_FAB_IDS: WorkshopFabToolId[] = [
+  'stock-cut-optimizer',
+  'wishbone-jig',
+  'square-to-round',
+  'chassis-gusset',
+  'sheet-nesting',
+  'job-quote-estimator',
 ];
 
 function isHandbookTool(id: CombinedRefToolId): id is EngineeringRefToolId {
@@ -144,6 +239,36 @@ function isExtended2Tool(id: CombinedRefToolId): id is Extended2ToolId {
   return (EXTENDED2_IDS as string[]).includes(id);
 }
 
+const TRACKSIDE_IDS: TracksideToolId[] = [
+  'trackside-setup',
+  'bump-steer-shim',
+  'scrutineering-pack',
+];
+
+function isWorkshopFabTool(id: CombinedRefToolId): id is WorkshopFabToolId {
+  return (WORKSHOP_FAB_IDS as string[]).includes(id);
+}
+
+function isTracksideTool(id: CombinedRefToolId): id is TracksideToolId {
+  return (TRACKSIDE_IDS as string[]).includes(id);
+}
+
+const CUSTOM_WORKSHOP_IDS: CustomWorkshopToolId[] = [
+  'propshaft-driveline-swap',
+  'cooling-intercooler-sizing',
+  'intake-plenum-runner',
+  'pedal-box-clutch',
+  'louvre-layout-guide',
+  'custom-fuel-tank',
+  'wheel-tub-arch-sweeper',
+  'hardline-flare-fittings',
+  'plasma-oxy-cutting',
+];
+
+function isCustomWorkshopTool(id: CombinedRefToolId): id is CustomWorkshopToolId {
+  return (CUSTOM_WORKSHOP_IDS as string[]).includes(id);
+}
+
 const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 
 interface CombinedRefWorkspaceState {
@@ -152,6 +277,8 @@ interface CombinedRefWorkspaceState {
   raceRally: RaceRallyRefState;
   extended: ExtendedRaceRallyState;
   extended2: Extended2State;
+  workshopFab: WorkshopFabState;
+  customWorkshop: CustomWorkshopState;
 }
 
 function createDefaultCombinedState(): CombinedRefWorkspaceState {
@@ -161,6 +288,8 @@ function createDefaultCombinedState(): CombinedRefWorkspaceState {
     raceRally: createDefaultRaceRallyRefState(),
     extended: createDefaultExtendedRaceRallyState(),
     extended2: createDefaultExtended2State(),
+    workshopFab: createDefaultWorkshopFabState(),
+    customWorkshop: createDefaultCustomWorkshopState(),
   };
 }
 
@@ -218,6 +347,25 @@ function loadSavedCombinedState(): CombinedRefWorkspaceState {
         })(),
         floatingBobbins: { ...def.extended2.floatingBobbins, ...(parsed.extended2?.floatingBobbins ?? {}) },
         radialAdapters: { ...def.extended2.radialAdapters, ...(parsed.extended2?.radialAdapters ?? {}) },
+        drySumpTank: { ...def.extended2.drySumpTank, ...(parsed.extended2?.drySumpTank ?? {}) },
+      },
+      workshopFab: {
+        stockCut: { ...def.workshopFab.stockCut, ...(parsed.workshopFab?.stockCut ?? {}) },
+        wishbone: { ...def.workshopFab.wishbone, ...(parsed.workshopFab?.wishbone ?? {}) },
+        squareToRound: { ...def.workshopFab.squareToRound, ...(parsed.workshopFab?.squareToRound ?? {}) },
+        gusset: { ...def.workshopFab.gusset, ...(parsed.workshopFab?.gusset ?? {}) },
+        jobQuote: { ...def.workshopFab.jobQuote, ...(parsed.workshopFab?.jobQuote ?? {}) },
+      },
+      customWorkshop: {
+        propshaftSwap: { ...def.customWorkshop.propshaftSwap, ...(parsed.customWorkshop?.propshaftSwap ?? {}) },
+        coolingSizing: { ...def.customWorkshop.coolingSizing, ...(parsed.customWorkshop?.coolingSizing ?? {}) },
+        intakePlenum: { ...def.customWorkshop.intakePlenum, ...(parsed.customWorkshop?.intakePlenum ?? {}) },
+        pedalBoxClutch: { ...def.customWorkshop.pedalBoxClutch, ...(parsed.customWorkshop?.pedalBoxClutch ?? {}) },
+        louvreLayout: { ...def.customWorkshop.louvreLayout, ...(parsed.customWorkshop?.louvreLayout ?? {}) },
+        customFuelTank: { ...def.customWorkshop.customFuelTank, ...(parsed.customWorkshop?.customFuelTank ?? {}) },
+        wheelTubSweeper: { ...def.customWorkshop.wheelTubSweeper, ...(parsed.customWorkshop?.wheelTubSweeper ?? {}) },
+        hardlineFlare: { ...def.customWorkshop.hardlineFlare, ...(parsed.customWorkshop?.hardlineFlare ?? {}) },
+        plasmaOxy: { ...def.customWorkshop.plasmaOxy, ...(parsed.customWorkshop?.plasmaOxy ?? {}) },
       },
     };
   } catch {
@@ -392,36 +540,193 @@ const MOTORSPORT_EXTENDED2_CATALOG: CatalogCardItem[] = [
     summary: 'Usable volume, full-throttle buffer seconds before cavitation, centrifugal separation & AN line sizing.',
     icon: <Maximize2 className="w-4 h-4" />,
   },
+  {
+    id: 'dry-sump-oil-tank',
+    code: 'Ref 25 · Oiling & Fluid',
+    title: 'Dry-Sump Oil Tank & Catch Can',
+    summary: 'Tall de-aeration swirl tanks & FIA 2L/3L catch cans, perforated baffles, flat wrapper DXF & 1:1 PDF.',
+    icon: <Droplets className="w-4 h-4" />,
+  },
 ];
 
 const WILWOOD_BRAKE_CATALOG: CatalogCardItem[] = [
   {
     id: 'brake-bells-brackets',
     code: 'Ref 22 · Custom Brakes',
-    title: 'Wilwood Disc Bells & Packaging',
-    summary: 'Custom rotor bells (hats), Wilwood 8/12-bolt rings, hub PCDs, spoke/barrel clearance & caliper bracket DXF.',
+    title: 'Brake Disc Bells & Packaging',
+    summary: 'AP Racing, Brembo, Alcon & Wilwood rotor bells (hats), 6/8/10/12-bolt rings, spoke/barrel clearance & CNC DXF.',
     icon: <Disc className="w-4 h-4" />,
   },
   {
     id: 'floating-bobbins',
     code: 'Ref 23 · Floating Rotors',
     title: 'Floating Bobbin Drive & Float',
-    summary: 'AP, Brembo & Wilwood bobbins, thermal radial expansion math (ΔR), anti-rattle spring clips & CNC slot DXF.',
+    summary: 'AP Racing, Brembo, Alcon & Wilwood bobbins, thermal radial expansion (ΔR), anti-rattle clips & CNC slot DXF.',
     icon: <Zap className="w-4 h-4" />,
   },
   {
     id: 'radial-caliper-adapters',
     code: 'Ref 24 · Caliper Brackets',
     title: 'Radial Caliper Offset Adapters',
-    summary: 'Axial knuckle to radial conversion & radial-to-radial upsize risers, plate thickness, bolt shear & CNC DXF.',
+    summary: '152mm & 180mm radial adapters for AP Racing, Brembo, Alcon & Wilwood, plate thickness, bolt shear & CNC DXF.',
     icon: <Layers className="w-4 h-4" />,
+  },
+];
+
+const WORKSHOP_FAB_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'stock-cut-optimizer',
+    code: 'Ref 26 · Tube Nesting & LRA',
+    title: '1D Stock Cut-List & LRA Bender Sheet',
+    summary: 'First-Fit Decreasing 3m/6m/20ft stick nesting, waste audit, rollcage cut import & rotary-draw LRA chart.',
+    icon: <Scissors className="w-4 h-4" />,
+  },
+  {
+    id: 'wishbone-jig',
+    code: 'Ref 27 · Suspension Fab',
+    title: 'Wishbone / A-Arm & 4-Link Jig Designer',
+    summary: 'Auto-deducts weld bungs, jam nuts & rod ends for exact tube cut lengths, jig-pin X/Y coords & 1:1 DXF/PDF.',
+    icon: <Wrench className="w-4 h-4" />,
+  },
+  {
+    id: 'square-to-round',
+    code: 'Ref 28 · Sheet Metal',
+    title: 'Square-to-Round Transition Flat Pattern',
+    summary: 'Exact 3D triangulation for intercooler/radiator shrouds, ducts & plenums with half-shell DXF & 1:1 PDF.',
+    icon: <Box className="w-4 h-4" />,
+  },
+  {
+    id: 'chassis-gusset',
+    code: 'Ref 29 · Cage & Chassis',
+    title: 'Chassis Gusset & Dimple-Die Designer',
+    summary: '45°–135° corner gussets with weld relief notch, auto-spaced dimple-die holes, 90° flange & CNC DXF/PDF.',
+    icon: <Triangle className="w-4 h-4" />,
+  },
+  {
+    id: 'sheet-nesting',
+    code: 'Ref 31 · Sheet Nesting',
+    title: 'Multi-Part 2D Sheet Nesting DXF',
+    summary: 'Pack gussets, brackets & shrouds onto standard sheets with 90° rotation, kerf & combined CNC DXF.',
+    icon: <Layers className="w-4 h-4" />,
+  },
+  {
+    id: 'job-quote-estimator',
+    code: 'Ref 30 · Shop Admin',
+    title: 'Material Order & Job Quote Estimator',
+    summary: 'Editable BOM, tube/sheet/hardware pricing, markup %, shop labour hours, VAT & printable Customer Quote PDF.',
+    icon: <Calculator className="w-4 h-4" />,
+  },
+];
+
+const TRACKSIDE_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'trackside-setup',
+    code: 'Ref 32 · Paddock Scales',
+    title: 'Trackside Corner-Weight & Setup Sheet',
+    summary: 'FL/FR/RL/RR scales, cross-weight %, exact coilover perch turns per corner, session log & Setup PDF.',
+    icon: <Scale className="w-4 h-4" />,
+  },
+  {
+    id: 'bump-steer-shim',
+    code: 'Ref 33 · Front Geometry',
+    title: 'Bump Steer & Tie-Rod Shim Solver',
+    summary: 'Plots ±60 mm wheel travel toe curve (deg/mm) & solves optimal steering arm / rack shim height (mm).',
+    icon: <Sliders className="w-4 h-4" />,
+  },
+  {
+    id: 'scrutineering-pack',
+    code: 'Ref 34 · Pre-Event Safety',
+    title: 'Torque Witness & Scrutineering Pack',
+    summary: 'Paint-pen fastener torque witness log, FIA/MSUK cage/harness/extinguisher audit & Sign-Off PDF.',
+    icon: <ShieldCheck className="w-4 h-4" />,
+  },
+];
+
+const CUSTOM_SWAP_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'propshaft-driveline-swap',
+    code: 'Ref 35 · Engine Swap',
+    title: 'Universal Propshaft & Driveline Swap',
+    summary: 'Tube cut length, compound U-joint phasing, pinion-shim wedge angle & critical whirling RPM check.',
+    icon: <Zap className="w-4 h-4" />,
+  },
+  {
+    id: 'cooling-intercooler-sizing',
+    code: 'Ref 36 · Thermal Systems',
+    title: 'Radiator, Intercooler & Oil Cooler',
+    summary: 'Heat rejection (kW), core area & fan CFM margins, charge-air temp drop, ΔP & oil cooler row sizer.',
+    icon: <Flame className="w-4 h-4" />,
+  },
+  {
+    id: 'intake-plenum-runner',
+    code: 'Ref 37 · Induction',
+    title: 'Intake Plenum, Velocity Stack & Runners',
+    summary: '2nd/3rd/4th harmonic runner length, port velocity, bellmouth lip OD, plenum volume & TB/ITB bore.',
+    icon: <Wind className="w-4 h-4" />,
+  },
+  {
+    id: 'pedal-box-clutch',
+    code: 'Ref 38 · Controls',
+    title: 'Pedal Box & Hydraulic Clutch Sizing',
+    summary: 'Master bore matrix, CSC/fork stroke, pedal effort, line pressure & mechanical over-stroke stop bolt.',
+    icon: <Sliders className="w-4 h-4" />,
+  },
+];
+
+const CUSTOM_BODY_SHOP_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'louvre-layout-guide',
+    code: 'Ref 39 · Coachbuilding',
+    title: 'Bonnet / Fender Louvre Layout & Punch',
+    summary: 'Center-punch coordinates, stagger & bonnet taper fan, free vent area (cm²), tonnage & 1:1 DXF.',
+    icon: <Layers className="w-4 h-4" />,
+  },
+  {
+    id: 'custom-fuel-tank',
+    code: 'Ref 40 · Alloy Fab',
+    title: 'Custom Alloy Fuel Tank / Boot Cell',
+    summary: 'Sloped boot or FIA box volume, internal slosh baffles, wet mass, TIG seam length & flat panels DXF.',
+    icon: <Box className="w-4 h-4" />,
+  },
+  {
+    id: 'wheel-tub-arch-sweeper',
+    code: 'Ref 41 · Clearance',
+    title: 'Wheel-Tub & Arch Clearance Sweeper',
+    summary: 'Full steering lock + bump camber tire sweep, mini-tub notch/arch flare width & rolled tub blank arc.',
+    icon: <MoveHorizontal className="w-4 h-4" />,
+  },
+  {
+    id: 'hardline-flare-fittings',
+    code: 'Ref 42 · Plumbing',
+    title: 'Brake & Fuel Hardline Flare Reference',
+    summary: 'SAE 45° double vs DIN bubble vs 37° AN/JIC safety audit, burst pressure, cut length & thread chart.',
+    icon: <Wrench className="w-4 h-4" />,
+  },
+  {
+    id: 'plasma-oxy-cutting',
+    code: 'Ref 43 · Thermal Cut',
+    title: 'Plasma / Oxy-Fuel Cutting & Kerf Guide',
+    summary: 'Air plasma & oxy-fuel kerf width, CAD offset, travel speed, pierce delay, tip/amps & thickness chart.',
+    icon: <Flame className="w-4 h-4" />,
   },
 ];
 
 export const EngineeringReferencesWorkspace: React.FC<
   EngineeringReferencesWorkspaceProps
-> = ({ unit, onUnitChange }) => {
+> = ({
+  unit,
+  onUnitChange,
+  activeCarProfile,
+  carSyncVersion,
+  onOpenCarProfile,
+  onSyncCarProfile,
+  requestedRefTool,
+  cageCutLengthsMm,
+  torqueSpecSummary,
+}) => {
   const [state, setState] = useState<CombinedRefWorkspaceState>(loadSavedCombinedState);
+  const [brakeTransferBanner, setBrakeTransferBanner] = useState<string | null>(null);
+  const [carSyncBanner, setCarSyncBanner] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -431,6 +736,36 @@ export const EngineeringReferencesWorkspace: React.FC<
     }
   }, [state]);
 
+  useEffect(() => {
+    if (carSyncVersion > 0) {
+      setState((prev) => applyCarProfileToEngineeringRefs(activeCarProfile, prev));
+      setCarSyncBanner(
+        `Synced Active Car "${activeCarProfile.name}" (${activeCarProfile.vehicleMassKg} kg · WB ${activeCarProfile.wheelbaseMm} mm · ${activeCarProfile.hubNumStuds}×${activeCarProfile.hubPcdMm} PCD · ${activeCarProfile.targetHp} HP) across all engineering calculators.`
+      );
+    }
+  }, [carSyncVersion, activeCarProfile]);
+
+  useEffect(() => {
+    if (requestedRefTool?.toolId) {
+      setState((prev) => ({
+        ...prev,
+        activeTool: requestedRefTool.toolId as CombinedRefToolId,
+      }));
+    }
+  }, [requestedRefTool]);
+
+  useEffect(() => {
+    const handleBridgeRefresh = () => {
+      const fresh = loadSavedCombinedState();
+      setState((prev) => ({
+        ...prev,
+        workshopFab: fresh.workshopFab,
+      }));
+    };
+    window.addEventListener('formmet:refs-updated', handleBridgeRefresh);
+    return () => window.removeEventListener('formmet:refs-updated', handleBridgeRefresh);
+  }, []);
+
   const handleExportCSV = () => {
     if (isHandbookTool(state.activeTool)) {
       exportRefTableCSV({ ...state.handbook, activeTool: state.activeTool }, unit);
@@ -438,6 +773,57 @@ export const EngineeringReferencesWorkspace: React.FC<
       exportExtendedRaceRallyTableCSV(state.activeTool, state.extended, unit);
     } else if (isExtended2Tool(state.activeTool)) {
       exportExtended2TableCSV(state.activeTool, state.extended2, unit);
+    } else if (isWorkshopFabTool(state.activeTool)) {
+      exportWorkshopFabCSV(state.activeTool, state.workshopFab, unit);
+    } else if (isTracksideTool(state.activeTool)) {
+      const downloadCsv = (filename: string, content: string) => {
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      if (state.activeTool === 'trackside-setup') {
+        const setup = createDefaultSetupForCar(activeCarProfile);
+        const res = calculateCornerWeightSetup(setup);
+        downloadCsv(
+          `formmetal-trackside-setup-${activeCarProfile.chassisNo || 'car'}.csv`,
+          [
+            'Corner,Weight_kg,Perch_Turns',
+            `FL,${setup.flKg},${res.perchTurnsToBalance.fl}`,
+            `FR,${setup.frKg},${res.perchTurnsToBalance.fr}`,
+            `RL,${setup.rlKg},${res.perchTurnsToBalance.rl}`,
+            `RR,${setup.rrKg},${res.perchTurnsToBalance.rr}`,
+            `Cross_Weight_Pct,${res.crossWeightPct.toFixed(2)},`,
+          ].join('\n')
+        );
+      } else if (state.activeTool === 'bump-steer-shim') {
+        const res = calculateBumpSteerAndShim(createDefaultBumpSteerInput());
+        downloadCsv(
+          'formmetal-bump-steer-sweep.csv',
+          [
+            'Travel_mm,Toe_Deg,Toe_Rim_mm,Optimal_Toe_Deg',
+            ...res.points.map((p) => `${p.travelMm},${p.toeDeg},${p.toeMmOnRim},${p.optToeDeg}`),
+          ].join('\n')
+        );
+      } else {
+        const pack = loadScrutineeringPack(activeCarProfile.id);
+        downloadCsv(
+          `formmetal-scrutineering-${activeCarProfile.chassisNo || 'car'}.csv`,
+          [
+            'Fastener,Spec_Nm,Witness_Painted,Verified_By',
+            ...pack.torqueItems.map(
+              (t) => `"${t.fastener}",${t.specTorqueNm},${t.witnessPainted ? 'YES' : 'NO'},"${t.verifiedBy}"`
+            ),
+          ].join('\n')
+        );
+      }
+    } else if (isCustomWorkshopTool(state.activeTool)) {
+      exportCustomWorkshopCSV(state.activeTool, state.customWorkshop, unit);
     } else {
       exportRaceRallyTableCSV(state.activeTool, state.raceRally, unit);
     }
@@ -445,14 +831,59 @@ export const EngineeringReferencesWorkspace: React.FC<
 
   const handlePrintCard = () => {
     if (isHandbookTool(state.activeTool)) {
-      exportRefShopCardHTML({ ...state.handbook, activeTool: state.activeTool }, unit);
+      exportRefShopCardPDF({ ...state.handbook, activeTool: state.activeTool }, unit);
     } else if (isExtendedTool(state.activeTool)) {
-      exportExtendedRaceRallyShopCardHTML(state.activeTool, state.extended, unit);
+      exportExtendedRaceRallyShopCardPDF(state.activeTool, state.extended, unit);
     } else if (isExtended2Tool(state.activeTool)) {
-      exportExtended2ShopCardHTML(state.activeTool, state.extended2, unit);
+      exportExtended2ShopCardPDF(state.activeTool, state.extended2, unit);
+    } else if (isWorkshopFabTool(state.activeTool)) {
+      exportWorkshopFabShopCardPDF(state.activeTool, state.workshopFab, unit);
+    } else if (isTracksideTool(state.activeTool)) {
+      if (state.activeTool === 'trackside-setup') {
+        const setup = createDefaultSetupForCar(activeCarProfile);
+        exportTracksideSetupSheetPDF(activeCarProfile, setup, calculateCornerWeightSetup(setup));
+      } else if (state.activeTool === 'scrutineering-pack') {
+        exportScrutineeringSignOffPDF(activeCarProfile, loadScrutineeringPack(activeCarProfile.id), unit);
+      } else {
+        exportRaceRallyShopCardPDF('steering-rosejoints', state.raceRally, unit);
+      }
+    } else if (isCustomWorkshopTool(state.activeTool)) {
+      exportCustomWorkshopShopCardPDF(state.activeTool, state.customWorkshop, unit);
     } else {
-      exportRaceRallyShopCardHTML(state.activeTool, state.raceRally, unit);
+      exportRaceRallyShopCardPDF(state.activeTool, state.raceRally, unit);
     }
+  };
+
+  const handlePullCageCuts = () => {
+    if (!cageCutLengthsMm || cageCutLengthsMm.length === 0) return;
+    // Group identical cut labels/lengths (rounded to 1 mm)
+    const grouped = new Map<string, { label: string; lengthMm: number; qty: number }>();
+    for (const item of cageCutLengthsMm) {
+      const lenRounded = Math.max(50, Math.round(item.lengthMm));
+      const key = `${item.label}__${lenRounded}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        grouped.set(key, { label: item.label, lengthMm: lenRounded, qty: 1 });
+      }
+    }
+    const cuts = Array.from(grouped.values()).map((c, idx) => ({
+      id: `cage_${idx}_${Date.now().toString(36)}`,
+      label: c.label,
+      lengthMm: c.lengthMm,
+      qty: c.qty,
+    }));
+    setState((prev) => ({
+      ...prev,
+      workshopFab: {
+        ...prev.workshopFab,
+        stockCut: {
+          ...prev.workshopFab.stockCut,
+          cuts,
+        },
+      },
+    }));
   };
 
   const handleApplyFullBrakePackage = (pkg: SuggestedBrakeCombination, platform: VehiclePlatformPreset) => {
@@ -504,6 +935,33 @@ export const EngineeringReferencesWorkspace: React.FC<
     }));
   };
 
+  const handleSendToBrakeBias = (payload: BrakeBiasTransferPayload) => {
+    setState((prev) => ({
+      ...prev,
+      activeTool: 'brake-bias',
+      raceRally: {
+        ...prev.raceRally,
+        brakes: {
+          ...prev.raceRally.brakes,
+          ...(payload.axle === 'front'
+            ? {
+                frontPistonsPerSide: payload.pistonsPerSide,
+                frontPistonDiaMm: Number(payload.pistonDiaMm.toFixed(1)),
+                frontDiscDiaMm: Number(payload.discDiaMm.toFixed(1)),
+              }
+            : {
+                rearPistonsPerSide: payload.pistonsPerSide,
+                rearPistonDiaMm: Number(payload.pistonDiaMm.toFixed(1)),
+                rearDiscDiaMm: Number(payload.discDiaMm.toFixed(1)),
+              }),
+        },
+      },
+    }));
+    setBrakeTransferBanner(
+      `Loaded ${payload.axle.toUpperCase()} axle from Ref 22: ${payload.caliperName} (${payload.pistonsPerSide * 2}-pot Ø${payload.pistonDiaMm.toFixed(1)}mm) on Ø${payload.discDiaMm.toFixed(1)}mm disc.`
+    );
+  };
+
   const renderCard = (item: CatalogCardItem) => {
     const active = state.activeTool === item.id;
     return (
@@ -547,7 +1005,7 @@ export const EngineeringReferencesWorkspace: React.FC<
                 Engineering References and Calculators
               </h1>
               <p className="text-xs text-slate-500">
-                Machinery&apos;s Handbook standards (Refs 01–04), Motorsport Engineering (Refs 05–16) &amp; Advanced Fabrication, Thermal &amp; Wilwood Brakes (Refs 17–22).
+                Machinery&apos;s Handbook standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), plus Workshop Nesting, Jigs, Transitions, Gussets &amp; Quoting (Refs 26–30).
               </p>
             </div>
           </div>
@@ -583,9 +1041,10 @@ export const EngineeringReferencesWorkspace: React.FC<
               type="button"
               onClick={handlePrintCard}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              title="Download formatted Shop Reference Card as PDF"
             >
-              <Printer className="w-3.5 h-3.5 text-slate-700" />
-              Print Shop Card
+              <Printer className="w-3.5 h-3.5 text-amber-600" />
+              Shop Card PDF
             </button>
 
             <button
@@ -603,6 +1062,49 @@ export const EngineeringReferencesWorkspace: React.FC<
             </button>
           </div>
         </div>
+
+        {/* Active Car Profile Sync Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-slate-50 border border-slate-200 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+              <Car className="w-3.5 h-3.5 text-blue-600" />
+              Active Car: {activeCarProfile.name}
+            </span>
+            <span className="font-mono text-[11px] text-slate-500">
+              {activeCarProfile.vehicleMassKg} kg ({activeCarProfile.staticFrontPct}% F) · WB {activeCarProfile.wheelbaseMm} mm · {activeCarProfile.hubNumStuds}×{activeCarProfile.hubPcdMm} · {activeCarProfile.wheelRimDiaIn}&quot; · {activeCarProfile.targetHp} HP
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onSyncCarProfile}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              Sync Car to All Refs
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCarProfile}
+              className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer"
+            >
+              Edit Car / Garage
+            </button>
+          </div>
+        </div>
+
+        {carSyncBanner && (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2 flex items-center justify-between gap-3 text-xs text-emerald-900">
+            <span className="font-medium">{carSyncBanner}</span>
+            <button
+              type="button"
+              onClick={() => setCarSyncBanner(null)}
+              className="text-emerald-700 hover:text-emerald-900 font-semibold shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Group 1: Machinery's Handbook */}
         <div className="space-y-1.5">
@@ -634,23 +1136,63 @@ export const EngineeringReferencesWorkspace: React.FC<
           </div>
         </div>
 
-        {/* Group 4: Advanced Fabrication & Chassis Dynamics (Refs 17–21) */}
+        {/* Group 4: Advanced Fabrication, Oiling & Chassis Dynamics (Refs 17–21, 25) */}
         <div className="space-y-1.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Advanced Fabrication &amp; Chassis Dynamics
+            Advanced Fabrication, Oiling &amp; Chassis Dynamics
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {MOTORSPORT_EXTENDED2_CATALOG.map(renderCard)}
           </div>
         </div>
 
-        {/* Group 5: Custom Motorsport Brake Systems & Wilwood Components (Ref 22) */}
+        {/* Group 5: Custom Motorsport Brake Systems (AP Racing, Brembo, Alcon, Wilwood — Refs 22–24) */}
         <div className="space-y-1.5">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Custom Motorsport Brake Systems &amp; Wilwood Components
+            Custom Motorsport Brake Systems (AP Racing · Brembo · Alcon · Wilwood)
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
             {WILWOOD_BRAKE_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 6: Workshop Fabrication, Nesting & Job Quoting (Refs 26–30) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Workshop Fabrication, Nesting, Transitions &amp; Job Quoting (Refs 26–30)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            {WORKSHOP_FAB_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 7: Trackside Setup, Bump Steer & Scrutineering (Refs 32–34) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Trackside Setup, Bump Steer Solver &amp; Pre-Event Scrutineering (Refs 32–34)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {TRACKSIDE_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 8: Engine Swap, Drivetrain, Cooling & Induction (Refs 35–38) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Engine Swap, Driveline, Cooling &amp; Controls (Refs 35–38)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {CUSTOM_SWAP_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 9: Coachbuilding, Fuel Cells, Clearance, Plumbing & Thermal Cutting (Refs 39–43) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Coachbuilding, Alloy Tanks, Clearance, Hardlines &amp; Thermal Cutting (Refs 39–43)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            {CUSTOM_BODY_SHOP_CATALOG.map(renderCard)}
           </div>
         </div>
       </div>
@@ -704,13 +1246,27 @@ export const EngineeringReferencesWorkspace: React.FC<
         />
       )}
       {state.activeTool === 'brake-bias' && (
-        <BrakeBiasPanel
-          unit={unit}
-          input={state.raceRally.brakes}
-          onChange={(brakes) =>
-            setState({ ...state, raceRally: { ...state.raceRally, brakes } })
-          }
-        />
+        <div className="space-y-3">
+          {brakeTransferBanner && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-blue-900">
+              <span className="font-medium">{brakeTransferBanner}</span>
+              <button
+                type="button"
+                onClick={() => setBrakeTransferBanner(null)}
+                className="text-blue-700 hover:text-blue-900 font-semibold shrink-0 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          <BrakeBiasPanel
+            unit={unit}
+            input={state.raceRally.brakes}
+            onChange={(brakes) =>
+              setState({ ...state, raceRally: { ...state.raceRally, brakes } })
+            }
+          />
+        </div>
       )}
       {state.activeTool === 'ride-arb-corners' && (
         <RideArbCornersPanel
@@ -867,6 +1423,7 @@ export const EngineeringReferencesWorkspace: React.FC<
           onNavigateToBobbins={() => setState({ ...state, activeTool: 'floating-bobbins' })}
           onNavigateToAdapters={() => setState({ ...state, activeTool: 'radial-caliper-adapters' })}
           onApplyFullPackage={handleApplyFullBrakePackage}
+          onSendToBrakeBias={handleSendToBrakeBias}
         />
       )}
 
@@ -893,6 +1450,176 @@ export const EngineeringReferencesWorkspace: React.FC<
           }
           onNavigateToBells={() => setState({ ...state, activeTool: 'brake-bells-brackets' })}
           onNavigateToBobbins={() => setState({ ...state, activeTool: 'floating-bobbins' })}
+        />
+      )}
+
+      {/* Baffled Dry-Sump Oil Tank & Crankcase Catch Can Designer (Ref 25) */}
+      {state.activeTool === 'dry-sump-oil-tank' && (
+        <DrySumpTankPanel
+          unit={unit}
+          input={state.extended2.drySumpTank}
+          onChange={(drySumpTank) =>
+            setState({ ...state, extended2: { ...state.extended2, drySumpTank } })
+          }
+        />
+      )}
+
+      {/* Ref 26: 1D Tube Stock Cut-List & LRA Bender Sheet Optimizer */}
+      {state.activeTool === 'stock-cut-optimizer' && (
+        <StockCutOptimizerPanel
+          unit={unit}
+          input={state.workshopFab.stockCut}
+          onChange={(stockCut) =>
+            setState({ ...state, workshopFab: { ...state.workshopFab, stockCut } })
+          }
+          onPullCageCuts={
+            cageCutLengthsMm && cageCutLengthsMm.length > 0 ? handlePullCageCuts : undefined
+          }
+        />
+      )}
+
+      {/* Ref 27: Wishbone / A-Arm & 4-Link Jig Designer */}
+      {state.activeTool === 'wishbone-jig' && (
+        <WishboneJigPanel
+          unit={unit}
+          input={state.workshopFab.wishbone}
+          onChange={(wishbone) =>
+            setState({ ...state, workshopFab: { ...state.workshopFab, wishbone } })
+          }
+        />
+      )}
+
+      {/* Ref 28: Square-to-Round Transition Flat Pattern Generator */}
+      {state.activeTool === 'square-to-round' && (
+        <SquareToRoundPanel
+          unit={unit}
+          input={state.workshopFab.squareToRound}
+          onChange={(squareToRound) =>
+            setState({ ...state, workshopFab: { ...state.workshopFab, squareToRound } })
+          }
+        />
+      )}
+
+      {/* Ref 29: Chassis Gusset & Dimple-Die Designer */}
+      {state.activeTool === 'chassis-gusset' && (
+        <ChassisGussetPanel
+          unit={unit}
+          input={state.workshopFab.gusset}
+          onChange={(gusset) =>
+            setState({ ...state, workshopFab: { ...state.workshopFab, gusset } })
+          }
+        />
+      )}
+
+      {/* Ref 31: Multi-Part 2D Sheet Nesting DXF */}
+      {state.activeTool === 'sheet-nesting' && <SheetNestingPanel unit={unit} />}
+
+      {/* Ref 30: Material Order & Job Quote Estimator */}
+      {state.activeTool === 'job-quote-estimator' && (
+        <JobQuoteEstimatorPanel
+          unit={unit}
+          input={state.workshopFab.jobQuote}
+          onChange={(jobQuote) =>
+            setState({ ...state, workshopFab: { ...state.workshopFab, jobQuote } })
+          }
+          activeCarName={activeCarProfile.name}
+        />
+      )}
+
+      {/* Refs 32–34: Trackside Setup Sheet, Bump Steer Solver & Scrutineering Sign-Off */}
+      {state.activeTool === 'trackside-setup' && (
+        <TracksideCornerWeightPanel unit={unit} activeCarProfile={activeCarProfile} />
+      )}
+      {state.activeTool === 'bump-steer-shim' && <BumpSteerShimPanel unit={unit} />}
+      {state.activeTool === 'scrutineering-pack' && (
+        <ScrutineeringSignOffPanel
+          unit={unit}
+          activeCarProfile={activeCarProfile}
+          fiaHarness={state.raceRally.fiaHarness}
+          torqueSpecSummary={torqueSpecSummary}
+        />
+      )}
+
+      {/* Refs 35–43: Custom Car Workshop Engine Swap, Coachbuilding & Thermal Cutting */}
+      {state.activeTool === 'propshaft-driveline-swap' && (
+        <PropshaftSwapPanel
+          unit={unit}
+          input={state.customWorkshop.propshaftSwap}
+          onChange={(propshaftSwap) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, propshaftSwap } })
+          }
+        />
+      )}
+      {state.activeTool === 'cooling-intercooler-sizing' && (
+        <CoolingSizingPanel
+          unit={unit}
+          input={state.customWorkshop.coolingSizing}
+          onChange={(coolingSizing) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, coolingSizing } })
+          }
+        />
+      )}
+      {state.activeTool === 'intake-plenum-runner' && (
+        <IntakePlenumPanel
+          unit={unit}
+          input={state.customWorkshop.intakePlenum}
+          onChange={(intakePlenum) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, intakePlenum } })
+          }
+        />
+      )}
+      {state.activeTool === 'pedal-box-clutch' && (
+        <PedalBoxClutchPanel
+          unit={unit}
+          input={state.customWorkshop.pedalBoxClutch}
+          onChange={(pedalBoxClutch) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, pedalBoxClutch } })
+          }
+        />
+      )}
+      {state.activeTool === 'louvre-layout-guide' && (
+        <LouvreLayoutPanel
+          unit={unit}
+          input={state.customWorkshop.louvreLayout}
+          onChange={(louvreLayout) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, louvreLayout } })
+          }
+        />
+      )}
+      {state.activeTool === 'custom-fuel-tank' && (
+        <CustomFuelTankPanel
+          unit={unit}
+          input={state.customWorkshop.customFuelTank}
+          onChange={(customFuelTank) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, customFuelTank } })
+          }
+        />
+      )}
+      {state.activeTool === 'wheel-tub-arch-sweeper' && (
+        <WheelTubSweeperPanel
+          unit={unit}
+          input={state.customWorkshop.wheelTubSweeper}
+          onChange={(wheelTubSweeper) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, wheelTubSweeper } })
+          }
+        />
+      )}
+      {state.activeTool === 'hardline-flare-fittings' && (
+        <HardlineFlarePanel
+          unit={unit}
+          input={state.customWorkshop.hardlineFlare}
+          onChange={(hardlineFlare) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, hardlineFlare } })
+          }
+        />
+      )}
+      {state.activeTool === 'plasma-oxy-cutting' && (
+        <PlasmaOxyCuttingPanel
+          unit={unit}
+          input={state.customWorkshop.plasmaOxy}
+          onChange={(plasmaOxy) =>
+            setState({ ...state, customWorkshop: { ...state.customWorkshop, plasmaOxy } })
+          }
         />
       )}
     </div>

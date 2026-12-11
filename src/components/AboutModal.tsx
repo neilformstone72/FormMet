@@ -253,7 +253,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                 FormMetal - Metal Fabrication &amp; Motorsport Suite
               </div>
               <span className="text-[11px] font-mono tabular-nums text-slate-600">
-                v1.0 · Metric (mm / kg) &amp; Imperial (in / lb)
+                v1.01 · Metric (mm / kg) &amp; Imperial (in / lb)
               </span>
             </div>
             <p className="text-slate-600">
@@ -426,6 +426,17 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
 
           <p className="text-center text-xs font-medium text-slate-700 pt-1">
             Have Fun &amp; Be Inspired - Neil Formstone
+          </p>
+          <p className="text-center text-xs text-slate-600">
+            This is free software. If you find it useful and would like to say thanks, please consider making a donation to the ME Association (UK) in lieu of payment.
+            <a
+              href="https://meassociation.org.uk/donate/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block mt-1 text-blue-600 hover:text-blue-700 underline font-medium"
+            >
+              https://meassociation.org.uk/donate/
+            </a>
           </p>
         </div>
 

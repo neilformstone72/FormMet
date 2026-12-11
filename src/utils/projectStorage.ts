@@ -16,6 +16,7 @@ import {
   WireSpecInput,
   WorkspaceTab,
 } from '../types/engineering';
+import { TransmissionWorkspaceInput } from './transmissionMath';
 
 export const PROJECTS_STORAGE_KEY = 'formmet.projects.v1';
 export const ACTIVE_PROJECT_ID_KEY = 'formmet.activeProjectId.v1';
@@ -38,9 +39,11 @@ export interface SavedProjectRecord {
   drillInput?: DrillSpeedInput;
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
+  transmissionInput?: TransmissionWorkspaceInput;
   tubeInput: TubeBendInput;
   jointInput: JointProfileInput;
   cageInput: CageAssemblyInput;
+  carProfileId?: string;
 }
 
 export interface ProjectFileEnvelope {
@@ -172,13 +175,16 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       panelFormingInput: candidate.panelFormingInput,
       bracketInput: candidate.bracketInput,
       toolMakingInput: candidate.toolMakingInput,
+      torqueInput: candidate.torqueInput,
       weldingInput: candidate.weldingInput,
       drillInput: candidate.drillInput,
       wireInput: candidate.wireInput,
       suspensionInput: candidate.suspensionInput,
+      transmissionInput: candidate.transmissionInput,
       tubeInput: candidate.tubeInput,
       jointInput: candidate.jointInput,
       cageInput: candidate.cageInput,
+      carProfileId: typeof candidate.carProfileId === 'string' ? candidate.carProfileId : undefined,
     };
   } catch {
     return null;

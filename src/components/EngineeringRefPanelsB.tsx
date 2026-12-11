@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, FileCode2, Search } from 'lucide-react';
+import { AlertTriangle, FileCode2, Maximize2, Printer, Search } from 'lucide-react';
 import { UnitSystem } from '../types/engineering';
 import {
   calculateMillingTurning,
@@ -12,6 +12,7 @@ import {
   STANDARD_MACHINE_TAPERS,
 } from '../utils/engineeringRefMath';
 import { exportPcdPatternDXF } from '../utils/engineeringRefExporters';
+import { exportPcdPatternPDF } from '../utils/refPdfExporters';
 
 // ============================================================================
 // PANEL 3: BOLT CIRCLE (PCD), SINE BAR & STANDARD MACHINE TAPERS
@@ -196,6 +197,26 @@ export const PcdTapersPanel: React.FC<PcdTapersPanelProps> = ({
             <FileCode2 className="w-3.5 h-3.5" />
             Export Bolt Pattern 2D DXF
           </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => exportPcdPatternPDF(input, result, unit, '1to1')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              title="Export exact 1:1 actual-size printable PDF bolt circle drilling template"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-700" />
+              1:1 PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => exportPcdPatternPDF(input, result, unit, 'fit-page')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              title="Export scaled Fit-to-Page single-sheet PDF bolt circle drawing"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+              Fit PDF
+            </button>
+          </div>
         </div>
 
         {/* Sine Bar Calculator */}

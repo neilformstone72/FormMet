@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Car,
   Check,
   Copy,
   Download,
   FilePlus2,
   FolderOpen,
+  Link2,
   Pencil,
   Save,
   Trash2,
+  Unlink,
   Upload,
   X,
 } from 'lucide-react';
@@ -18,6 +21,7 @@ import {
   parseUploadedProjectFile,
   SavedProjectRecord,
 } from '../utils/projectStorage';
+import { CarProfile } from '../utils/carProfileStorage';
 
 export type ProjectsModalMode = 'library' | 'new';
 
@@ -40,6 +44,9 @@ interface ProjectsModalProps {
   onRenameProject: (projectId: string, name: string) => void;
   onDeleteProject: (projectId: string) => void;
   onImportProject: (project: SavedProjectRecord) => void;
+  carProfiles?: CarProfile[];
+  activeCarProfileId?: string;
+  onAssignProjectToCar?: (projectId: string, carId: string | undefined) => void;
 }
 
 function formatUpdatedTime(iso: string): string {
@@ -72,12 +79,16 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onRenameProject,
   onDeleteProject,
   onImportProject,
+  carProfiles = [],
+  activeCarProfileId,
+  onAssignProjectToCar,
 }) => {
   const [mode, setMode] = useState<ProjectsModalMode>(initialMode);
   const [activeNameDraft, setActiveNameDraft] = useState(currentProjectSnapshot.name);
   const [saveAsName, setSaveAsName] = useState('');
   const [showSaveAs, setShowSaveAs] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [carFilter, setCarFilter] = useState<'all' | 'active-car'>('all');
 
   // New project creation state
   const [newName, setNewName] = useState('');
@@ -391,11 +402,36 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 )}
               </div>
 
-              {/* Project List Header + Import File Button */}
+              {/* Project List Header + Car Filter + Import File Button */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Separate Saved Projects ({projects.length})
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Separate Saved Projects ({projects.length})
+                  </h3>
+                  {activeCarProfileId && carProfiles.length > 0 && (
+                    <div className="inline-flex rounded border border-slate-300 bg-slate-100 p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setCarFilter('all')}
+                        className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
+                          carFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                        }`}
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCarFilter('active-car')}
+                        className={`px-2 py-0.5 rounded font-medium cursor-pointer inline-flex items-center gap-1 ${
+                          carFilter === 'active-car' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                        }`}
+                      >
+                        <Car className="w-3 h-3" />
+                        Active Car
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     ref={fileInputRef}
@@ -431,12 +467,23 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
               {/* Saved Projects Rows */}
               <div className="divide-y divide-slate-200 border border-slate-200 rounded-md overflow-hidden">
-                {projects.map((proj) => {
+                {projects
+                  .filter((p) =>
+                    carFilter === 'active-car' && activeCarProfileId
+                      ? p.carProfileId === activeCarProfileId
+                      : true
+                  )
+                  .map((proj) => {
                   const isActive = proj.id === activeProjectId;
                   const isEditing = editingId === proj.id;
                   const tplMeta = CAGE_TEMPLATE_LIST.find(
                     (t) => t.id === proj.cageInput.templateId
                   );
+                  const linkedCar = proj.carProfileId
+                    ? carProfiles.find((c) => c.id === proj.carProfileId)
+                    : undefined;
+                  const isLinkedToActiveCar =
+                    Boolean(activeCarProfileId) && proj.carProfileId === activeCarProfileId;
 
                   return (
                     <div
@@ -479,7 +526,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                             </button>
                           </form>
                         ) : (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-sm font-semibold text-slate-900 truncate">
                               {proj.name}
                             </span>
@@ -491,6 +538,12 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                             <span className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-600 border border-slate-200 rounded">
                               {proj.unit}
                             </span>
+                            {linkedCar && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                                <Car className="w-2.5 h-2.5" />
+                                {linkedCar.name}
+                              </span>
+                            )}
                           </div>
                         )}
                         <div className="text-[11px] text-slate-500 mt-0.5 truncate">
@@ -510,6 +563,33 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                             className="px-2.5 py-1 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded cursor-pointer"
                           >
                             Open
+                          </button>
+                        )}
+                        {onAssignProjectToCar && activeCarProfileId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAssignProjectToCar(
+                                proj.id,
+                                isLinkedToActiveCar ? undefined : activeCarProfileId
+                              )
+                            }
+                            title={
+                              isLinkedToActiveCar
+                                ? 'Unlink from Active Car Profile'
+                                : 'Link project to Active Car Profile'
+                            }
+                            className={`p-1.5 rounded cursor-pointer ${
+                              isLinkedToActiveCar
+                                ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                : 'text-slate-500 hover:text-blue-700 hover:bg-blue-50'
+                            }`}
+                          >
+                            {isLinkedToActiveCar ? (
+                              <Unlink className="w-3.5 h-3.5" />
+                            ) : (
+                              <Link2 className="w-3.5 h-3.5" />
+                            )}
                           </button>
                         )}
                         <button

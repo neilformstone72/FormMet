@@ -154,6 +154,28 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <text x="64" y="324" font-family="monospace" font-size="10" fill="#1e293b">${esc(String(m.length ?? 1200))}×${esc(String(m.width ?? 800))} mm · ${esc(String(m.holeCount ?? 150))}× Ø${esc(String(m.boreDiaMm ?? 16))} Holes</text>`;
     }
 
+    case 'axle-narrowing-jig':
+      return `
+        <rect x="44" y="254" width="320" height="18" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="64" y="168" width="22" height="86" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="322" y="168" width="22" height="86" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="204" cy="176" r="34" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="92" y="162" width="78" height="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="238" y="162" width="78" height="28" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="166" y="158" width="14" height="36" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <rect x="228" y="158" width="14" height="36" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <rect x="36" y="170" width="336" height="12" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>
+        <text x="46" y="324" font-family="monospace" font-size="10" fill="#1e293b">Flange Span ${esc(String(m.flangeW ?? 1350))} mm · Bar Ø${esc(String(m.barDia ?? 38.1))} TGP · Sag ${esc(String(m.barSagMm ?? 0.04))} mm</text>`;
+
+    case 'louvre-press-frame':
+      return `
+        <path d="M 60 100 L 348 100 L 348 144 L 128 144 L 128 246 L 348 246 L 348 288 L 60 288 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+        <rect x="302" y="114" width="34" height="58" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/>
+        <rect x="306" y="172" width="26" height="22" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <rect x="294" y="216" width="48" height="30" fill="#fed7aa" stroke="#ea580c" stroke-width="1.6"/>
+        <line x1="142" y1="214" x2="372" y2="214" stroke="#2563eb" stroke-width="3"/>
+        <text x="60" y="324" font-family="monospace" font-size="10" fill="#1e293b">Throat ${esc(String(m.throat ?? 760))} mm · Die ${esc(String(m.louvreW ?? 76.2))} mm · Req ${esc(String(m.reqUsTons ?? 4.5))} US Tons</text>`;
+
     case 'lathe-ball-turner':
     default:
       return `
@@ -553,6 +575,62 @@ export function appendExtendedDXFEntities(
         ry - s(36),
         `FORMMET FIXTURE TABLE TOP & RIB (${Math.round(length)}x${Math.round(width)} mm | ${cols}x${rows} Ø${boreDia} mm | PITCH ~${Math.round(pitch)} mm)`,
         16
+      );
+      break;
+    }
+
+    case 'axle-narrowing-jig': {
+      const barDia = num(m, 'barDia', 38.1);
+      const carrierBore = num(m, 'carrierBore', 77.8);
+      const endBearing = num(m, 'endBearing', 80.0);
+      // Carrier Centering Puck (2×) & End Bearing Puck (2×) profiles + End Tower Gusset Plate
+      const rBar = s(barDia * 0.5);
+      const rCar = s(carrierBore * 0.5);
+      const rEnd = s(endBearing * 0.5);
+      addCircleAt(rCar, rCar, rCar, outlineLayer, 48);
+      addCircleAt(rCar, rCar, rBar, boreLayer, 32);
+      const x2 = rCar * 2 + s(25) + rEnd;
+      addCircleAt(x2, rEnd, rEnd, outlineLayer, 48);
+      addCircleAt(x2, rEnd, rBar, boreLayer, 32);
+      // Sliding End-Tower Plate
+      const tx = x2 + rEnd + s(30);
+      addRect(tx, 0, s(120), s(280), outlineLayer);
+      addCircleAt(tx + s(60), s(230), s((barDia + 4) * 0.5), boreLayer, 32);
+      addText(
+        0,
+        -s(26),
+        `FORMMET AXLE NARROWING JIG PUCKS & TOWER (BAR Ø${barDia} | CARRIER Ø${carrierBore} | END Ø${endBearing} mm)`,
+        9
+      );
+      break;
+    }
+
+    case 'louvre-press-frame': {
+      const throat = num(m, 'throat', 760);
+      const spineD = num(m, 'spineD', 200);
+      const totalL = s(throat + spineD + 60);
+      const totalH = s(spineD * 2 + 240);
+      const jawH = s(spineD);
+      const backW = s(spineD + 20);
+      // Deep-Throat C-Frame Side Plate Outline
+      addPoly(
+        [
+          [0, 0],
+          [totalL, 0],
+          [totalL, jawH],
+          [backW, jawH],
+          [backW, totalH - jawH],
+          [totalL, totalH - jawH],
+          [totalL, totalH],
+          [0, totalH],
+        ],
+        outlineLayer
+      );
+      addText(
+        0,
+        -s(32),
+        `FORMMET DEEP-THROAT LOUVRE PRESS C-PLATE (THROAT ${Math.round(throat)} mm | SPINE ${Math.round(spineD)} mm | CUT QTY 2)`,
+        14
       );
       break;
     }

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   Info,
   Layers,
   Maximize2,
+  Printer,
   Ruler,
   ShieldAlert,
   ShieldCheck,
@@ -18,11 +19,13 @@ import { UnitSystem } from '../types/engineering';
 import { fmtLen } from '../utils/engineeringRefMath';
 import { fmtMass } from '../utils/raceRallyRefMath';
 import {
+  BrakeBrand,
   calculateRadialCaliperAdapter,
   RADIAL_CALIPER_ADAPTER_PRESETS,
   RadialAdapterInput,
 } from '../utils/raceRallyExtendedMath2';
 import { exportRadialCaliperAdapterDXF } from '../utils/engineeringRefExporters2';
+import { exportRadialCaliperAdapterPDF } from '../utils/refPdfExporters';
 
 export const RadialCaliperAdapterPanel: React.FC<{
   unit: UnitSystem;
@@ -31,7 +34,13 @@ export const RadialCaliperAdapterPanel: React.FC<{
   onNavigateToBells?: () => void;
   onNavigateToBobbins?: () => void;
 }> = ({ unit, input, onChange, onNavigateToBells, onNavigateToBobbins }) => {
+  const [brandFilter, setBrandFilter] = useState<BrakeBrand>('all');
   const result = useMemo(() => calculateRadialCaliperAdapter(input), [input]);
+
+  const filteredCalipers = useMemo(() => {
+    if (brandFilter === 'all') return RADIAL_CALIPER_ADAPTER_PRESETS;
+    return RADIAL_CALIPER_ADAPTER_PRESETS.filter((c) => c.brand === brandFilter);
+  }, [brandFilter]);
 
   const handleExportDXF = () => {
     exportRadialCaliperAdapterDXF(input, result, unit);
@@ -86,14 +95,34 @@ export const RadialCaliperAdapterPanel: React.FC<{
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportDXF}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Export Adapter DXF</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => exportRadialCaliperAdapterPDF(input, result, unit, '1to1')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export exact 1:1 actual-size printable PDF radial caliper adapter template"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-700" />
+            <span>1:1 PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => exportRadialCaliperAdapterPDF(input, result, unit, 'fit-page')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export scaled Fit-to-Page single-sheet PDF radial caliper adapter drawing"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+            <span>Fit PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportDXF}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export Adapter DXF</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -113,34 +142,43 @@ export const RadialCaliperAdapterPanel: React.FC<{
             <div className="grid grid-cols-1 gap-1.5">
               <button
                 type="button"
-                onClick={() => applyPreset('axial-to-radial', 'superlite-180', 82.55, 10, 128, 327.2, 36)}
+                onClick={() => applyPreset('axial-to-radial', 'ap-racing-152', 82.55, 10, 128, 304.0, 36)}
                 className="text-left p-2 rounded border border-slate-200 hover:bg-slate-50 text-xs cursor-pointer"
               >
-                <div className="font-semibold text-slate-800">Ford Escort Mk1/Mk2 → Wilwood Superlite</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-800">Escort Mk2 → AP Racing CP9440</span>
+                  <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border bg-red-50 text-red-700 border-red-200">AP Racing</span>
+                </div>
                 <div className="text-[10px] text-slate-500">
-                  82.55mm OEM Knuckle → 180mm Radial · Ø327mm Rotor
+                  82.55mm OEM Knuckle → 152mm Radial · Ø304mm Tarmac Disc
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => applyPreset('axial-to-radial', 'superlite-180', 89.0, 12, 134, 330.0, 38)}
+                onClick={() => applyPreset('axial-to-radial', 'brembo-pista-152', 89.0, 12, 134, 332.0, 38)}
                 className="text-left p-2 rounded border border-slate-200 hover:bg-slate-50 text-xs cursor-pointer"
               >
-                <div className="font-semibold text-slate-800">Sierra Cosworth → Wilwood Superlite 4R</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-800">Sierra Cosworth → Brembo Pista FF4</span>
+                  <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border bg-rose-50 text-rose-700 border-rose-200">Brembo</span>
+                </div>
                 <div className="text-[10px] text-slate-500">
-                  89.0mm Knuckle → 180mm Radial · Ø330mm Rotor
+                  89.0mm Knuckle → 152mm Radial · Ø332mm Group A Disc
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => applyPreset('axial-to-radial', 'superlite-180', 122.0, 12, 142, 355.0, 42)}
+                onClick={() => applyPreset('axial-to-radial', 'alcon-cr6420-180', 122.0, 12, 142, 355.0, 42)}
                 className="text-left p-2 rounded border border-slate-200 hover:bg-slate-50 text-xs cursor-pointer"
               >
-                <div className="font-semibold text-slate-800">BMW E36 / E46 M3 → Wilwood Superlite 6R</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-800">BMW E36 / E46 M3 → Alcon CR6420 6-Pot</span>
+                  <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border bg-cyan-50 text-cyan-800 border-cyan-200">Alcon</span>
+                </div>
                 <div className="text-[10px] text-slate-500">
-                  122.0mm Knuckle → 180mm Radial · Ø355mm Rotor
+                  122.0mm Knuckle → 180mm Radial · Ø355mm Time Attack Disc
                 </div>
               </button>
 
@@ -149,7 +187,10 @@ export const RadialCaliperAdapterPanel: React.FC<{
                 onClick={() => applyPreset('axial-to-radial', 'dynapro-130', 130.0, 10, 122, 309.6, 32)}
                 className="text-left p-2 rounded border border-slate-200 hover:bg-slate-50 text-xs cursor-pointer"
               >
-                <div className="font-semibold text-slate-800">Mazda Miata MX-5 → Wilwood Dynapro</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-semibold text-slate-800">Mazda Miata MX-5 → Wilwood Dynapro</span>
+                  <span className="text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border bg-slate-100 text-slate-700 border-slate-300">Wilwood</span>
+                </div>
                 <div className="text-[10px] text-slate-500">
                   130.0mm Knuckle → 130mm Radial · Ø310mm Rotor
                 </div>
@@ -157,12 +198,12 @@ export const RadialCaliperAdapterPanel: React.FC<{
 
               <button
                 type="button"
-                onClick={() => applyPreset('radial-to-radial-riser', 'superlite-180', 180.0, 10, 180, 355.0, 36)}
+                onClick={() => applyPreset('radial-to-radial-riser', 'ap-racing-180', 180.0, 10, 180, 378.0, 40)}
                 className="text-left p-2 rounded border border-slate-200 hover:bg-slate-50 text-xs cursor-pointer"
               >
-                <div className="font-semibold text-slate-800">Radial 180mm → 180mm Riser (+15mm Disc Upsize)</div>
+                <div className="font-semibold text-slate-800">Radial 180mm → 180mm Riser (+23mm Disc Upsize)</div>
                 <div className="text-[10px] text-slate-500">
-                  Step up from 330mm to 355/360mm Disc Diameter
+                  Step up from 355mm to 378/380mm Endurance GT3 Disc
                 </div>
               </button>
             </div>
@@ -173,6 +214,40 @@ export const RadialCaliperAdapterPanel: React.FC<{
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
               1. Adapter Type &amp; Caliper
             </h3>
+
+            {/* Manufacturer Filter */}
+            <div className="flex flex-wrap gap-1">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'ap-racing', label: 'AP Racing' },
+                  { id: 'brembo', label: 'Brembo' },
+                  { id: 'alcon', label: 'Alcon' },
+                  { id: 'wilwood', label: 'Wilwood' },
+                ] as Array<{ id: BrakeBrand; label: string }>
+              ).map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => {
+                    setBrandFilter(b.id);
+                    if (b.id !== 'all') {
+                      const matches = RADIAL_CALIPER_ADAPTER_PRESETS.filter((c) => c.brand === b.id);
+                      if (matches.length > 0 && !matches.some((c) => c.id === input.caliperPresetId)) {
+                        onChange({ ...input, caliperPresetId: matches[0].id });
+                      }
+                    }
+                  }}
+                  className={`px-2 py-0.5 text-[10.5px] font-semibold rounded border cursor-pointer transition-colors ${
+                    brandFilter === b.id
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -194,7 +269,13 @@ export const RadialCaliperAdapterPanel: React.FC<{
                   onChange={(e) => onChange({ ...input, caliperPresetId: e.target.value })}
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
-                  {RADIAL_CALIPER_ADAPTER_PRESETS.map((c) => (
+                  {!filteredCalipers.some((c) => c.id === input.caliperPresetId) &&
+                    RADIAL_CALIPER_ADAPTER_PRESETS.filter((c) => c.id === input.caliperPresetId).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  {filteredCalipers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>

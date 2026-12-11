@@ -18,8 +18,16 @@ import { WeldingWorkspace } from './components/WeldingWorkspace';
 import { DrillingWorkspace } from './components/DrillingWorkspace';
 import { WiringWorkspace } from './components/WiringWorkspace';
 import { SuspensionWorkspace } from './components/SuspensionWorkspace';
+import { TransmissionWorkspace } from './components/TransmissionWorkspace';
 import { BracketDesignWorkspace } from './components/BracketDesignWorkspace';
+import {
+  MotorsportFabToolId,
+  MotorsportFabWorkspace,
+} from './components/MotorsportFabWorkspace';
 import { EngineeringReferencesWorkspace } from './components/EngineeringReferencesWorkspace';
+import { CarProfileModal } from './components/CarProfileModal';
+import { QuickSearchModal, QuickSearchTarget } from './components/QuickSearchModal';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
@@ -97,13 +105,41 @@ import {
   convertToolMakingInputUnits,
   createDefaultToolMakingInput,
 } from './utils/toolMakingMath';
-import { createDefaultTorqueInput } from './utils/fastenerTorqueMath';
+import {
+  calculateFastenerTorque,
+  createDefaultTorqueInput,
+  LUBE_COEFFICIENTS,
+} from './utils/fastenerTorqueMath';
 import { createDefaultWeldingInput } from './utils/weldingMath';
 import { createDefaultDrillInput } from './utils/drillingMath';
 import { createDefaultWireInput } from './utils/wiringMath';
 import { createDefaultSuspensionInput } from './utils/suspensionMath';
+import {
+  createDefaultTransmissionInput,
+  TransmissionWorkspaceInput,
+} from './utils/transmissionMath';
+import {
+  applyCarProfileToCage,
+  applyCarProfileToEngineeringRefs,
+  applyCarProfileToSuspension,
+  applyCarProfileToTransmission,
+  bootstrapCarProfilesState,
+  CarProfile,
+  generateCarProfileId,
+  saveActiveCarProfileId,
+  saveCarProfileLibrary,
+} from './utils/carProfileStorage';
+import { createDefaultEngineeringRefState } from './utils/engineeringRefMath';
+import { createDefaultRaceRallyRefState } from './utils/raceRallyRefMath';
+import { createDefaultExtendedRaceRallyState } from './utils/raceRallyExtendedMath';
+import { createDefaultExtended2State } from './utils/raceRallyExtendedMath2';
+import {
+  calculateJobQuote,
+  createDefaultWorkshopFabState,
+} from './utils/workshopFabMath';
 
 const STORAGE_KEY = 'formmet.workspace.v4';
+const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 const TUBE_TOOLING_KEY = 'formmet.tubeTooling.v1';
 
 function loadSavedTubeTooling(): TubeToolingProfile[] {
@@ -130,6 +166,7 @@ interface SavedWorkspaceState {
   drillInput?: DrillSpeedInput;
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
+  transmissionInput?: TransmissionWorkspaceInput;
   tubeInput?: TubeBendInput;
   jointInput?: JointProfileInput;
   cageInput?: CageAssemblyInput;
@@ -478,12 +515,27 @@ function bootstrapProjectsState(): {
         proj.panelFormingInput ?? createDefaultPanelFormingInput(proj.unit),
       bracketInput:
         proj.bracketInput ?? createDefaultBracketInput(proj.unit),
-      toolMakingInput:
-        proj.toolMakingInput ?? createDefaultToolMakingInput(proj.unit),
+      toolMakingInput: (() => {
+        const tm = proj.toolMakingInput ?? createDefaultToolMakingInput(proj.unit);
+        if (tm.toolId === 'bench-lever-shear' && tm.extParams) {
+          const lr = Number(tm.extParams.linkageRatio);
+          if (lr === 2.2 || lr === 2.8) {
+            return {
+              ...tm,
+              extParams: {
+                ...tm.extParams,
+                linkageRatio: lr === 2.8 ? 18.0 : 11.0,
+              },
+            };
+          }
+        }
+        return tm;
+      })(),
       weldingInput: proj.weldingInput ?? createDefaultWeldingInput(),
       drillInput: proj.drillInput ?? createDefaultDrillInput(),
       wireInput: proj.wireInput ?? createDefaultWireInput(),
       suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
+      transmissionInput: proj.transmissionInput ?? createDefaultTransmissionInput(),
       cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
     }));
     const savedActiveId = loadActiveProjectId();
@@ -517,6 +569,7 @@ function bootstrapProjectsState(): {
     drillInput: legacy.drillInput ?? createDefaultDrillInput(),
     wireInput: legacy.wireInput ?? createDefaultWireInput(),
     suspensionInput: legacy.suspensionInput ?? createDefaultSuspensionInput(),
+    transmissionInput: legacy.transmissionInput ?? createDefaultTransmissionInput(),
     tubeInput: legacy.tubeInput ?? createDefaultTubeInput(initialUnit),
     jointInput: legacy.jointInput ?? createDefaultJointInput(initialUnit),
     cageInput: initialCage,
@@ -543,6 +596,31 @@ export default function App() {
   const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
+
+  // Active Car Profile & Workshop Garage
+  const [initialCarBoot] = useState(() => bootstrapCarProfilesState());
+  const [carProfiles, setCarProfiles] = useState<CarProfile[]>(initialCarBoot.profiles);
+  const [activeCarProfileId, setActiveCarProfileId] = useState<string>(initialCarBoot.activeId);
+  const [carProfileOpen, setCarProfileOpen] = useState(false);
+  const [carSyncVersion, setCarSyncVersion] = useState(0);
+  const [carSyncToast, setCarSyncToast] = useState<string | null>(null);
+  const carToastTimerRef = useRef<number | null>(null);
+
+  // Quick Search (Ctrl+K) & Ref Deep-Link Navigation
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [requestedRefTool, setRequestedRefTool] = useState<{
+    toolId: string;
+    seq: number;
+  } | null>(null);
+  const [requestedFabTool, setRequestedFabTool] = useState<{
+    toolId: MotorsportFabToolId;
+    seq: number;
+  } | null>(null);
+
+  const activeCarProfile = useMemo(
+    () => carProfiles.find((p) => p.id === activeCarProfileId) ?? carProfiles[0],
+    [carProfiles, activeCarProfileId]
+  );
 
   const [sheetInput, setSheetInput] = useState<SheetBendInput>(initialActive.sheetInput);
   const [rollingInput, setRollingInput] = useState<PlateRollInput>(
@@ -584,14 +662,30 @@ export default function App() {
     const legacy = loadSavedWorkspace();
     return legacy.suspensionInput ?? createDefaultSuspensionInput();
   });
+  const [transmissionInput, setTransmissionInput] = useState<TransmissionWorkspaceInput>(() => {
+    if (initialActive.transmissionInput) return initialActive.transmissionInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.transmissionInput ?? createDefaultTransmissionInput();
+  });
   const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
   const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('keydown', onKeyDown);
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+      }
+      if (carToastTimerRef.current !== null) {
+        window.clearTimeout(carToastTimerRef.current);
       }
     };
   }, []);
@@ -614,6 +708,7 @@ export default function App() {
           drillInput,
           wireInput,
           suspensionInput,
+          transmissionInput,
           tubeInput,
           jointInput,
           cageInput,
@@ -928,9 +1023,23 @@ export default function App() {
     () => calculateJointProfile(jointInput),
     [jointInput]
   );
+  const [savedTubeTooling, setSavedTubeTooling] = useState<TubeToolingProfile[]>(() =>
+    loadSavedTubeTooling()
+  );
+
+  useEffect(() => {
+    const syncTooling = () => setSavedTubeTooling(loadSavedTubeTooling());
+    window.addEventListener('formmet-tube-tooling-updated', syncTooling);
+    window.addEventListener('storage', syncTooling);
+    return () => {
+      window.removeEventListener('formmet-tube-tooling-updated', syncTooling);
+      window.removeEventListener('storage', syncTooling);
+    };
+  }, []);
+
   const cageResult = useMemo(
-    () => calculateCageAssembly(cageInput, unit, loadSavedTubeTooling()),
-    [cageInput, unit, activeTab]
+    () => calculateCageAssembly(cageInput, unit, savedTubeTooling),
+    [cageInput, unit, savedTubeTooling]
   );
 
   const activeProjectRecord =
@@ -955,15 +1064,18 @@ export default function App() {
       drillInput,
       wireInput,
       suspensionInput,
+      transmissionInput,
       tubeInput,
       jointInput,
       cageInput,
+      carProfileId: activeProjectRecord?.carProfileId,
     }),
     [
       activeProjectId,
       activeProjectRecord?.name,
       activeProjectRecord?.createdAt,
       activeProjectRecord?.updatedAt,
+      activeProjectRecord?.carProfileId,
       activeTab,
       unit,
       sheetInput,
@@ -977,6 +1089,7 @@ export default function App() {
       drillInput,
       wireInput,
       suspensionInput,
+      transmissionInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -1018,10 +1131,12 @@ export default function App() {
               panelFormingInput,
               bracketInput,
               toolMakingInput,
+              torqueInput,
               weldingInput,
               drillInput,
               wireInput,
               suspensionInput,
+              transmissionInput,
               tubeInput,
               jointInput,
               cageInput: nextCage,
@@ -1060,9 +1175,11 @@ export default function App() {
       drillInput: JSON.parse(JSON.stringify(drillInput)),
       wireInput: JSON.parse(JSON.stringify(wireInput)),
       suspensionInput: JSON.parse(JSON.stringify(suspensionInput)),
+      transmissionInput: JSON.parse(JSON.stringify(transmissionInput)),
       tubeInput: JSON.parse(JSON.stringify(tubeInput)),
       jointInput: JSON.parse(JSON.stringify(jointInput)),
       cageInput: clonedCage,
+      carProfileId: activeProjectRecord?.carProfileId,
     };
     setProjects((prev) => {
       const next = [newProj, ...prev];
@@ -1092,6 +1209,7 @@ export default function App() {
     const nextDrill = createDefaultDrillInput();
     const nextWire = createDefaultWireInput();
     const nextSuspension = createDefaultSuspensionInput();
+    const nextTransmission = createDefaultTransmissionInput();
     const nextTube = createDefaultTubeInput(targetUnit);
     const nextJoint = createDefaultJointInput(targetUnit);
     const nextCage = createCageInputForTemplate(templateId, targetUnit, trimmed);
@@ -1114,9 +1232,11 @@ export default function App() {
       drillInput: nextDrill,
       wireInput: nextWire,
       suspensionInput: nextSuspension,
+      transmissionInput: nextTransmission,
       tubeInput: nextTube,
       jointInput: nextJoint,
       cageInput: nextCage,
+      carProfileId: activeCarProfileId,
     };
 
     setProjects((prev) => {
@@ -1161,6 +1281,7 @@ export default function App() {
     setDrillInput(nextDrill);
     setWireInput(nextWire);
     setSuspensionInput(nextSuspension);
+    setTransmissionInput(nextTransmission);
     setTubeInput(nextTube);
     setJointInput(nextJoint);
     setCageInput(nextCage);
@@ -1190,6 +1311,7 @@ export default function App() {
               drillInput,
               wireInput,
               suspensionInput,
+              transmissionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -1223,6 +1345,7 @@ export default function App() {
     setDrillInput(target.drillInput ?? createDefaultDrillInput());
     setWireInput(target.wireInput ?? createDefaultWireInput());
     setSuspensionInput(target.suspensionInput ?? createDefaultSuspensionInput());
+    setTransmissionInput(target.transmissionInput ?? createDefaultTransmissionInput());
     setTubeInput(target.tubeInput);
     setJointInput(target.jointInput);
     setCageInput(normalizedCage);
@@ -1284,12 +1407,16 @@ export default function App() {
       suspensionInput: JSON.parse(
         JSON.stringify(source.suspensionInput ?? createDefaultSuspensionInput())
       ),
+      transmissionInput: JSON.parse(
+        JSON.stringify(source.transmissionInput ?? createDefaultTransmissionInput())
+      ),
       tubeInput: JSON.parse(JSON.stringify(source.tubeInput)),
       jointInput: JSON.parse(JSON.stringify(source.jointInput)),
       cageInput: {
         ...JSON.parse(JSON.stringify(source.cageInput)),
         projectName: copyName,
       },
+      carProfileId: source.carProfileId,
     };
     setProjects((prev) => {
       const next = [cloned, ...prev];
@@ -1354,6 +1481,7 @@ export default function App() {
       setDrillInput(fallback.drillInput ?? createDefaultDrillInput());
       setWireInput(fallback.wireInput ?? createDefaultWireInput());
       setSuspensionInput(fallback.suspensionInput ?? createDefaultSuspensionInput());
+      setTransmissionInput(fallback.transmissionInput ?? createDefaultTransmissionInput());
       setTubeInput(fallback.tubeInput);
       setJointInput(fallback.jointInput);
       setCageInput(normalizedCage);
@@ -1381,6 +1509,8 @@ export default function App() {
     const normalizedWire = imported.wireInput ?? createDefaultWireInput();
     const normalizedSuspension =
       imported.suspensionInput ?? createDefaultSuspensionInput();
+    const normalizedTransmission =
+      imported.transmissionInput ?? createDefaultTransmissionInput();
     const normalizedImported: SavedProjectRecord = {
       ...imported,
       rollingInput: normalizedRolling,
@@ -1393,6 +1523,7 @@ export default function App() {
       drillInput: normalizedDrill,
       wireInput: normalizedWire,
       suspensionInput: normalizedSuspension,
+      transmissionInput: normalizedTransmission,
       cageInput: normalizedCage,
     };
     setProjects((prev) => {
@@ -1413,6 +1544,7 @@ export default function App() {
     setDrillInput(normalizedDrill);
     setWireInput(normalizedWire);
     setSuspensionInput(normalizedSuspension);
+    setTransmissionInput(normalizedTransmission);
     setTubeInput(normalizedImported.tubeInput);
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
@@ -1439,6 +1571,213 @@ export default function App() {
     setActiveTab('cage');
   };
 
+  // --- Active Car Profile Garage Handlers ---
+  const handleUpdateCarProfile = (next: CarProfile) => {
+    setCarProfiles((prev) => {
+      const updated = prev.map((p) => (p.id === next.id ? next : p));
+      saveCarProfileLibrary(updated);
+      return updated;
+    });
+  };
+
+  const handleSelectCarProfile = (id: string) => {
+    setActiveCarProfileId(id);
+    saveActiveCarProfileId(id);
+  };
+
+  const handleAddCarProfile = (profile: CarProfile) => {
+    setCarProfiles((prev) => {
+      const updated = [profile, ...prev];
+      saveCarProfileLibrary(updated);
+      return updated;
+    });
+    setActiveCarProfileId(profile.id);
+    saveActiveCarProfileId(profile.id);
+  };
+
+  const handleDuplicateCarProfile = (id: string) => {
+    const src = carProfiles.find((p) => p.id === id);
+    if (!src) return;
+    const copy: CarProfile = {
+      ...src,
+      id: generateCarProfileId(),
+      name: `${src.name} (Copy)`,
+      updatedAt: new Date().toISOString(),
+    };
+    handleAddCarProfile(copy);
+  };
+
+  const handleDeleteCarProfile = (id: string) => {
+    if (carProfiles.length <= 1) return;
+    const remaining = carProfiles.filter((p) => p.id !== id);
+    if (remaining.length === 0) return;
+    saveCarProfileLibrary(remaining);
+    setCarProfiles(remaining);
+    if (id === activeCarProfileId) {
+      setActiveCarProfileId(remaining[0].id);
+      saveActiveCarProfileId(remaining[0].id);
+    }
+  };
+
+  const handleAssignProjectToCar = (projectId: string, carId: string | undefined) => {
+    setProjects((prev) => {
+      const next = prev.map((p) => (p.id === projectId ? { ...p, carProfileId: carId } : p));
+      saveProjectLibrary(next);
+      return next;
+    });
+    setCarProfiles((prev) => {
+      const next = prev.map((c) => {
+        const existing = c.linkedProjectIds ?? [];
+        if (c.id === carId) {
+          return existing.includes(projectId)
+            ? c
+            : { ...c, linkedProjectIds: [...existing, projectId], updatedAt: new Date().toISOString() };
+        }
+        return existing.includes(projectId)
+          ? { ...c, linkedProjectIds: existing.filter((id) => id !== projectId) }
+          : c;
+      });
+      saveCarProfileLibrary(next);
+      return next;
+    });
+  };
+
+  const handleAttachQuoteToCar = (carId: string) => {
+    try {
+      const raw = window.localStorage.getItem(REF_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      const defFab = createDefaultWorkshopFabState();
+      const jobQuote = {
+        ...defFab.jobQuote,
+        ...(parsed?.workshopFab?.jobQuote ?? {}),
+      };
+      const res = calculateJobQuote(jobQuote);
+      const summary = {
+        quoteRef: jobQuote.quoteRef || 'FM-QUOTE',
+        jobTitle: jobQuote.jobTitle || 'Workshop Quote',
+        grandTotal: res.grandTotal,
+        currency: jobQuote.currency || '£',
+        itemCount: jobQuote.items?.length ?? 0,
+        updatedAt: new Date().toISOString(),
+      };
+      setCarProfiles((prev) => {
+        const next = prev.map((c) =>
+          c.id === carId
+            ? { ...c, lastQuoteSummary: summary, updatedAt: new Date().toISOString() }
+            : c
+        );
+        saveCarProfileLibrary(next);
+        return next;
+      });
+      setCarSyncToast(`Attached Quote (${summary.currency}${summary.grandTotal.toFixed(2)}) to Car Profile`);
+      if (carToastTimerRef.current !== null) window.clearTimeout(carToastTimerRef.current);
+      carToastTimerRef.current = window.setTimeout(() => setCarSyncToast(null), 2600);
+    } catch {
+      // Ignore storage read errors
+    }
+  };
+
+  const handleSyncCarToAll = (profile: CarProfile) => {
+    // 1. Sync Suspension, Transmission & Cage Track Widths
+    setSuspensionInput((prev) => applyCarProfileToSuspension(profile, prev));
+    setTransmissionInput((prev) => applyCarProfileToTransmission(profile, prev));
+    setCageInput((prev) => applyCarProfileToCage(profile, prev, unit));
+
+    // 2. Sync Engineering References saved state in localStorage (so it works even if unmounted)
+    try {
+      const raw = window.localStorage.getItem(REF_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      const defFab = createDefaultWorkshopFabState();
+      const existingQuote = {
+        ...defFab.jobQuote,
+        ...(parsed?.workshopFab?.jobQuote ?? {}),
+      };
+      const base = {
+        activeTool: parsed?.activeTool ?? 'limits-fits',
+        handbook: {
+          ...createDefaultEngineeringRefState(),
+          ...(parsed?.handbook ?? {}),
+        },
+        raceRally: {
+          ...createDefaultRaceRallyRefState(),
+          ...(parsed?.raceRally ?? {}),
+        },
+        extended: {
+          ...createDefaultExtendedRaceRallyState(),
+          ...(parsed?.extended ?? {}),
+        },
+        extended2: {
+          ...createDefaultExtended2State(),
+          ...(parsed?.extended2 ?? {}),
+        },
+        workshopFab: {
+          ...defFab,
+          ...(parsed?.workshopFab ?? {}),
+          jobQuote: {
+            ...existingQuote,
+            customerName: profile.customerOrDriver || existingQuote.customerName,
+          },
+        },
+      };
+      const syncedRefs = applyCarProfileToEngineeringRefs(profile, base);
+      window.localStorage.setItem(REF_STORAGE_KEY, JSON.stringify(syncedRefs));
+      window.dispatchEvent(new CustomEvent('formmet:refs-updated'));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    // 3. Trigger live sync if EngineeringReferencesWorkspace is currently mounted
+    setCarSyncVersion((v) => v + 1);
+
+    // 4. Brief confirmation toast
+    setCarSyncToast(
+      `Synced "${profile.name}" to Suspension, Gearbox & all Engineering Calculators`
+    );
+    if (carToastTimerRef.current !== null) {
+      window.clearTimeout(carToastTimerRef.current);
+    }
+    carToastTimerRef.current = window.setTimeout(() => setCarSyncToast(null), 3200);
+  };
+
+  const handleQuickSearchSelect = (target: QuickSearchTarget) => {
+    if (target.action === 'open-car-profile') {
+      setCarProfileOpen(true);
+      return;
+    }
+    if (target.action === 'open-projects') {
+      setProjectsModalMode('library');
+      return;
+    }
+    if (target.action === 'open-samples') {
+      setEscortSamplesOpen(true);
+      return;
+    }
+    setActiveTab(target.tab);
+    if (target.refToolId) {
+      setRequestedRefTool((prev) => ({
+        toolId: target.refToolId!,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      if (target.id === 'ref-17c') {
+        setTimeout(() => window.dispatchEvent(new CustomEvent('formmet:open-header-equalizer')), 60);
+      }
+    }
+    if (target.fabToolId) {
+      setRequestedFabTool((prev) => ({
+        toolId: target.fabToolId!,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    }
+  };
+
+  const cageCutLengthsMm = useMemo(() => {
+    const scaleToMm = unit === 'in' ? 25.4 : 1;
+    return cageResult.members.map((m) => ({
+      label: `${m.spec.code} ${m.spec.name}`,
+      lengthMm: m.cutLength * scaleToMm,
+    }));
+  }, [cageResult.members, unit]);
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
@@ -1453,6 +1792,9 @@ export default function App() {
         onSaveProject={() => handleSaveCurrentProject()}
         onOpenProjects={() => setProjectsModalMode('library')}
         onCreateNewProject={() => setProjectsModalMode('new')}
+        activeCarName={activeCarProfile.name}
+        onOpenCarProfile={() => setCarProfileOpen(true)}
+        onOpenQuickSearch={() => setQuickSearchOpen(true)}
       />
 
       <main className="flex-1 print-full">
@@ -1508,6 +1850,14 @@ export default function App() {
             onChange={setBracketInput}
             result={bracketResult}
             onReset={() => setBracketInput(createDefaultBracketInput(unit))}
+          />
+        )}
+
+        {activeTab === 'fab-tools' && (
+          <MotorsportFabWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            requestedTool={requestedFabTool}
           />
         )}
 
@@ -1695,12 +2045,40 @@ export default function App() {
             input={suspensionInput}
             onChange={setSuspensionInput}
             onReset={() => setSuspensionInput(createDefaultSuspensionInput())}
+            activeCarName={activeCarProfile.name}
+            onSyncActiveCar={() => handleSyncCarToAll(activeCarProfile)}
+          />
+        )}
+        {activeTab === 'transmission' && (
+          <TransmissionWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={transmissionInput}
+            onChange={setTransmissionInput}
+            onReset={() => setTransmissionInput(createDefaultTransmissionInput())}
+            activeCarName={activeCarProfile.name}
+            onSyncActiveCar={() => handleSyncCarToAll(activeCarProfile)}
           />
         )}
         {activeTab === 'engineering-ref' && (
           <EngineeringReferencesWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
+            activeCarProfile={activeCarProfile}
+            carSyncVersion={carSyncVersion}
+            onOpenCarProfile={() => setCarProfileOpen(true)}
+            onSyncCarProfile={() => handleSyncCarToAll(activeCarProfile)}
+            requestedRefTool={requestedRefTool}
+            cageCutLengthsMm={cageCutLengthsMm}
+            torqueSpecSummary={(() => {
+              const res = calculateFastenerTorque(torqueInput);
+              return {
+                fastener: `Active Torque Spec (${res.size.designation})`,
+                boltSize: `${res.size.designation} · ${res.grade.shortLabel}`,
+                condition: LUBE_COEFFICIENTS[torqueInput.lube]?.shortLabel ?? res.lubeLabel,
+                specTorqueNm: res.finalTorqueNm,
+              };
+            })()}
           />
         )}
       </main>
@@ -1782,9 +2160,46 @@ export default function App() {
         onRenameProject={handleRenameProject}
         onDeleteProject={handleDeleteProject}
         onImportProject={handleImportProject}
+        carProfiles={carProfiles}
+        activeCarProfileId={activeCarProfileId}
+        onAssignProjectToCar={handleAssignProjectToCar}
+      />
+
+      <CarProfileModal
+        isOpen={carProfileOpen}
+        onClose={() => setCarProfileOpen(false)}
+        unit={unit}
+        profiles={carProfiles}
+        activeProfile={activeCarProfile}
+        onUpdateProfile={handleUpdateCarProfile}
+        onSelectProfile={handleSelectCarProfile}
+        onAddProfile={handleAddCarProfile}
+        onDuplicateProfile={handleDuplicateCarProfile}
+        onDeleteProfile={handleDeleteCarProfile}
+        onSyncToAllCalculators={handleSyncCarToAll}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        onSwitchProject={handleSwitchProject}
+        onAssignProjectToCar={handleAssignProjectToCar}
+        onAttachActiveQuote={handleAttachQuoteToCar}
+      />
+
+      <QuickSearchModal
+        isOpen={quickSearchOpen}
+        onClose={() => setQuickSearchOpen(false)}
+        onSelectTarget={handleQuickSearchSelect}
+        activeCarName={activeCarProfile.name}
       />
 
       <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
+
+      <OfflineIndicator />
+
+      {carSyncToast && (
+        <div className="fixed bottom-4 right-4 z-50 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 no-print">
+          {carSyncToast}
+        </div>
+      )}
     </div>
   );
 }

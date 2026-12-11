@@ -23,6 +23,7 @@ import {
   calculateBrakeThermal,
   calculateCornerNotches,
   calculateDamperDyno,
+  calculateDrySumpTank,
   calculateFloatingBobbinSpecs,
   calculatePieCutsAndMerges,
   calculateRadialCaliperAdapter,
@@ -30,6 +31,8 @@ import {
   CornerNotchInput,
   CornerNotchResult,
   DamperDynoResult,
+  DrySumpTankInput,
+  DrySumpTankResult,
   Extended2State,
   Extended2ToolId,
   FloatingBobbinInput,
@@ -134,6 +137,74 @@ export function exportPieCutDXF(input: PieCutInput, result: PieCutResult, unit: 
   DxfWriter.writeToStream({ write(c: string) { chunks.push(c); } }, doc, false);
   triggerDownload(
     `formmetal-piecut-${Math.round(input.tubeOdMm)}mm-${input.numCuts}cuts.dxf`,
+    chunks.join(''),
+    'application/dxf;charset=utf-8'
+  );
+}
+
+// ============================================================================
+// 1B. EXPORT EXHAUST MERGE COLLECTOR MITER WRAP DXF
+// ============================================================================
+
+export function exportMergeCollectorDXF(input: PieCutInput, result: PieCutResult, unit: UnitSystem) {
+  const mc = result.mergeCollector;
+  const doc = new CadDocument(ACadVersion.AC1015, true);
+  if (doc.header) {
+    doc.header.insUnits = unit === 'in' ? UnitsType.Inches : UnitsType.Millimeters;
+    doc.header.measurementUnits = unit === 'in' ? 0 : 1;
+    doc.header.lastSavedBy = 'FormMetal Exhaust Merge Collector Generator';
+  }
+
+  const cutLayer = new Layer('CUT_CONTOUR');
+  cutLayer.color = new Color(3); // Cyan
+  doc.layers?.add(cutLayer);
+
+  const refLayer = new Layer('REFERENCE_LINES');
+  refLayer.color = new Color(1); // Red
+  doc.layers?.add(refLayer);
+
+  const textLayer = new Layer('ANNOTATIONS');
+  textLayer.color = new Color(7);
+  doc.layers?.add(textLayer);
+
+  const scale = unit === 'in' ? 1 / 25.4 : 1;
+  const s = (mm: number) => Number((mm * scale).toFixed(4));
+
+  const circ = mc.primaryCircumferenceMm;
+  const maxH = mc.collarHeightMm + mc.mergeCutBackMaxMm;
+
+  // Closed wrap contour: top square collar at y=maxH down to merge miter cut curve y = maxH - yCut
+  const poly = new LwPolyline();
+  poly.layer = cutLayer;
+  poly.isClosed = true;
+  poly.vertices.push(new LwPolylineVertex(new XY(0, s(maxH))));
+  poly.vertices.push(new LwPolylineVertex(new XY(s(circ), s(maxH))));
+  for (let i = mc.mergeWrapPoints.length - 1; i >= 0; i--) {
+    const [x, yCut] = mc.mergeWrapPoints[i];
+    poly.vertices.push(new LwPolylineVertex(new XY(s(x), s(maxH - yCut))));
+  }
+  doc.entities?.add(poly);
+
+  // Quarter reference lines (0° Inner Apex, 90°, 180° Outer Spine, 270°)
+  for (const frac of [0.25, 0.5, 0.75]) {
+    const lx = s(circ * frac);
+    const l = new Line(new XYZ(lx, 0, 0), new XYZ(lx, s(maxH), 0));
+    l.layer = refLayer;
+    doc.entities?.add(l);
+  }
+
+  const label = new TextEntity(
+    `MERGE COLLECTOR ${mc.layout.toUpperCase()} (${mc.pipesPerMerge}-PIPE) | PRIMARY OD ${fmtLen(mc.primaryOdMm, unit, 1, 2)} | HALF-ANGLE ${mc.mergeHalfAngleDeg}° | CHOKE ID ${fmtLen(mc.chokeIdMm, unit, 1, 2)}`
+  );
+  label.insertPoint = new XYZ(0, s(maxH + 8), 0);
+  label.height = Math.max(s(3.2), s(mc.primaryOdMm * 0.08));
+  label.layer = textLayer;
+  doc.entities?.add(label);
+
+  const chunks: string[] = [];
+  DxfWriter.writeToStream({ write(c: string) { chunks.push(c); } }, doc, false);
+  triggerDownload(
+    `formmetal-merge-collector-${mc.layout}-${Math.round(mc.primaryOdMm)}mm.dxf`,
     chunks.join(''),
     'application/dxf;charset=utf-8'
   );
@@ -798,6 +869,25 @@ export function exportExtended2TableCSV(activeTool: Extended2ToolId, state: Exte
     lines.push(`Von_Mises_Stress,"${r.vonMisesStressMpa}",MPa`);
     lines.push(`Safety_Factor,"${r.safetyFactor}",ratio`);
     lines.push(`Structural_Status,"${r.status}",text`);
+  } else if (activeTool === 'dry-sump-oil-tank') {
+    const r = calculateDrySumpTank(state.drySumpTank);
+    filename = `formmetal-${state.drySumpTank.mode}-${r.grossVolumeLiters}L.csv`;
+    lines.push('# FormMetal Baffled Dry-Sump Oil Tank & Catch Can Designer');
+    lines.push('Parameter,Value,Unit');
+    lines.push(`Mode,"${state.drySumpTank.mode}",text`);
+    lines.push(`Engine_Displacement,"${state.drySumpTank.engineDisplacementCc}",cc`);
+    lines.push(`Tank_OD_x_Height,"${state.drySumpTank.tankDiaMm} x ${state.drySumpTank.tankHeightMm}",mm`);
+    lines.push(`Gross_Volume,"${r.grossVolumeLiters}",L`);
+    lines.push(`Usable_Oil_Volume,"${r.usableOilVolumeLiters}",L`);
+    lines.push(`Aspect_Ratio_H_D,"${r.aspectRatioHD}",ratio`);
+    lines.push(`Scavenge_Entry_Velocity,"${r.scavengeEntryVelocityMps}",m/s`);
+    lines.push(`Deaeration_Residence,"${r.deaerationResidenceSec}",sec`);
+    lines.push(`Baffle_Plate_OD,"${r.bafflePlateOdMm}",mm`);
+    lines.push(`Baffle_Center_Chimney_Dia,"${r.baffleCenterChimneyDiaMm}",mm`);
+    lines.push(`Flat_Wrapper_Blank,"${r.blankSheetWidthMm} x ${r.blankSheetHeightMm}",mm`);
+    lines.push(`Dry_Mass,"${r.dryMassKg}",kg`);
+    lines.push(`Wet_Mass,"${r.wetMassKg}",kg`);
+    lines.push(`Status,"${r.statusLabel}",text`);
   } else {
     const r = calculateBrakeBellsAndBrackets(state.brakeBells);
     filename = `formmetal-wilwood-bell-${Math.round(r.rotor.diaMm)}mm.csv`;
@@ -908,6 +998,13 @@ export function exportExtended2ShopCardHTML(activeTool: Extended2ToolId, state: 
       <div class="card"><strong>Fastener Specs</strong><br/>Knuckle: ${r.knuckleHardware}<br/>Caliper: ${r.caliperStudHardware}</div>
     </div>
     ${r.notes.length > 0 ? `<div style="margin-top:10px;padding:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;"><strong>Engineering Notes:</strong><br/>${r.notes.join('<br/>')}</div>` : ''}`;
+  } else if (activeTool === 'dry-sump-oil-tank') {
+    const r = calculateDrySumpTank(state.drySumpTank);
+    heading = `${state.drySumpTank.mode === 'dry-sump-tank' ? 'Dry-Sump Oil Tank' : 'Crankcase Breather Catch Can'} — ${r.grossVolumeLiters}L`;
+    bodyHtml = `<div class="grid">
+      <div class="card"><strong>Volume</strong><br/>Gross: <strong>${r.grossVolumeLiters} L</strong> · Usable: <strong>${r.usableOilVolumeLiters} L</strong></div>
+      <div class="card"><strong>Flat Wrapper Blank</strong><br/>${r.blankSheetWidthMm} × ${r.blankSheetHeightMm} mm · Baffle Ø${r.bafflePlateOdMm} mm</div>
+    </div>`;
   } else {
     const r = calculateBrakeBellsAndBrackets(state.brakeBells);
     heading = `Wilwood Brake Bell & Bracket — ${r.rotor.name}`;
@@ -945,4 +1042,143 @@ export function exportExtended2ShopCardHTML(activeTool: Extended2ToolId, state: 
 
   triggerDownload(`formmetal-${activeTool}-card.html`, html, 'text/html;charset=utf-8');
 }
+
+// ============================================================================
+// 7. EXPORT BAFFLED DRY-SUMP OIL TANK / CATCH CAN FLAT WRAPPER & BAFFLES DXF
+// ============================================================================
+
+export function exportDrySumpTankDXF(
+  input: DrySumpTankInput,
+  result: DrySumpTankResult,
+  unit: UnitSystem
+) {
+  const doc = new CadDocument(ACadVersion.AC1015, true);
+  if (doc.header) {
+    doc.header.insUnits = unit === 'in' ? UnitsType.Inches : UnitsType.Millimeters;
+    doc.header.measurementUnits = unit === 'in' ? 0 : 1;
+    doc.header.lastSavedBy = 'FormMetal Dry-Sump Oil Tank & Catch Can Designer';
+  }
+
+  const cutLayer = new Layer('CUT_OUTLINE');
+  cutLayer.color = new Color(4); // Cyan
+  doc.layers?.add(cutLayer);
+
+  const portLayer = new Layer('PORT_CUTOUTS');
+  portLayer.color = new Color(3); // Green
+  doc.layers?.add(portLayer);
+
+  const etchLayer = new Layer('BAFFLE_LAYOUT_LINES');
+  etchLayer.color = new Color(2); // Yellow
+  doc.layers?.add(etchLayer);
+
+  const textLayer = new Layer('ANNOTATIONS');
+  textLayer.color = new Color(7); // White
+  doc.layers?.add(textLayer);
+
+  const scale = unit === 'in' ? 1 / 25.4 : 1;
+  const s = (mm: number) => Number((mm * scale).toFixed(4));
+
+  const addCircle = (cx: number, cy: number, r: number, layer: Layer, segs = 48) => {
+    const poly = new LwPolyline();
+    poly.layer = layer;
+    poly.isClosed = true;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      poly.vertices.push(new LwPolylineVertex(new XY(cx + Math.cos(a) * r, cy + Math.sin(a) * r)));
+    }
+    doc.entities?.add(poly);
+  };
+
+  // 1. Flat rolled shell wrapper rectangle: origin at (0, 0)
+  const W = s(result.blankSheetWidthMm);
+  const H = s(result.blankSheetHeightMm);
+  const shellRect = new LwPolyline();
+  shellRect.layer = cutLayer;
+  shellRect.isClosed = true;
+  shellRect.vertices.push(new LwPolylineVertex(new XY(0, 0)));
+  shellRect.vertices.push(new LwPolylineVertex(new XY(W, 0)));
+  shellRect.vertices.push(new LwPolylineVertex(new XY(W, H)));
+  shellRect.vertices.push(new LwPolylineVertex(new XY(0, H)));
+  doc.entities?.add(shellRect);
+
+  // Horizontal baffle weld-line etch references across the rolled wrapper
+  const oilH = s(result.oilColumnHeightMm);
+  const nBaf = Math.max(1, input.numBaffles);
+  for (let i = 0; i < nBaf; i++) {
+    const by = oilH * (0.28 + (i / Math.max(1, nBaf)) * 0.58);
+    const bLine = new Line(new XYZ(0, by, 0), new XYZ(W, by, 0));
+    bLine.layer = etchLayer;
+    doc.entities?.add(bLine);
+  }
+
+  // Port boss cutouts along the rolled shell
+  const anWeldBossDiaMm = (an: string) =>
+    an === 'AN-16' ? 28 : an === 'AN-12' ? 24 : an === 'AN-10' ? 20 : 16;
+
+  // Tangential scavenge / breather inlet in upper headspace
+  const inletY = H - s(Math.max(38, result.blankSheetHeightMm * 0.16));
+  addCircle(W * 0.25, inletY, s(anWeldBossDiaMm(input.scavengeInletAn) / 2), portLayer, 36);
+
+  // Bottom feed / drain outlet near base
+  const feedY = s(Math.max(26, result.blankSheetHeightMm * 0.08));
+  addCircle(W * 0.5, feedY, s(anWeldBossDiaMm(input.feedOutletAn) / 2), portLayer, 36);
+
+  // Sight glass top & bottom ports (1/8" NPT -> 12mm boss hole)
+  addCircle(W * 0.78, oilH * 0.92, s(6), portLayer, 24);
+  addCircle(W * 0.78, s(Math.max(28, result.blankSheetHeightMm * 0.12)), s(6), portLayer, 24);
+
+  // 2. Perforated de-aeration baffle disc (placed to the right of the shell blank)
+  const gap = s(30);
+  const baffleR = s(result.bafflePlateOdMm / 2);
+  const bCx = W + gap + baffleR;
+  const bCy = H - baffleR;
+  addCircle(bCx, bCy, baffleR, cutLayer, 64);
+
+  // Center vent chimney cutout in baffle disc
+  const chimneyR = s(result.baffleCenterChimneyDiaMm / 2);
+  addCircle(bCx, bCy, chimneyR, portLayer, 40);
+
+  // Ring of de-aeration drainage perforations
+  const perfCount = Math.max(8, result.bafflePerfHoleCount);
+  const perfHoleR = s(result.bafflePerfHoleDiaMm / 2);
+  const perfRingR = (baffleR + chimneyR) * 0.52;
+  for (let i = 0; i < perfCount; i++) {
+    const a = (i / perfCount) * Math.PI * 2;
+    addCircle(bCx + Math.cos(a) * perfRingR, bCy + Math.sin(a) * perfRingR, perfHoleR, portLayer, 20);
+  }
+
+  // 3. Top / Bottom End Cap disc (below baffle disc)
+  const capR = s(result.endCapDiaMm / 2);
+  const cCx = W + gap + capR;
+  const cCy = Math.max(capR, bCy - baffleR - gap - capR);
+  addCircle(cCx, cCy, capR, cutLayer, 64);
+  // Top breather / filler port on cap
+  addCircle(cCx, cCy, s(anWeldBossDiaMm(input.breatherVentAn) / 2), portLayer, 32);
+
+  // Annotations
+  const titleText = new TextEntity(
+    `FORMMETAL ${input.mode === 'dry-sump-tank' ? 'DRY-SUMP OIL TANK' : 'CRANKCASE CATCH CAN'}: BLANK ${result.blankSheetWidthMm} x ${result.blankSheetHeightMm} mm (WALL ${input.wallThicknessMm}mm ${input.material.toUpperCase()})`
+  );
+  titleText.insertPoint = new XYZ(0, H + s(12), 0);
+  titleText.height = Math.max(s(5), H * 0.025);
+  titleText.layer = textLayer;
+  doc.entities?.add(titleText);
+
+  const baffleText = new TextEntity(
+    `CUT ${input.numBaffles}x BAFFLE DISC OD ${result.bafflePlateOdMm}mm (CHIMNEY ${result.baffleCenterChimneyDiaMm}mm, ${perfCount}x D${result.bafflePerfHoleDiaMm}mm HOLES) + 2x END CAP OD ${result.endCapDiaMm}mm`
+  );
+  baffleText.insertPoint = new XYZ(0, -s(14), 0);
+  baffleText.height = Math.max(s(4.2), H * 0.02);
+  baffleText.layer = textLayer;
+  doc.entities?.add(baffleText);
+
+  const chunks: string[] = [];
+  DxfWriter.writeToStream({ write(c: string) { chunks.push(c); } }, doc, false);
+  triggerDownload(
+    `formmetal-${input.mode}-${Math.round(input.tankDiaMm)}x${Math.round(input.tankHeightMm)}mm.dxf`,
+    chunks.join(''),
+    'application/dxf;charset=utf-8'
+  );
+}
+
 

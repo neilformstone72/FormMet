@@ -263,9 +263,54 @@ function intersectMainSurfaceAtY(
     return { hit: true, z: 0, ny: 0, nz: 1 };
   }
 
+  const H = Math.max(0.05, main.height);
+  const b = H * 0.5;
+
+  // Exact O(1) closed-form intersection for circular main tubes (rotationally symmetric)
+  if (main.shape === 'round') {
+    if (Math.abs(yGlobal) > b) {
+      return { hit: false, z: 0, ny: yGlobal >= 0 ? 1 : -1, nz: 0 };
+    }
+    const zHit = Math.sqrt(Math.max(0, b * b - yGlobal * yGlobal));
+    return {
+      hit: true,
+      z: zHit,
+      ny: yGlobal / b,
+      nz: zHit / b,
+    };
+  }
+
   const phiM = main.clockingDeg * DEG2RAD;
   const cosM = Math.cos(phiM);
   const sinM = Math.sin(phiM);
+
+  // Exact O(1) quadratic intersection for rotated elliptical/oval main tubes
+  if (main.shape === 'oval') {
+    const a = Math.max(0.05, main.width) * 0.5;
+    const invA2 = 1 / (a * a);
+    const invB2 = 1 / (b * b);
+    const A = sinM * sinM * invA2 + cosM * cosM * invB2;
+    const bHalf = yGlobal * cosM * sinM * (invA2 - invB2);
+    const C = yGlobal * yGlobal * (cosM * cosM * invA2 + sinM * sinM * invB2) - 1;
+    const disc = bHalf * bHalf - A * C;
+    if (disc < 0) {
+      return { hit: false, z: 0, ny: yGlobal >= 0 ? 1 : -1, nz: 0 };
+    }
+    const zHit = (-bHalf + Math.sqrt(disc)) / A;
+    const yl = yGlobal * cosM + zHit * sinM;
+    const zl = -yGlobal * sinM + zHit * cosM;
+    const glY = yl * invA2;
+    const glZ = zl * invB2;
+    const gy = glY * cosM - glZ * sinM;
+    const gz = glY * sinM + glZ * cosM;
+    const gLen = Math.hypot(gy, gz) || 1;
+    return {
+      hit: true,
+      z: zHit,
+      ny: gy / gLen,
+      nz: gz / gLen,
+    };
+  }
 
   // Rotate global (y, z) into main-local (yl, zl) by -phiM
   const toLocal = (yg: number, zg: number) => ({
@@ -277,10 +322,10 @@ function intersectMainSurfaceAtY(
     Math.max(main.height, main.width) * 0.8 + Math.max(0.05, main.height * 0.1);
   const sdfTol = maxHalfExtent * 1e-5;
 
-  // Coarse scan downward from +maxHalfExtent to -maxHalfExtent to bracket highest entry
-  const scanSteps = 120;
+  // Convex rounded-rectangle scan (36 steps is sufficient to bracket top surface cleanly)
+  const scanSteps = 36;
   let prevZ = maxHalfExtent;
-  let prevLoc = toLocal(yGlobal, prevZ);
+  const prevLoc = toLocal(yGlobal, prevZ);
   let prevSdf = mainProfileSDF(prevLoc.yl, prevLoc.zl, main);
 
   let bracketTop: number | null = null;
@@ -400,6 +445,15 @@ function solveJointEnd(
   let sumAbsBevel = 0;
   let overhangCount = 0;
 
+  const isWeldPrep = endSpec.cutMode === 'weld-prep';
+  const effectiveLand = isWeldPrep
+    ? Math.min(branchT * 0.8, Math.max(0, endSpec.rootLand))
+    : 0;
+  const weldPrepExtraZ = isWeldPrep
+    ? Math.max(0, branchT - effectiveLand) *
+      Math.tan(Math.min(60, Math.max(0, endSpec.weldBevelDeg)) * DEG2RAD)
+    : 0;
+
   for (let i = 0; i < outerSamples.length; i++) {
     const sp = outerSamples[i];
     const uo = sp.u;
@@ -427,14 +481,7 @@ function solveJointEnd(
     const zOuterRaw = (hitOuter.z - zBaseOuter) / sinA + endSpec.rootGap;
     const zInnerRaw = (hitInner.z - zBaseInner) / sinA + endSpec.rootGap;
 
-    let zPrepOuter = zOuterRaw;
-    if (endSpec.cutMode === 'weld-prep') {
-      const effectiveLand = Math.min(branchT * 0.8, Math.max(0, endSpec.rootLand));
-      const bevelDepth = Math.max(0, branchT - effectiveLand);
-      zPrepOuter =
-        zOuterRaw +
-        bevelDepth * Math.tan(Math.min(60, Math.max(0, endSpec.weldBevelDeg)) * DEG2RAD);
-    }
+    const zPrepOuter = isWeldPrep ? zOuterRaw + weldPrepExtraZ : zOuterRaw;
 
     const bevelAngleDeg = Math.atan2(zOuterRaw - zInnerRaw, branchT) * RAD2DEG;
     const dotWN = Math.abs(wVec.y * hitOuter.ny + wVec.z * hitOuter.nz);

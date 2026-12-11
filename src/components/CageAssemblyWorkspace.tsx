@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
   Flame,
   Plus,
@@ -102,14 +103,16 @@ import {
   switchEscortRearSetup,
 } from '../utils/cageTemplates';
 import {
+  exportCageAssemblyPDF,
   exportCageCAD,
   exportCageCutListCSV,
-  exportCageWorkbookHTML,
+  exportCageWorkbookPDF,
   exportSuspensionPartsPDF,
 } from '../utils/exporters';
 import { convertMassFromKg, formatMass, massUnitLabel } from '../utils/units';
 import { Cage3DViewport } from './Cage3DViewport';
 import { DesignDrawingsView } from './DesignDrawingsView';
+import { pushQuoteItemsToEstimator } from '../utils/workshopBridge';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 const WORKBOOK_CHECKS_KEY = 'formmet.cageWorkbookChecks.v1';
@@ -174,6 +177,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   const [toolingProfiles, setToolingProfiles] = useState<TubeToolingProfile[]>(() =>
     loadTubeToolingProfiles()
   );
+  const [cageQuoteSent, setCageQuoteSent] = useState(false);
 
   // Add-member inline composer
   const [showAddMember, setShowAddMember] = useState(false);
@@ -2969,6 +2973,15 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => exportCageAssemblyPDF(input, result, unit)}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export scaled Fit-to-Page 3-View Orthographic Drawing & Master Cut List PDF"
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-600" />
+                3-View PDF
+              </button>
+              <button
+                type="button"
                 onClick={() => exportCageCAD(input, result, unit, '2d', 'dxf')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
               >
@@ -3018,11 +3031,37 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportCageWorkbookHTML(input, result, unit)}
+                onClick={() => void exportCageWorkbookPDF(input, result, unit)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
+                title="Download complete multi-page Step-by-Step Build Workbook as PDF"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Workbook (.html)
+                Workbook PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  const sticks = Math.max(1, result.totalSticksNeeded || 1);
+                  const unitKg = Number((result.totalWeightKg / sticks).toFixed(2));
+                  pushQuoteItemsToEstimator([
+                    {
+                      category: 'tube-stock',
+                      description: `${input.projectName || 'Rollcage'} Tube Stock (${(input.stockStickLength * mmScale / 1000).toFixed(1)}m sticks, ${(input.primarySpec.outerDiameter * mmScale).toFixed(1)}×${(input.primarySpec.wallThickness * mmScale).toFixed(1)}mm)`,
+                      qty: sticks,
+                      unitLabel: 'sticks',
+                      unitCost: Math.max(85, Math.round(unitKg * 9.5)),
+                      unitWeightKg: unitKg,
+                    },
+                  ], input.projectName);
+                  setCageQuoteSent(true);
+                  setTimeout(() => setCageQuoteSent(false), 2200);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-md cursor-pointer whitespace-nowrap"
+                title="Push calculated rollcage tube sticks directly into Ref 30 Job Quote BOM"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                {cageQuoteSent ? 'Sticks Added to Quote!' : 'Add Sticks to Quote'}
               </button>
               <button
                 type="button"
@@ -3425,11 +3464,12 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportCageWorkbookHTML(input, result, unit)}
+                    onClick={() => void exportCageWorkbookPDF(input, result, unit)}
                     className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer"
+                    title="Download complete multi-page Step-by-Step Build Workbook as PDF"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    Save HTML Manual
+                    Save PDF Manual
                   </button>
                 </div>
               </div>

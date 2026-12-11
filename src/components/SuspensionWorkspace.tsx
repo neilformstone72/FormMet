@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Car,
   CheckCircle2,
   Compass,
   FileSpreadsheet,
@@ -25,6 +26,7 @@ import {
   calculateSuspensionAnalysis,
   SUSPENSION_PRESETS,
 } from '../utils/suspensionMath';
+import { BumpSteerShimPanel } from './TracksideSetupPanel';
 
 interface SuspensionWorkspaceProps {
   unit: UnitSystem;
@@ -32,6 +34,8 @@ interface SuspensionWorkspaceProps {
   input: SuspensionAnalysisInput;
   onChange: (next: SuspensionAnalysisInput) => void;
   onReset: () => void;
+  activeCarName?: string;
+  onSyncActiveCar?: () => void;
 }
 
 export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
@@ -40,6 +44,8 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
   input,
   onChange,
   onReset,
+  activeCarName,
+  onSyncActiveCar,
 }) => {
   const [sidebarTab, setSidebarTab] = useState<
     'vehicle' | 'front' | 'rear' | 'travel'
@@ -563,14 +569,31 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
                 <Sliders className="w-4 h-4 text-blue-600" />
                 Chassis &amp; Geometry Setup
               </h2>
-              <button
-                type="button"
-                onClick={onReset}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                Reset
-              </button>
+              <div className="flex items-center gap-2">
+                {onSyncActiveCar && (
+                  <button
+                    type="button"
+                    onClick={onSyncActiveCar}
+                    title={
+                      activeCarName
+                        ? `Pull mass, wheelbase, CG, tire radius & brake bias from Active Car (${activeCarName})`
+                        : 'Pull chassis dimensions from Active Car Profile'
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                  >
+                    <Car className="w-3 h-3" />
+                    Pull Car
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset
+                </button>
+              </div>
             </div>
 
             {/* Chassis Presets */}
@@ -1690,6 +1713,8 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
               </table>
             </div>
           </div>
+
+          <BumpSteerShimPanel unit={unit} />
         </section>
       </div>
     </div>

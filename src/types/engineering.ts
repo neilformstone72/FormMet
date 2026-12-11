@@ -6,6 +6,7 @@ export type WorkspaceTab =
   | 'shrink-stretch'
   | 'panel-forming'
   | 'brackets'
+  | 'fab-tools'
   | 'tube'
   | 'joint'
   | 'cage'
@@ -16,6 +17,7 @@ export type WorkspaceTab =
   | 'drilling'
   | 'wiring'
   | 'suspension'
+  | 'transmission'
   | 'engineering-ref';
 
 export interface MaterialSpec {
@@ -1414,7 +1416,9 @@ export type ExtendedToolMakingId =
   | 'weld-positioner'
   | 'bench-lever-shear'
   | 'fixture-welding-table'
-  | 'lathe-ball-turner';
+  | 'lathe-ball-turner'
+  | 'axle-narrowing-jig'
+  | 'louvre-press-frame';
 
 export type ToolMakingToolId =
   | 'shrinker-stretcher-jaws'

@@ -158,6 +158,24 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
       'Cross-slide mounted rotary toolpost with bronze pivot sleeve, swinging boring arm & sphere-radius setup geometry.',
     status: 'active',
   },
+  {
+    id: 'axle-narrowing-jig',
+    name: 'Live-Axle Narrowing & Alignment Jig',
+    shortName: 'Axle Narrowing Jig',
+    category: 'Drivetrain & Axle Welding',
+    summary:
+      'Precision ground full-length alignment bar, CNC carrier & wheel-bearing centering pucks, pinion-angle indexing & bar-sag audit.',
+    status: 'active',
+  },
+  {
+    id: 'louvre-press-frame',
+    name: 'Deep-Throat Louvre Press Frame',
+    shortName: 'Louvre Press Frame',
+    category: 'Bonnet & Panel Louvering',
+    summary:
+      'Gusseted deep-throat C-frame for full-width car bonnets with 6–12T hydraulic punch head, throat flex check & shear/form die geometry.',
+    status: 'active',
+  },
 ];
 
 const EXTENDED_ID_SET = new Set<string>(EXTENDED_TOOL_CATALOG.map((t) => t.id));
@@ -406,8 +424,8 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     },
     { key: 'maxPlateThick', label: 'Max Mild Steel Plate Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 5.0, min: 1.6, max: 10.0, step: 0.5 },
     { key: 'bladeLength', label: 'Cutting Blade Length', type: 'number', unitKind: 'length', defaultMmOrVal: 200, min: 120, max: 350, step: 10 },
-    { key: 'handleLen', label: 'Operating Lever Length', type: 'number', unitKind: 'length', defaultMmOrVal: 760, min: 450, max: 1200, step: 20 },
-    { key: 'linkageRatio', label: 'Compound Linkage Multiplier', type: 'number', unitKind: 'ratio', defaultMmOrVal: 2.2, min: 1.0, max: 3.5, step: 0.1 },
+    { key: 'handleLen', label: 'Operating Lever Length', type: 'number', unitKind: 'length', defaultMmOrVal: 820, min: 450, max: 1400, step: 20 },
+    { key: 'linkageRatio', label: 'Compound Linkage / Gear Ratio', type: 'number', unitKind: 'ratio', defaultMmOrVal: 11.0, min: 2.0, max: 24.0, step: 0.5 },
     { key: 'rakeAngleDeg', label: 'Upper Blade Rake Angle (deg)', type: 'number', unitKind: 'angle', defaultMmOrVal: 9, min: 4, max: 16, step: 0.5 },
     { key: 'pivotBoltDia', label: 'Main Pivot Bolt Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 20, min: 12, max: 32, step: 1 },
   ],
@@ -459,6 +477,69 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'pivotDia', label: 'Rotary Pivot Shaft Dia', type: 'number', unitKind: 'length', defaultMmOrVal: 25, min: 16, max: 45, step: 1 },
     { key: 'armThick', label: 'Swinging Tool Arm Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 16, min: 10, max: 28, step: 1 },
     { key: 'handleLen', label: 'Sweep Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 180, min: 110, max: 300, step: 10 },
+  ],
+  'axle-narrowing-jig': [
+    {
+      key: 'axleFamily',
+      label: 'Differential / Axle Housing Family',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'ford-9',
+      options: [
+        { value: 'ford-9', label: 'Ford 9" (3.062" / 3.250" Carrier Journal)' },
+        { value: 'atlas-english', label: 'Ford Atlas / English Rally Axle' },
+        { value: 'gm-12-bolt', label: 'GM 10-Bolt / 12-Bolt Muscle Axle' },
+        { value: 'dana-44-60', label: 'Dana 44 / 60 Heavy 4×4 & Drag Axle' },
+      ],
+    },
+    {
+      key: 'baseRailSection',
+      label: 'Jig Base Spine Beam',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '120x60-rhs',
+      options: [
+        { value: '100x50-rhs', label: '100×50×5 mm RHS Light Bench Spine' },
+        { value: '120x60-rhs', label: '120×60×6 mm RHS Pro Shop Spine' },
+        { value: '150x75-ibeam', label: '150×75 Heavy PFC / I-Beam Spine' },
+      ],
+    },
+    { key: 'flangeWidth', label: 'Target Housing Flange-to-Flange Width', type: 'number', unitKind: 'length', defaultMmOrVal: 1350, min: 950, max: 1850, step: 10 },
+    { key: 'barDia', label: 'Ground Alignment Bar OD', type: 'number', unitKind: 'length', defaultMmOrVal: 38.1, min: 25.4, max: 60, step: 2 },
+    { key: 'carrierBoreDia', label: 'Diff Carrier Bearing Journal OD', type: 'number', unitKind: 'length', defaultMmOrVal: 77.8, min: 55, max: 105, step: 0.5 },
+    { key: 'endBearingOd', label: 'Axle-End Bearing Housing Bore', type: 'number', unitKind: 'length', defaultMmOrVal: 80.0, min: 58, max: 105, step: 0.5 },
+    { key: 'tubeOd', label: 'Axle Tube Outer Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 76.2, min: 55, max: 102, step: 1 },
+  ],
+  'louvre-press-frame': [
+    {
+      key: 'driveStyle',
+      label: 'Punch Ram Drive Unit',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'air-hyd-8t',
+      options: [
+        { value: 'air-hyd-8t', label: '8-Ton Air-Over-Hydraulic Foot Ram (Fast)' },
+        { value: 'bottle-jack-12t', label: '12-Ton Inverted Hydraulic Ram + Return Springs' },
+        { value: 'manual-lever', label: 'Heavy Manual Compound Toggle Lever' },
+      ],
+    },
+    {
+      key: 'sheetAlloy',
+      label: 'Primary Bonnet / Panel Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'mild-steel',
+      options: [
+        { value: 'mild-steel', label: 'Mild Steel (18–16 ga CR4)' },
+        { value: 'aluminum-3003', label: 'Aluminum 3003 / 5052 Coachbuilding' },
+        { value: 'stainless-304', label: '304 Stainless Sheet' },
+      ],
+    },
+    { key: 'throatDepth', label: 'C-Frame Throat Depth (Half-Bonnet Reach)', type: 'number', unitKind: 'length', defaultMmOrVal: 760, min: 450, max: 1250, step: 25 },
+    { key: 'louvreWidth', label: 'Max Louvre Die Width', type: 'number', unitKind: 'length', defaultMmOrVal: 76.2, min: 38, max: 127, step: 2 },
+    { key: 'maxSheetThick', label: 'Max Sheet Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 1.5, min: 0.8, max: 2.5, step: 0.1 },
+    { key: 'spineDepth', label: 'C-Frame Spine Section Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 200, min: 140, max: 320, step: 10 },
+    { key: 'plateThick', label: 'Twin C-Plate / Web Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 16, min: 10, max: 25, step: 1 },
   ],
 };
 
@@ -573,14 +654,19 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
   ],
   'bench-lever-shear': [
     {
+      id: 'shear-160mm-3mm',
+      label: '160mm (6") 3mm Bench Sheet Shear',
+      paramsMm: { bladeSteel: 'o1-tool-steel', maxPlateThick: 3.0, bladeLength: 160, handleLen: 650, linkageRatio: 6.0, rakeAngleDeg: 9, pivotBoltDia: 16 },
+    },
+    {
       id: 'shear-200mm-5mm',
       label: '200mm (8") 5mm Plate Shear',
-      paramsMm: { bladeSteel: 'd2-tool-steel', maxPlateThick: 5.0, bladeLength: 200, handleLen: 760, linkageRatio: 2.2, rakeAngleDeg: 9, pivotBoltDia: 20 },
+      paramsMm: { bladeSteel: 'd2-tool-steel', maxPlateThick: 5.0, bladeLength: 200, handleLen: 820, linkageRatio: 11.0, rakeAngleDeg: 9, pivotBoltDia: 20 },
     },
     {
       id: 'shear-300mm-6mm',
       label: '300mm (12") Heavy Floor Shear',
-      paramsMm: { bladeSteel: 'd2-tool-steel', maxPlateThick: 6.5, bladeLength: 300, handleLen: 1050, linkageRatio: 2.8, rakeAngleDeg: 8, pivotBoltDia: 24 },
+      paramsMm: { bladeSteel: 'd2-tool-steel', maxPlateThick: 6.5, bladeLength: 300, handleLen: 1150, linkageRatio: 18.0, rakeAngleDeg: 9, pivotBoltDia: 24 },
     },
   ],
   'fixture-welding-table': [
@@ -605,6 +691,40 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       id: 'ball-heavy-lathe',
       label: '14×40 Heavy Cross-Slide Mount',
       paramsMm: { mountStyle: 'cross-slide-tslot', toolbitType: 'hss-3-8-bit', centerHeight: 95, maxBallDia: 85, pivotDia: 35, armThick: 22, handleLen: 240 },
+    },
+  ],
+  'axle-narrowing-jig': [
+    {
+      id: 'axle-escort-atlas',
+      label: 'Ford Atlas / English Rally (1270mm)',
+      paramsMm: { axleFamily: 'atlas-english', baseRailSection: '100x50-rhs', flangeWidth: 1270, barDia: 38.1, carrierBoreDia: 68.0, endBearingOd: 72.0, tubeOd: 63.5 },
+    },
+    {
+      id: 'axle-ford9-street',
+      label: 'Ford 9" Narrowed Street/Drag (1350mm)',
+      paramsMm: { axleFamily: 'ford-9', baseRailSection: '120x60-rhs', flangeWidth: 1350, barDia: 38.1, carrierBoreDia: 77.8, endBearingOd: 80.0, tubeOd: 76.2 },
+    },
+    {
+      id: 'axle-dana60-hd',
+      label: 'Dana 44 / 60 Heavy 4×4 (1550mm)',
+      paramsMm: { axleFamily: 'dana-44-60', baseRailSection: '150x75-ibeam', flangeWidth: 1550, barDia: 50.8, carrierBoreDia: 88.9, endBearingOd: 88.9, tubeOd: 88.9 },
+    },
+  ],
+  'louvre-press-frame': [
+    {
+      id: 'louvre-30in-8t',
+      label: '30" (760mm) Bonnet Air-Hyd 8T',
+      paramsMm: { driveStyle: 'air-hyd-8t', sheetAlloy: 'mild-steel', throatDepth: 760, louvreWidth: 76.2, maxSheetThick: 1.5, spineDepth: 200, plateThick: 16 },
+    },
+    {
+      id: 'louvre-42in-12t',
+      label: '42" (1065mm) Deep-Throat Pro 12T',
+      paramsMm: { driveStyle: 'bottle-jack-12t', sheetAlloy: 'mild-steel', throatDepth: 1065, louvreWidth: 101.6, maxSheetThick: 1.6, spineDepth: 250, plateThick: 20 },
+    },
+    {
+      id: 'louvre-24in-alu',
+      label: '24" (610mm) Alloy Coachbuilder',
+      paramsMm: { driveStyle: 'air-hyd-8t', sheetAlloy: 'aluminum-3003', throatDepth: 610, louvreWidth: 76.2, maxSheetThick: 2.0, spineDepth: 170, plateThick: 12 },
     },
   ],
 };
@@ -1557,20 +1677,33 @@ export function calculateExtendedToolMaking(
 
     const shearStrengthMpa = 310; // mild steel shear
     const rakeRad = (rakeDeg * Math.PI) / 180;
-    // Progressive scissor shearing force F = 0.5 * tau * t^2 / tan(rake) * 1.35 factor
-    const shearForceN = ((0.5 * shearStrengthMpa * maxT * maxT) / Math.tan(rakeRad)) * 1.35 + shearStrengthMpa * maxT * 18;
+    // Progressive scissor shearing force: F = (0.5 * tau * t^2 / tan(rake)) * 0.90 (fracture penetration + dull/friction factor)
+    // plus small initial-bite edge crush term (1.2 * t * tau)
+    const shearForceN =
+      ((0.5 * shearStrengthMpa * maxT * maxT) / Math.tan(rakeRad)) * 0.9 +
+      shearStrengthMpa * maxT * 1.2;
     const shearForceKN = shearForceN / 1000;
     const bladeMidArmMm = bladeL * 0.52;
+    const linkageEfficiency = 0.88; // bronze-bushed toggle / geared-sector friction efficiency
     const totalMechAdv = Number(((handleL / bladeMidArmMm) * linkRatio).toFixed(1));
-    const handlePullN = Math.round(shearForceN / totalMechAdv);
+    const effectiveMechAdv = totalMechAdv * linkageEfficiency;
+    const handlePullN = Math.round(shearForceN / Math.max(1, effectiveMechAdv));
+    const handlePullKg = Number((handlePullN / 9.81).toFixed(1));
+    const recommendedLinkRatio = Number(
+      ((shearForceN / (320 * linkageEfficiency)) / (handleL / bladeMidArmMm)).toFixed(1)
+    );
+    const linkageArchitecture =
+      linkRatio > 8
+        ? `Geared Pinion-Quadrant + Compound Link (${linkRatio}:1)`
+        : `Dual-Stage Toggle Compound Linkage (${linkRatio}:1)`;
     const bladeClearanceMm = Number((maxT * 0.07).toFixed(2));
     const pivotArea = (Math.PI * pivotDia * pivotDia) / 4;
     const pivotFos = Number((580 / Math.max(10, shearForceN / (2 * pivotArea))).toFixed(2));
     const massKg = Number(((bladeL * 0.095) + (maxT * 2.4) + 12).toFixed(1));
 
-    if (handlePullN > 420) {
+    if (handlePullN > 360) {
       warnings.push(
-        `Handle pull (${handlePullN} N / ${Math.round(handlePullN * 0.225)} lbf) is high for ${fmtL(maxT, 1)} steel; increase handle length or linkage ratio.`
+        `Handle pull (${handlePullN} N / ${Math.round(handlePullN * 0.225)} lbf / ${handlePullKg} kgf) exceeds comfortable one-person pull (~320 N / 72 lbf) for ${fmtL(maxT, 1)} steel; increase linkage ratio to ~${recommendedLinkRatio}:1 or lengthen the lever.`
       );
     }
 
@@ -1580,7 +1713,7 @@ export function calculateExtendedToolMaking(
       shortTitle: 'Lever Plate Shear',
       subtitle: `${fmtL(maxT, 1)} Mild Steel · ${fmtL(bladeL, 0)} ${bladeSteel === 'd2-tool-steel' ? 'D2' : 'O1'} Blades · ${totalMechAdv}:1 MA`,
       viewportTitle: `Compound Lever Plate Shear (${fmtL(bladeL, 0)} Blade · ${totalMechAdv}:1 Leverage)`,
-      viewportSubMeta: `· Shear ${shearForceKN.toFixed(1)} kN · Pull ${handlePullN} N · Clear ${fmtL(bladeClearanceMm, 2)} · Rake ${rakeDeg}°`,
+      viewportSubMeta: `· Shear ${shearForceKN.toFixed(1)} kN · Pull ${handlePullN} N (${handlePullKg} kgf) · Clear ${fmtL(bladeClearanceMm, 2)} · Rake ${rakeDeg}°`,
       exportSummary: `${fmtL(maxT, 1)} Plate · ${fmtL(bladeL, 0)} Blade · ${totalMechAdv}:1 MA`,
       slug: `lever-shear-${Math.round(bladeL)}mm`,
       diagramTitle: 'COMPOUND LEVER PLATE SHEAR — LINKAGE, RAKE BLADES & THROAT FRAME',
@@ -1589,17 +1722,17 @@ export function calculateExtendedToolMaking(
       shopNote: 'Always include an adjustable nose hold-down foot right beside the cutting line—without it, plate tips upward as the blade bites and causes sloppy burred edges.',
       kpis: [
         { label: 'Progressive Shear Load', value: `${shearForceKN.toFixed(1)} kN`, subtext: `${fmtL(maxT, 1)} steel @ ${rakeDeg}° rake`, accent: 'blue' },
-        { label: 'Compound Advantage', value: `${totalMechAdv}:1`, subtext: `Hand pull ${handlePullN} N (${Math.round(handlePullN * 0.225)} lbf)`, accent: handlePullN <= 400 ? 'emerald' : 'amber' },
+        { label: 'Compound Advantage', value: `${totalMechAdv}:1`, subtext: `Pull ${handlePullN} N (${Math.round(handlePullN * 0.225)} lbf · ${handlePullKg} kgf)`, accent: handlePullN <= 360 ? 'emerald' : 'amber' },
         { label: 'Blade Gap Clearance', value: fmtL(bladeClearanceMm, 2), subtext: `7% of ${fmtL(maxT, 1)} · Pivot FOS ${pivotFos}×`, accent: 'slate' },
         { label: 'Shear Assembly Mass', value: fmtM(massKg), subtext: `Twin 16 mm plates + ${bladeSteel === 'd2-tool-steel' ? 'D2' : 'O1'}`, accent: 'slate' },
       ],
       specs: [
         { label: 'Hardened Shear Blades (×2)', value: `${fmtL(bladeL, 0)} × 45 × 12 mm ${bladeSteel === 'd2-tool-steel' ? 'D2 (60 HRC)' : 'O1 (58 HRC)'}`, highlight: 'blue' },
-        { label: 'Cutting Edge Geometry', value: `88° Edge Relief (2° Clearance) · ${rakeDeg}° Scissor Rake`, highlight: 'emerald' },
+        { label: 'Compound Drive Stage', value: `${linkageArchitecture} · 88% Eff. (${handlePullN} N / ${handlePullKg} kgf pull)`, highlight: handlePullN <= 360 ? 'emerald' : 'amber' },
+        { label: 'Cutting Edge Geometry', value: `88° Edge Relief (2° Clearance) · ${rakeDeg}° Scissor Rake` },
         { label: 'Blade-to-Blade Clearance', value: `${fmtL(bladeClearanceMm, 2)} (Shimmable via Bronze Pivot Thrust Washer)` },
         { label: 'Main Pivot & Toggle Pins', value: `Ø${fmtL(pivotDia, 1)} 4140 Main Pin (FOS ${pivotFos}×) + 2× Ø16 Linkage Pins` },
-        { label: 'Twin Cheek Plate Frame', value: '2× 16 mm Slotted Throat Plates (Allows Unlimited Sheet Width)' },
-        { label: 'Workpiece Hold-Down', value: 'M12 Quick-Adjust Nose Clamp Foot Prevents Plate Tipping' },
+        { label: 'Twin Cheek Plate Frame', value: '2× 16 mm Slotted Throat Plates + M12 Quick-Adjust Hold-Down Foot' },
       ],
       metrics: { maxT, bladeL, handleL, linkRatio, rakeDeg, pivotDia, totalMechAdv, handlePullN },
     };
@@ -1607,7 +1740,7 @@ export function calculateExtendedToolMaking(
     const bom: ToolBillItem[] = [
       { itemNo: 1, partName: 'Twin Offset Throat Frame Plates + Base Foot', qty: 2, material: '16 mm Mild Steel Plate', rawStockSize: `${fmtL(bladeL + 140, 0)} × 240 × 16 mm`, finishedSize: 'Slotted throat lets long sheets pass cleanly', toleranceSpec: 'Parallel blade seats ±0.1 mm', notes: 'Offset rear leg so sheared drop clears smoothly' },
       { itemNo: 2, partName: 'Upper & Lower Hardened Shear Blades', qty: 2, material: bladeSteel === 'd2-tool-steel' ? 'D2 Tool Steel' : 'O1 Tool Steel', rawStockSize: `${fmtL(bladeL + 6, 0)} × 48 × 14 mm`, finishedSize: `${fmtL(bladeL, 0)} × 45 × 12 mm · 2° relief`, toleranceSpec: 'Surface-ground flat ±0.02 mm · 58–60 HRC', notes: 'Countersink 3× M10 Grade 12.9 mounting screws flush' },
-      { itemNo: 3, partName: 'Upper Blade Carrier Arm & Compound Links', qty: 3, material: '16 mm 4140 / Mild Steel', rawStockSize: `Carrier + 2× Toggle Links (${linkRatio}:1)`, finishedSize: `Total mechanical advantage ${totalMechAdv}:1`, toleranceSpec: 'Reamed Ø16–20 H7 pin bores', notes: 'Add counterbalance spring so lever stays safely upright' },
+      { itemNo: 3, partName: linkRatio > 8 ? 'Upper Carrier Arm, Gear Quadrant & Pinion Links' : 'Upper Blade Carrier Arm & Compound Links', qty: 3, material: '16 mm 4140 / Mild Steel', rawStockSize: `${linkageArchitecture}`, finishedSize: `Total mechanical advantage ${totalMechAdv}:1 (88% eff.)`, toleranceSpec: 'Reamed Ø16–20 H7 pin bores + bronze bushes', notes: 'Add counterbalance spring so lever stays safely upright' },
       { itemNo: 4, partName: 'Main Pivot Bolt, Bronze Shim & Toggle Pins', qty: 4, material: '4140 Pre-Hard + Bronze Thrust', rawStockSize: `Main Ø${fmtL(pivotDia, 1)} + 3× Ø16 mm`, finishedSize: `Pivot FOS ${pivotFos}×`, toleranceSpec: 'Fine locknut sets blade kiss clearance', notes: 'Zero-play main pivot is the secret to burr-free cuts' },
       { itemNo: 5, partName: `${fmtL(handleL, 0)} Operating Lever & Hold-Down Foot`, qty: 1, material: 'Ø32×4 DOM Tube + M12 Clamp', rawStockSize: `${fmtL(handleL, 0)} Handle + Knurled Grip`, finishedSize: 'Removable lever for compact bench storage', toleranceSpec: 'Positive safety catch hook', notes: 'Always latch lever handle when shear is unattended' },
     ];
@@ -1708,86 +1841,308 @@ export function calculateExtendedToolMaking(
   // =========================================================================
   // 12. LATHE BALL-TURNING ATTACHMENT
   // =========================================================================
-  const mountStyle = pStr.mountStyle;
-  const toolbitType = pStr.toolbitType;
-  const centerH = Math.max(30, pNum.centerHeight);
-  const maxBall = Math.max(14, pNum.maxBallDia);
-  const pivotDia = Math.max(14, pNum.pivotDia);
-  const armT = Math.max(10, pNum.armThick);
-  const handleL = Math.max(100, pNum.handleLen);
+  if (toolId === 'lathe-ball-turner') {
+    const mountStyle = pStr.mountStyle;
+    const toolbitType = pStr.toolbitType;
+    const centerH = Math.max(30, pNum.centerHeight);
+    const maxBall = Math.max(14, pNum.maxBallDia);
+    const pivotDia = Math.max(14, pNum.pivotDia);
+    const armT = Math.max(10, pNum.armThick);
+    const handleL = Math.max(100, pNum.handleLen);
 
-  const maxRadius = maxBall * 0.5;
-  const basePlateH = Math.min(20, Math.max(12, Math.round(centerH * 0.24)));
-  const riserToTipH = Number((centerH - basePlateH).toFixed(1));
-  const armSwingClearance = Number((maxRadius + 16).toFixed(1));
-  const cuttingForceN = 280; // light finishing cuts in steel
-  const I_arm = (armT * Math.pow(armT * 1.6, 3)) / 12;
-  const tipFlexUm = Math.round(((cuttingForceN * Math.pow(armSwingClearance, 3)) / (3 * 205000 * I_arm)) * 1000);
-  const steelRpm = Math.round((28 * 1000) / (Math.PI * maxBall)); // ~28 m/min HSS / conservative finish
-  const aluRpm = Math.round((95 * 1000) / (Math.PI * maxBall));
-  const massKg = Number(((basePlateH * 110 * 95 + pivotDia * pivotDia * 75 + armT * armSwingClearance * 36) * 7850 / 1e9 + 1.2).toFixed(1));
+    const maxRadius = maxBall * 0.5;
+    const basePlateH = Math.min(20, Math.max(12, Math.round(centerH * 0.24)));
+    const riserToTipH = Number((centerH - basePlateH).toFixed(1));
+    const armSwingClearance = Number((maxRadius + 16).toFixed(1));
+    const cuttingForceN = 280;
+    const I_arm = (armT * Math.pow(armT * 1.6, 3)) / 12;
+    const tipFlexUm = Math.round(((cuttingForceN * Math.pow(armSwingClearance, 3)) / (3 * 205000 * I_arm)) * 1000);
+    const steelRpm = Math.round((28 * 1000) / (Math.PI * maxBall));
+    const aluRpm = Math.round((95 * 1000) / (Math.PI * maxBall));
+    const massKg = Number(((basePlateH * 110 * 95 + pivotDia * pivotDia * 75 + armT * armSwingClearance * 36) * 7850 / 1e9 + 1.2).toFixed(1));
 
-  if (riserToTipH < 20) {
-    warnings.push(
-      `Tight vertical clearance (${fmtL(riserToTipH, 1)}) between cross-slide and spindle centerline; keep base plate slim (${fmtL(basePlateH, 1)}) so the toolbit reaches center height cleanly.`
+    if (riserToTipH < 20) {
+      warnings.push(
+        `Tight vertical clearance (${fmtL(riserToTipH, 1)}) between cross-slide and spindle centerline; keep base plate slim (${fmtL(basePlateH, 1)}) so the toolbit reaches center height cleanly.`
+      );
+    }
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'lathe-ball-turner',
+      title: 'Lathe Ball-Turning Attachment',
+      shortTitle: 'Lathe Ball Turner',
+      subtitle: `Up to Ø${fmtL(maxBall, 1)} Sphere · Center H ${fmtL(centerH, 1)} · ${toolbitType === 'ccmt-carbide-insert' ? 'CCMT Carbide' : 'HSS Bit'}`,
+      viewportTitle: `Lathe Ball-Turning Attachment (Max Ø${fmtL(maxBall, 1)} · ${mountStyle === 'compound-post' ? 'Compound Spigot' : 'Cross-Slide T-Slot'})`,
+      viewportSubMeta: `· Center H ${fmtL(centerH, 1)} · Pivot Ø${fmtL(pivotDia, 1)} Bronze · Tip Flex ${tipFlexUm} µm`,
+      exportSummary: `Max Ø${fmtL(maxBall, 1)} Sphere · Center H ${fmtL(centerH, 1)}`,
+      slug: `lathe-ball-turner-${Math.round(maxBall)}mm`,
+      diagramTitle: 'LATHE BALL-TURNING ATTACHMENT — PIVOT AXIS & SPHERE RADIUS SETUP',
+      diagramSubtitle: 'Side Elevation: Centerline Alignment & Bronze Pivot (left) · Plan View: Swinging Arc & Radius Gauge (right)',
+      specCardTitle: 'Center Height, Radius Geometry & Rigidity Check',
+      shopNote: 'Align the rotary pivot axis dead under the lathe spindle axis by touching a test dial indicator to a dead center in the headstock—even 0.2 mm X-error turns eggs instead of true spheres.',
+      kpis: [
+        { label: 'Max Sphere Capacity', value: `Ø${fmtL(maxBall, 1)}`, subtext: `Swing radius R${fmtL(maxRadius, 1)} + neck clear`, accent: 'blue' },
+        { label: 'Center Height Stack', value: fmtL(centerH, 1), subtext: `Base ${fmtL(basePlateH, 1)} + tool riser ${fmtL(riserToTipH, 1)}`, accent: 'emerald' },
+        { label: 'Tool Arm Chatter Flex', value: `${tipFlexUm} µm`, subtext: `Pivot Ø${fmtL(pivotDia, 1)} SAE 660 bronze`, accent: tipFlexUm <= 45 ? 'emerald' : 'amber' },
+        { label: 'Finish Cutting RPM', value: `${steelRpm} / ${aluRpm}`, subtext: `Steel / Aluminum · Mass ${fmtM(massKg)}`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Base Mount Architecture', value: mountStyle === 'compound-post' ? `Spigot-Mounted Replacing Compound Slide (${fmtL(basePlateH, 1)} Thick)` : `Direct Cross-Slide T-Slot Base Plate (${fmtL(basePlateH, 1)} Thick)`, highlight: 'blue' },
+        { label: 'Rotary Pivot & Preload', value: `Ø${fmtL(pivotDia, 1)} 4140 Shaft + SAE 660 Bronze Sleeve + Wave Washer`, highlight: 'emerald' },
+        { label: 'Adjustable Tool Arm', value: `${fmtL(armT, 1)} × 34 mm Slotted Arm (Micrometer Depth Stop)` },
+        { label: 'Cutting Toolbit Spec', value: toolbitType === 'ccmt-carbide-insert' ? 'CCMT060204 Positive Rake Carbide on 10 mm Holder' : '3/8" (10 mm) Hand-Ground High-Rake HSS Bit' },
+        { label: 'Radius Calibration Formula', value: `Set Tip-to-Pivot Distance = Target Sphere OD ÷ 2 (Max ${fmtL(maxRadius, 1)})` },
+        { label: 'Sweep Handle', value: `${fmtL(handleL, 0)} Knurled Steel Lever (180° Smooth Arc Sweep)` },
+      ],
+      metrics: { centerH, maxBall, pivotDia, armT, handleL, basePlateH, riserToTipH, mountStyle, toolbitType },
+    };
+
+    const bom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Cross-Slide / Compound Base Block', qty: 1, material: '1018 Mild Steel / Cast Iron', rawStockSize: `115 × 95 × ${fmtL(basePlateH + 4, 0)}`, finishedSize: `Bore Ø${fmtL(pivotDia + 6, 1)} H7 for bronze sleeve`, toleranceSpec: 'Top/bottom parallel ±0.02 mm', notes: 'Machine bottom spigot or T-nut slots to match your exact lathe' },
+      { itemNo: 2, partName: 'Rotary Pivot Turret & SAE 660 Bronze Bushing', qty: 2, material: '4140 Shaft + SAE 660 Bronze', rawStockSize: `Shaft Ø${fmtL(pivotDia + 16, 0)} × 65 mm`, finishedSize: `Journal Ø${fmtL(pivotDia, 1)} g6 + Belleville preload`, toleranceSpec: 'Zero radial play · Smooth hand sweep', notes: 'Bottom M12 locknut + thrust washer eliminates vertical chatter' },
+      { itemNo: 3, partName: 'Slotted Toolholder Swing Arm & Gib Lock', qty: 1, material: '4140 Pre-Hard Bar', rawStockSize: `${fmtL(armSwingClearance + 45, 0)} × 38 × ${fmtL(armT, 0)}`, finishedSize: 'Dovetail or precision slot for radius slide', toleranceSpec: 'Tool tip height = exact lathe centerline ±0.05 mm', notes: 'Add M8 fine-pitch micrometer feed screw to dial diameter in 0.05 mm steps' },
+      { itemNo: 4, partName: toolbitType === 'ccmt-carbide-insert' ? '10 mm CCMT Insert Boring Post' : '10 mm (3/8") HSS Toolbit Clamp Post', qty: 1, material: '4140 Steel + Carbide/HSS', rawStockSize: '24 × 24 × 55 mm', finishedSize: `Places tip at ${fmtL(centerH, 1)} above cross-slide`, toleranceSpec: 'Positive 7° rake for low cutting force', notes: 'Use sharp positive-rake inserts so manual sweep feels effortless' },
+      { itemNo: 5, partName: `${fmtL(handleL, 0)} Knurled Sweep Handle & Depth Collar`, qty: 1, material: '1018 Steel Bar', rawStockSize: `Ø14 × ${fmtL(handleL, 0)}`, finishedSize: 'M10 threaded into turret body', toleranceSpec: 'Clears tailstock & chuck jaws', notes: 'Angle handle 15° upward for comfortable knuckle clearance' },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Square Base Block & Bore Bronze Pivot Housing', machine: 'Vertical Mill + Boring Head', workholding: 'Precision mill vise', datumAndTolerance: 'Bore perpendicular ±0.02 mm', instruction: `Mill base plate to ${fmtL(basePlateH, 1)} thick, cut cross-slide mounting features, and bore the bronze bushing pocket dead vertical.` },
+      { opNumber: 'OP 20', operation: 'Turn 4140 Pivot Turret & Lap Fit into Bronze Sleeve', machine: 'Engine Lathe', workholding: '3-jaw chuck', datumAndTolerance: 'Running clearance 0.015–0.025 mm', instruction: `Turn pivot shaft to Ø${fmtL(pivotDia, 1)} for a silky zero-play hand-turning fit inside the pressed SAE 660 bronze bushing.` },
+      { opNumber: 'OP 30', operation: 'Mill Toolholder Arm, Radius Slot & Toolbit Height', machine: 'Vertical Mill', workholding: 'Machinist parallels', datumAndTolerance: `Tip exactly at ${fmtL(centerH, 1)} centerline`, instruction: 'Mount base on your lathe, scribe exact spindle center height with a headstock dead center, and mill tool seat to that exact elevation.' },
+      { opNumber: 'OP 40', operation: 'Zero Pivot Axis to Spindle & Turn Calibration Sphere', machine: 'Engine Lathe', workholding: '3-jaw chuck + 25 mm aluminum bar', datumAndTolerance: 'Sphericity < 0.04 mm', instruction: 'Zero cross-slide so pivot centerline sits dead beneath the spindle axis, take light 0.25 mm passes, and check diameter with a micrometer in 3 axes.' },
+    ];
+
+    return makeBaseResult(
+      'lathe-ball-turner',
+      summary,
+      bom,
+      machiningOps,
+      warnings,
+      massKg,
+      STANDARD_STRUCTURAL_HT,
+      '0.02 mm Lapped Bronze Pivot',
+      `Ø${fmtL(pivotDia, 1)} 4140 Turret`,
+      cuttingForceN / 1000
     );
   }
 
-  const summary: ExtendedMachineSummary = {
-    toolId: 'lathe-ball-turner',
-    title: 'Lathe Ball-Turning Attachment',
-    shortTitle: 'Lathe Ball Turner',
-    subtitle: `Up to Ø${fmtL(maxBall, 1)} Sphere · Center H ${fmtL(centerH, 1)} · ${toolbitType === 'ccmt-carbide-insert' ? 'CCMT Carbide' : 'HSS Bit'}`,
-    viewportTitle: `Lathe Ball-Turning Attachment (Max Ø${fmtL(maxBall, 1)} · ${mountStyle === 'compound-post' ? 'Compound Spigot' : 'Cross-Slide T-Slot'})`,
-    viewportSubMeta: `· Center H ${fmtL(centerH, 1)} · Pivot Ø${fmtL(pivotDia, 1)} Bronze · Tip Flex ${tipFlexUm} µm`,
-    exportSummary: `Max Ø${fmtL(maxBall, 1)} Sphere · Center H ${fmtL(centerH, 1)}`,
-    slug: `lathe-ball-turner-${Math.round(maxBall)}mm`,
-    diagramTitle: 'LATHE BALL-TURNING ATTACHMENT — PIVOT AXIS & SPHERE RADIUS SETUP',
-    diagramSubtitle: 'Side Elevation: Centerline Alignment & Bronze Pivot (left) · Plan View: Swinging Arc & Radius Gauge (right)',
-    specCardTitle: 'Center Height, Radius Geometry & Rigidity Check',
-    shopNote: 'Align the rotary pivot axis dead under the lathe spindle axis by touching a test dial indicator to a dead center in the headstock—even 0.2 mm X-error turns eggs instead of true spheres.',
+  // =========================================================================
+  // 13. LIVE-AXLE NARROWING & ALIGNMENT JIG
+  // =========================================================================
+  if (toolId === 'axle-narrowing-jig') {
+    const axleFamily = pStr.axleFamily;
+    const baseRailSection = pStr.baseRailSection;
+    const flangeW = Math.max(950, pNum.flangeWidth);
+    const barDia = Math.max(25.4, pNum.barDia);
+    const carrierBore = Math.max(55, pNum.carrierBoreDia);
+    const endBearing = Math.max(58, pNum.endBearingOd);
+    const tubeOd = Math.max(55, pNum.tubeOd);
+
+    const barLen = Math.round(flangeW + 320); // Extends past both outer towers
+    const baseBeamLen = Math.round(flangeW + 240);
+
+    // Self-weight simply-supported sag of precision ground solid 4140 alignment bar across half-span (center carrier to outer end tower)
+    // Using half-span L_half = flangeW * 0.44 (since carrier pucks support center)
+    const halfSpanMm = flangeW * 0.44;
+    const barAreaMm2 = Math.PI * Math.pow(barDia / 2, 2);
+    const barIMm4 = (Math.PI * Math.pow(barDia, 4)) / 64;
+    const wPerMm = (barAreaMm2 * 7.85e-6) * 9.81; // N/mm
+    // Distributed self-weight max deflection of bar segment between carrier puck and outer flange puck: 5 w L^4 / (384 E I)
+    const barSagMm = Number(((5 * wPerMm * Math.pow(halfSpanMm, 4)) / (384 * 205000 * barIMm4)).toFixed(3));
+    const fullSpanSagMm = Number(((5 * wPerMm * Math.pow(flangeW, 4)) / (384 * 205000 * barIMm4)).toFixed(3));
+    const barMassKg = Number(((barAreaMm2 * barLen * 7.85e-6)).toFixed(1));
+    const beamKgPerM = baseRailSection === '150x75-ibeam' ? 18.0 : baseRailSection === '120x60-rhs' ? 14.5 : 10.6;
+    const totalMassKg = Number((barMassKg + (baseBeamLen / 1000) * beamKgPerM + 14.5).toFixed(1));
+
+    const puckClearanceMm = 0.03; // H7/g6 precision sliding fit
+    const concentricityTolMm = Number((barSagMm + puckClearanceMm).toFixed(3));
+
+    if (barSagMm > 0.08) {
+      warnings.push(
+        `Alignment bar half-span sag is ${barSagMm} mm (target ≤ 0.08 mm). Step up ground bar diameter from Ø${fmtL(barDia, 1)} to Ø50.8 mm (2") TGP shafting.`
+      );
+    }
+    if (barDia > Math.min(carrierBore, endBearing) - 14) {
+      warnings.push(
+        `Bar OD (Ø${fmtL(barDia, 1)}) leaves thin puck wall (< 7 mm radial wall) inside Ø${fmtL(Math.min(carrierBore, endBearing), 1)} bore — reduce bar OD or check bearing housing step.`
+      );
+    }
+
+    const familyLabel =
+      axleFamily === 'ford-9'
+        ? 'Ford 9" Housing'
+        : axleFamily === 'atlas-english'
+        ? 'Ford Atlas / English'
+        : axleFamily === 'gm-12-bolt'
+        ? 'GM 10/12-Bolt'
+        : 'Dana 44 / 60';
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'axle-narrowing-jig',
+      title: 'Live-Axle Narrowing & Alignment Jig',
+      shortTitle: 'Axle Narrowing Jig',
+      subtitle: `${familyLabel} · ${fmtL(flangeW, 0)} Flange-to-Flange · Ø${fmtL(barDia, 1)} Ground Bar`,
+      viewportTitle: `Live-Axle Narrowing & Alignment Jig (${familyLabel} · ${fmtL(flangeW, 0)})`,
+      viewportSubMeta: `· Bar Ø${fmtL(barDia, 1)} × ${fmtL(barLen, 0)} · Carrier Ø${fmtL(carrierBore, 1)} · Sag ${barSagMm} mm`,
+      exportSummary: `${familyLabel} · Span ${fmtL(flangeW, 0)} · Bar Ø${fmtL(barDia, 1)}`,
+      slug: `axle-narrowing-jig-${Math.round(flangeW)}mm`,
+      diagramTitle: 'LIVE-AXLE NARROWING & ALIGNMENT JIG — COAXIAL BAR & PUCK STACK',
+      diagramSubtitle: 'Front Elevation: Center Carrier Pucks, Sliding Flange Towers & Ground Bar (left) · End Section: V-Cradle & Pinion Indexing (right)',
+      specCardTitle: 'Alignment Bar Rigidity, Puck Fits & Welding Sequence',
+      shopNote: 'Always weld axle housing ends in 4 opposing 25 mm stitches (12 → 6 → 3 → 9 o’clock) and test-slide the ground alignment bar after EVERY weld pass—if the bar binds, peen or apply a brief opposite-side chill pass before continuing.',
+      kpis: [
+        { label: 'Alignment Bar Spec', value: `Ø${fmtL(barDia, 1)}`, subtext: `Length ${fmtL(barLen, 0)} · ${fmtM(barMassKg)} TGP`, accent: 'blue' },
+        { label: 'Half-Span Bar Sag', value: `${barSagMm} mm`, subtext: `Full unsupported ${fullSpanSagMm} mm`, accent: barSagMm <= 0.08 ? 'emerald' : 'amber' },
+        { label: 'Coaxiality Budget', value: `±${concentricityTolMm} mm`, subtext: `H7/g6 puck bore (+0.03 mm)`, accent: 'emerald' },
+        { label: 'Jig Assembly Mass', value: fmtM(totalMassKg), subtext: `Tube Ø${fmtL(tubeOd, 1)} · Base ${fmtL(baseBeamLen, 0)}`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Precision Alignment Bar', value: `Ø${fmtL(barDia, 1)} × ${fmtL(barLen, 0)} Turned, Ground & Polished (TGP) 4140`, highlight: 'blue' },
+        { label: 'Carrier Centering Pucks (×2)', value: `Stepped OD Ø${fmtL(carrierBore, 1)} (-0.02 mm) · Bore Ø${fmtL(barDia, 1)} H7`, highlight: 'emerald' },
+        { label: 'Housing-End Bearing Pucks (×2)', value: `Stepped OD Ø${fmtL(endBearing, 1)} (-0.02 mm) · Bore Ø${fmtL(barDia, 1)} H7` },
+        { label: 'Base Rail & Sliding Towers', value: `${baseRailSection.toUpperCase()} × ${fmtL(baseBeamLen, 0)} with 2× Locking End Towers & Center Cradle` },
+        { label: 'Pinion Angle Protractor', value: 'Bolt-On Diff Flange Datum Plate for Digital Inclinometer (±0.1°)' },
+        { label: 'Target Housing Width', value: `${fmtL(flangeW, 0)} Flange-to-Flange (Axle Tube OD Ø${fmtL(tubeOd, 1)})` },
+      ],
+      metrics: { flangeW, barDia, barLen, carrierBore, endBearing, tubeOd, baseBeamLen, barSagMm, axleFamily, baseRailSection },
+    };
+
+    const bom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Full-Length Precision Ground Alignment Bar', qty: 1, material: '4140 TGP (Turned, Ground & Polished)', rawStockSize: `Ø${fmtL(barDia, 1)} × ${fmtL(barLen, 0)}`, finishedSize: 'Straightness ≤ 0.05 mm/m · Chamfer ends', toleranceSpec: 'OD -0.000 / -0.025 mm (g6)', notes: 'Do NOT weld near bar without anti-spatter sleeve & leather wrap' },
+      { itemNo: 2, partName: `Diff Carrier Centering Pucks (${familyLabel})`, qty: 2, material: '6061-T6 Billet or 1018 Steel', rawStockSize: `Ø${fmtL(carrierBore + 10, 0)} × 45 mm`, finishedSize: `OD Ø${fmtL(carrierBore, 1)} / Bore Ø${fmtL(barDia, 1)} H7`, toleranceSpec: 'Concentricity < 0.015 mm TIR', notes: 'Turn both OD and ID in one chucking so bearing axis is dead true' },
+      { itemNo: 3, partName: 'Axle Housing-End Bearing Pucks (Flange Ends)', qty: 2, material: '6061-T6 Billet or 1018 Steel', rawStockSize: `Ø${fmtL(endBearing + 10, 0)} × 55 mm`, finishedSize: `OD Ø${fmtL(endBearing, 1)} / Bore Ø${fmtL(barDia, 1)} H7`, toleranceSpec: 'Concentricity < 0.015 mm TIR', notes: 'Add M10 lock-collar screw + brass tip to hold flange spacing during tacking' },
+      { itemNo: 4, partName: 'Jig Spine Rail & 2× Sliding V-Block End Towers', qty: 1, material: `${baseRailSection.toUpperCase()} + 10 mm Plate`, rawStockSize: `${fmtL(baseBeamLen, 0)} Spine + 10 mm Gussets`, finishedSize: 'Adjustable width 800–1750 mm with M12 lock bolts', toleranceSpec: 'Supports housing at ergonomic 950 mm weld height', notes: 'Mount on locking castors or bolt directly to your fixture table' },
+      { itemNo: 5, partName: 'Center Diff Cradle & Pinion-Angle Indexing Bracket', qty: 1, material: '10 mm Mild Steel Laser Plate', rawStockSize: '260 × 220 × 10 mm', finishedSize: 'Rotates housing 360° & locks pinion angle', toleranceSpec: 'Flat datum pad for digital angle finder', notes: 'Allows setting 4-link brackets & spring perches in the same setup' },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Turn & Bore Carrier and End-Bearing Pucks in Single Chucking', machine: 'Engine Lathe', workholding: '3-jaw chuck + boring bar', datumAndTolerance: 'TIR ≤ 0.015 mm; bore H7 slip fit', instruction: `Bore all 4 pucks to a smooth hand-push fit on the Ø${fmtL(barDia, 1)} TGP bar, then finish-turn the bearing ODs without removing from chuck (or on a ground mandrel).` },
+      { opNumber: 'OP 20', operation: 'Fabricate Spine Beam, Sliding End Towers & Diff Cradle', machine: 'MIG Welder + Drill Press', workholding: 'Flat welding table', datumAndTolerance: 'Towers slide freely with zero bind', instruction: 'Weld end-tower carriages with M12 jacking bolts so the axle assembly can be leveled and rotated 360° while welding.' },
+      { opNumber: 'OP 30', operation: 'Cut Axle Tubes Square, Chamfer 35° & Assemble on Bar', machine: 'Cold Saw / Lathe + Angle Grinder', workholding: 'Jig bar + 4 pucks', datumAndTolerance: `Flange-to-flange ${fmtL(flangeW, 0)} ±0.5 mm`, instruction: 'Slide carrier pucks into main bearing caps, bolt caps to spec, thread alignment bar through, mount housing ends on outer pucks, and verify exact width.' },
+      { opNumber: 'OP 40', operation: 'Balanced Quadrant Welding & Live Bar-Slide Verification', machine: 'TIG / MIG Welder', workholding: 'Live-Axle Jig', datumAndTolerance: 'Bar slides out by hand when cool', instruction: 'Tack at 12, 6, 3, 9 o’clock, check bar freedom, then weld 30 mm opposing stitches rotating 180° each pass until sealed.' },
+    ];
+
+    return makeBaseResult(
+      'axle-narrowing-jig',
+      summary,
+      bom,
+      machiningOps,
+      warnings,
+      totalMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `Ø${fmtL(barDia, 1)} H7/g6 Pucks`,
+      `Sag ${barSagMm} mm (½-Span)`,
+      2.5
+    );
+  }
+
+  // =========================================================================
+  // 14. DEEP-THROAT LOUVRE PRESS FRAME
+  // =========================================================================
+  const driveStyle = pStr.driveStyle;
+  const sheetAlloy = pStr.sheetAlloy;
+  const throat = Math.max(450, pNum.throatDepth);
+  const louvreW = Math.max(38, pNum.louvreWidth);
+  const maxT = Math.max(0.8, pNum.maxSheetThick);
+  const spineD = Math.max(140, pNum.spineDepth);
+  const plateT = Math.max(10, pNum.plateThick);
+
+  const shearMpa =
+    sheetAlloy === 'stainless-304' ? 460 : sheetAlloy === 'aluminum-3003' ? 140 : 320;
+  // Combined progressive shear + stretch-form dome punch force
+  const reqForceN = louvreW * maxT * shearMpa * (0.72 + 0.36);
+  const reqForceKn = Number((reqForceN / 1000).toFixed(1));
+  const reqUsTons = Number((reqForceKn / 8.8964).toFixed(1));
+  const ramRatingTons = driveStyle === 'bottle-jack-12t' ? 12 : driveStyle === 'air-hyd-8t' ? 8 : 5;
+  const ramRatingN = ramRatingTons * 8896.4;
+
+  // Boxed twin-plate C-frame spine (twin plates spaced 90 mm apart with 12 mm top/bottom flanges)
+  const designForceN = Math.max(reqForceN * 1.4, ramRatingN * 0.65);
+  const bendingMomentNmm = designForceN * throat;
+  const flangeW = 100;
+  const flangeT = Math.max(12, plateT);
+  const I_box =
+    (flangeW * Math.pow(spineD, 3) - (flangeW - 2 * plateT) * Math.pow(Math.max(40, spineD - 2 * flangeT), 3)) / 12;
+  const sectionModMm3 = I_box / (spineD / 2);
+  const spineStressMpa = Math.round(bendingMomentNmm / Math.max(1, sectionModMm3));
+  const spineFos = Number((250 / Math.max(1, spineStressMpa)).toFixed(2));
+  // Combined top + bottom cantilever jaw opening deflection (2 * F * L^3 / (3 E I))
+  const jawOpenFlexMm = Number(((2 * reqForceN * Math.pow(throat, 3)) / (3 * 205000 * I_box)).toFixed(2));
+  const frameMassKg = Number(
+    (((2 * throat + 520) * (2 * plateT * spineD + 2 * flangeW * flangeT) * 7.85e-6) + 28).toFixed(1)
+  );
+
+  if (reqUsTons > ramRatingTons * 0.85) {
+    warnings.push(
+      `Punch load (${reqUsTons} US Tons) exceeds 85% of ${ramRatingTons}-Ton ram rating — upgrade to 12-Ton hydraulic drive or reduce die width.`
+    );
+  }
+  if (jawOpenFlexMm > 1.8) {
+    warnings.push(
+      `Throat jaw spring deflection (${jawOpenFlexMm} mm) is high — die shear clearance will open unevenly. Increase spine depth above ${fmtL(spineD + 40, 0)} or add corner knee gussets.`
+    );
+  }
+  if (spineFos < 2.0) {
+    warnings.push(
+      `C-frame bending FOS (${spineFos}× at ${spineStressMpa} MPa) is below 2.0× fatigue target — thicken flanges or deepen spine section.`
+    );
+  }
+
+  const lSummary: ExtendedMachineSummary = {
+    toolId: 'louvre-press-frame',
+    title: 'Deep-Throat Louvre Press Frame',
+    shortTitle: 'Louvre Press Frame',
+    subtitle: `${fmtL(throat, 0)} Throat · ${fmtL(louvreW, 1)} Die · ${ramRatingTons}-Ton ${driveStyle === 'air-hyd-8t' ? 'Air-Hyd' : driveStyle === 'bottle-jack-12t' ? 'Hydraulic' : 'Manual'}`,
+    viewportTitle: `Deep-Throat Louvre Press Frame (${fmtL(throat, 0)} Throat · ${ramRatingTons}T)`,
+    viewportSubMeta: `· Req ${reqUsTons}T (${reqForceKn} kN) · Jaw Flex ${jawOpenFlexMm} mm · Spine FOS ${spineFos}×`,
+    exportSummary: `Throat ${fmtL(throat, 0)} · Die ${fmtL(louvreW, 1)} · ${reqUsTons}T / ${ramRatingTons}T`,
+    slug: `louvre-press-${Math.round(throat)}mm`,
+    diagramTitle: 'DEEP-THROAT LOUVRE PRESS FRAME — BOXED C-SPINE & DIE ALIGNMENT',
+    diagramSubtitle: 'Side Elevation: Twin-Plate Boxed C-Frame, Ram & Stripper Guide (left) · Die Cross-Section: Shear Edge & Dome Clearance (right)',
+    specCardTitle: 'Punch Tonnage, Throat Deflection & C-Frame Stress Audit',
+    shopNote: 'Keep punch-to-die shear blade clearance to 8–10% of sheet thickness (~0.12 mm for 1.2 mm steel) and guide the upper ram on twin hardened linear posts so throat flex never kisses the hardened D2 shear edge.',
     kpis: [
-      { label: 'Max Sphere Capacity', value: `Ø${fmtL(maxBall, 1)}`, subtext: `Swing radius R${fmtL(maxRadius, 1)} + neck clear`, accent: 'blue' },
-      { label: 'Center Height Stack', value: fmtL(centerH, 1), subtext: `Base ${fmtL(basePlateH, 1)} + tool riser ${fmtL(riserToTipH, 1)}`, accent: 'emerald' },
-      { label: 'Tool Arm Chatter Flex', value: `${tipFlexUm} µm`, subtext: `Pivot Ø${fmtL(pivotDia, 1)} SAE 660 bronze`, accent: tipFlexUm <= 45 ? 'emerald' : 'amber' },
-      { label: 'Finish Cutting RPM', value: `${steelRpm} / ${aluRpm}`, subtext: `Steel / Aluminum · Mass ${fmtM(massKg)}`, accent: 'slate' },
+      { label: 'Punch Force Req.', value: `${reqUsTons} T`, subtext: `${reqForceKn} kN vs ${ramRatingTons}T ram`, accent: reqUsTons <= ramRatingTons * 0.85 ? 'emerald' : 'amber' },
+      { label: 'Throat Jaw Flex', value: `${jawOpenFlexMm} mm`, subtext: `At ${fmtL(throat, 0)} deep reach`, accent: jawOpenFlexMm <= 1.6 ? 'emerald' : 'amber' },
+      { label: 'C-Spine Bending FOS', value: `${spineFos}×`, subtext: `${spineStressMpa} MPa (A36 250 MPa)`, accent: spineFos >= 2.2 ? 'blue' : 'amber' },
+      { label: 'Frame Build Mass', value: fmtM(frameMassKg), subtext: `Box ${fmtL(spineD, 0)} × ${fmtL(plateT, 0)} Twin Plate`, accent: 'slate' },
     ],
     specs: [
-      { label: 'Base Mount Architecture', value: mountStyle === 'compound-post' ? `Spigot-Mounted Replacing Compound Slide (${fmtL(basePlateH, 1)} Thick)` : `Direct Cross-Slide T-Slot Base Plate (${fmtL(basePlateH, 1)} Thick)`, highlight: 'blue' },
-      { label: 'Rotary Pivot & Preload', value: `Ø${fmtL(pivotDia, 1)} 4140 Shaft + SAE 660 Bronze Sleeve + Wave Washer`, highlight: 'emerald' },
-      { label: 'Adjustable Tool Arm', value: `${fmtL(armT, 1)} × 34 mm Slotted Arm (Micrometer Depth Stop)` },
-      { label: 'Cutting Toolbit Spec', value: toolbitType === 'ccmt-carbide-insert' ? 'CCMT060204 Positive Rake Carbide on 10 mm Holder' : '3/8" (10 mm) Hand-Ground High-Rake HSS Bit' },
-      { label: 'Radius Calibration Formula', value: `Set Tip-to-Pivot Distance = Target Sphere OD ÷ 2 (Max ${fmtL(maxRadius, 1)})` },
-      { label: 'Sweep Handle', value: `${fmtL(handleL, 0)} Knurled Steel Lever (180° Smooth Arc Sweep)` },
+      { label: 'Throat Reach & Capacity', value: `${fmtL(throat, 0)} Clear Throat (Reaches center of ${fmtL(throat * 2, 0)} wide bonnet)`, highlight: 'blue' },
+      { label: 'Boxed C-Frame Construction', value: `Twin ${fmtL(plateT, 0)} Laser Side Plates + ${fmtL(flangeW, 0)}×${fmtL(flangeT, 0)} Flanges (${fmtL(spineD, 0)} Deep)`, highlight: 'emerald' },
+      { label: 'Ram Drive & Return', value: driveStyle === 'air-hyd-8t' ? '8T Air-Over-Hydraulic Foot Pedal Ram + Dual Return Springs' : driveStyle === 'bottle-jack-12t' ? '12T Hydraulic Cylinder + Guided Twin-Post Die Shoe' : 'Manual Compound Toggle Lever Head' },
+      { label: 'Die Clearance & Material', value: `D2 / O1 Hardened 58–60 HRC · Shear Gap ${(maxT * 0.09).toFixed(2)} mm (${sheetAlloy})` },
+      { label: 'Sheet Support & Indexing', value: 'Adjustable Back-Gauge Fence + Laser Crosshair Center-Mark Pointer' },
+      { label: 'Recommended Stand', value: 'Pedestal Floor Stand w/ Bolt-Down Base & Removable Bonnet Side Wings' },
     ],
-    metrics: { centerH, maxBall, pivotDia, armT, handleL, basePlateH, riserToTipH, mountStyle, toolbitType },
+    metrics: { throat, louvreW, maxT, spineD, plateT, reqUsTons, reqForceKn, jawOpenFlexMm, spineFos, driveStyle, sheetAlloy },
   };
 
-  const bom: ToolBillItem[] = [
-    { itemNo: 1, partName: 'Cross-Slide / Compound Base Block', qty: 1, material: '1018 Mild Steel / Cast Iron', rawStockSize: `115 × 95 × ${fmtL(basePlateH + 4, 0)}`, finishedSize: `Bore Ø${fmtL(pivotDia + 6, 1)} H7 for bronze sleeve`, toleranceSpec: 'Top/bottom parallel ±0.02 mm', notes: 'Machine bottom spigot or T-nut slots to match your exact lathe' },
-    { itemNo: 2, partName: 'Rotary Pivot Turret & SAE 660 Bronze Bushing', qty: 2, material: '4140 Shaft + SAE 660 Bronze', rawStockSize: `Shaft Ø${fmtL(pivotDia + 16, 0)} × 65 mm`, finishedSize: `Journal Ø${fmtL(pivotDia, 1)} g6 + Belleville preload`, toleranceSpec: 'Zero radial play · Smooth hand sweep', notes: 'Bottom M12 locknut + thrust washer eliminates vertical chatter' },
-    { itemNo: 3, partName: 'Slotted Toolholder Swing Arm & Gib Lock', qty: 1, material: '4140 Pre-Hard Bar', rawStockSize: `${fmtL(armSwingClearance + 45, 0)} × 38 × ${fmtL(armT, 0)}`, finishedSize: 'Dovetail or precision slot for radius slide', toleranceSpec: 'Tool tip height = exact lathe centerline ±0.05 mm', notes: 'Add M8 fine-pitch micrometer feed screw to dial diameter in 0.05 mm steps' },
-    { itemNo: 4, partName: toolbitType === 'ccmt-carbide-insert' ? '10 mm CCMT Insert Boring Post' : '10 mm (3/8") HSS Toolbit Clamp Post', qty: 1, material: '4140 Steel + Carbide/HSS', rawStockSize: '24 × 24 × 55 mm', finishedSize: `Places tip at ${fmtL(centerH, 1)} above cross-slide`, toleranceSpec: 'Positive 7° rake for low cutting force', notes: 'Use sharp positive-rake inserts so manual sweep feels effortless' },
-    { itemNo: 5, partName: `${fmtL(handleL, 0)} Knurled Sweep Handle & Depth Collar`, qty: 1, material: '1018 Steel Bar', rawStockSize: `Ø14 × ${fmtL(handleL, 0)}`, finishedSize: 'M10 threaded into turret body', toleranceSpec: 'Clears tailstock & chuck jaws', notes: 'Angle handle 15° upward for comfortable knuckle clearance' },
+  const lBom: ToolBillItem[] = [
+    { itemNo: 1, partName: 'Twin Deep-Throat C-Frame Side Plates', qty: 2, material: 'S275 / A36 Mild Steel Plate', rawStockSize: `${fmtL(throat + spineD + 90, 0)} × ${fmtL(spineD * 2 + 260, 0)} × ${fmtL(plateT, 0)}`, finishedSize: `Internal R65 knee fillets · ${fmtL(throat, 0)} throat`, toleranceSpec: 'Laser-cut matched pair ±0.2 mm', notes: 'Large R65 inner throat radii eliminate weld/fatigue stress risers' },
+    { itemNo: 2, partName: 'Top, Bottom & Spine Perimeter Flange Wraps', qty: 4, material: 'Mild Steel Flat Bar', rawStockSize: `${fmtL(flangeW, 0)} × ${fmtL(flangeT, 0)} × ${fmtL(throat + spineD, 0)}`, finishedSize: 'Box-welded continuous perimeter around twin plates', toleranceSpec: 'Full-penetration V-groove welds at throat knees', notes: 'Triples bending stiffness compared to open flat plate' },
+    { itemNo: 3, partName: 'Upper & Lower Die Bolster Plates + Twin Ø25 Guide Posts', qty: 1, material: '4140 Pre-Hard + Ground Thomson Shafts', rawStockSize: '200 × 150 × 25 mm Plates + 2× Ø25 Posts', finishedSize: 'Bronze-bushed anti-rotation die shoe', toleranceSpec: 'Parallel within 0.05 mm across die face', notes: 'Prevents male louvre punch from twisting into female shear blade' },
+    { itemNo: 4, partName: `Matched ${fmtL(louvreW, 1)} Male/Female Louvre Punch & Die Set`, qty: 1, material: 'D2 / O1 Tool Steel (58–60 HRC)', rawStockSize: `${fmtL(louvreW + 40, 0)} × 65 × 45 mm Blocks`, finishedSize: `Shear blade + crowned forming dome (${fmtL(louvreW, 1)})`, toleranceSpec: `Blade clearance ${(maxT * 0.09).toFixed(2)} mm`, notes: 'Polish forming dome to 600 grit mirror to eliminate aluminum galling' },
+    { itemNo: 5, partName: `${ramRatingTons}-Ton Ram Assembly, Return Springs & Adjustable Fence`, qty: 1, material: 'Hydraulic Cylinder + 50×50 RHS Stand', rawStockSize: '150 mm Stroke Ram + Foot Air Valve', finishedSize: 'Hands-free foot operation so both hands steer bonnet', toleranceSpec: 'Positive depth stop collar for identical dome height', notes: 'Add inexpensive red line-laser module above die to hit scribe marks fast' },
   ];
 
-  const machiningOps: MachiningStepSpec[] = [
-    { opNumber: 'OP 10', operation: 'Square Base Block & Bore Bronze Pivot Housing', machine: 'Vertical Mill + Boring Head', workholding: 'Precision mill vise', datumAndTolerance: 'Bore perpendicular ±0.02 mm', instruction: `Mill base plate to ${fmtL(basePlateH, 1)} thick, cut cross-slide mounting features, and bore the bronze bushing pocket dead vertical.` },
-    { opNumber: 'OP 20', operation: 'Turn 4140 Pivot Turret & Lap Fit into Bronze Sleeve', machine: 'Engine Lathe', workholding: '3-jaw chuck', datumAndTolerance: 'Running clearance 0.015–0.025 mm', instruction: `Turn pivot shaft to Ø${fmtL(pivotDia, 1)} for a silky zero-play hand-turning fit inside the pressed SAE 660 bronze bushing.` },
-    { opNumber: 'OP 30', operation: 'Mill Toolholder Arm, Radius Slot & Toolbit Height', machine: 'Vertical Mill', workholding: 'Machinist parallels', datumAndTolerance: `Tip exactly at ${fmtL(centerH, 1)} centerline`, instruction: 'Mount base on your lathe, scribe exact spindle center height with a headstock dead center, and mill tool seat to that exact elevation.' },
-    { opNumber: 'OP 40', operation: 'Zero Pivot Axis to Spindle & Turn Calibration Sphere', machine: 'Engine Lathe', workholding: '3-jaw chuck + 25 mm aluminum bar', datumAndTolerance: 'Sphericity < 0.04 mm', instruction: 'Zero cross-slide so pivot centerline sits dead beneath the spindle axis, take light 0.25 mm passes, and check diameter with a micrometer in 3 axes.' },
+  const lOps: MachiningStepSpec[] = [
+    { opNumber: 'OP 10', operation: 'Laser-Cut Twin C-Frame Side Plates & Internal Baffle Ribs', machine: 'CNC Fiber Laser / Plasma', workholding: 'Flat prime plate', datumAndTolerance: 'Matched pair ±0.2 mm', instruction: 'Cut both C-plates with generous R65 inside throat radii and tab-and-slot internal bulkhead spacers.' },
+    { opNumber: 'OP 20', operation: 'Box-Weld C-Frame Spine & Stress-Check Throat Squareness', machine: 'MIG Welder + Welding Table', workholding: 'Clamped flat on fixture table', datumAndTolerance: 'Upper/lower jaw faces parallel within 0.5 mm', instruction: 'Stitch-weld outer perimeter flange wraps alternating left/right sides so the deep throat stays dead straight.' },
+    { opNumber: 'OP 30', operation: 'Machine Die Bolsters & Line-Bore Twin Ø25 Guide Post Shoe', machine: 'Vertical Mill', workholding: 'Bolted pair in mill vise', datumAndTolerance: 'Post centers ±0.03 mm', instruction: 'Stack upper and lower die shoes together, drill and ream twin guide post bores in one setup for effortless binding-free stroke.' },
+    { opNumber: 'OP 40', operation: 'Heat-Treat Louvre Dies, Shim Shear Gap & Test-Punch Scrap', machine: 'Heat Treat + Surface Grinder', workholding: 'Magnetic chuck', datumAndTolerance: `Uniform ${(maxT * 0.09).toFixed(2)} mm shear gap`, instruction: 'Harden D2 dies to 59 HRC, set mechanical stroke stop collar, and test-punch 5 consecutive louvres on 1.2 mm scrap checking burr-free shear.' },
   ];
 
   return makeBaseResult(
-    'lathe-ball-turner',
-    summary,
-    bom,
-    machiningOps,
+    'louvre-press-frame',
+    lSummary,
+    lBom,
+    lOps,
     warnings,
-    massKg,
+    frameMassKg,
     STANDARD_STRUCTURAL_HT,
-    '0.02 mm Lapped Bronze Pivot',
-    `Ø${fmtL(pivotDia, 1)} 4140 Turret`,
-    cuttingForceN / 1000
+    `${(maxT * 0.09).toFixed(2)} mm Shear Gap`,
+    `Throat Flex ${jawOpenFlexMm} mm`,
+    reqForceKn
   );
 }

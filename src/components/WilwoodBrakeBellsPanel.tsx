@@ -8,6 +8,7 @@ import {
   Info,
   Maximize2,
   MoveHorizontal,
+  Printer,
   Ruler,
   Sliders,
   Wrench,
@@ -22,15 +23,26 @@ import {
   calculateBrakeBellsAndBrackets,
   MOTORSPORT_CALIPER_CATALOG,
   MOTORSPORT_ROTOR_CATALOG,
-  WILWOOD_CALIPER_CATALOG,
-  WILWOOD_ROTOR_CATALOG,
 } from '../utils/raceRallyExtendedMath2';
 import { exportBrakeBellAndBracketDXF } from '../utils/engineeringRefExporters2';
+import {
+  exportBrakeBellAndBracketPDF,
+  exportBrakeWheelFitmentGaugePDF,
+} from '../utils/refPdfExporters';
 import { BrakeCombinationAdvisor } from './BrakeCombinationAdvisor';
 import {
   SuggestedBrakeCombination,
   VehiclePlatformPreset,
 } from '../utils/brakeCombinationsAdvisor';
+
+export interface BrakeBiasTransferPayload {
+  axle: 'front' | 'rear';
+  pistonsPerSide: number;
+  pistonDiaMm: number;
+  discDiaMm: number;
+  caliperName: string;
+  rotorName: string;
+}
 
 export const WilwoodBrakeBellsPanel: React.FC<{
   unit: UnitSystem;
@@ -39,7 +51,52 @@ export const WilwoodBrakeBellsPanel: React.FC<{
   onNavigateToBobbins?: () => void;
   onNavigateToAdapters?: () => void;
   onApplyFullPackage?: (pkg: SuggestedBrakeCombination, platform: VehiclePlatformPreset) => void;
-}> = ({ unit, input, onChange, onNavigateToBobbins, onNavigateToAdapters, onApplyFullPackage }) => {
+  onSendToBrakeBias?: (payload: BrakeBiasTransferPayload) => void;
+}> = ({
+  unit,
+  input,
+  onChange,
+  onNavigateToBobbins,
+  onNavigateToAdapters,
+  onApplyFullPackage,
+  onSendToBrakeBias,
+}) => {
+  const [selectedBrand, setSelectedBrand] = useState<BrakeBrand>('all');
+
+  const filteredRotors = useMemo(() => {
+    if (selectedBrand === 'all') return MOTORSPORT_ROTOR_CATALOG;
+    return MOTORSPORT_ROTOR_CATALOG.filter((r) => r.brand === selectedBrand);
+  }, [selectedBrand]);
+
+  const filteredCalipers = useMemo(() => {
+    if (selectedBrand === 'all') return MOTORSPORT_CALIPER_CATALOG;
+    return MOTORSPORT_CALIPER_CATALOG.filter((c) => c.brand === selectedBrand);
+  }, [selectedBrand]);
+
+  const handleSelectBrandFilter = (brand: BrakeBrand) => {
+    setSelectedBrand(brand);
+    if (brand === 'all') return;
+    const brandRotors = MOTORSPORT_ROTOR_CATALOG.filter((r) => r.brand === brand);
+    const brandCalipers = MOTORSPORT_CALIPER_CATALOG.filter((c) => c.brand === brand);
+    const currentRotorMatches = brandRotors.some((r) => r.id === input.rotorPresetId);
+    const currentCaliperMatches = brandCalipers.some((c) => c.id === input.caliperPresetId);
+    if (!currentRotorMatches || !currentCaliperMatches) {
+      const nextRotor = currentRotorMatches
+        ? brandRotors.find((r) => r.id === input.rotorPresetId)!
+        : brandRotors.find((r) => r.diaMm >= 290 && r.diaMm <= 335) || brandRotors[0];
+      const nextCaliper = currentCaliperMatches
+        ? brandCalipers.find((c) => c.id === input.caliperPresetId)!
+        : brandCalipers.find((c) => c.maxRotorWidthMm >= (nextRotor?.thicknessMm ?? 28)) || brandCalipers[0];
+      if (nextRotor && nextCaliper) {
+        onChange({
+          ...input,
+          rotorPresetId: nextRotor.id,
+          caliperPresetId: nextCaliper.id,
+        });
+      }
+    }
+  };
+
   const effectiveInput = useMemo<BrakeBellInput>(() => {
     const rimDia = input.wheelRimDiaIn || 15;
     const motorsportDefaultBarrel = Math.round(rimDia * 25.4 - 28);
@@ -118,14 +175,43 @@ export const WilwoodBrakeBellsPanel: React.FC<{
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportDXF}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Export Bell DXF</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => exportBrakeWheelFitmentGaugePDF(effectiveInput, result, unit, '1to1')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors cursor-pointer"
+            title="Print true 1:1 Wheel-Clearance Fitment Gauge PDF — glue to card, cut out & test inside your actual wheel"
+          >
+            <Ruler className="w-3.5 h-3.5 text-red-600" />
+            <span>1:1 Wheel Fitment Gauge</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => exportBrakeBellAndBracketPDF(effectiveInput, result, unit, '1to1')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export exact 1:1 actual-size printable PDF brake bell & bracket template"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-700" />
+            <span>1:1 Bell PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => exportBrakeBellAndBracketPDF(effectiveInput, result, unit, 'fit-page')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export scaled Fit-to-Page single-sheet PDF brake bell & bracket drawing"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+            <span>Fit PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportDXF}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export Bell DXF</span>
+          </button>
+        </div>
       </div>
 
       {/* Suggested Brake Combinations Advisor Component */}
@@ -147,7 +233,7 @@ export const WilwoodBrakeBellsPanel: React.FC<{
               Vehicle Hub &amp; Knuckle Presets
             </h2>
             <span className="text-[10px] font-mono text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-              Ref 22 · Wilwood
+              Ref 22 · AP · Brembo · Alcon · Wilwood
             </span>
           </div>
 
@@ -311,22 +397,59 @@ export const WilwoodBrakeBellsPanel: React.FC<{
           </div>
         </div>
 
-        {/* 3. Wilwood Component Selections */}
+        {/* 3. Motorsport Rotor & Caliper Selection */}
         <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            3. Wilwood Rotor &amp; Caliper Selection
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              3. Rotor &amp; Caliper Selection
+            </h3>
+            <span className="text-[10px] font-mono text-slate-500">
+              {filteredRotors.length} discs · {filteredCalipers.length} calipers
+            </span>
+          </div>
+
+          {/* Manufacturer Filter Bar */}
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'ap-racing', label: 'AP Racing' },
+                { id: 'brembo', label: 'Brembo' },
+                { id: 'alcon', label: 'Alcon' },
+                { id: 'wilwood', label: 'Wilwood' },
+              ] as Array<{ id: BrakeBrand; label: string }>
+            ).map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => handleSelectBrandFilter(b.id)}
+                className={`px-2 py-0.5 text-[10.5px] font-semibold rounded border cursor-pointer transition-colors ${
+                  selectedBrand === b.id
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
 
           <div>
             <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
-              Wilwood Rotor Ring
+              Motorsport Rotor Ring
             </label>
             <select
               value={input.rotorPresetId}
               onChange={(e) => onChange({ ...input, rotorPresetId: e.target.value })}
               className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white"
             >
-              {WILWOOD_ROTOR_CATALOG.map((r) => (
+              {!filteredRotors.some((r) => r.id === input.rotorPresetId) &&
+                MOTORSPORT_ROTOR_CATALOG.filter((r) => r.id === input.rotorPresetId).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              {filteredRotors.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>
@@ -336,14 +459,20 @@ export const WilwoodBrakeBellsPanel: React.FC<{
 
           <div>
             <label className="block text-[10px] font-medium text-slate-500 mb-0.5">
-              Wilwood Caliper
+              Motorsport Caliper
             </label>
             <select
               value={input.caliperPresetId}
               onChange={(e) => onChange({ ...input, caliperPresetId: e.target.value })}
               className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white"
             >
-              {WILWOOD_CALIPER_CATALOG.map((c) => (
+              {!filteredCalipers.some((c) => c.id === input.caliperPresetId) &&
+                MOTORSPORT_CALIPER_CATALOG.filter((c) => c.id === input.caliperPresetId).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              {filteredCalipers.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
@@ -382,12 +511,90 @@ export const WilwoodBrakeBellsPanel: React.FC<{
 
         <button
           type="button"
+          onClick={() => exportBrakeWheelFitmentGaugePDF(effectiveInput, result, unit, '1to1')}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors cursor-pointer"
+          title="Print true 1:1 Wheel-Clearance Fitment Gauge PDF — glue to cardboard, cut along dashed red line & verify wheel barrel/spoke fit"
+        >
+          <Ruler className="w-3.5 h-3.5 text-red-600" />
+          Print 1:1 Wheel Fitment Gauge PDF
+        </button>
+        <button
+          type="button"
           onClick={handleExportDXF}
           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer mt-1"
         >
           <Download className="w-3.5 h-3.5" />
           Download Bell &amp; Bracket CNC DXF
         </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => exportBrakeBellAndBracketPDF(effectiveInput, result, unit, '1to1')}
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+            title="Export exact 1:1 actual-size printable PDF brake bell & bracket template"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-700" />
+            1:1 Bell PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => exportBrakeBellAndBracketPDF(effectiveInput, result, unit, 'fit-page')}
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+            title="Export scaled Fit-to-Page single-sheet PDF brake bell & bracket drawing"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+            Fit PDF
+          </button>
+        </div>
+
+        {onSendToBrakeBias && (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+            <div className="text-[11px] font-semibold text-slate-800 flex items-center justify-between">
+              <span>Hydraulic Bias Check (Ref 06)</span>
+              <span className="font-mono text-[10px] text-slate-500">
+                {result.caliper.pistonCount ?? 4}-pot · Ø{result.caliper.pistonDiaMm ?? 38.1}mm
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToBrakeBias({
+                    axle: 'front',
+                    pistonsPerSide: Math.max(1, Math.round((result.caliper.pistonCount ?? 4) / 2)),
+                    pistonDiaMm: result.caliper.pistonDiaMm ?? 38.1,
+                    discDiaMm: result.rotor.diaMm,
+                    caliperName: result.caliper.name,
+                    rotorName: result.rotor.name,
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
+                title="Load this caliper & rotor into the Front axle of Brake Bias & Dual Master Cylinders (Ref 06)"
+              >
+                <span>Send to Front</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToBrakeBias({
+                    axle: 'rear',
+                    pistonsPerSide: Math.max(1, Math.round((result.caliper.pistonCount ?? 4) / 2)),
+                    pistonDiaMm: result.caliper.pistonDiaMm ?? 38.1,
+                    discDiaMm: result.rotor.diaMm,
+                    caliperName: result.caliper.name,
+                    rotorName: result.rotor.name,
+                  })
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                title="Load this caliper & rotor into the Rear axle of Brake Bias & Dual Master Cylinders (Ref 06)"
+              >
+                <span>Send to Rear</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        )}
       </aside>
 
       {/* Right Column: KPIs, Cross-Section Assembly & Machining Schedule */}
@@ -647,7 +854,9 @@ export const WilwoodBrakeBellsPanel: React.FC<{
                             strokeWidth="2"
                           />
                           <text x={(calpOuterX + calpInnerX) / 2} y={calpTopY + 18} textAnchor="middle" className="text-[9px] fill-red-300 font-mono font-bold">
-                            {result.caliper.name.split(' ')[1] || 'WILWOOD'}
+                            {result.caliper.brand === 'ap-racing'
+                              ? 'AP RACING'
+                              : result.caliper.brand.toUpperCase()}
                           </text>
 
                           {/* Spoke Gap Arrow */}

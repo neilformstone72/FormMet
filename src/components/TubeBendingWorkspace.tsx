@@ -4,9 +4,12 @@ import {
   BookmarkPlus,
   Camera,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
   Plus,
+  Printer,
   RotateCcw,
+  Scissors,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
@@ -36,12 +39,20 @@ import {
   TubeVec3,
   UnitSystem,
 } from '../types/engineering';
-import { exportTubeCAD, exportTubeCSV } from '../utils/exporters';
+import {
+  exportTubeCAD,
+  exportTubeCSV,
+  exportTubeRoutingPDF,
+} from '../utils/exporters';
 import {
   calibrateSpringbackCurve,
   createDefaultPieCutConfig,
   createDefaultPreformedConfig,
 } from '../utils/tubeBendMath';
+import {
+  pushQuoteItemsToEstimator,
+  pushTubeCutsToStockOptimizer,
+} from '../utils/workshopBridge';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 
@@ -174,6 +185,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const [calPulled2Deg, setCalPulled2Deg] = useState(48.5);
   const [calMeasured2Deg, setCalMeasured2Deg] = useState(45);
   const [selectedSampleId, setSelectedSampleId] = useState('');
+  const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'stock' | 'quote'>('idle');
 
   useEffect(() => {
     try {
@@ -181,6 +193,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
         TOOLING_STORAGE_KEY,
         JSON.stringify(toolingProfiles)
       );
+      window.dispatchEvent(new Event('formmet-tube-tooling-updated'));
     } catch {
       // Ignore storage restrictions
     }
@@ -2729,6 +2742,66 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     <Camera className="w-3.5 h-3.5" />
                     <span>Export JPEG</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mmScale = unit === 'in' ? 25.4 : 1;
+                      const cutMm = result.totalCutLength * mmScale;
+                      const mat = MATERIAL_DATABASE.find((m) => m.id === input.materialId);
+                      pushTubeCutsToStockOptimizer(
+                        [
+                          {
+                            label: `Bent Tube (${input.bends.length} bends, ${mat?.grade || input.materialId})`,
+                            lengthMm: cutMm,
+                            qty: 1,
+                          },
+                        ],
+                        {
+                          tubeOdMm: Number((input.outerDiameter * mmScale).toFixed(2)),
+                          tubeWallMm: Number((input.wallThickness * mmScale).toFixed(2)),
+                          materialName: mat ? `${mat.name} (${mat.grade})` : input.materialId,
+                          clrMm: Number((input.centerlineRadius * mmScale).toFixed(1)),
+                        }
+                      );
+                      setBridgeFlash('stock');
+                      setTimeout(() => setBridgeFlash('idle'), 2200);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer whitespace-nowrap"
+                    title="Push total cut length into Ref 26 1D Stock Cut-List Optimizer"
+                  >
+                    <Scissors className="w-3.5 h-3.5 text-blue-600" />
+                    <span>{bridgeFlash === 'stock' ? 'Pushed to Stock!' : 'Push to Stock'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mmScale = unit === 'in' ? 25.4 : 1;
+                      const cutM = (result.totalCutLength * mmScale) / 1000;
+                      const odMm = input.outerDiameter * mmScale;
+                      const wallMm = input.wallThickness * mmScale;
+                      const idMm = Math.max(0, odMm - 2 * wallMm);
+                      const mat = MATERIAL_DATABASE.find((m) => m.id === input.materialId);
+                      const density = mat?.densityKgM3 ?? 7850;
+                      const massKg = (((Math.PI / 4) * (odMm * odMm - idMm * idMm)) / 1_000_000) * density * cutM;
+                      pushQuoteItemsToEstimator([
+                        {
+                          category: 'tube-stock',
+                          description: `${odMm.toFixed(1)}×${wallMm.toFixed(2)}mm ${mat?.grade || input.materialId} Bent Tube (${cutM.toFixed(2)}m, ${input.bends.length} bends)`,
+                          qty: 1,
+                          unitLabel: 'pc',
+                          unitCost: Math.max(25, Math.round(massKg * 14 + input.bends.length * 8)),
+                          unitWeightKg: Number(massKg.toFixed(2)),
+                        },
+                      ]);
+                      setBridgeFlash('quote');
+                      setTimeout(() => setBridgeFlash('idle'), 2200);
+                    }}
+                    className="flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+                    title="Add bent tube piece to Ref 30 Job Quote BOM"
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -3265,6 +3338,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => exportTubeRoutingPDF(input, result, unit)}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export scaled Fit-to-Page 2D orthographic routing drawing & schedule PDF"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-amber-600" />
+                      Fit PDF
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}
                       className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
                     >
@@ -3428,6 +3510,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportTubeRoutingPDF(input, result, unit)}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export scaled Fit-to-Page 2D orthographic routing drawing & schedule PDF"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-amber-600" />
+                      Fit PDF
+                    </button>
                     <button
                       type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}
@@ -3771,6 +3862,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     Shop Tube Marking Schedule (SOB / EOB from Zero End)
                   </h3>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportTubeRoutingPDF(input, result, unit)}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export scaled Fit-to-Page 2D orthographic routing drawing & bend schedule PDF"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-amber-600" />
+                      Fit PDF
+                    </button>
                     <button
                       type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '2d', 'dxf')}

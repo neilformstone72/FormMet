@@ -54,10 +54,34 @@ export {
   exportTubeCAD,
 };
 export type { CadDimension, CadFormat } from './cadExporter';
+import {
+  exportBracketTemplatePDF,
+  exportCageAssemblyPDF,
+  exportCageWorkbookPDF,
+  exportJointTemplatePDF,
+  exportPanelFormingTemplatePDF,
+  exportRollingTemplatePDF,
+  exportSheetFlatTemplatePDF,
+  exportShrinkStretchTemplatePDF,
+  exportToolMakingPDF,
+  exportTubeRoutingPDF,
+} from './templatePdfExporters';
 export {
   buildSuspensionPartsList,
   exportSuspensionPartsPDF,
 } from './suspensionPartsList';
+export {
+  exportBracketTemplatePDF,
+  exportCageAssemblyPDF,
+  exportCageWorkbookPDF,
+  exportJointTemplatePDF,
+  exportPanelFormingTemplatePDF,
+  exportRollingTemplatePDF,
+  exportSheetFlatTemplatePDF,
+  exportShrinkStretchTemplatePDF,
+  exportToolMakingPDF,
+  exportTubeRoutingPDF,
+};
 export type {
   SuspensionHardwareItem,
   SuspensionPartCategory,
@@ -916,83 +940,14 @@ export function exportRollingFlatSVG(
 }
 
 /**
- * Export a printable 1:1 HTML/PDF Flat Material Template & Rolling Setup Sheet.
+ * Export a 1:1 Actual-Size Vector PDF Flat Material Template & Rolling Setup Sheet.
  */
 export function exportRollingTemplateHTML(
   input: PlateRollInput,
   result: PlateRollResult,
   unit: UnitSystem
 ) {
-  const { svg, blankW, blankH } = buildRollingFlatTemplateSvgMarkup(input, result, unit);
-  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
-  const titleLabel =
-    input.profileType === 'cone'
-      ? `Conical Reducer (${result.majorOD.toFixed(1)} → ${result.minorOD.toFixed(1)} ${unit})`
-      : input.profileType === 'cylinder'
-        ? `Rolled Tube (${result.majorOD.toFixed(1)} ${unit} OD × ${input.length.toFixed(1)} ${unit})`
-        : `Rolled ${input.sweepAngleDeg}° Arc Shell (${result.majorOD.toFixed(1)} ${unit} OD)`;
-
-  const coneBlock =
-    input.profileType === 'cone' && result.coneLayout
-      ? `<div style="margin-top:10px;padding:10px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:6px;font-family:monospace;font-size:12px;">
-          <strong>CONICAL TRAMMEL LAYOUT:</strong>
-          Inner Arc R1 = ${result.coneLayout.neutralR1.toFixed(2)} ${unit} ·
-          Outer Arc R2 = ${result.coneLayout.neutralR2.toFixed(2)} ${unit} ·
-          Slant S = ${result.coneLayout.slantHeight.toFixed(2)} ${unit} ·
-          Included Angle θ = ${result.coneLayout.sectorAngleDeg.toFixed(2)}° ·
-          Chord = ${result.coneLayout.chordWidth.toFixed(2)} ${unit}
-        </div>`
-      : '';
-
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>FormMet 1:1 Flat Template — ${titleLabel}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
-    .sheet { max-width: 1100px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
-    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
-    .template-wrap svg { display:block; max-width:100%; height:auto; }
-    @media print {
-      body { background:#fff; padding:0; }
-      .sheet { border:none; padding:0; max-width:none; }
-      .no-print { display:none; }
-      .template-wrap { border:none; padding:0; overflow:visible; }
-      .template-wrap svg { max-width:none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
-      <div style="font-size:13px;color:#334155;">
-        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
-      </div>
-      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
-    </div>
-    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Flat Material Template — ${titleLabel}</h1>
-    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
-      Shear Blank: ${blankW.toFixed(2)} × ${blankH.toFixed(2)} ${unit} ·
-      Plate T: ${input.thickness.toFixed(2)} ${unit} ·
-      Net Arc: ${result.targetNeutralArcLength.toFixed(2)} ${unit} ·
-      K-Factor: ${result.effectiveKFactor.toFixed(3)} ·
-      Over-Roll Target ID: ${result.overRollTargetID.toFixed(2)} ${unit} ·
-      Roll Force: ${result.requiredBendingForceKN.toFixed(1)} kN
-    </div>
-    ${coneBlock}
-    <div class="template-wrap">
-      ${inlineSvg}
-    </div>
-  </div>
-</body>
-</html>`;
-
-  triggerDownload(
-    `rolled-${input.profileType}-1to1-template.html`,
-    html,
-    'text/html;charset=utf-8'
-  );
+  exportRollingTemplatePDF(input, result, unit);
 }
 
 /**
@@ -1157,60 +1112,7 @@ export function exportShrinkStretchTemplateHTML(
   result: ShrinkStretchResult,
   unit: UnitSystem
 ) {
-  const { svg } = buildShrinkStretchSvgMarkup(input, result, unit);
-  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
-  const modeTitle =
-    input.mode === 's-curve'
-      ? `S-Curve Reverse (${result.primaryZone.heelRadius.toFixed(0)}/${result.secondaryZone?.heelRadius.toFixed(0) ?? ''} ${unit})`
-      : `${input.mode === 'shrink' ? 'Shrink' : 'Stretch'} Flange (R${result.primaryZone.heelRadius.toFixed(0)} ${unit} × ${input.sweepAngleDeg}°)`;
-
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>FormMet 1:1 Shrinker/Stretcher Template — ${modeTitle}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
-    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
-    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
-    .template-wrap svg { display:block; max-width:100%; height:auto; }
-    @media print {
-      body { background:#fff; padding:0; }
-      .sheet { border:none; padding:0; max-width:none; }
-      .no-print { display:none; }
-      .template-wrap { border:none; padding:0; overflow:visible; }
-      .template-wrap svg { max-width:none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
-      <div style="font-size:13px;color:#334155;">
-        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
-      </div>
-      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
-    </div>
-    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Shrinker / Stretcher Template — ${modeTitle}</h1>
-    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
-      Pre-Bend Flat Strip: ${result.flatStripCutLength.toFixed(2)} × ${result.flatStripWidth.toFixed(2)} ${unit} ·
-      T: ${input.thickness.toFixed(2)} ${unit} ·
-      Edge ΔL: ${result.totalEdgeDeltaLength.toFixed(2)} ${unit} (${result.maxAbsEdgeStrainPct.toFixed(1)}%) ·
-      Over-Curve Target R: ${result.primaryZone.overCurveHeelRadius.toFixed(1)} ${unit} ·
-      Passes: ${result.recommendedPasses} (~${result.totalEstimatedHits} jaw bites @ ${result.hitPitch.toFixed(1)} ${unit})
-    </div>
-    <div class="template-wrap">
-      ${inlineSvg}
-    </div>
-  </div>
-</body>
-</html>`;
-
-  triggerDownload(
-    `shrink-stretch-${input.mode}-1to1-template.html`,
-    html,
-    'text/html;charset=utf-8'
-  );
+  exportShrinkStretchTemplatePDF(input, result, unit);
 }
 
 export function exportShrinkStretchCSV(
@@ -1359,51 +1261,7 @@ export function exportPanelFormingTemplateHTML(
   result: PanelFormingResult,
   unit: UnitSystem
 ) {
-  const { svg } = buildPanelFormingSvgMarkup(input, result, unit);
-  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>FormMet 1:1 Panel Forming Template — ${input.mode}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
-    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
-    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
-    .template-wrap svg { display:block; max-width:100%; height:auto; }
-    @media print {
-      body { background:#fff; padding:0; }
-      .sheet { border:none; padding:0; max-width:none; }
-      .no-print { display:none; }
-      .template-wrap { border:none; padding:0; overflow:visible; }
-      .template-wrap svg { max-width:none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
-      <div style="font-size:13px;color:#334155;">
-        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
-      </div>
-      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
-    </div>
-    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Panel Forming Template (${input.mode.toUpperCase()})</h1>
-    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
-      Pre-Form Shear Blank: ${result.cutWidth.toFixed(2)} × ${result.cutLength.toFixed(2)} ${unit} ·
-      Finished Target: ${result.finishedWidth.toFixed(2)} × ${result.finishedLength.toFixed(2)} ${unit} ·
-      Thickness: ${input.thickness.toFixed(2)} ${unit} ·
-      Mass: ${formatMass(result.partMassKg, unit, 2)}
-    </div>
-    <div class="template-wrap">${inlineSvg}</div>
-  </div>
-</body>
-</html>`;
-  triggerDownload(
-    `panel-${input.mode}-1to1-template.html`,
-    html,
-    'text/html;charset=utf-8'
-  );
+  exportPanelFormingTemplatePDF(input, result, unit);
 }
 
 export function exportPanelFormingCSV(
@@ -1519,52 +1377,7 @@ export function exportBracketTemplateHTML(
   result: BracketDesignResult,
   unit: UnitSystem
 ) {
-  const { svg } = buildBracketSvgMarkup(input, result, unit);
-  const inlineSvg = svg.replace(/^<\?xml[^>]*>\s*/i, '');
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>FormMet 1:1 Bracket Template — ${input.bracketType}</title>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:#0f172a; margin:0; padding:20px; background:#f8fafc; }
-    .sheet { max-width: 1120px; margin: 0 auto; background:#fff; padding:20px; border:1px solid #cbd5e1; border-radius:8px; }
-    .template-wrap { margin-top:14px; overflow:auto; border:1px solid #e2e8f0; padding:8px; background:#fff; }
-    .template-wrap svg { display:block; max-width:100%; height:auto; }
-    @media print {
-      body { background:#fff; padding:0; }
-      .sheet { border:none; padding:0; max-width:none; }
-      .no-print { display:none; }
-      .template-wrap { border:none; padding:0; overflow:visible; }
-      .template-wrap svg { max-width:none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
-      <div style="font-size:13px;color:#334155;">
-        <strong>Print Tip:</strong> Set printer scale to <strong>100% (Actual Size)</strong> and verify the blue calibration square measures ${unit === 'in' ? '1.000 in' : '25.0 mm'}.
-      </div>
-      <button onclick="window.print()" style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:600;cursor:pointer;">Print / Save 1:1 PDF</button>
-    </div>
-    <h1 style="margin:0;font-size:18px;">FormMet 1:1 Bracket &amp; Gusset Template (${input.bracketType.toUpperCase()})</h1>
-    <div style="margin-top:6px;font-family:monospace;font-size:12px;color:#334155;">
-      Flat Blank: ${result.flatBlankWidth.toFixed(2)} × ${result.flatBlankHeight.toFixed(2)} ${unit} ·
-      Plate T: ${input.thickness.toFixed(2)} ${unit} ·
-      Qty: ${input.quantity} ·
-      Single-Bolt Tear-Out: ${result.singleBoltTearoutKN.toFixed(1)} kN ·
-      Unit Mass: ${formatMass(result.partMassKg, unit, 3)}
-    </div>
-    <div class="template-wrap">${inlineSvg}</div>
-  </div>
-</body>
-</html>`;
-  triggerDownload(
-    `bracket-${input.bracketType}-1to1-template.html`,
-    html,
-    'text/html;charset=utf-8'
-  );
+  exportBracketTemplatePDF(input, result, unit);
 }
 
 export function exportBracketCSV(

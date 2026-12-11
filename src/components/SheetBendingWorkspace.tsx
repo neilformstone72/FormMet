@@ -6,7 +6,9 @@ import {
   BookmarkPlus,
   Download,
   FileCode2,
+  Maximize2,
   Plus,
+  Printer,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
@@ -26,7 +28,11 @@ import {
   SheetToolingProfile,
   UnitSystem,
 } from '../types/engineering';
-import { exportSheetCAD, exportSheetFlatSVG } from '../utils/exporters';
+import {
+  exportSheetCAD,
+  exportSheetFlatSVG,
+  exportSheetFlatTemplatePDF,
+} from '../utils/exporters';
 import {
   convertMassFromKg,
   convertModulusFromGPa,
@@ -1173,6 +1179,24 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   >
                     <Download className="w-3 h-3 text-blue-600" />
                     SVG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportSheetFlatTemplatePDF(input, result, unit, '1to1')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export exact 1:1 actual-size printable PDF flat blank template"
+                  >
+                    <Printer className="w-3 h-3 text-slate-700" />
+                    1:1 PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportSheetFlatTemplatePDF(input, result, unit, 'fit-page')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export scaled Fit-to-Page single-sheet PDF drawing"
+                  >
+                    <Maximize2 className="w-3 h-3 text-amber-600" />
+                    Fit PDF
                   </button>
                   <button
                     type="button"

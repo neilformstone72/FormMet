@@ -10,11 +10,19 @@ export type Extended2ToolId =
   | 'surge-tanks'
   | 'brake-bells-brackets'
   | 'floating-bobbins'
-  | 'radial-caliper-adapters';
+  | 'radial-caliper-adapters'
+  | 'dry-sump-oil-tank';
 
 // ============================================================================
 // 17. EXHAUST PIE-CUTS & MERGE COLLECTOR GENERATOR
 // ============================================================================
+
+export type HeaderLayoutType = '4-into-1' | '4-2-1' | '3-into-1' | '2-into-1';
+export type FiringOrderType =
+  | '1-3-4-2'
+  | '1-2-4-3'
+  | '1-5-3-6-2-4'
+  | '1-8-4-3-6-5-7-2';
 
 export interface PieCutInput {
   tubeOdMm: number; // e.g. 76.2mm (3.0")
@@ -24,10 +32,17 @@ export interface PieCutInput {
   numCuts: number; // e.g. 5 cuts (gives 6 segments: 2 half-ends + 4 full segments)
   useHalfCutEnds: boolean; // true = ends are perpendicular to straight tube run
   material: 'stainless-304' | 'titanium-gr2' | 'mild-steel' | 'aluminum-6061';
-  // Merge collector optional parameters
+  // Merge collector & header length tuner parameters
   collectorType: 'none' | '4-into-1' | '2-into-1' | '3-into-1' | '6-into-1';
   collectorIncludedAngleDeg: number; // e.g. 15° included (7.5° per side)
-  collectorExitDiaMm: number; // e.g. 76.2mm
+  collectorExitDiaMm: number; // e.g. 63.5mm or 76.2mm
+  headerLayout?: HeaderLayoutType;
+  firingOrder?: FiringOrderType;
+  targetPeakTorqueRpm?: number;
+  exhaustValveOpeningBbdcDeg?: number;
+  primaryOdMm?: number;
+  primaryWallMm?: number;
+  chokeVelocityRatio?: number; // 0.78–1.00 ratio of choke ID vs equivalent area
 }
 
 export interface PieCutSegmentMetric {
@@ -37,6 +52,37 @@ export interface PieCutSegmentMetric {
   centerLengthMm: number;
   insideLengthMm: number;
   outsideLengthMm: number;
+}
+
+export interface MergeCollectorMetrics {
+  layout: HeaderLayoutType;
+  firingOrder: FiringOrderType;
+  pipesPerMerge: number; // 4, 3, or 2
+  primaryOdMm: number;
+  primaryIdMm: number;
+  primaryCircumferenceMm: number;
+  mergeHalfAngleDeg: number;
+  includedConeAngleDeg: number;
+  sawMiterAngleDeg: number; // bandsaw blade tilt from vertical
+  pipeRotationStepDeg: number; // 90° for 4-1, 120° for 3-1, 0° for 2-1
+  // Acoustic pulse-tuned lengths (Blair / Vizard wave model)
+  tunedTotalLengthMm: number;
+  primaryLengthMm: number;
+  secondaryLengthMm: number;
+  recommendedSecondaryOdMm: number;
+  // Collector choke & diffuser megaphone geometry
+  chokeIdMm: number;
+  chokeOdMm: number;
+  diffuserExitOdMm: number;
+  diffuserLengthMm: number; // 7° included megaphone for optimal scavenging
+  mergeCutBackMaxMm: number;
+  collarHeightMm: number;
+  // Cylinder pairing & clock sequence around merge collector
+  pairingLabel: string;
+  rotaryClockOrder: string;
+  tuningNote: string;
+  // Unwrapped 1:1 merge miter wrap points [xCircumferenceMm, yCutHeightFromCollarMm]
+  mergeWrapPoints: Array<[number, number]>;
 }
 
 export interface PieCutResult {
@@ -50,11 +96,12 @@ export interface PieCutResult {
   // Flat wrapper 2D contour points for 1 full segment (unrolled circumference)
   circumferenceMm: number;
   wrapperPoints: Array<[number, number]>;
-  // Merge collector metrics (if active)
+  // Merge collector metrics
   mergeSliceAngleDeg: number;
   mergeSliceLengthMm: number;
   pyramidStarHeightMm: number;
   collectorLengthMm: number;
+  mergeCollector: MergeCollectorMetrics;
   totalWeightKg: number;
 }
 
@@ -148,13 +195,136 @@ export function calculatePieCutsAndMerges(input: PieCutInput): PieCutResult {
     wrapperPoints.push([x, dy]);
   }
 
-  // Merge collector metrics
-  const incAngle = Math.max(8, Math.min(30, input.collectorIncludedAngleDeg || 15));
-  const halfConeRad = ((incAngle / 2) * Math.PI) / 180;
-  const mergeSliceAngleDeg = 90 - incAngle / 2;
-  const mergeSliceLengthMm = od / Math.max(0.05, Math.sin(incAngle * (Math.PI / 180)));
-  const pyramidStarHeightMm = (od / 2) / Math.max(0.05, Math.tan(halfConeRad));
-  const collectorLengthMm = pyramidStarHeightMm * 1.6;
+  // Merge collector & header length tuner calculations
+  const layout: HeaderLayoutType = input.headerLayout ?? '4-into-1';
+  const firingOrder: FiringOrderType = input.firingOrder ?? '1-3-4-2';
+  const pipesPerMerge = layout === '4-into-1' ? 4 : layout === '3-into-1' ? 3 : 2;
+  const primaryOdMm = Math.max(25, input.primaryOdMm ?? 44.45);
+  const primaryWallMm = Math.max(0.8, Math.min(primaryOdMm * 0.15, input.primaryWallMm ?? 1.5));
+  const primaryIdMm = Math.max(18, primaryOdMm - 2 * primaryWallMm);
+  const primaryCircMm = Math.PI * primaryOdMm;
+
+  const incAngle = Math.max(10, Math.min(28, input.collectorIncludedAngleDeg || 15));
+  const mergeHalfAngleDeg = incAngle / 2;
+  const halfConeRad = (mergeHalfAngleDeg * Math.PI) / 180;
+  const mergeSliceAngleDeg = 90 - mergeHalfAngleDeg;
+  const mergeSliceLengthMm = primaryOdMm / Math.max(0.05, Math.sin(incAngle * (Math.PI / 180)));
+  const pyramidStarHeightMm = (primaryOdMm / 2) / Math.max(0.05, Math.tan(halfConeRad));
+  const collectorLengthMm = pyramidStarHeightMm * 1.55;
+
+  // Acoustic wave tuned exhaust length (Blair/Vizard hot gas formula)
+  // L_in = (850 * (180 + EVO_BBDC)) / RPM - 3 * ID_in
+  const targetRpm = Math.max(2500, Math.min(12500, input.targetPeakTorqueRpm ?? 5800));
+  const evoDeg = Math.max(35, Math.min(85, input.exhaustValveOpeningBbdcDeg ?? 55));
+  const idIn = primaryIdMm / 25.4;
+  const tunedTotalIn = Math.max(14, (850 * (180 + evoDeg)) / targetRpm - 3 * idIn);
+  const tunedTotalLengthMm = Math.round(tunedTotalIn * 25.4);
+
+  const primaryLengthMm =
+    layout === '4-2-1' ? Math.round(tunedTotalLengthMm * 0.56) : tunedTotalLengthMm;
+  const secondaryLengthMm =
+    layout === '4-2-1' ? Math.round(tunedTotalLengthMm * 0.44) : 0;
+  const recommendedSecondaryOdMm = Number((primaryIdMm * 1.18 + 2 * primaryWallMm).toFixed(1));
+
+  // Merge collector choke throat & diffuser megaphone
+  const chokeRatio = Math.max(0.75, Math.min(1.05, input.chokeVelocityRatio ?? 0.86));
+  const equivAreaDiaMm = primaryIdMm * Math.sqrt(pipesPerMerge === 4 ? 2.65 : pipesPerMerge === 3 ? 2.2 : 1.72);
+  const chokeIdMm = Number(Math.max(primaryIdMm * 1.15, equivAreaDiaMm * chokeRatio).toFixed(1));
+  const chokeOdMm = Number((chokeIdMm + 2 * primaryWallMm).toFixed(1));
+  const diffuserExitOdMm = Math.max(chokeOdMm + 4, input.collectorExitDiaMm || 63.5);
+  // Ideal 7° included (3.5° half-angle) scavenging megaphone cone
+  const diffuserLengthMm = Math.round(
+    Math.max(60, ((diffuserExitOdMm - chokeOdMm) / 2) / Math.tan((3.5 * Math.PI) / 180))
+  );
+
+  // Exact 3D merge miter wrap curve for 1 primary pipe (circumference 0 -> pi*OD)
+  // theta = 0 is inner star apex facing collector centerline; theta = pi is outer spine
+  const R = primaryOdMm / 2;
+  const sinA = Math.sin(halfConeRad);
+  const cosA = Math.cos(halfConeRad);
+  const tanGamma = pipesPerMerge >= 3 ? Math.tan(Math.PI / pipesPerMerge) : 1;
+
+  const evalPlaneS = (theta: number): number => {
+    if (pipesPerMerge === 2) {
+      return (R * Math.cos(theta) * cosA) / Math.max(0.05, sinA);
+    }
+    return (R * (Math.cos(theta) * cosA + Math.abs(Math.sin(theta)) / tanGamma)) / Math.max(0.05, sinA);
+  };
+
+  // Evaluate raw upstream intersection distance s(theta)
+  const wrapSteps = 72;
+  const rawS: number[] = [];
+  let sMax = -Infinity;
+  let sMin = Infinity;
+  for (let i = 0; i <= wrapSteps; i++) {
+    const theta = (i / wrapSteps) * 2 * Math.PI;
+    const sv = evalPlaneS(theta);
+    rawS.push(sv);
+    if (sv > sMax) sMax = sv;
+    if (sv < sMin) sMin = sv;
+  }
+
+  // Clamp choke trim plane so outer spine forms a clean merge throat diameter
+  const chokeTrimS = Math.max(sMin, ((chokeOdMm / 2) - R * cosA) / Math.max(0.05, sinA));
+  const mergeCutBackMaxMm = Math.max(15, sMax - chokeTrimS);
+  const collarHeightMm = 28; // clean square reference collar above deepest miter notch
+
+  const mergeWrapPoints: Array<[number, number]> = [];
+  for (let i = 0; i <= wrapSteps; i++) {
+    const frac = i / wrapSteps;
+    const x = frac * primaryCircMm;
+    const sClamped = Math.max(chokeTrimS, rawS[i]);
+    // y measured downward from square collar reference: deepest notch (sMax) = collarHeightMm; longest outer spine = collarHeightMm + mergeCutBackMaxMm
+    const yCut = collarHeightMm + (sMax - sClamped);
+    mergeWrapPoints.push([Number(x.toFixed(2)), Number(yCut.toFixed(2))]);
+  }
+
+  let pairingLabel = 'Cyl 1 & 4  +  Cyl 2 & 3 (360° spaced pairs)';
+  let rotaryClockOrder = '1 -> 3 -> 4 -> 2 (clockwise around collector)';
+  if (firingOrder === '1-2-4-3') {
+    pairingLabel = 'Cyl 1 & 4  +  Cyl 2 & 3 (360° spaced pairs)';
+    rotaryClockOrder = '1 -> 2 -> 4 -> 3 (clockwise around collector)';
+  } else if (firingOrder === '1-5-3-6-2-4') {
+    pairingLabel = 'Twin 3-1 Banks: (1-2-3) & (4-5-6) — 240° pulse spacing';
+    rotaryClockOrder = 'Bank A: 1 -> 2 -> 3  |  Bank B: 4 -> 5 -> 6';
+  } else if (firingOrder === '1-8-4-3-6-5-7-2') {
+    pairingLabel = 'Left Bank (1-3-5-7) & Right Bank (2-4-6-8) — Cross-plane V8';
+    rotaryClockOrder = 'Standard 4-1 per bank (or 180° cross-over 1-4-6-7 / 2-3-5-8)';
+  }
+
+  const tuningNote =
+    layout === '4-2-1'
+      ? `Tri-Y 4-2-1 broadens mid-range torque (${Math.round(targetRpm * 0.72)}–${Math.round(targetRpm * 1.1)} RPM). Pair cylinders firing 360° apart (${pairingLabel}).`
+      : layout === '4-into-1'
+        ? `4-into-1 merge maximizes peak scavenging wave near ${targetRpm} RPM. Arrange primaries in rotary firing order (${rotaryClockOrder}) to create a continuous vortex.`
+        : `${layout} merge collector tuned for ${targetRpm} RPM peak pulse scavenging with ${incAngle.toFixed(1)}° included merge cone.`;
+
+  const mergeCollector: MergeCollectorMetrics = {
+    layout,
+    firingOrder,
+    pipesPerMerge,
+    primaryOdMm,
+    primaryIdMm: Number(primaryIdMm.toFixed(1)),
+    primaryCircumferenceMm: Number(primaryCircMm.toFixed(1)),
+    mergeHalfAngleDeg: Number(mergeHalfAngleDeg.toFixed(2)),
+    includedConeAngleDeg: Number(incAngle.toFixed(1)),
+    sawMiterAngleDeg: Number(mergeHalfAngleDeg.toFixed(2)),
+    pipeRotationStepDeg: pipesPerMerge === 4 ? 90 : pipesPerMerge === 3 ? 120 : 0,
+    tunedTotalLengthMm,
+    primaryLengthMm,
+    secondaryLengthMm,
+    recommendedSecondaryOdMm,
+    chokeIdMm,
+    chokeOdMm,
+    diffuserExitOdMm,
+    diffuserLengthMm,
+    mergeCutBackMaxMm: Number(mergeCutBackMaxMm.toFixed(1)),
+    collarHeightMm,
+    pairingLabel,
+    rotaryClockOrder,
+    tuningNote,
+    mergeWrapPoints,
+  };
 
   // Weight estimation
   const density =
@@ -183,6 +353,7 @@ export function calculatePieCutsAndMerges(input: PieCutInput): PieCutResult {
     mergeSliceLengthMm,
     pyramidStarHeightMm,
     collectorLengthMm,
+    mergeCollector,
     totalWeightKg,
   };
 }
@@ -240,25 +411,26 @@ export function calculateCornerNotches(input: CornerNotchInput): CornerNotchResu
   const hemW = input.hemStyle !== 'none' ? Math.max(5, input.hemWidthMm || 10) : 0;
   const effectiveFlangeH = H + hemW;
 
-  // Flat pattern bounding box:
-  // Flat Length = L + 2 * (effectiveFlangeH - sb) + (or standard 2*H - 2*sb + 2*ba)
-  const flatBlankLengthMm = L + 2 * effectiveFlangeH - 2 * sb + 2 * (ba / 2);
-  const flatBlankWidthMm = W + 2 * effectiveFlangeH - 2 * sb + 2 * (ba / 2);
+  // Flat pattern bounding box (L and W are finished inside dimensions; H is outside flange height):
+  // Outside base = L + 2*T, two 90° bends => L_outside + 2*H - 2*BD
+  const flatBlankLengthMm = L + 2 * T + 2 * effectiveFlangeH - 2 * bd;
+  const flatBlankWidthMm = W + 2 * T + 2 * effectiveFlangeH - 2 * bd;
 
-  // Corner cutout size from corner edge
-  const cornerCutoutSizeMm = effectiveFlangeH - sb;
+  // Corner cutout size from corner edge to bend tangent line
+  const cornerCutoutSizeMm = Math.max(0, effectiveFlangeH - sb);
 
-  // Bend line locations from outer blank perimeter
-  const bendLineX1Mm = effectiveFlangeH - sb;
-  const bendLineX2Mm = flatBlankLengthMm - (effectiveFlangeH - sb);
-  const bendLineY1Mm = effectiveFlangeH - sb;
-  const bendLineY2Mm = flatBlankWidthMm - (effectiveFlangeH - sb);
+  // Bend line locations at neutral-axis bend centers from outer blank perimeter
+  const flangeLegToBendCenter = Math.max(0, effectiveFlangeH - sb + ba / 2);
+  const bendLineX1Mm = flangeLegToBendCenter;
+  const bendLineX2Mm = flatBlankLengthMm - flangeLegToBendCenter;
+  const bendLineY1Mm = flangeLegToBendCenter;
+  const bendLineY2Mm = flatBlankWidthMm - flangeLegToBendCenter;
 
   // Generate 2D outer blank polygon with notches
   const bw = flatBlankLengthMm;
   const bh = flatBlankWidthMm;
   const c = cornerCutoutSizeMm;
-  const rHole = Math.max(1, (input.reliefHoleDiaMm || 3) / 2);
+  void (input.reliefHoleDiaMm);
 
   // Contour coordinates starting from bottom-left corner and going clockwise
   const contourVertices: Array<[number, number]> = [];
@@ -302,7 +474,8 @@ export function calculateCornerNotches(input: CornerNotchInput): CornerNotchResu
       : input.materialType === 'stainless-304'
         ? 8000
         : 7850;
-  const blankAreaMm2 = bw * bh - 4 * (c * c);
+  const cutoutAreaMm2 = input.notchStyle === 'miter-45' ? 2 * (c * c) : 4 * (c * c);
+  const blankAreaMm2 = Math.max(0, bw * bh - cutoutAreaMm2);
   const partMassKg = (blankAreaMm2 / 1_000_000) * (T / 1000) * density;
 
   return {
@@ -1256,6 +1429,7 @@ export interface MotorsportCaliperSpec {
   maxRotorWidthMm: number;
   padRadialDepthMm: number;
   pistonCount?: number;
+  pistonDiaMm?: number; // equivalent single-piston diameter per piston for hydraulic area calculation
   construction?: 'forged-2piece' | 'forged-monobloc' | 'billet';
 }
 
@@ -1280,6 +1454,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 25.4,
     padRadialDepthMm: 40.0,
     pistonCount: 4,
+    pistonDiaMm: 41.3,
     construction: 'forged-2piece',
   },
   {
@@ -1297,6 +1472,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 46.0,
     pistonCount: 4,
+    pistonDiaMm: 39.7,
     construction: 'forged-2piece',
   },
   {
@@ -1314,6 +1490,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 36.0,
     padRadialDepthMm: 54.0,
     pistonCount: 6,
+    pistonDiaMm: 32.6,
     construction: 'forged-2piece',
   },
   {
@@ -1331,6 +1508,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 36.0,
     padRadialDepthMm: 54.0,
     pistonCount: 6,
+    pistonDiaMm: 32.6,
     construction: 'forged-2piece',
   },
   {
@@ -1348,6 +1526,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 48.0,
     pistonCount: 4,
+    pistonDiaMm: 39.7,
     construction: 'forged-2piece',
   },
   {
@@ -1365,6 +1544,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 38.0,
     pistonCount: 4,
+    pistonDiaMm: 29.5,
     construction: 'forged-2piece',
   },
 
@@ -1386,6 +1566,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 48.0,
     pistonCount: 4,
+    pistonDiaMm: 38.1,
     construction: 'forged-monobloc',
   },
   {
@@ -1403,6 +1584,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 34.0,
     padRadialDepthMm: 54.0,
     pistonCount: 6,
+    pistonDiaMm: 32.2,
     construction: 'forged-monobloc',
   },
   {
@@ -1420,6 +1602,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 32.0,
     padRadialDepthMm: 50.0,
     pistonCount: 4,
+    pistonDiaMm: 40.0,
     construction: 'forged-2piece',
   },
   {
@@ -1437,6 +1620,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 46.0,
     pistonCount: 4,
+    pistonDiaMm: 40.0,
     construction: 'forged-monobloc',
   },
   {
@@ -1454,6 +1638,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 34.0,
     padRadialDepthMm: 56.0,
     pistonCount: 6,
+    pistonDiaMm: 34.2,
     construction: 'forged-monobloc',
   },
 
@@ -1475,6 +1660,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 28.0,
     padRadialDepthMm: 45.0,
     pistonCount: 4,
+    pistonDiaMm: 39.7,
     construction: 'forged-2piece',
   },
   {
@@ -1492,6 +1678,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 35.6,
     padRadialDepthMm: 54.0,
     pistonCount: 6,
+    pistonDiaMm: 32.6,
     construction: 'forged-monobloc',
   },
   {
@@ -1509,6 +1696,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 32.0,
     padRadialDepthMm: 48.0,
     pistonCount: 4,
+    pistonDiaMm: 41.4,
     construction: 'forged-monobloc',
   },
   {
@@ -1526,6 +1714,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 35.6,
     padRadialDepthMm: 55.0,
     pistonCount: 6,
+    pistonDiaMm: 32.6,
     construction: 'forged-monobloc',
   },
   {
@@ -1543,6 +1732,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 25.4,
     padRadialDepthMm: 40.0,
     pistonCount: 4,
+    pistonDiaMm: 41.3,
     construction: 'forged-2piece',
   },
 
@@ -1564,6 +1754,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 25.4,
     padRadialDepthMm: 42.0,
     pistonCount: 4,
+    pistonDiaMm: 41.1,
     construction: 'forged-2piece',
   },
   {
@@ -1581,6 +1772,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 31.8,
     padRadialDepthMm: 50.0,
     pistonCount: 4,
+    pistonDiaMm: 41.1,
     construction: 'forged-2piece',
   },
   {
@@ -1598,6 +1790,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 31.8,
     padRadialDepthMm: 50.0,
     pistonCount: 6,
+    pistonDiaMm: 33.2,
     construction: 'forged-2piece',
   },
   {
@@ -1615,6 +1808,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 25.4,
     padRadialDepthMm: 45.0,
     pistonCount: 4,
+    pistonDiaMm: 38.1,
     construction: 'forged-2piece',
   },
   {
@@ -1632,6 +1826,7 @@ export const MOTORSPORT_CALIPER_CATALOG: MotorsportCaliperSpec[] = [
     maxRotorWidthMm: 20.6,
     padRadialDepthMm: 38.0,
     pistonCount: 4,
+    pistonDiaMm: 35.1,
     construction: 'forged-2piece',
   },
 ];
@@ -2379,6 +2574,216 @@ export interface Extended2State {
   brakeBells: BrakeBellInput;
   floatingBobbins: FloatingBobbinInput;
   radialAdapters: RadialAdapterInput;
+  drySumpTank: DrySumpTankInput;
+}
+
+// ============================================================================
+// 25. BAFFLED DRY-SUMP OIL TANK & CRANKCASE CATCH CAN DESIGNER
+// ============================================================================
+
+export type OilTankMode = 'dry-sump-tank' | 'breather-catch-can';
+export type OilAnSize = 'AN-8' | 'AN-10' | 'AN-12' | 'AN-16';
+
+export interface DrySumpTankInput {
+  mode: OilTankMode;
+  engineDisplacementCc: number; // e.g. 2000 cc
+  maxRpm: number; // e.g. 8200 RPM
+  tankDiaMm: number; // outer diameter, e.g. 165 mm
+  tankHeightMm: number; // overall shell height, e.g. 460 mm
+  wallThicknessMm: number; // e.g. 2.0 mm
+  headspacePct: number; // de-aeration air dome % (25-35%)
+  scavengeStages: number; // 2, 3, or 4 stages
+  scavengeInletAn: OilAnSize;
+  feedOutletAn: OilAnSize;
+  breatherVentAn: OilAnSize;
+  numBaffles: number; // 2 to 4 horizontal perforated swirl plates
+  material: 'alu-5052' | 'alu-6061' | 'ss-304';
+}
+
+export interface DrySumpTankResult {
+  tankIdMm: number;
+  grossVolumeLiters: number;
+  grossVolumeUsGal: number;
+  usableOilVolumeLiters: number;
+  recommendedMinLiters: number;
+  aspectRatioHD: number;
+  oilColumnHeightMm: number;
+  pressureFlowLpm: number;
+  scavengeFlowLpm: number;
+  scavengeEntryVelocityMps: number;
+  deaerationResidenceSec: number;
+  bafflePlateOdMm: number;
+  baffleCenterChimneyDiaMm: number;
+  bafflePerfHoleDiaMm: number;
+  bafflePerfHoleCount: number;
+  blankSheetWidthMm: number;
+  blankSheetHeightMm: number;
+  endCapDiaMm: number;
+  dryMassKg: number;
+  wetMassKg: number;
+  compliant: boolean;
+  statusLabel: string;
+  verdict: string;
+  notes: string[];
+}
+
+function anSizeIdMm(an: OilAnSize): number {
+  switch (an) {
+    case 'AN-8':
+      return 11.1;
+    case 'AN-10':
+      return 14.3;
+    case 'AN-12':
+      return 17.5;
+    case 'AN-16':
+      return 22.2;
+  }
+}
+
+export function calculateDrySumpTank(input: DrySumpTankInput): DrySumpTankResult {
+  const mode: OilTankMode = input.mode ?? 'dry-sump-tank';
+  const cc = Math.max(600, input.engineDisplacementCc || 2000);
+  const rpm = Math.max(4000, Math.min(14000, input.maxRpm || 8000));
+  const od = Math.max(70, Math.min(350, input.tankDiaMm || (mode === 'dry-sump-tank' ? 165 : 105)));
+  const h = Math.max(110, Math.min(850, input.tankHeightMm || (mode === 'dry-sump-tank' ? 460 : 250)));
+  const wall = Math.max(1.2, Math.min(5.0, input.wallThicknessMm || 2.0));
+  const headspace = Math.max(15, Math.min(50, input.headspacePct || (mode === 'dry-sump-tank' ? 28 : 35)));
+  const stages = Math.max(1, Math.min(5, Math.round(input.scavengeStages || 3)));
+  const numBaffles = Math.max(1, Math.min(5, Math.round(input.numBaffles || 3)));
+
+  const tankIdMm = Math.max(50, od - 2 * wall);
+  const rIn = tankIdMm / 2;
+  const grossMm3 = Math.PI * rIn * rIn * h;
+  const grossVolumeLiters = grossMm3 / 1_000_000;
+  const grossVolumeUsGal = grossVolumeLiters * 0.264172;
+  const usableOilVolumeLiters = grossVolumeLiters * (1 - headspace / 100);
+  const oilColumnHeightMm = h * (1 - headspace / 100);
+  const aspectRatioHD = h / od;
+
+  // FIA Appendix J / Motorsport UK catch-can minimum: >=2L up to 2000cc, >=3L over 2000cc
+  // Dry-sump oil tank rule of thumb: ~3.0 L per liter of displacement (min 5.0L for 4-cyl race engines)
+  const recommendedMinLiters =
+    mode === 'breather-catch-can'
+      ? cc > 2000
+        ? 3.0
+        : 2.0
+      : Math.max(5.0, Math.min(14.0, (cc / 1000) * 3.0));
+
+  // Pump flow & tangential swirl entry velocity
+  const pressureFlowLpm = Number(Math.max(12, (cc / 1000) * (rpm / 1000) * 2.05).toFixed(1));
+  const scavengeFlowLpm = Number((pressureFlowLpm * (1.15 + 0.2 * Math.max(0, stages - 1))).toFixed(1));
+
+  const inletIdM = anSizeIdMm(input.scavengeInletAn || 'AN-12') / 1000;
+  const inletAreaM2 = Math.PI * Math.pow(inletIdM / 2, 2);
+  const scavengeFlowM3s = scavengeFlowLpm / 1000 / 60;
+  const scavengeEntryVelocityMps = Number((scavengeFlowM3s / Math.max(1e-6, inletAreaM2)).toFixed(2));
+
+  // De-aeration residence time (how long oil stays in tank per circuit)
+  const deaerationResidenceSec = Number(
+    ((usableOilVolumeLiters / Math.max(1, pressureFlowLpm)) * 60).toFixed(1)
+  );
+
+  // Fabrication blank & baffle dimensions
+  const bafflePlateOdMm = Number((tankIdMm - 0.8).toFixed(1));
+  const baffleCenterChimneyDiaMm = Number(Math.max(24, tankIdMm * 0.34).toFixed(1));
+  const bafflePerfHoleDiaMm = tankIdMm >= 140 ? 8.0 : 6.0;
+  const bafflePerfHoleCount = tankIdMm >= 150 ? 12 : 8;
+  const blankSheetWidthMm = Number((Math.PI * (od - wall)).toFixed(1));
+  const blankSheetHeightMm = Number(h.toFixed(1));
+  const endCapDiaMm = Number(od.toFixed(1));
+
+  // Dry & wet mass
+  const density =
+    input.material === 'ss-304' ? 8000 : input.material === 'alu-6061' ? 2700 : 2680;
+  const shellAreaMm2 = blankSheetWidthMm * blankSheetHeightMm;
+  const capAreaMm2 = 2 * Math.PI * Math.pow(od / 2, 2);
+  const baffleAreaMm2 =
+    numBaffles *
+    Math.PI *
+    (Math.pow(bafflePlateOdMm / 2, 2) - Math.pow(baffleCenterChimneyDiaMm / 2, 2)) *
+    0.72;
+  const metalVolM3 = ((shellAreaMm2 + capAreaMm2 + baffleAreaMm2) * wall) / 1e9;
+  const dryMassKg = Number((metalVolM3 * density + 0.35).toFixed(2)); // +0.35 kg for AN weld bungs & filler cap
+  const wetMassKg = Number(
+    (dryMassKg + (mode === 'dry-sump-tank' ? usableOilVolumeLiters * 0.87 : 0.3)).toFixed(2)
+  );
+
+  const notes: string[] = [];
+  let compliant = true;
+  let statusLabel = 'Motorsport Spec Validated';
+  let verdict = '';
+
+  if (mode === 'breather-catch-can') {
+    if (grossVolumeLiters < recommendedMinLiters) {
+      compliant = false;
+      statusLabel = `Below FIA Min (${recommendedMinLiters.toFixed(1)}L)`;
+      verdict = `Gross volume (${grossVolumeLiters.toFixed(2)}L) is below FIA Appendix J / Motorsport UK minimum of ${recommendedMinLiters.toFixed(1)}L for ${cc} cc engines.`;
+    } else {
+      statusLabel = `FIA Compliant (>=${recommendedMinLiters.toFixed(1)}L)`;
+      verdict = `Catch can meets FIA / MSA minimum capacity (${grossVolumeLiters.toFixed(2)}L >= ${recommendedMinLiters.toFixed(1)}L) with ${numBaffles} internal coalescing baffles.`;
+    }
+    notes.push(
+      `Mount breather outlet (${input.breatherVentAn}) at highest point above top baffle; pack stainless wire mesh between upper baffles to condense oil mist.`
+    );
+    notes.push(
+      `Include a translucent external sight tube or drain petcock (1/4" NPT) at bottom cap for scrutineering inspection.`
+    );
+  } else {
+    const lowVol = usableOilVolumeLiters < recommendedMinLiters * 0.88;
+    const lowAspect = aspectRatioHD < 2.0;
+    const fastInlet = scavengeEntryVelocityMps > 5.2;
+
+    if (lowVol) {
+      compliant = false;
+      statusLabel = 'Undersized Oil Reserve';
+      verdict = `Usable hot oil volume (${usableOilVolumeLiters.toFixed(2)}L) is below recommended ${recommendedMinLiters.toFixed(1)}L minimum for ${cc} cc dry-sump operation.`;
+    } else if (lowAspect || fastInlet) {
+      statusLabel = 'Advisory — Check Swirl / Aspect';
+      verdict = lowAspect
+        ? `Tall slender tanks (H/D >= 2.2, currently ${aspectRatioHD.toFixed(2)}) maintain positive head over the pressure pickup under sustained 1.5g+ cornering.`
+        : `Tangential inlet velocity (${scavengeEntryVelocityMps} m/s) is high — step up scavenge return bung to reduce oil aeration.`;
+    } else {
+      statusLabel = 'Optimal Dry-Sump Geometry';
+      verdict = `Well-proportioned tall swirl tank (H/D ${aspectRatioHD.toFixed(2)}, ${usableOilVolumeLiters.toFixed(2)}L usable, ${deaerationResidenceSec}s de-aeration residence).`;
+    }
+
+    notes.push(
+      `Weld ${input.scavengeInletAn} scavenge return tangentially into upper dome (below breather) so aerated oil spirals down the wall onto the ${numBaffles} perforated de-aeration trays.`
+    );
+    notes.push(
+      `Fit a removable center V-band or bolted O-ring split flange so internal baffles can be fully stripped and cleaned after any bearing failure.`
+    );
+    notes.push(
+      `Weld an inverted anti-vortex cone or cross-baffle 25 mm above the bottom ${input.feedOutletAn} pressure pump feed outlet to prevent cavitation vortexes.`
+    );
+  }
+
+  return {
+    tankIdMm: Number(tankIdMm.toFixed(1)),
+    grossVolumeLiters: Number(grossVolumeLiters.toFixed(2)),
+    grossVolumeUsGal: Number(grossVolumeUsGal.toFixed(2)),
+    usableOilVolumeLiters: Number(usableOilVolumeLiters.toFixed(2)),
+    recommendedMinLiters: Number(recommendedMinLiters.toFixed(1)),
+    aspectRatioHD: Number(aspectRatioHD.toFixed(2)),
+    oilColumnHeightMm: Math.round(oilColumnHeightMm),
+    pressureFlowLpm,
+    scavengeFlowLpm,
+    scavengeEntryVelocityMps,
+    deaerationResidenceSec,
+    bafflePlateOdMm,
+    baffleCenterChimneyDiaMm,
+    bafflePerfHoleDiaMm,
+    bafflePerfHoleCount,
+    blankSheetWidthMm,
+    blankSheetHeightMm,
+    endCapDiaMm,
+    dryMassKg,
+    wetMassKg,
+    compliant,
+    statusLabel,
+    verdict,
+    notes,
+  };
 }
 
 export function createDefaultExtended2State(): Extended2State {
@@ -2391,9 +2796,16 @@ export function createDefaultExtended2State(): Extended2State {
       numCuts: 5,
       useHalfCutEnds: true,
       material: 'stainless-304',
-      collectorType: 'none',
+      collectorType: '4-into-1',
       collectorIncludedAngleDeg: 15,
-      collectorExitDiaMm: 76.2,
+      collectorExitDiaMm: 63.5,
+      headerLayout: '4-into-1',
+      firingOrder: '1-3-4-2',
+      targetPeakTorqueRpm: 6000,
+      exhaustValveOpeningBbdcDeg: 55,
+      primaryOdMm: 44.45,
+      primaryWallMm: 1.5,
+      chokeVelocityRatio: 0.86,
     },
     cornerNotches: {
       boxLengthMm: 250,
@@ -2483,6 +2895,21 @@ export function createDefaultExtended2State(): Extended2State {
       bracketMaterial: 'alu-7075-t6',
       peakCornerBrakingForceN: 7800,
       allowCounterboreHardware: true,
+    },
+    drySumpTank: {
+      mode: 'dry-sump-tank',
+      engineDisplacementCc: 2000,
+      maxRpm: 8200,
+      tankDiaMm: 165,
+      tankHeightMm: 460,
+      wallThicknessMm: 2.0,
+      headspacePct: 28,
+      scavengeStages: 3,
+      scavengeInletAn: 'AN-12',
+      feedOutletAn: 'AN-12',
+      breatherVentAn: 'AN-10',
+      numBaffles: 3,
+      material: 'alu-5052',
     },
   };
 }

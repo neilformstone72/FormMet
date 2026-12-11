@@ -20,7 +20,7 @@ import {
   exportShrinkStretchCAD,
   exportShrinkStretchCSV,
   exportShrinkStretchFlatSVG,
-  exportShrinkStretchTemplateHTML,
+  exportShrinkStretchTemplatePDF,
 } from '../utils/exporters';
 import { getMachinePresetDims } from '../utils/shrinkStretchMath';
 import {
@@ -1020,12 +1020,21 @@ export const ShrinkStretchWorkspace: React.FC<ShrinkStretchWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => exportShrinkStretchTemplateHTML(input, result, unit)}
+                onClick={() => exportShrinkStretchTemplatePDF(input, result, unit, '1to1')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer"
-                title="Download printable 1:1 flat strip and formed sweep template (Save/Print PDF)"
+                title="Download exact 1:1 actual-size PDF template (auto-tiled across sheets if larger than A4/Letter)"
               >
                 <Download className="w-3.5 h-3.5" />
                 1:1 Template PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => exportShrinkStretchTemplatePDF(input, result, unit, 'fit-page')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                title="Download single-page PDF scaled proportionally to fit A4 / US Letter paper"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Fit-to-Page PDF
               </button>
               <button
                 type="button"

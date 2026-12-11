@@ -9,6 +9,7 @@ import {
   Info,
   Maximize2,
   MoveHorizontal,
+  Printer,
   RotateCcw,
   Sliders,
   Wind,
@@ -31,6 +32,7 @@ import {
   WheelOffsetInput,
 } from '../utils/raceRallyExtendedMath';
 import { exportConeWrapperDXF } from '../utils/engineeringRefExporters';
+import { exportConeWrapperPDF } from '../utils/refPdfExporters';
 
 // ============================================================================
 // 13. SHEET METAL CONES & EXHAUST MEGAPHONE FLAT PATTERN PANEL
@@ -213,6 +215,26 @@ export const ConeTransitionPanel: React.FC<{
             <Download className="w-3.5 h-3.5" />
             Download Flat Pattern DXF
           </button>
+          <div className="grid grid-cols-2 gap-1.5 mt-1.5">
+            <button
+              type="button"
+              onClick={() => exportConeWrapperPDF(input, result, unit, '1to1')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              title="Export exact 1:1 actual-size printable PDF cone flat pattern"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-700" />
+              1:1 PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => exportConeWrapperPDF(input, result, unit, 'fit-page')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
+              title="Export scaled Fit-to-Page single-sheet PDF cone pattern"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+              Fit PDF
+            </button>
+          </div>
         </div>
       </aside>
 

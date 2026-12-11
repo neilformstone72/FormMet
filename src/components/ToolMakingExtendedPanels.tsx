@@ -607,6 +607,99 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
           </>
         );
 
+      case 'axle-narrowing-jig':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              FRONT ELEVATION — COAXIAL ALIGNMENT BAR &amp; PUCK STACK
+            </text>
+            {/* Base Spine Beam */}
+            <rect x={28} y={232} width={324} height={20} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Sliding End Towers */}
+            <rect x={44} y={144} width={22} height={88} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={314} y={144} width={22} height={88} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Center Diff Cradle */}
+            <rect x={164} y={182} width={52} height={50} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Diff Housing Center Pumpkin & Axle Tubes */}
+            <circle cx={190} cy={146} r={34} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.7} />
+            <rect x={76} y={132} width={82} height={28} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={222} y={132} width={82} height={28} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            {/* Carrier Centering Pucks & Outer Bearing Flange Pucks */}
+            <rect x={156} y={128} width={14} height={36} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={210} y={128} width={14} height={36} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={68} y={126} width={16} height={40} fill="#3b82f6" stroke="#1e3a8a" strokeWidth={1.4} />
+            <rect x={296} y={126} width={16} height={40} fill="#3b82f6" stroke="#1e3a8a" strokeWidth={1.4} />
+            {/* Full-Length Precision Ground TGP Bar */}
+            <rect x={22} y={140} width={336} height={12} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.6} />
+            <line x1={18} y1={146} x2={362} y2={146} stroke="#dc2626" strokeWidth={1} strokeDasharray="6,3" />
+            <text x={24} y={282} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Flange Span {fmtL(Number(metrics.flangeW))} · Bar Ø{fmtL(Number(metrics.barDia), 1)} TGP
+            </text>
+            <text x={24} y={300} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Carrier Ø{fmtL(Number(metrics.carrierBore), 1)} · End Bore Ø{fmtL(Number(metrics.endBearing), 1)} · Sag {String(metrics.barSagMm)} mm
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              END SECTION — STEPPED PUCK &amp; PINION ANGLE DATUM
+            </text>
+            {/* End Section Concentric Rings */}
+            <circle cx={568} cy={148} r={62} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={568} cy={148} r={42} fill="#fef3c7" stroke="#b45309" strokeWidth={1.7} />
+            <circle cx={568} cy={148} r={19} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.8} />
+            {/* Pinion Protractor Flat Pad */}
+            <rect x={526} y={214} width={84} height={14} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <line x1={482} y1={148} x2={654} y2={148} stroke="#dc2626" strokeDasharray="5,3" />
+            <line x1={568} y1={66} x2={568} y2={236} stroke="#dc2626" strokeDasharray="5,3" />
+            <text x={568} y={266} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              H7/g6 Sliding Puck Fit (±0.015 mm TIR) · Weld 12→6→3→9
+            </text>
+          </>
+        );
+
+      case 'louvre-press-frame':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — BOXED DEEP-THROAT C-FRAME &amp; RAM
+            </text>
+            {/* Boxed Deep-Throat C-Frame */}
+            <path
+              d="M 44 62 L 326 62 L 326 112 L 112 112 Q 96 112 96 128 L 96 210 Q 96 226 112 226 L 326 226 L 326 266 L 44 266 Z"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.8}
+            />
+            {/* Hydraulic Ram + Upper Male Louvre Punch */}
+            <rect x={282} y={78} width={34} height={62} fill="#dc2626" stroke="#7f1d1d" strokeWidth={1.5} />
+            <rect x={286} y={140} width={26} height={24} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.5} />
+            {/* Lower Female Die Bolster */}
+            <rect x={274} y={196} width={50} height={30} fill="#fed7aa" stroke="#ea580c" strokeWidth={1.6} />
+            {/* Bonnet Sheet Workpiece */}
+            <line x1={120} y1={194} x2={352} y2={194} stroke="#2563eb" strokeWidth={3} />
+            {/* Twin Guide Post */}
+            <line x1={276} y1={112} x2={276} y2={226} stroke="#475569" strokeWidth={3} />
+            <text x={24} y={288} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Throat {fmtL(Number(metrics.throat))} · Spine {fmtL(Number(metrics.spineD))} × {fmtL(Number(metrics.plateT))} Twin Plate
+            </text>
+            <text x={24} y={306} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Req {String(metrics.reqUsTons)} T · Jaw Flex {String(metrics.jawOpenFlexMm)} mm · FOS {String(metrics.spineFos)}×
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              DIE SECTION — SHEAR BLADE &amp; CROWNED FORMING DOME
+            </text>
+            {/* Upper Male Punch */}
+            <path d="M 462 84 L 664 84 L 664 136 Q 563 176 462 136 Z" fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.8} />
+            {/* Formed Louvre Sheet Profile */}
+            <path d="M 420 176 L 466 176 Q 563 212 660 176 L 708 176" fill="none" stroke="#ea580c" strokeWidth={3.2} />
+            {/* Lower Female Die Cavity */}
+            <path d="M 454 188 L 474 188 Q 563 226 652 188 L 672 188 L 672 246 L 454 246 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.8} />
+            <text x={568} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Die Width {fmtL(Number(metrics.louvreW), 1)} · Shear Gap {(Number(metrics.maxT) * 0.09).toFixed(2)} mm
+            </text>
+          </>
+        );
+
       default:
         // lathe-ball-turner
         return (

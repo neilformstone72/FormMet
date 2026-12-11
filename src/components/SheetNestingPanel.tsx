@@ -1,0 +1,610 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FilePlus2,
+  Plus,
+  Printer,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
+import { UnitSystem } from '../types/engineering';
+import { fmtLen } from '../utils/engineeringRefMath';
+import { fmtMass } from '../utils/raceRallyRefMath';
+import {
+  createDefaultSheetNestConfig,
+  loadSheetNestConfig,
+  pushQuoteItemsToEstimator,
+  saveSheetNestConfig,
+  SheetNestConfig,
+  SheetNestPart,
+} from '../utils/workshopBridge';
+import {
+  calculateSheetNesting,
+  SHEET_SIZE_PRESETS,
+} from '../utils/sheetNestingMath';
+import {
+  exportSheetNestDXF,
+  exportSheetNestPDF,
+} from '../utils/sheetNestingExporters';
+
+interface SheetNestingPanelProps {
+  unit: UnitSystem;
+}
+
+const PART_COLORS = [
+  '#2563eb',
+  '#0d9488',
+  '#d97706',
+  '#7c3aed',
+  '#e11d48',
+  '#0284c7',
+  '#059669',
+];
+
+export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) => {
+  const [config, setConfig] = useState<SheetNestConfig>(loadSheetNestConfig);
+  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
+  const [quoteSentFlash, setQuoteSentFlash] = useState(false);
+
+  // Quick custom rectangular / gusset part composer
+  const [customName, setCustomName] = useState('Chassis Skid Plate');
+  const [customW, setCustomW] = useState(240);
+  const [customH, setCustomH] = useState(140);
+  const [customQty, setCustomQty] = useState(2);
+
+  useEffect(() => {
+    saveSheetNestConfig(config);
+  }, [config]);
+
+  useEffect(() => {
+    const refresh = () => {
+      setConfig(loadSheetNestConfig());
+    };
+    window.addEventListener('formmet:sheet-nest-updated', refresh);
+    return () => window.removeEventListener('formmet:sheet-nest-updated', refresh);
+  }, []);
+
+  const result = useMemo(() => calculateSheetNesting(config), [config]);
+
+  useEffect(() => {
+    if (activeSheetIdx >= result.sheets.length) {
+      setActiveSheetIdx(0);
+    }
+  }, [activeSheetIdx, result.sheets.length]);
+
+  const activeSheet = result.sheets[activeSheetIdx] ?? result.sheets[0];
+
+  const updatePartQty = (id: string, qty: number) => {
+    setConfig((prev) => ({
+      ...prev,
+      parts: prev.parts.map((p) => (p.id === id ? { ...p, qty: Math.max(0, qty) } : p)),
+    }));
+  };
+
+  const removePart = (id: string) => {
+    setConfig((prev) => ({
+      ...prev,
+      parts: prev.parts.filter((p) => p.id !== id),
+    }));
+  };
+
+  const addCustomPart = () => {
+    const w = Math.max(15, customW || 100);
+    const h = Math.max(15, customH || 100);
+    const newPart: SheetNestPart = {
+      id: `custom_${Date.now().toString(36)}`,
+      sourceTool: 'Custom Plate',
+      name: customName.trim() || `Plate ${w}×${h}`,
+      qty: Math.max(1, Math.round(customQty || 1)),
+      widthMm: w,
+      heightMm: h,
+      thicknessMm: config.thicknessMm,
+      materialLabel: config.materialLabel,
+      outerOutline: [
+        { x: 0, y: 0 },
+        { x: w, y: 0 },
+        { x: w, y: h },
+        { x: 0, y: h },
+      ],
+      holes: [],
+      bendLines: [],
+    };
+    setConfig((prev) => ({ ...prev, parts: [...prev.parts, newPart] }));
+  };
+
+  const partColorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    config.parts.forEach((p, idx) => {
+      map.set(p.id, PART_COLORS[idx % PART_COLORS.length]);
+    });
+    return map;
+  }, [config.parts]);
+
+  // SVG viewport for active sheet
+  const svgW = 520;
+  const svgH = 380;
+  const pad = 22;
+  const sc = Math.min(
+    (svgW - pad * 2) / Math.max(100, config.sheetWidthMm),
+    (svgH - pad * 2) / Math.max(100, config.sheetHeightMm)
+  );
+  const drawW = config.sheetWidthMm * sc;
+  const drawH = config.sheetHeightMm * sc;
+  const ox = (svgW - drawW) / 2;
+  const oy = (svgH - drawH) / 2;
+  const mx = (x: number) => ox + x * sc;
+  const my = (y: number) => oy + (config.sheetHeightMm - y) * sc;
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-slate-700 mr-1">Sheet Stock Presets:</span>
+          {SHEET_SIZE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() =>
+                setConfig((prev) => ({
+                  ...prev,
+                  sheetWidthMm: preset.widthMm,
+                  sheetHeightMm: preset.heightMm,
+                }))
+              }
+              className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer ${
+                config.sheetWidthMm === preset.widthMm && config.sheetHeightMm === preset.heightMm
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50'
+              }`}
+            >
+              {preset.widthMm}×{preset.heightMm}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setConfig(createDefaultSheetNestConfig())}
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 border border-slate-300 rounded cursor-pointer"
+        >
+          <RotateCcw className="w-3 h-3" />
+          Reset Queue
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Left: Sheet Setup & Queued Flat Patterns */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
+              Sheet Size, Kerf &amp; Cutting Rules
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Width (mm)</span>
+                <input
+                  type="number"
+                  min={200}
+                  max={4000}
+                  step={10}
+                  value={config.sheetWidthMm}
+                  onChange={(e) =>
+                    setConfig({ ...config, sheetWidthMm: Number(e.target.value) || 1250 })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Height (mm)</span>
+                <input
+                  type="number"
+                  min={200}
+                  max={6000}
+                  step={10}
+                  value={config.sheetHeightMm}
+                  onChange={(e) =>
+                    setConfig({ ...config, sheetHeightMm: Number(e.target.value) || 2500 })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Kerf (mm)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={15}
+                  step={0.2}
+                  value={config.kerfMm}
+                  onChange={(e) => setConfig({ ...config, kerfMm: Number(e.target.value) || 0 })}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Edge Margin</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  step={1}
+                  value={config.edgeMarginMm}
+                  onChange={(e) =>
+                    setConfig({ ...config, edgeMarginMm: Number(e.target.value) || 0 })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 items-end">
+              <label className="block col-span-2">
+                <span className="text-[11px] font-semibold text-slate-600">Sheet Alloy / Gauge</span>
+                <input
+                  type="text"
+                  value={config.materialLabel}
+                  onChange={(e) => setConfig({ ...config, materialLabel: e.target.value })}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Thick (mm)</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  max={25}
+                  step={0.5}
+                  value={config.thicknessMm}
+                  onChange={(e) =>
+                    setConfig({ ...config, thicknessMm: Number(e.target.value) || 2.0 })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={config.allowRotate90}
+                onChange={(e) => setConfig({ ...config, allowRotate90: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Allow 90° grain-free part rotation for tighter yield
+            </label>
+          </div>
+
+          {/* Queued Parts List */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                Nested Part Queue ({config.parts.length} types)
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                Push parts from Gussets, Brackets or Shrouds
+              </span>
+            </div>
+
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              {config.parts.map((part) => (
+                <div
+                  key={part.id}
+                  className="flex items-center justify-between gap-2 p-2 rounded border border-slate-200 bg-slate-50/70 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs shrink-0"
+                      style={{ backgroundColor: partColorMap.get(part.id) ?? '#2563eb' }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">{part.name}</div>
+                      <div className="text-[10.5px] font-mono text-slate-500">
+                        {part.sourceTool} · {part.widthMm}×{part.heightMm}mm · {part.holes.length} holes
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={part.qty}
+                      onChange={(e) => updatePartQty(part.id, Number(e.target.value) || 0)}
+                      className="w-14 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono text-right"
+                      title="Quantity to nest"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePart(part.id)}
+                      className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                      title="Remove from queue"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {config.parts.length === 0 && (
+                <div className="text-center py-4 text-xs text-slate-400">
+                  No parts in nesting queue. Click &ldquo;Add to Sheet Nest&rdquo; from Gussets, Brackets or Square-to-Round, or add a custom plate below.
+                </div>
+              )}
+            </div>
+
+            {/* Add custom plate */}
+            <div className="pt-2 border-t border-slate-200 space-y-2">
+              <div className="text-[11px] font-bold uppercase text-slate-500">
+                Quick Add Custom Plate / Skid Panel
+              </div>
+              <div className="grid grid-cols-12 gap-1.5">
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Part name"
+                  className="col-span-5 rounded border border-slate-300 px-2 py-1 text-xs"
+                />
+                <input
+                  type="number"
+                  min={15}
+                  value={customW}
+                  onChange={(e) => setCustomW(Number(e.target.value) || 100)}
+                  className="col-span-2 rounded border border-slate-300 px-1.5 py-1 text-xs font-mono"
+                  title="Width (mm)"
+                />
+                <input
+                  type="number"
+                  min={15}
+                  value={customH}
+                  onChange={(e) => setCustomH(Number(e.target.value) || 100)}
+                  className="col-span-2 rounded border border-slate-300 px-1.5 py-1 text-xs font-mono"
+                  title="Height (mm)"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={customQty}
+                  onChange={(e) => setCustomQty(Number(e.target.value) || 1)}
+                  className="col-span-1 rounded border border-slate-300 px-1 py-1 text-xs font-mono text-center"
+                  title="Qty"
+                />
+                <button
+                  type="button"
+                  onClick={addCustomPart}
+                  className="col-span-2 inline-flex items-center justify-center gap-0.5 px-2 py-1 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add
+                </button>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => exportSheetNestDXF(config, result)}
+                disabled={result.totalPartsPlaced === 0}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 rounded-md cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Combined Multi-Part CNC DXF ({result.sheets.length} Sheet{result.sheets.length > 1 ? 's' : ''})
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => exportSheetNestPDF(config, result, unit)}
+                  disabled={result.totalPartsPlaced === 0}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-blue-600" />
+                  Nesting Map PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sheets = Math.max(1, result.totalSheetsNeeded);
+                    const sheetAreaM2 = (config.sheetWidthMm * config.sheetHeightMm) / 1_000_000;
+                    const isAlu = config.materialLabel.toLowerCase().includes('alu');
+                    const density = isAlu ? 2680 : 7850;
+                    const sheetKg = Number(
+                      ((sheetAreaM2 * config.thicknessMm) / 1000 * density).toFixed(2)
+                    );
+                    pushQuoteItemsToEstimator([
+                      {
+                        category: 'sheet-plate',
+                        description: `${config.materialLabel} (${config.sheetWidthMm}×${config.sheetHeightMm}mm sheets, ${result.totalPartsPlaced} nested parts)`,
+                        qty: sheets,
+                        unitLabel: 'sheets',
+                        unitCost: Math.max(40, Math.round(sheetKg * (isAlu ? 9.5 : 4.2))),
+                        unitWeightKg: sheetKg,
+                      },
+                    ]);
+                    setQuoteSentFlash(true);
+                    setTimeout(() => setQuoteSentFlash(false), 2200);
+                  }}
+                  disabled={result.totalPartsPlaced === 0}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer"
+                >
+                  {quoteSentFlash ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      Added to Quote!
+                    </>
+                  ) : (
+                    <>
+                      <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                      Add Sheets to Quote
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: KPIs & Interactive Multi-Sheet SVG Layout */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white border border-slate-200 rounded-lg p-3">
+              <div className="text-[10.5px] font-bold uppercase text-slate-500">Sheets Required</div>
+              <div className="text-xl font-bold font-mono text-blue-700 mt-0.5">
+                {result.totalSheetsNeeded}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {fmtLen(config.sheetWidthMm, unit, 0, 1)} × {fmtLen(config.sheetHeightMm, unit, 0, 1)}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-3">
+              <div className="text-[10.5px] font-bold uppercase text-slate-500">Overall Yield</div>
+              <div className="text-xl font-bold font-mono text-emerald-700 mt-0.5">
+                {result.overallUtilizationPct}%
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Scrap: {Number((100 - result.overallUtilizationPct).toFixed(1))}%
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-3">
+              <div className="text-[10.5px] font-bold uppercase text-slate-500">Parts Placed</div>
+              <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
+                {result.totalPartsPlaced}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Kerf {config.kerfMm} mm
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-3">
+              <div className="text-[10.5px] font-bold uppercase text-slate-500">Net Cut Mass</div>
+              <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
+                {fmtMass(result.totalNetMassKg, unit, 1)}
+              </div>
+              <div className="text-[11px] text-slate-500">
+                {config.thicknessMm} mm gauge
+              </div>
+            </div>
+          </div>
+
+          {result.oversizedParts.length > 0 && (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2 text-xs text-red-900">
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div>
+                <strong>Parts Exceed Sheet Usable Area:</strong>{' '}
+                {result.oversizedParts
+                  .map((o) => `${o.name} (${o.widthMm}×${o.heightMm} mm)`)
+                  .join(', ')}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                Sheet #{activeSheet?.sheetIndex ?? 1} CNC Nesting Preview ({activeSheet?.placedParts.length ?? 0} parts · {activeSheet?.utilizationPct ?? 0}% net area)
+              </span>
+              {result.sheets.length > 1 && (
+                <div className="inline-flex rounded border border-slate-300 bg-slate-50 p-0.5">
+                  {result.sheets.map((s, idx) => (
+                    <button
+                      key={s.sheetIndex}
+                      type="button"
+                      onClick={() => setActiveSheetIdx(idx)}
+                      className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer ${
+                        idx === activeSheetIdx
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Sheet #{s.sheetIndex}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <svg
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              className="w-full h-auto bg-slate-100 rounded border border-slate-300"
+            >
+              {/* Raw Sheet Perimeter */}
+              <rect
+                x={ox}
+                y={oy}
+                width={drawW}
+                height={drawH}
+                fill="#ffffff"
+                stroke="#0f172a"
+                strokeWidth="2"
+              />
+              {/* Edge margin guide */}
+              <rect
+                x={ox + config.edgeMarginMm * sc}
+                y={oy + config.edgeMarginMm * sc}
+                width={Math.max(1, drawW - config.edgeMarginMm * 2 * sc)}
+                height={Math.max(1, drawH - config.edgeMarginMm * 2 * sc)}
+                fill="none"
+                stroke="#cbd5e1"
+                strokeWidth="1"
+                strokeDasharray="4 3"
+              />
+
+              {/* Placed parts */}
+              {activeSheet?.placedParts.map((part, i) => {
+                const color = partColorMap.get(part.partId) ?? '#2563eb';
+                const polyPts = part.outerOutline
+                  .map((p) => `${mx(p.x).toFixed(1)},${my(p.y).toFixed(1)}`)
+                  .join(' ');
+                return (
+                  <g key={`${part.partId}_${part.instanceIndex}_${i}`}>
+                    <polygon
+                      points={polyPts}
+                      fill={color}
+                      fillOpacity={0.18}
+                      stroke={color}
+                      strokeWidth="1.4"
+                    />
+                    {part.holes.map((h, hIdx) => (
+                      <circle
+                        key={hIdx}
+                        cx={mx(h.x)}
+                        cy={my(h.y)}
+                        r={Math.max(1.2, (h.diaMm / 2) * sc)}
+                        fill="#ffffff"
+                        stroke="#dc2626"
+                        strokeWidth="1.1"
+                      />
+                    ))}
+                    {part.bendLines.map((b, bIdx) => (
+                      <line
+                        key={bIdx}
+                        x1={mx(b.from.x)}
+                        y1={my(b.from.y)}
+                        x2={mx(b.to.x)}
+                        y2={my(b.to.y)}
+                        stroke="#d97706"
+                        strokeWidth="1.1"
+                        strokeDasharray="3 2"
+                      />
+                    ))}
+                  </g>
+                );
+              })}
+            </svg>
+
+            <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
+              <span>DXF Layers: CUT_OUTER (Contours) · CUT_HOLES (Red) · BEND_LINES (Amber) · SHEET_BORDER</span>
+              {activeSheet && result.sheets.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => exportSheetNestDXF(config, result, activeSheet.sheetIndex)}
+                  className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                >
+                  Download Sheet #{activeSheet.sheetIndex} DXF Only
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -875,9 +875,10 @@ export function buildExtendedTool3DAssembly(
     const clearW = Math.max(46, Math.min(72, Number(m.width ?? 600) * 0.088));
     const halfW = clearW * 0.5 + 4;
     const frameGrp = new THREE.Group();
+    const cylGrp = new THREE.Group();
     const bolsterGrp = new THREE.Group();
     const ramGrp = new THREE.Group();
-    root.add(frameGrp, bolsterGrp, ramGrp);
+    root.add(frameGrp, cylGrp, bolsterGrp, ramGrp);
 
     // Twin Upright C-Channels + Anti-Tip Base Feet + Twin Crown Header Channels
     for (const sx of [-halfW, halfW]) {
@@ -889,9 +890,9 @@ export function buildExtendedTool3DAssembly(
       addEdges(foot);
       frameGrp.add(col, foot);
 
-      // Pin holes markers along upright
-      for (let py = -28; py <= 20; py += 12) {
-        const hole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.6, 1.6, 12, 10)), mats.pin);
+      // Pin hole markers along upright (aligned with bolster pin at y = -19.7)
+      for (const py of [-31.7, -19.7, -7.7, 4.3, 16.3]) {
+        const hole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.7, 1.7, 12, 10)), mats.pin);
         hole.rotation.x = Math.PI * 0.5;
         hole.position.set(sx, py, 0);
         frameGrp.add(hole);
@@ -905,45 +906,69 @@ export function buildExtendedTool3DAssembly(
       frameGrp.add(crown);
     }
 
-    // Movable Twin-Channel Bolster Bed + 2× 4140 Bolster Support Pins
+    // Welded Cylinder Carrier Plate bridging underneath the Twin Crown Channels
+    const mountPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 2.5, 19)), mats.lowerDie);
+    mountPlate.position.set(0, 40.75, 0);
+    addEdges(mountPlate);
+    frameGrp.add(mountPlate);
+
+    // Movable Twin-Channel Bolster Bed + 2× 4140 Bolster Support Pins (flush beneath bed)
     for (const cz of [-7.5, 7.5]) {
       const bBeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(clearW + 22, 11, 4.5)), mats.lowerDie);
-      bBeam.position.set(0, -10, cz);
+      bBeam.position.set(0, -12, cz);
       addEdges(bBeam);
       bolsterGrp.add(bBeam);
     }
     for (const sx of [-halfW, halfW]) {
       const bPin = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 24, 14)), mats.accent);
       bPin.rotation.x = Math.PI * 0.5;
-      bPin.position.set(sx, -17, 0);
+      bPin.position.set(sx, -19.7, 0);
       bolsterGrp.add(bPin);
     }
-    // Arbor Press Heel Plates
-    for (const ax of [-10, 10]) {
-      const plate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14, 3.5, 16)), mats.jaw);
-      plate.position.set(ax, -2.5, 0);
+    // Arbor Press Heel Plates (flush on top of bolster beams at y = -6.5 .. -3.0)
+    for (const ax of [-11.5, 11.5]) {
+      const plate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(13, 3.5, 16)), mats.jaw);
+      plate.position.set(ax, -4.75, 0);
       addEdges(plate);
       bolsterGrp.add(plate);
     }
 
-    // Hydraulic Cylinder Body + Descending Ram Piston + Tonnage Gauge
-    const cylBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7.5, 7.5, 28, 22)), mats.accent);
-    cylBody.position.set(0, 38, 0);
+    // Hydraulic Cylinder Barrel (y = 26 .. 56) + Top Cap + Bottom Gland Collar (y = 23.75 .. 27.25)
+    const cylBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7.5, 7.5, 30, 22)), mats.accent);
+    cylBody.position.set(0, 41, 0);
     addEdges(cylBody, 30);
+    const topCap = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.2, 8.2, 2.5, 22)), mats.lowerDie);
+    topCap.position.set(0, 56.5, 0);
+    addEdges(topCap, 30);
+    const glandCollar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.5, 8.5, 3.5, 22)), mats.lowerDie);
+    glandCollar.position.set(0, 25.5, 0);
+    addEdges(glandCollar, 30);
+
+    // Hydraulic Manifold Stem + Liquid-Filled Tonnage Gauge (rigidly plumbed into cylinder top head above crown)
+    const gaugeStem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 13, 12)), mats.pin);
+    gaugeStem.rotation.z = Math.PI * 0.5;
+    gaugeStem.position.set(10.0, 55.8, 0);
+    const gaugeElbow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.8, 3.0, 2.8)), mats.lowerDie);
+    gaugeElbow.position.set(16.2, 55.8, 0);
     const gauge = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 4.2, 2.2, 18)), mats.jaw);
     gauge.rotation.x = Math.PI * 0.5;
-    gauge.position.set(16, 46, 8);
-    frameGrp.add(cylBody, gauge);
+    gauge.position.set(16.2, 60.2, 0.4);
+    addEdges(gauge, 30);
+    cylGrp.add(cylBody, topCap, glandCollar, gaugeStem, gaugeElbow, gauge);
 
-    const ramPiston = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 4.2, 24, 18)), mats.pin);
-    ramPiston.position.set(0, 18, 0);
-    const pressNose = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.0, 5.2, 5, 18)), mats.jaw);
-    pressNose.position.set(0, 4.5, 0);
+    // Chrome Hydraulic Ram Piston (local y = 22 .. 52; remains >= 14.75 units inside cylinder at full stroke)
+    const ramPiston = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 4.2, 30, 18)), mats.pin);
+    ramPiston.position.set(0, 37, 0);
+    // Hardened Press Nose (local y = 17.5 .. 22.0; travels down 13.5 units to kiss workpiece top at y = 4.0)
+    const pressNose = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.0, 5.0, 4.5, 18)), mats.jaw);
+    pressNose.position.set(0, 19.75, 0);
+    addEdges(pressNose, 30);
     ramGrp.add(ramPiston, pressNose);
 
-    // Workpiece block / bushing being pressed
-    const wp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7, 7, 6, 20)), mats.sheet);
-    wp.position.set(0, 2, 0);
+    // Workpiece bearing housing resting flush on arbor plates (y = -3.0 .. +4.0)
+    const wp = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8.5, 8.5, 7, 22)), mats.sheet);
+    wp.position.set(0, 0.5, 0);
+    addEdges(wp, 30);
     workGroup.add(wp);
 
     return {
@@ -953,8 +978,9 @@ export function buildExtendedTool3DAssembly(
       handle: {
         toolId,
         apply: (s, e) => {
-          ramGrp.position.y = -s * 12 + e * 14;
-          bolsterGrp.position.y = -e * 18;
+          cylGrp.position.y = e * 18;
+          ramGrp.position.y = -s * 13.5 - e * 4;
+          bolsterGrp.position.y = -e * 16;
         },
       },
     };
@@ -1249,57 +1275,268 @@ export function buildExtendedTool3DAssembly(
   // =========================================================================
   // 12. LATHE BALL-TURNING ATTACHMENT
   // =========================================================================
-  const ballR = Math.max(9, Math.min(18, Number(m.maxBall ?? 50) * 0.28));
-  const baseGrp = new THREE.Group();
-  const turretGrp = new THREE.Group();
-  root.add(baseGrp, turretGrp);
+  if (toolId === 'lathe-ball-turner') {
+    const ballR = Math.max(9, Math.min(18, Number(m.maxBall ?? 50) * 0.28));
+    const baseGrp = new THREE.Group();
+    const turretGrp = new THREE.Group();
+    root.add(baseGrp, turretGrp);
 
-  // Cross-Slide Base Block + Bronze Pivot Sleeve
-  const slideBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(56, 8, 42)), mats.lowerDie);
-  slideBase.position.set(0, -18, 0);
-  addEdges(slideBase);
-  const bronzeBush = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(10.5, 10.5, 11, 24)), mats.accent);
-  bronzeBush.position.set(0, -12, 0);
-  addEdges(bronzeBush, 30);
-  baseGrp.add(slideBase, bronzeBush);
+    const slideBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(56, 8, 42)), mats.lowerDie);
+    slideBase.position.set(0, -18, 0);
+    addEdges(slideBase);
+    const bronzeBush = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(10.5, 10.5, 11, 24)), mats.accent);
+    bronzeBush.position.set(0, -12, 0);
+    addEdges(bronzeBush, 30);
+    baseGrp.add(slideBase, bronzeBush);
 
-  // Rotary Pivot Turret + Adjustable Tool Arm + Carbide Insert Toolpost + Sweep Handle
-  turretGrp.position.set(0, -4, 0);
-  const turretHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(9.5, 9.5, 12, 24)), mats.housing);
-  addEdges(turretHub, 30);
-  const swingArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ballR + 24, 7, 12)), mats.housing);
-  swingArm.position.set((ballR + 14) * 0.5, 6, 0);
-  addEdges(swingArm);
-  const toolPost = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9, 22, 10)), mats.jaw);
-  toolPost.position.set(ballR + 12, 14, 0);
-  addEdges(toolPost);
-  const insertTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.6, 8, 4)), mats.accent);
-  insertTip.rotation.z = Math.PI * 0.5;
-  insertTip.position.set(ballR + 4, 22, 0);
-  const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 42, 14)), mats.pin);
-  handle.rotation.z = Math.PI * 0.5;
-  handle.position.set(-24, 0, 0);
-  turretGrp.add(turretHub, swingArm, toolPost, insertTip, handle);
+    turretGrp.position.set(0, -4, 0);
+    const turretHub = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(9.5, 9.5, 12, 24)), mats.housing);
+    addEdges(turretHub, 30);
+    const swingArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ballR + 24, 7, 12)), mats.housing);
+    swingArm.position.set((ballR + 14) * 0.5, 6, 0);
+    addEdges(swingArm);
+    const toolPost = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9, 22, 10)), mats.jaw);
+    toolPost.position.set(ballR + 12, 14, 0);
+    addEdges(toolPost);
+    const insertTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(2.6, 8, 4)), mats.accent);
+    insertTip.rotation.z = Math.PI * 0.5;
+    insertTip.position.set(ballR + 4, 22, 0);
+    const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 42, 14)), mats.pin);
+    handle.rotation.z = Math.PI * 0.5;
+    handle.position.set(-24, 0, 0);
+    turretGrp.add(turretHub, swingArm, toolPost, insertTip, handle);
 
-  // Turned Sphere on Lathe Spindle Axis (dead coaxial above pivot axis!)
-  const chuckBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(ballR * 0.42, ballR * 0.42, 34, 20)), mats.pin);
-  chuckBar.rotation.z = Math.PI * 0.5;
-  chuckBar.position.set(-ballR - 14, 18, 0);
-  const sphere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(ballR, 28, 20)), mats.tubeWork);
-  sphere.position.set(0, 18, 0);
-  workGroup.add(chuckBar, sphere);
+    const chuckBar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(ballR * 0.42, ballR * 0.42, 34, 20)), mats.pin);
+    chuckBar.rotation.z = Math.PI * 0.5;
+    chuckBar.position.set(-ballR - 14, 18, 0);
+    const sphere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(ballR, 28, 20)), mats.tubeWork);
+    sphere.position.set(0, 18, 0);
+    workGroup.add(chuckBar, sphere);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: 122,
+      handle: {
+        toolId: 'lathe-ball-turner',
+        apply: (s, e) => {
+          turretGrp.rotation.y = -Math.PI * 0.45 + s * Math.PI * 0.9;
+          turretGrp.position.y = -4 + e * 14;
+          baseGrp.position.y = -e * 12;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 13. LIVE-AXLE NARROWING & ALIGNMENT JIG
+  // =========================================================================
+  if (toolId === 'axle-narrowing-jig') {
+    const halfW = Math.max(44, Math.min(62, Number(m.flangeW ?? 1350) * 0.038));
+    const barR = Math.max(2.2, Math.min(3.8, Number(m.barDia ?? 38.1) * 0.07));
+    const tubeR = Math.max(4.5, Math.min(7.5, Number(m.tubeOd ?? 76.2) * 0.08));
+
+    const frameGrp = new THREE.Group();
+    const barGrp = new THREE.Group();
+    const pucksGrp = new THREE.Group();
+    const axleGrp = new THREE.Group();
+    root.add(frameGrp, barGrp, pucksGrp, axleGrp);
+
+    // Base RHS Spine Rail + Feet
+    const spine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(halfW * 2 + 26, 8, 12)), mats.lowerDie);
+    spine.position.set(0, -24, 0);
+    addEdges(spine);
+    frameGrp.add(spine);
+
+    for (const fx of [-halfW - 6, halfW + 6]) {
+      const foot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10, 4, 34)), mats.lowerDie);
+      foot.position.set(fx, -28, 0);
+      addEdges(foot);
+      const tower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8, 36, 12)), mats.housing);
+      tower.position.set(fx * 0.92, -4, 0);
+      addEdges(tower);
+      const vBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9, 10, 14)), mats.jaw);
+      vBlock.position.set(fx * 0.92, 12, 0);
+      addEdges(vBlock);
+      frameGrp.add(foot, tower, vBlock);
+    }
+
+    // Center Diff Cradle & Pinion Angle Indexing Bracket
+    const cradle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(20, 22, 16)), mats.housing);
+    cradle.position.set(0, -10, 0);
+    addEdges(cradle);
+    const pinionPad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14, 14, 6)), mats.accent);
+    pinionPad.position.set(0, 12, 18);
+    addEdges(pinionPad);
+    frameGrp.add(cradle, pinionPad);
+
+    // Full-Length Ground 4140 Alignment Bar
+    const alignBar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(barR, barR, halfW * 2 + 34, 24)),
+      mats.pin
+    );
+    alignBar.rotation.z = Math.PI * 0.5;
+    alignBar.position.set(0, 12, 0);
+    addEdges(alignBar, 32);
+    barGrp.add(alignBar);
+
+    // Machined Carrier Centering Pucks (×2) + Outer Bearing Flange Pucks (×2)
+    for (const cx of [-13, 13]) {
+      const cPuck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.8, 6.8, 5.5, 24)), mats.accent);
+      cPuck.rotation.z = Math.PI * 0.5;
+      cPuck.position.set(cx, 12, 0);
+      addEdges(cPuck, 30);
+      pucksGrp.add(cPuck);
+    }
+    for (const ex of [-halfW + 6, halfW - 6]) {
+      const ePuck = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7.4, 7.4, 7.5, 24)), mats.jaw);
+      ePuck.rotation.z = Math.PI * 0.5;
+      ePuck.position.set(ex, 12, 0);
+      addEdges(ePuck, 30);
+      pucksGrp.add(ePuck);
+    }
+
+    // Live-Axle Housing Workpiece (Pumpkin + Left/Right Tubes + Weld-On Flange Ends)
+    const pumpkin = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(14, 22, 18)), mats.tubeWork);
+    pumpkin.position.set(0, 12, 0);
+    const pinionSnout = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.5, 7, 14, 18)), mats.tubeWork);
+    pinionSnout.rotation.x = Math.PI * 0.5;
+    pinionSnout.position.set(0, 12, 11);
+    axleGrp.add(pumpkin, pinionSnout);
+
+    for (const side of [-1, 1]) {
+      const tubeLen = halfW - 18;
+      const tube = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(tubeR, tubeR, tubeLen, 20)),
+        mats.tubeWork
+      );
+      tube.rotation.z = Math.PI * 0.5;
+      tube.position.set(side * (12 + tubeLen * 0.5), 12, 0);
+      const flange = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(tubeR * 1.45, tubeR * 1.45, 3.2, 20)),
+        mats.sheet
+      );
+      flange.rotation.z = Math.PI * 0.5;
+      flange.position.set(side * (halfW - 4), 12, 0);
+      axleGrp.add(tube, flange);
+    }
+    workGroup.add(axleGrp);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: 165,
+      handle: {
+        toolId: 'axle-narrowing-jig',
+        apply: (s, e) => {
+          // Stroke tests smooth sliding extraction of the ground alignment bar!
+          barGrp.position.x = s * 28;
+          barGrp.position.y = e * 22;
+          pucksGrp.position.y = e * 12;
+          axleGrp.position.y = e * 6;
+          frameGrp.position.y = -e * 12;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 14. DEEP-THROAT LOUVRE PRESS FRAME
+  // =========================================================================
+  const throatScale = Math.max(46, Math.min(72, Number(m.throat ?? 760) * 0.072));
+  const spineH = Math.max(13, Math.min(20, Number(m.spineD ?? 200) * 0.08));
+
+  const cFrameGrp = new THREE.Group();
+  const ramGrp = new THREE.Group();
+  const lowerDieGrp = new THREE.Group();
+  root.add(cFrameGrp, ramGrp, lowerDieGrp);
+
+  // Boxed Deep-Throat C-Frame Extrusion (Twin-plate + perimeter flange look)
+  const cShape = new THREE.Shape();
+  const xBack = -throatScale * 0.62;
+  const xTip = throatScale * 0.45;
+  const yBot = -28;
+  const yTop = 32;
+  cShape.moveTo(xBack, yBot);
+  cShape.lineTo(xTip, yBot);
+  cShape.lineTo(xTip, yBot + spineH);
+  cShape.lineTo(xBack + spineH + 6, yBot + spineH);
+  cShape.lineTo(xBack + spineH + 6, yTop - spineH);
+  cShape.lineTo(xTip, yTop - spineH);
+  cShape.lineTo(xTip, yTop);
+  cShape.lineTo(xBack, yTop);
+  cShape.closePath();
+
+  const cGeo = trackGeo(
+    new THREE.ExtrudeGeometry(cShape, {
+      depth: 14,
+      bevelEnabled: true,
+      bevelThickness: 0.7,
+      bevelSize: 0.6,
+      bevelSegments: 2,
+    })
+  );
+  cGeo.translate(0, 0, -7);
+  const cMesh = new THREE.Mesh(cGeo, mats.housing);
+  addEdges(cMesh, 28);
+  cFrameGrp.add(cMesh);
+
+  // Pedestal Base Plate
+  const basePlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(throatScale * 0.85, 4.5, 34)), mats.lowerDie);
+  basePlate.position.set(-8, yBot - 2.5, 0);
+  addEdges(basePlate);
+  cFrameGrp.add(basePlate);
+
+  // Hydraulic Cylinder + Twin Guide Posts + Upper Male Louvre Punch
+  const dieX = xTip - 8;
+  const ramBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7.2, 7.2, 22, 20)), mats.accent);
+  ramBody.position.set(dieX, yTop + 10, 0);
+  addEdges(ramBody, 30);
+  cFrameGrp.add(ramBody);
+
+  const ramRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.2, 28, 16)), mats.pin);
+  ramRod.position.set(dieX, yTop - spineH + 2, 0);
+  const upperShoe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16, 4.5, 20)), mats.jaw);
+  upperShoe.position.set(dieX, yTop - spineH - 13, 0);
+  addEdges(upperShoe);
+  const malePunch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7, 6.5, 14)), mats.accent);
+  malePunch.position.set(dieX, yTop - spineH - 17, 0);
+  addEdges(malePunch);
+  const retSpringL = makeCoilSpringMesh(2.2, 12, 6, 0.55, mats.spring, trackGeo);
+  retSpringL.position.set(dieX, yTop - spineH - 12, -8);
+  const retSpringR = makeCoilSpringMesh(2.2, 12, 6, 0.55, mats.spring, trackGeo);
+  retSpringR.position.set(dieX, yTop - spineH - 12, 8);
+  ramGrp.add(ramRod, upperShoe, malePunch, retSpringL, retSpringR);
+
+  // Lower Female Die Bolster + Twin Guide Posts
+  const lowerBolster = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18, 7, 22)), mats.lowerDie);
+  lowerBolster.position.set(dieX, yBot + spineH + 3.5, 0);
+  addEdges(lowerBolster);
+  const femaleDie = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11, 5, 15)), mats.jaw);
+  femaleDie.position.set(dieX, yBot + spineH + 9, 0);
+  addEdges(femaleDie);
+  for (const gz of [-8.5, 8.5]) {
+    const gPost = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.4, 1.4, 24, 12)), mats.pin);
+    gPost.position.set(dieX - 5, yBot + spineH + 14, gz);
+    lowerDieGrp.add(gPost);
+  }
+  lowerDieGrp.add(lowerBolster, femaleDie);
+
+  // Bonnet Sheet Panel passing through the deep throat
+  const bonnetSheet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(throatScale * 0.95, 1.2, 38)), mats.sheet);
+  bonnetSheet.position.set(xTip - throatScale * 0.34, yBot + spineH + 12.2, 0);
+  workGroup.add(bonnetSheet);
 
   return {
     group: root,
     sheetMesh: workGroup,
-    spanDist: 122,
+    spanDist: 148,
     handle: {
-      toolId: 'lathe-ball-turner',
+      toolId: 'louvre-press-frame',
       apply: (s, e) => {
-        // Sweep toolbit cleanly 160° around the sphere!
-        turretGrp.rotation.y = -Math.PI * 0.45 + s * Math.PI * 0.9;
-        turretGrp.position.y = -4 + e * 14;
-        baseGrp.position.y = -e * 12;
+        ramGrp.position.y = -s * 9.5 + e * 16;
+        lowerDieGrp.position.y = -e * 10;
+        workGroup.position.y = e * 6;
       },
     },
   };

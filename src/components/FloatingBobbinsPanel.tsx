@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,6 +8,7 @@ import {
   Flame,
   Info,
   Maximize2,
+  Printer,
   Ruler,
   ShieldAlert,
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
   FloatingBobbinInput,
 } from '../utils/raceRallyExtendedMath2';
 import { exportFloatingBobbinDXF } from '../utils/engineeringRefExporters2';
+import { exportFloatingBobbinPDF } from '../utils/refPdfExporters';
 
 export const FloatingBobbinsPanel: React.FC<{
   unit: UnitSystem;
@@ -31,7 +33,13 @@ export const FloatingBobbinsPanel: React.FC<{
   onNavigateToBells?: () => void;
   onNavigateToAdapters?: () => void;
 }> = ({ unit, input, onChange, onNavigateToBells, onNavigateToAdapters }) => {
+  const [brandFilter, setBrandFilter] = useState<string>('All');
   const result = useMemo(() => calculateFloatingBobbinSpecs(input), [input]);
+
+  const filteredBobbins = useMemo(() => {
+    if (brandFilter === 'All') return BOBBIN_HARDWARE_CATALOG;
+    return BOBBIN_HARDWARE_CATALOG.filter((b) => b.brand === brandFilter);
+  }, [brandFilter]);
 
   const handleExportDXF = () => {
     exportFloatingBobbinDXF(input, result, unit);
@@ -76,14 +84,34 @@ export const FloatingBobbinsPanel: React.FC<{
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportDXF}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Export Bobbin DXF</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => exportFloatingBobbinPDF(input, result, unit, '1to1')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export exact 1:1 actual-size printable PDF floating bobbin & tab slot template"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-700" />
+            <span>1:1 PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => exportFloatingBobbinPDF(input, result, unit, 'fit-page')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            title="Export scaled Fit-to-Page single-sheet PDF floating bobbin drawing"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-amber-600" />
+            <span>Fit PDF</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportDXF}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Export Bobbin DXF</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -100,29 +128,61 @@ export const FloatingBobbinsPanel: React.FC<{
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-1.5">
-              {BOBBIN_HARDWARE_CATALOG.map((b) => (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {['All', 'AP Racing', 'Brembo', 'Alcon', 'Wilwood'].map((brand) => (
                 <button
-                  key={b.id}
+                  key={brand}
                   type="button"
-                  onClick={() => applyPreset(b.id)}
-                  className={`text-left p-2 rounded border text-xs cursor-pointer transition-colors ${
-                    input.presetId === b.id
-                      ? 'border-blue-500 bg-blue-50/70 text-blue-900'
-                      : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                  onClick={() => setBrandFilter(brand)}
+                  className={`px-2 py-0.5 text-[10.5px] font-semibold rounded border cursor-pointer transition-colors ${
+                    brandFilter === brand
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
-                  <div className="flex justify-between items-center">
-                    <span className="font-semibold">{b.name}</span>
-                    <span className="text-[10px] font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                      Ø{b.bobbinDiaMm}mm
-                    </span>
-                  </div>
-                  <div className="text-[10.5px] text-slate-500 mt-0.5">
-                    {b.boltSize} Bolt · Flange Ø{b.bobbinFlangeDiaMm}mm · {b.recommendedTorqueNm} Nm
-                  </div>
+                  {brand}
                 </button>
               ))}
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5">
+              {filteredBobbins.map((b) => {
+                const badgeCls =
+                  b.brand === 'AP Racing'
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : b.brand === 'Brembo'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : b.brand === 'Alcon'
+                        ? 'bg-cyan-50 text-cyan-800 border-cyan-200'
+                        : 'bg-slate-100 text-slate-700 border-slate-300';
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => applyPreset(b.id)}
+                    className={`text-left p-2 rounded border text-xs cursor-pointer transition-colors ${
+                      input.presetId === b.id
+                        ? 'border-blue-500 bg-blue-50/70 text-blue-900'
+                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 ${badgeCls}`}>
+                          {b.brand}
+                        </span>
+                        <span className="font-semibold truncate">{b.name}</span>
+                      </div>
+                      <span className="text-[10px] font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                        Ø{b.bobbinDiaMm}mm
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 mt-0.5">
+                      {b.boltSize} Bolt · Flange Ø{b.bobbinFlangeDiaMm}mm · {b.recommendedTorqueNm} Nm
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

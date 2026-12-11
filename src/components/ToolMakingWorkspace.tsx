@@ -55,8 +55,8 @@ import {
   exportToolMakingBlueprintSVG,
   exportToolMakingCSV,
   exportToolMakingDXF,
-  exportToolMakingSheetHTML,
 } from '../utils/toolMakingExporters';
+import { exportToolMakingPDF } from '../utils/exporters';
 import { convertMassFromKg, massUnitLabel } from '../utils/units';
 import { Jaw3DViewport } from './Jaw3DViewport';
 import {
@@ -4196,6 +4196,15 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => void exportToolMakingPDF(input, result, unit)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                title="Export complete Shop Sheet & Scaled Blueprint Drawing, BOM, Machining Ops & Heat-Treat Recipe as PDF"
+              >
+                <Printer className="w-3.5 h-3.5 text-blue-700" />
+                Blueprint &amp; Shop PDF
+              </button>
+              <button
+                type="button"
                 onClick={() => exportToolMakingBlueprintSVG(input, result, unit)}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap shrink-0"
               >
@@ -4217,14 +4226,6 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                 BOM &amp; Ops CSV
-              </button>
-              <button
-                type="button"
-                onClick={() => exportToolMakingSheetHTML(input, result, unit)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Printer className="w-3.5 h-3.5 text-slate-700" />
-                Shop Sheet
               </button>
             </div>
           </div>
