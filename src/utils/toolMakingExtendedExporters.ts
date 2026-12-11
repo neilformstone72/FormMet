@@ -28,6 +28,18 @@ function num(m: Record<string, number | string>, key: string, fallback: number):
 function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
   const m = ext.metrics;
   switch (ext.toolId) {
+    case 'cartridge-c-frame':
+      return `
+        <rect x="64" y="274" width="240" height="14" fill="#64748b" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M 78 96 L 284 96 L 284 148 L 154 148 L 154 222 L 284 222 L 284 274 L 78 274 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+        <rect x="236" y="150" width="42" height="30" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <rect x="236" y="190" width="42" height="30" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <circle cx="257" cy="138" r="5.5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="257" cy="232" r="5.5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <line x1="224" y1="100" x2="352" y2="56" stroke="#ea580c" stroke-width="5.5" stroke-linecap="round"/>
+        <line x1="196" y1="185" x2="332" y2="185" stroke="#dc2626" stroke-width="3"/>
+        <text x="64" y="324" font-family="monospace" font-size="10" fill="#1e293b">Throat ${esc(String(m.throat ?? 115))} mm · Clevis Slot ${esc(String(m.clevisGap ?? 22.6))} mm · Ø${esc(String(m.pinDia ?? 9.52))} Pin</text>`;
+
     case 'belt-grinder-2x72':
       return `
         <rect x="44" y="290" width="320" height="12" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
@@ -176,6 +188,65 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <line x1="142" y1="214" x2="372" y2="214" stroke="#2563eb" stroke-width="3"/>
         <text x="60" y="324" font-family="monospace" font-size="10" fill="#1e293b">Throat ${esc(String(m.throat ?? 760))} mm · Die ${esc(String(m.louvreW ?? 76.2))} mm · Req ${esc(String(m.reqUsTons ?? 4.5))} US Tons</text>`;
 
+    case 'chassis-datum-table':
+      return `
+        <rect x="44" y="170" width="320" height="24" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+        <rect x="64" y="194" width="16" height="82" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="196" y="194" width="16" height="82" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="328" y="194" width="16" height="82" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="104" y="118" width="18" height="52" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <rect x="278" y="118" width="18" height="52" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <line x1="78" y1="112" x2="326" y2="112" stroke="#2563eb" stroke-width="4"/>
+        <text x="46" y="324" font-family="monospace" font-size="10" fill="#1e293b">Datum Table ${esc(String(m.length ?? 3600))}×${esc(String(m.width ?? 1100))} mm · Sag ${esc(String(m.midBayDeflMm ?? 0.12))} mm</text>`;
+
+    case 'universal-compact-bender':
+      return `
+        <rect x="74" y="118" width="170" height="146" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
+        <circle cx="158" cy="190" r="34" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.8"/>
+        <circle cx="158" cy="190" r="12" fill="#f59e0b" stroke="#92400e" stroke-width="1.5"/>
+        <line x1="158" y1="190" x2="352" y2="128" stroke="#0f172a" stroke-width="7" stroke-linecap="round"/>
+        <path d="M 56 154 L 158 154 Q 192 154 192 190 L 192 254" fill="none" stroke="#dc2626" stroke-width="6"/>
+        <text x="64" y="324" font-family="monospace" font-size="10" fill="#1e293b">Die R${esc(String(m.dieR ?? 25))} mm · Pin Ø${esc(String(m.pinDia ?? 32))} mm · Pull ${esc(String(m.handPullN ?? 240))} N</text>`;
+
+    case 'engine-run-stand':
+      return `
+        <rect x="52" y="232" width="296" height="18" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="76" cy="264" r="12" fill="#334155"/>
+        <circle cx="324" cy="264" r="12" fill="#334155"/>
+        <rect x="62" y="126" width="26" height="106" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>
+        <rect x="116" y="120" width="146" height="68" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+        <rect x="132" y="188" width="16" height="44" fill="#f59e0b"/>
+        <rect x="234" y="188" width="16" height="44" fill="#f59e0b"/>
+        <rect x="318" y="96" width="14" height="136" fill="#64748b"/>
+        <text x="54" y="324" font-family="monospace" font-size="10" fill="#1e293b">Run Stand ${esc(String(m.standL ?? 1150))}×${esc(String(m.standW ?? 760))} mm · Roll FOS ${esc(String(m.rollStabilityFos ?? 2.4))}×</text>`;
+
+    case 'vehicle-rotisserie':
+      return `
+        <rect x="44" y="256" width="320" height="10" fill="#94a3b8" stroke="#0f172a" stroke-width="1.3"/>
+        <rect x="34" y="250" width="44" height="16" fill="#64748b" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="330" y="250" width="44" height="16" fill="#64748b" stroke="#0f172a" stroke-width="1.4"/>
+        <circle cx="42" cy="272" r="7" fill="#334155"/><circle cx="70" cy="272" r="7" fill="#334155"/>
+        <circle cx="338" cy="272" r="7" fill="#334155"/><circle cx="366" cy="272" r="7" fill="#334155"/>
+        <rect x="48" y="140" width="16" height="110" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="344" y="140" width="16" height="110" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="36" y="164" width="8" height="82" fill="#f59e0b" stroke="#92400e" stroke-width="1.2"/>
+        <rect x="364" y="164" width="8" height="82" fill="#f59e0b" stroke="#92400e" stroke-width="1.2"/>
+        <line x1="42" y1="154" x2="366" y2="154" stroke="#dc2626" stroke-dasharray="5,3"/>
+        <path d="M 94 188 L 314 188 L 314 148 L 262 146 L 234 114 L 154 114 L 134 148 L 94 154 Z" fill="#93c5fd" fill-opacity="0.72" stroke="#1d4ed8" stroke-width="1.7"/>
+        <text x="44" y="324" font-family="monospace" font-size="10" fill="#1e293b">Shell ${esc(String(m.bodyL ?? 3980))}×${esc(String(m.bodyW ?? 1570))} mm · Swing Ø${esc(String(Number(m.maxSwingR ?? 885) * 2))} · Pivot H ${esc(String(m.pivotHeightMm ?? 1000))} mm</text>`;
+
+    case 'power-hacksaw':
+      return `
+        <rect x="44" y="250" width="320" height="24" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="72" cy="212" r="22" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="116" y="178" width="22" height="72" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <line x1="126" y1="168" x2="328" y2="168" stroke="#475569" stroke-width="4"/>
+        <line x1="88" y1="200" x2="164" y2="164" stroke="#b45309" stroke-width="5" stroke-linecap="round"/>
+        <path d="M 160 136 L 340 136 L 340 208 L 328 208 L 328 148 L 172 148 L 172 208 L 160 208 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="172" y="200" width="156" height="9" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <circle cx="264" cy="216" r="20" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.7"/>
+        <text x="44" y="324" font-family="monospace" font-size="10" fill="#1e293b">Blade ${esc(String(m.nomPinMm ?? 350))}×${esc(String(m.bladeWidthMm ?? 25.4))} mm · Cap Ø${esc(String(m.maxStockDia ?? 135))} mm · ${esc(String(m.strokesPerMin ?? 75))} SPM</text>`;
+
     case 'lathe-ball-turner':
     default:
       return `
@@ -279,6 +350,47 @@ export function appendExtendedDXFEntities(
   };
 
   switch (ext.toolId) {
+    case 'cartridge-c-frame': {
+      const throat = num(m, 'throat', 115);
+      const spineD = num(m, 'spineDepth', 100);
+      const frameH = num(m, 'frameHeight', 225);
+      const frameD = num(m, 'frameDepth', 242);
+      const clevisGap = num(m, 'clevisGap', 22.6);
+      const pinDia = num(m, 'pinDia', 9.52);
+      const cartW = num(m, 'cartW', 38);
+      const jawH = s(62);
+      const totalL = s(frameD);
+      const totalH = s(frameH);
+      const backW = s(spineD);
+      // C-Frame Side Cheek Plate (Cut Qty 2)
+      addPoly(
+        [
+          [0, 0],
+          [totalL, 0],
+          [totalL, jawH],
+          [backW, jawH],
+          [backW, totalH - jawH],
+          [totalL, totalH - jawH],
+          [totalL, totalH],
+          [0, totalH],
+        ],
+        outlineLayer
+      );
+      const pinX = totalL - s(cartW * 0.55);
+      addCircleAt(pinX, jawH - s(14), s(pinDia * 0.5), boreLayer, 24);
+      addCircleAt(pinX - s(30), totalH - s(16), s(pinDia * 0.5), boreLayer, 24);
+      // Spine Spacer Strip adjacent
+      const sx = totalL + s(35);
+      addRect(sx, 0, s(clevisGap), s(spineD), outlineLayer);
+      addText(
+        0,
+        -s(26),
+        `FORMMET CARTRIDGE C-FRAME CHEEK (CUT QTY 2 | THROAT ${Math.round(throat)} mm | SLOT ${clevisGap} mm | PIN Ø${pinDia} mm)`,
+        9
+      );
+      break;
+    }
+
     case 'belt-grinder-2x72': {
       const platenH = num(m, 'platenH', 200);
       const plateW = s(220);
@@ -631,6 +743,108 @@ export function appendExtendedDXFEntities(
         -s(32),
         `FORMMET DEEP-THROAT LOUVRE PRESS C-PLATE (THROAT ${Math.round(throat)} mm | SPINE ${Math.round(spineD)} mm | CUT QTY 2)`,
         14
+      );
+      break;
+    }
+
+    case 'chassis-datum-table': {
+      const railW = num(m, 'railW', 100);
+      // Cross-Bridge Saddle Clamp Plates (Qty 8) + Jack-Foot Base Plates (Qty 6)
+      addRect(0, 0, s(railW + 70), s(120), outlineLayer);
+      addCircleAt(s(18), s(60), s(6.5), boreLayer);
+      addCircleAt(s(railW + 52), s(60), s(6.5), boreLayer);
+      const fx = s(railW + 100);
+      addRect(fx, 0, s(120), s(120), outlineLayer);
+      addCircleAt(fx + s(60), s(60), s(13), boreLayer);
+      addText(0, -s(24), `FORMMET CHASSIS DATUM TABLE SADDLE & JACK-FOOT PLATES (RAIL WIDTH ${Math.round(railW)} mm)`, 9);
+      break;
+    }
+
+    case 'universal-compact-bender': {
+      const pinDia = num(m, 'pinDia', 32);
+      const dieR = num(m, 'dieR', 25);
+      // Main Base Quadrant Plate (260x260) + Swing Arm Plate (320x95) + Forming Die Blank
+      addRect(0, 0, s(260), s(260), outlineLayer);
+      addCircleAt(s(130), s(130), s(pinDia * 0.5), boreLayer, 32);
+      for (let a = 0; a <= 180; a += 15) {
+        const rad = (a * Math.PI) / 180;
+        addCircleAt(s(130 + Math.cos(rad) * 95), s(130 + Math.sin(rad) * 95), s(5), boreLayer, 16);
+      }
+      const ax = s(295);
+      addRect(ax, 0, s(320), s(95), outlineLayer);
+      addCircleAt(ax + s(48), s(47.5), s(pinDia * 0.5), boreLayer, 32);
+      addCircleAt(ax + s(48 + dieR + 28), s(47.5), s(11), boreLayer, 24);
+      addText(0, -s(26), `FORMMET COMPACT BENDER BASE & TWIN SWING ARM (PIN Ø${Math.round(pinDia)} mm | DIE R${Math.round(dieR)} mm)`, 10);
+      break;
+    }
+
+    case 'engine-run-stand': {
+      // Castor Mounting Corner Plates (Qty 4) + Instrument Control Dash Panel (360x180)
+      addRect(0, 0, s(130), s(130), outlineLayer);
+      for (const [hx, hy] of [[20, 20], [110, 20], [20, 110], [110, 110]]) {
+        addCircleAt(s(hx), s(hy), s(5.5), boreLayer, 16);
+      }
+      const dx = s(165);
+      addRect(dx, 0, s(360), s(180), outlineLayer);
+      for (let g = 0; g < 3; g++) {
+        addCircleAt(dx + s(70 + g * 80), s(110), s(26), boreLayer, 32);
+      }
+      addCircleAt(dx + s(310), s(110), s(12), boreLayer, 24);
+      addText(0, -s(24), `FORMMET ENGINE RUN-IN STAND CASTOR PAD & 52MM GAUGE DASH PANEL`, 10);
+      break;
+    }
+
+    case 'vehicle-rotisserie': {
+      const spindleOD = num(m, 'spindleOD', 50.8);
+      const discR = s(130);
+      // 1) Ø260 mm 12-Hole (30-deg) Index Disc (Qty 2)
+      addCircleAt(discR, discR, discR, outlineLayer, 64);
+      addCircleAt(discR, discR, s((spindleOD + 1) * 0.5), boreLayer, 36);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        addCircleAt(discR + Math.cos(a) * s(102.5), discR + Math.sin(a) * s(102.5), s(7.25), boreLayer, 20);
+      }
+      // 2) Universal Slotted Chassis-Rail Mount Plate (180x120 mm, Qty 4)
+      const mx = discR * 2 + s(35);
+      addRect(mx, 0, s(180), s(120), outlineLayer);
+      addRect(mx + s(28), s(24), s(52), s(13), boreLayer);
+      addRect(mx + s(100), s(24), s(52), s(13), boreLayer);
+      addRect(mx + s(28), s(83), s(52), s(13), boreLayer);
+      addRect(mx + s(100), s(83), s(52), s(13), boreLayer);
+      // 3) Mast Corner Gusset Tri-Plate (140x140 mm, Qty 8)
+      const gx = mx + s(215);
+      addPoly([[gx, 0], [gx + s(140), 0], [gx, s(140)]], outlineLayer);
+      addText(
+        0,
+        -s(24),
+        `FORMMET VEHICLE ROTISSERIE 12-HOLE INDEX DISC (BORE Ø${(spindleOD + 1).toFixed(1)}), CHASSIS MOUNT & GUSSET PLATES`,
+        10
+      );
+      break;
+    }
+
+    case 'power-hacksaw': {
+      const nomPinMm = num(m, 'nomPinMm', 350);
+      const pinDia = num(m, 'pinDiaMm', 6.5);
+      // 1) Trunnion Side Plate (140x190 mm, Qty 2) with Pivot + Twin Guide-Rod Bores
+      addRect(0, 0, s(140), s(190), outlineLayer);
+      addCircleAt(s(45), s(145), s(12.5), boreLayer, 28);
+      addCircleAt(s(102), s(158), s(10), boreLayer, 24);
+      addCircleAt(s(102), s(108), s(10), boreLayer, 24);
+      // 2) Swivel Mitre Vise Fixed Jaw Plate (180x110 mm, Qty 1)
+      const vx = s(175);
+      addRect(vx, 0, s(180), s(110), outlineLayer);
+      addCircleAt(vx + s(32), s(55), s(8), boreLayer, 24);
+      addRect(vx + s(115), s(35), s(36), s(13), boreLayer);
+      // 3) Slotted UK/US Universal Blade Tension Clevis Plate (95x45 mm, Qty 2)
+      const cx = vx + s(215);
+      addRect(cx, 0, s(95), s(45), outlineLayer);
+      addRect(cx + s(22), s(16), s(36), s(pinDia + 0.5), boreLayer);
+      addText(
+        0,
+        -s(24),
+        `FORMMET POWER HACKSAW TRUNNION, SWIVEL VISE & UK/US BLADE CHUCK (${Math.round(nomPinMm)} mm SPAN | PIN Ø${pinDia})`,
+        10
       );
       break;
     }

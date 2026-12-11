@@ -24,9 +24,11 @@ import {
   UnitSystem,
 } from '../types/engineering';
 import {
+  CARTRIDGE_C_FRAME_TOOL_DEF,
   calculateExtendedToolMaking,
   convertExtendedParamsUnits,
   EXTENDED_TOOL_CATALOG,
+  getDefaultExtendedParams,
   isExtendedToolId,
 } from './toolMakingExtendedMath';
 
@@ -39,8 +41,8 @@ export interface ToolCatalogEntry {
   status: 'active';
 }
 
-export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
-  {
+const LEGACY_TOOL_MAP: Record<string, ToolCatalogEntry> = {
+  'shrinker-stretcher-jaws': {
     id: 'shrinker-stretcher-jaws',
     name: 'Shrinker & Stretcher Jaws',
     shortName: 'Shrink / Stretch Jaws',
@@ -49,7 +51,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Split-wedge cartridge jaws with angled housings, return springs, and heat-treated working faces.',
     status: 'active',
   },
-  {
+  'joggling-dies': {
     id: 'joggling-dies',
     name: 'Joggling Dies (Step Lap Offset)',
     shortName: 'Joggling Dies',
@@ -58,7 +60,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Drop-in upper & lower stepped offset dies for the same frame cartridge to joggle straight or curved flanges.',
     status: 'active',
   },
-  {
+  'bead-forming-dies': {
     id: 'bead-forming-dies',
     name: 'Bead Forming Dies (Swage / Rib)',
     shortName: 'Bead Forming Dies',
@@ -67,7 +69,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Drop-in male punch & female channel swaging dies with alignment guide pins for the same frame cartridge.',
     status: 'active',
   },
-  {
+  'broaching-guide': {
     id: 'broaching-guide',
     name: 'Broaching & Shim Pass Guide',
     shortName: 'Broaching Guide',
@@ -76,7 +78,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Square & hex hole pilot drill sizing, corner diagonal checks, keyway sagitta caliper targets, and shim pass schedules.',
     status: 'active',
   },
-  {
+  't-slot-clamps': {
     id: 't-slot-clamps',
     name: 'T-Slot Clamps & Toe Dogs',
     shortName: 'T-Slot Clamps',
@@ -85,7 +87,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Low-profile swivel toe dogs, eccentric hex-cam edge clamps, articulating V-jaw straps & matched T-nuts for odd shapes.',
     status: 'active',
   },
-  {
+  'sheet-metal-folder': {
     id: 'sheet-metal-folder',
     name: 'Sheet Metal Folder (Box & Pan)',
     shortName: 'Sheet Folder',
@@ -94,7 +96,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'DIY welded angle-iron & truss-stiffened box/pan brake with modular clamping fingers, hinge offset & deflection check.',
     status: 'active',
   },
-  {
+  'ring-roller': {
     id: 'ring-roller',
     name: '3-Roll Ring & Tube Roller',
     shortName: 'Ring Roller',
@@ -103,7 +105,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Open-source 3-roll pyramid ring bender with chain-coupled lower drive rolls, Acme pinch screw & cheek plate BOM.',
     status: 'active',
   },
-  {
+  'english-wheel': {
     id: 'english-wheel',
     name: 'English Wheel Planishing Frame',
     shortName: 'English Wheel',
@@ -112,7 +114,7 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Heavy-wall RHS C-frame with gussets, 150–200 mm upper wheel, lower anvil radius set & frame deflection audit.',
     status: 'active',
   },
-  {
+  'tube-notcher': {
     id: 'tube-notcher',
     name: 'Hole-Saw Tube & Pipe Notcher',
     shortName: 'Tube Notcher',
@@ -121,8 +123,59 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
       'Adjustable 0°–90° swivel coper with optional 0°–90° compound pipe tilt cradle, sealed 4140 spindle & RPM guide.',
     status: 'active',
   },
-  ...EXTENDED_TOOL_CATALOG,
+};
+
+const EXTENDED_TOOL_MAP: Record<string, ToolCatalogEntry> = Object.fromEntries(
+  EXTENDED_TOOL_CATALOG.map((t) => [t.id, t])
+);
+
+const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
+  // 1. Cartridge C-Frame & Drop-In Die Sets (Tools 01–04)
+  'cartridge-c-frame',
+  'shrinker-stretcher-jaws',
+  'joggling-dies',
+  'bead-forming-dies',
+
+  // 2. Metal Bending & Rolling (Tools 05–10)
+  'sheet-metal-folder',
+  'press-brake-kit',
+  'slip-roll',
+  'ring-roller',
+  'universal-compact-bender',
+  'rotary-draw-bender',
+
+  // 3. Panel Shaping, Swaging & Forming Presses (Tools 11–15)
+  'bead-roller-frame',
+  'english-wheel',
+  'planishing-hammer',
+  'louvre-press-frame',
+  'dimple-die-set',
+
+  // 4. Cutting, Sawing, Coping & Stock Removal (Tools 16–19)
+  'power-hacksaw',
+  'bench-lever-shear',
+  'tube-notcher',
+  'belt-grinder-2x72',
+
+  // 5. Shop Presses, Mill & Lathe Tooling (Tools 20–23)
+  'h-frame-press',
+  't-slot-clamps',
+  'broaching-guide',
+  'lathe-ball-turner',
+
+  // 6. Welding Tables, Chassis Jigs & Automotive Stands (Tools 24–29)
+  'fixture-welding-table',
+  'chassis-datum-table',
+  'weld-positioner',
+  'vehicle-rotisserie',
+  'axle-narrowing-jig',
+  'engine-run-stand',
 ];
+
+export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = ORDERED_TOOL_IDS.map((id) => {
+  if (id === CARTRIDGE_C_FRAME_TOOL_DEF.id) return CARTRIDGE_C_FRAME_TOOL_DEF;
+  return LEGACY_TOOL_MAP[id] ?? EXTENDED_TOOL_MAP[id];
+}).filter((entry): entry is ToolCatalogEntry => Boolean(entry));
 
 export interface TSlotTableSpec {
   id: TSlotTableStandard;
@@ -535,7 +588,8 @@ export function createDefaultToolMakingInput(unit: UnitSystem): ToolMakingInput 
   const s = unit === 'in' ? 1 / 25.4 : 1;
   const r = (mm: number, dec = unit === 'in' ? 3 : 2) => Number((mm * s).toFixed(dec));
   return {
-    toolId: 'shrinker-stretcher-jaws',
+    toolId: 'cartridge-c-frame',
+    extParams: getDefaultExtendedParams('cartridge-c-frame', unit),
     jawAction: 'shrink',
     frameStandard: 'lancaster-standard',
     faceStyle: 'serrated-steel',
@@ -2376,20 +2430,34 @@ export function calculateToolMaking(
 
     const alphaRad = (cutAngleDeg * Math.PI) / 180;
     const betaRad = (compoundAngleDeg * Math.PI) / 180;
-    // True 3D angle between spindle (1,0,0) and tube (cosB*cosA, sinB, cosB*sinA)
-    const cosEff = Math.min(1, Math.abs(Math.cos(betaRad) * Math.cos(alphaRad)));
+    const ux = Math.sin(alphaRad);
+    const uy = -Math.cos(alphaRad) * Math.sin(betaRad);
+    const uz = Math.cos(alphaRad) * Math.cos(betaRad);
+    // True 3D angle between spindle (1,0,0) and tube
+    const cosEff = Math.min(1, Math.abs(uz));
     const effectiveCompoundAngleDeg = Number(((Math.acos(cosEff) * 180) / Math.PI).toFixed(1));
     const sinEff = Math.sin((effectiveCompoundAngleDeg * Math.PI) / 180);
     const notchLenMm =
       effectiveCompoundAngleDeg < 2 ? maxOD_mm * 2.5 : maxOD_mm / Math.max(0.22, sinEff);
-    const overhangMm = Math.max(65, Math.min(260, notchLenMm * 0.72 + 28));
+
+    // Front & rear clearance physics: size bearing-to-pivot setback so the retracted hole saw
+    // + arbor clears the angled tube stub without bottoming out against the bearing housing.
+    const halfCutSweepMm = Math.min(95, notchLenMm * 0.5);
+    const frontStubMm = Math.max(halfCutSweepMm + 18, maxOD_mm * 0.75);
+    const frontTubeReachMm = (maxOD_mm * 0.5) * Math.hypot(ux, uy) + frontStubMm * uz;
+    const sawCupLenMm = Math.min(95, Math.max(56, Math.ceil((notchLenMm * 0.78 + 16) / 5) * 5));
+    const bearingSetbackMm = Math.max(135, Math.ceil((frontTubeReachMm + sawCupLenMm + 16) / 5) * 5);
+    const basePlateLenMm = Math.max(335, bearingSetbackMm + 200);
+    const sawFarReachMm = (maxOD_mm * 0.5) * Math.hypot(ux, uy) + halfCutSweepMm * uz + 10;
+    const overhangMm = Math.max(85, Math.min(280, Math.round(bearingSetbackMm + sawFarReachMm - sawCupLenMm + 20)));
+    const spindleLenMm = Math.max(310, Math.ceil((overhangMm + 185) / 5) * 5);
+
     // Bi-metal HSS surface speed: 18 m/min in chromoly/mild steel, 52 m/min in aluminum
     const rpmSteel = Math.round((18 * 1000) / (Math.PI * maxOD_mm));
     const rpmAlu = Math.round((52 * 1000) / (Math.PI * maxOD_mm));
 
     // Clamp & Cut-Zone Interference Physics:
     // Offset the 90° angle-iron V-trough clear behind the hole-saw half-notch sweep along the tube tail
-    const halfCutSweepMm = Math.min(95, notchLenMm * 0.5);
     const clampSetbackMm = Math.round(halfCutSweepMm + 16);
     const clampClearanceToSawMm = Math.max(12, clampSetbackMm - halfCutSweepMm);
 
@@ -2425,7 +2493,7 @@ export function calculateToolMaking(
       );
     } else if (effectiveCompoundAngleDeg < 22) {
       warnings.push(
-        `Shallow ${effectiveCompoundAngleDeg}° effective coping increases saddle length (${fmtDim(notchLenMm, 0)}) and spindle reach (${fmtDim(overhangMm, 0)}); set V-trough setback ≥ ${fmtDim(clampSetbackMm, 0)} behind cut CL so the hole-saw rim clears the clamp uprights.`
+        `Shallow ${effectiveCompoundAngleDeg}° effective coping increases saddle length (${fmtDim(notchLenMm, 0)}) and requires ${fmtDim(bearingSetbackMm, 0)} bearing-to-pivot setback (use deep-cut ≥ ${fmtDim(sawCupLenMm, 0)} hole saw and set V-trough ≥ ${fmtDim(clampSetbackMm, 0)} behind cut CL).`
       );
     }
     if (clampSafetyFactor < 1.8) {
@@ -2448,25 +2516,25 @@ export function calculateToolMaking(
       bearingType === 'sealed-6204-pair'
         ? '2× 6204-2RS Sealed Ball (20mm ID) + Circlips'
         : '2× Drawn-Cup Needle Bearings + Thrust Washers';
-    const housingSpec = `50×50×80 mm ${bearingType === 'sealed-6204-pair' ? '6061-T6 / Steel' : '4140'} Spindle Block`;
+    const housingSpec = `50×50×85 mm ${bearingType === 'sealed-6204-pair' ? '6061-T6 / Steel' : '4140'} Block @ ${fmtDim(bearingSetbackMm, 0)} Setback`;
     const baseSpec = compoundEnabled
-      ? '10 mm Baseplate + Dual 0–90° Swivel & Pitch Quadrants'
-      : '10 mm Baseplate + 8 mm Laser Degree Quadrant (0–90°)';
+      ? `${Math.round(basePlateLenMm)}×135×10 mm Baseplate + Dual 0–90° Quadrants`
+      : `${Math.round(basePlateLenMm)}×135×10 mm Baseplate + 8 mm Degree Quadrant`;
     const clampMountSpec = compoundEnabled
       ? `Compound Pitch Trunnion (${compoundAngleDeg}° from Horizontal)`
       : 'Horizontal V-Saddle on 0–90° Swivel';
-    const massKg = compoundEnabled ? 8.3 : 7.1;
+    const massKg = compoundEnabled ? 9.4 : 8.2;
 
     const bom: ToolBillItem[] = [
       {
         itemNo: 1,
-        partName: 'Swivel Baseplate & 0°–90° Laser Degree Quadrant',
+        partName: 'Extended Swivel Baseplate & 0°–90° Laser Degree Quadrant',
         qty: 1,
         material: 'Mild Steel Plate (10 mm + 8 mm)',
-        rawStockSize: `260 × 130 × 10 mm Base + 150 × 150 × 8 mm Quadrant`,
-        finishedSize: `Full 0°–90° swivel scale · ±${fmtDim(wallOffsetMm, 0)} vertical offset`,
+        rawStockSize: `${Math.round(basePlateLenMm)} × 135 × 10 mm Base + 150 × 150 × 8 mm Quadrant`,
+        finishedSize: `${fmtDim(bearingSetbackMm, 0)} bearing-to-pivot setback · ±${fmtDim(wallOffsetMm, 0)} vertical offset`,
         toleranceSpec: '±0.2° pivot arc slot (0–90°)',
-        notes: 'Mountable in bench vise, drill press table, or bench bolt holes',
+        notes: 'Extended setback lets deep hole saws retract completely clear of angled tube stubs',
       },
       {
         itemNo: 2,
@@ -2483,10 +2551,10 @@ export function calculateToolMaking(
         partName: 'Hardened Ground Drive Spindle (Threaded Hole-Saw Nose)',
         qty: 1,
         material: '4140 Ground & Polished Shafting',
-        rawStockSize: `Ø${fmtDim(spindleDiaMm, 2)} × 255 mm`,
+        rawStockSize: `Ø${fmtDim(spindleDiaMm, 2)} × ${spindleLenMm} mm`,
         finishedSize: '5/8"-18 UNF / 1/2"-20 nose + 3 flats for drill chuck',
         toleranceSpec: 'Runout ≤ 0.03 mm TIR',
-        notes: 'Extra length clears deep 0–25° shallow cuts; use 1/2"->5/8" adapter as needed',
+        notes: `Supports full ${fmtDim(overhangMm, 0)} plunge reach across ${fmtDim(bearingSetbackMm, 0)} setback`,
       },
       {
         itemNo: 4,
@@ -2534,7 +2602,7 @@ export function calculateToolMaking(
         machine: 'Engine Lathe',
         workholding: 'Collet / 3-jaw + steady rest',
         datumAndTolerance: 'Runout ≤ 0.03 mm · 5/8"-18 UNF-2A',
-        instruction: `Turn bearing journals to 20.00 mm g6 slip fit (or Ø${fmtDim(spindleDiaMm, 2)}), cut snap-ring grooves, single-point 5/8"-18 UNF hole-saw threads on the nose, and mill 3 drive flats on the rear shank.`,
+        instruction: `Turn bearing journals to 20.00 mm g6 slip fit (or Ø${fmtDim(spindleDiaMm, 2)}) on the ${spindleLenMm} mm shaft, cut snap-ring grooves, thread 5/8"-18 UNF on the nose, and mill 3 drive flats on the rear chuck shank.`,
       },
       {
         opNumber: 'OP 30',
@@ -2543,11 +2611,11 @@ export function calculateToolMaking(
           : 'Weld 90° Angle V-Trough, Swing Bridge & 0°–90° Swivel Quadrant',
         machine: 'Bandsaw / Drill Press + MIG Welder',
         workholding: 'Flat bench + welding magnets',
-        datumAndTolerance: `V-trough front lip ${fmtDim(clampClearanceToSawMm, 0)} clear of cut sweep @ ${cutAngleDeg}°`,
+        datumAndTolerance: `Bearing face ${fmtDim(bearingSetbackMm, 0)} from pivot · Clamp +${fmtDim(clampClearanceToSawMm, 0)} behind cut sweep`,
         instruction: `${
           clampStyle === 'twin-ubolt-cradle'
-            ? `Weld or bolt the 65×65×6 angle iron V-down ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, drill 4× Ø11 mm holes for twin M10 U-bolts, and align the V-centerline with the spindle datum.`
-            : `Weld the 65×65×6 angle iron V-down onto the cradle plate ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, tack the two 50×8 mm uprights & weld-nut bridge with a Ø10 mm quick hitch-pin, and retain a 40×40×5 angle V-shoe on the screw tip.`
+            ? `Mount the bearing tower ${fmtDim(bearingSetbackMm, 0)} ahead of the swivel pivot on the ${Math.round(basePlateLenMm)} mm baseplate, bolt the 65×65×6 angle V-trough ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, and drill 4× Ø11 mm holes for twin M10 U-bolts.`
+            : `Mount the bearing tower ${fmtDim(bearingSetbackMm, 0)} ahead of the swivel pivot on the ${Math.round(basePlateLenMm)} mm baseplate, weld the 65×65×6 angle V-trough ${fmtDim(clampSetbackMm, 0)} behind the cut centerline, and tack the 50×8 uprights, bridge, hitch-pin, and 40×40 V-shoe.`
         }`,
       },
       {
@@ -2564,9 +2632,9 @@ export function calculateToolMaking(
       toolId: input.toolId,
       cartridgeCount: 1,
       totalSlidingBlocks: 1,
-      housingBlockWidth: rnd(260 * fromMm, 1),
+      housingBlockWidth: rnd(basePlateLenMm * fromMm, 1),
       housingBlockHeight: rnd((compoundEnabled ? 175 : 145) * fromMm, 1),
-      housingBlockDepth: rnd(130 * fromMm, 1),
+      housingBlockDepth: rnd(135 * fromMm, 1),
       jawHalfWidth: rnd(maxOD_mm * fromMm, 1),
       jawHalfHeight: rnd(spindleDiaMm * fromMm, 2),
       jawHalfDepth: rnd(notchLenMm * fromMm, 1),

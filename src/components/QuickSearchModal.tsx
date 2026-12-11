@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Car, Search, X } from 'lucide-react';
-import { WorkspaceTab } from '../types/engineering';
+import { ToolMakingToolId, WorkspaceTab } from '../types/engineering';
+import { TOOL_MAKING_CATALOG } from '../utils/toolMakingMath';
 
 export interface QuickSearchTarget {
   id: string;
@@ -10,13 +11,21 @@ export interface QuickSearchTarget {
   tab: WorkspaceTab;
   refToolId?: string;
   fabToolId?: 'wishbone-jig' | 'square-to-round' | 'chassis-gusset' | 'sheet-nesting';
-  action?: 'open-car-profile' | 'open-projects' | 'open-samples';
+  toolMakingToolId?: ToolMakingToolId;
+  action?:
+    | 'open-car-profile'
+    | 'open-projects'
+    | 'open-samples'
+    | 'save-as-file'
+    | 'open-local-file';
 }
 
-export const QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
+const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   // Quick Actions
   { id: 'act-car', title: 'Active Car Profile & Workshop Garage', category: 'Vehicle Setup', keywords: 'car profile vehicle garage sync weight wheelbase pcd escort bmw mx5', tab: 'engineering-ref', action: 'open-car-profile' },
   { id: 'act-proj', title: 'Saved Models & Projects Library', category: 'Projects', keywords: 'save load open json project copy duplicate', tab: 'sheet', action: 'open-projects' },
+  { id: 'act-save-as', title: 'Save Project File As… (.formmet.json)', category: 'Projects', keywords: 'save as local file dialog export json disk', tab: 'sheet', action: 'save-as-file' },
+  { id: 'act-open-file', title: 'Open Local Project File… (.formmet.json)', category: 'Projects', keywords: 'open load import file dialog json disk', tab: 'sheet', action: 'open-local-file' },
   { id: 'act-samples', title: 'Build Guides & Motorsport Samples', category: 'Guides', keywords: 'escort gr4 samples tutorial build guide template', tab: 'cage', action: 'open-samples' },
 
   // Primary Workspaces
@@ -32,13 +41,13 @@ export const QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'tab-susp', title: 'Suspension Geometry & 4-Link / Anti-Squat', category: 'Workspace', keywords: 'suspension 4-link watts panhard bump steer camber anti-squat roll center', tab: 'suspension' },
   { id: 'tab-transmission', title: 'Transmission & Final Drive Gear Ratio Calculator', category: 'Workspace', keywords: 'transmission gearbox final drive diff ratio speed shift rpm sawtooth tractive force curve', tab: 'transmission' },
   { id: 'tab-wiring', title: 'Motorsport Wiring & Fuse / AWG Sizer', category: 'Workspace', keywords: 'wiring awg cable voltage drop fuse relay loom harness', tab: 'wiring' },
-  { id: 'tab-tool', title: 'Tool Making, Broaching & Press Dies', category: 'Workspace', keywords: 'tool making broach keyway press die fixture heat treat', tab: 'tool-making' },
+  { id: 'tab-tool', title: 'Tool Making, Shop Machines & Press Dies', category: 'Workspace', keywords: 'tool making broach keyway press die fixture heat treat rotisserie hacksaw frame', tab: 'tool-making' },
   { id: 'tab-weld', title: 'Welding Parameters (TIG / MIG / Filler)', category: 'Workspace', keywords: 'welding tig mig amps argon filler rod purge', tab: 'welding' },
   { id: 'tab-drill', title: 'Drilling Speeds, Feeds & Tap Charts', category: 'Workspace', keywords: 'drilling rpm feed rate tap drill clearance hole', tab: 'drilling' },
   { id: 'tab-mat', title: 'Material Database & Tooling Profiles', category: 'Workspace', keywords: 'materials steel 4130 t45 5052 6061 7075 stainless yield', tab: 'materials' },
   { id: 'tab-torque', title: 'Fastener Torque Specifications', category: 'Workspace', keywords: 'torque bolt grade 8.8 10.9 12.9 an bolt clamp load', tab: 'torque' },
 
-  // Engineering & Motorsport References (Refs 01–30)
+  // Engineering & Motorsport References (Refs 01–52)
   { id: 'ref-01', title: 'Ref 01 · ISO / ANSI Limits & Fits', category: 'Handbook', keywords: 'h7 g6 interference shrink fit bearing press tolerance', tab: 'engineering-ref', refToolId: 'limits-fits' },
   { id: 'ref-02', title: 'Ref 02 · Threads, Tap Drills & 3-Wire', category: 'Handbook', keywords: 'm6 m8 m10 m12 unc unf bspp npt acme tap drill 3-wire pitch diameter', tab: 'engineering-ref', refToolId: 'threads-3wire' },
   { id: 'ref-03', title: 'Ref 03 · Bolt Circle (PCD), Sine Bar & Tapers', category: 'Handbook', keywords: 'pcd 4x108 5x120 dro coordinates chord morse taper sine bar', tab: 'engineering-ref', refToolId: 'pcd-tapers' },
@@ -83,8 +92,31 @@ export const QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'ref-41', title: 'Ref 41 · Wheel-Tub & Arch Clearance Sweeper', category: 'Clearance', keywords: 'wheel tub mini tub arch clearance flare steering lock bump camber tire sweep', tab: 'engineering-ref', refToolId: 'wheel-tub-arch-sweeper' },
   { id: 'ref-42', title: 'Ref 42 · Brake & Fuel Hardline Flare Reference', category: 'Plumbing', keywords: 'brake hardline cunifer bundy sae 45 double flare din bubble an jic 37 nut thread', tab: 'engineering-ref', refToolId: 'hardline-flare-fittings' },
   { id: 'ref-43', title: 'Ref 43 · Plasma / Oxy-Fuel Cutting & Kerf Guide', category: 'Thermal Cut', keywords: 'plasma cutter oxy acetylene propane kerf cad offset pierce delay travel speed amps', tab: 'engineering-ref', refToolId: 'plasma-oxy-cutting' },
-  { id: 'tm-axle-jig', title: 'Live-Axle Narrowing & Alignment Jig', category: 'Tool Making', keywords: 'live axle narrowing jig alignment bar carrier pucks ford 9 atlas english diff welding', tab: 'tool-making' },
-  { id: 'tm-louvre-press', title: 'Deep-Throat Louvre Press Frame', category: 'Tool Making', keywords: 'deep throat louvre press frame bonnet hood c-frame hydraulic punch die', tab: 'tool-making' },
+  { id: 'ref-44', title: 'Ref 44 · Compression Ratio, Quench & Dynamic CR', category: 'Engine Building', keywords: 'compression ratio static dynamic cr quench squish head gasket deck clearance piston dome dish chamber ivc', tab: 'engineering-ref', refToolId: 'compression-quench' },
+  { id: 'ref-45', title: 'Ref 45 · Fuel Injector & Pump Sizing (Petrol/E85)', category: 'Engine Building', keywords: 'fuel injector cc lb hr duty cycle pump lph e85 methanol petrol boost bsfc fpr rail pressure', tab: 'engineering-ref', refToolId: 'injector-fuel-pump' },
+  { id: 'ref-46', title: 'Ref 46 · Pulley Ratio, Accessory RPM & Belt Length', category: 'Engine Building', keywords: 'pulley ratio serpentine belt length 6pk 8pk v-belt gilmer alternator water pump supercharger rpm', tab: 'engineering-ref', refToolId: 'pulley-belt-drive' },
+  { id: 'ref-47', title: 'Ref 47 · Cam Degreeing & Valve-Lash Shim Helper', category: 'Engine Building', keywords: 'camshaft degree ivo ivc evo evc lsa icl overlap valve lash shim bucket dohc feeler gauge', tab: 'engineering-ref', refToolId: 'cam-valve-shim' },
+  { id: 'ref-48', title: 'Ref 48 · Bellhousing Adapter Plate & Flywheel Spacer', category: 'Engine Swap', keywords: 'bellhousing adapter plate flywheel spacer spigot pilot bearing swap k20 ls zf cd009 t56 dxf', tab: 'engineering-ref', refToolId: 'bellhousing-adapter' },
+  { id: 'ref-49', title: 'Ref 49 · Coilover / Shock Mount & Bump-Stop Travel', category: 'Suspension', keywords: 'coilover shock mount eye to eye bump stop droop travel motion ratio coil bind spring tab', tab: 'engineering-ref', refToolId: 'coilover-shock-mount' },
+  { id: 'ref-50', title: 'Ref 50 · Exhaust Helmholtz Anti-Drone J-Pipe & Silencer', category: 'Exhaust', keywords: 'exhaust drone helmholtz j-pipe quarter wave resonator silencer muffler basalt wool packing db', tab: 'engineering-ref', refToolId: 'exhaust-helmholtz-silencer' },
+  { id: 'ref-51', title: 'Ref 51 · Steering Column U-Joint Phasing & Routing', category: 'Steering', keywords: 'steering column u-joint borgeson dd shaft phasing working angle heim bearing header clearance', tab: 'engineering-ref', refToolId: 'steering-column-ujoint' },
+  { id: 'ref-52', title: 'Ref 52 · Door / Bonnet Hinge Swing-Arc Clearance', category: 'Coachbuilding', keywords: 'door hinge bonnet boot swan neck gooseneck suicide door swing arc fender clearance shut gap', tab: 'engineering-ref', refToolId: 'hinge-swing-clearance' },
+];
+
+const TOOL_MAKING_SEARCH_ITEMS: QuickSearchTarget[] = TOOL_MAKING_CATALOG.map(
+  (tool, idx) => ({
+    id: `tm-${tool.id}`,
+    title: `Tool ${String(idx + 1).padStart(2, '0')} · ${tool.name}`,
+    category: `Tool Making · ${tool.category}`,
+    keywords: `${tool.id.replace(/-/g, ' ')} ${tool.name} ${tool.shortName} ${tool.category} ${tool.summary} tool making shop machine`,
+    tab: 'tool-making' as WorkspaceTab,
+    toolMakingToolId: tool.id,
+  })
+);
+
+export const QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
+  ...STATIC_QUICK_SEARCH_ITEMS,
+  ...TOOL_MAKING_SEARCH_ITEMS,
 ];
 
 interface QuickSearchModalProps {

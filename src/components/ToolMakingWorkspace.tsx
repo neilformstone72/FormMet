@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
+  Check,
   Download,
   FileCode2,
   FileSpreadsheet,
   Flame,
   Hammer,
+  Layers,
   Printer,
   RotateCcw,
+  Scissors,
   Wrench,
 } from 'lucide-react';
 import {
@@ -58,6 +62,17 @@ import {
 } from '../utils/toolMakingExporters';
 import { exportToolMakingPDF } from '../utils/exporters';
 import { convertMassFromKg, massUnitLabel } from '../utils/units';
+import {
+  buildQuoteItemsFromToolBom,
+  extractToolBom1DCuts,
+  extractToolBom2DPlates,
+  formatDualStockEquivalent,
+} from '../utils/toolMakingBomBridge';
+import {
+  pushFlatPartToSheetNest,
+  pushQuoteItemsToEstimator,
+  pushTubeCutsToStockOptimizer,
+} from '../utils/workshopBridge';
 import { Jaw3DViewport } from './Jaw3DViewport';
 import {
   ExtendedToolBlueprintSVG,
@@ -73,6 +88,9 @@ interface ToolMakingWorkspaceProps {
   onChange: (next: ToolMakingInput) => void;
   result: ToolMakingResult;
   onReset: () => void;
+  onOpenStockOptimizer?: () => void;
+  onOpenSheetNesting?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type ToolViewMode = 'split' | '3d' | '2d' | 'ops';
@@ -84,8 +102,15 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenStockOptimizer,
+  onOpenSheetNesting,
+  onOpenJobQuote,
 }) => {
   const [viewMode, setViewMode] = useState<ToolViewMode>('split');
+  const [bomBridgeNotice, setBomBridgeNotice] = useState<{
+    kind: 'cut' | 'nest' | 'quote';
+    text: string;
+  } | null>(null);
 
   const dec = unit === 'in' ? 3 : 2;
   const smallDec = unit === 'in' ? 3 : 1;
@@ -4614,56 +4639,197 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
           )}
 
           {/* Raw Stock & Hardware BOM Table */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <Wrench className="w-4 h-4 text-blue-600" />
-                Machining Stock &amp; Hardware Bill of Materials
+          {(() => {
+            const linearCuts = extractToolBom1DCuts(input, result, unit);
+            const plateParts = extractToolBom2DPlates(input, result, unit);
+
+            const handlePush1DCuts = () => {
+              if (linearCuts.length === 0) return;
+              const summary = pushTubeCutsToStockOptimizer(
+                linearCuts.map((c) => ({
+                  label: c.label,
+                  lengthMm: c.lengthMm,
+                  qty: c.qty,
+                })),
+                {
+                  materialName: linearCuts[0]?.stockSection || 'RHS / Bar Stock',
+                }
+              );
+              setBomBridgeNotice({
+                kind: 'cut',
+                text: `Sent ${summary.totalPieces} linear cut piece(s) to 1D Stock Cut-List Optimizer.`,
+              });
+            };
+
+            const handlePush2DPlates = () => {
+              if (plateParts.length === 0) return;
+              let lastTotal = 0;
+              for (const part of plateParts) {
+                lastTotal = pushFlatPartToSheetNest(part).totalPartsCount;
+              }
+              setBomBridgeNotice({
+                kind: 'nest',
+                text: `Queued ${plateParts.length} plate blank(s) into 2D Sheet Nesting (${lastTotal} total parts).`,
+              });
+            };
+
+            const handlePushQuote = () => {
+              const items = buildQuoteItemsFromToolBom(result);
+              const toolTitle =
+                TOOL_MAKING_CATALOG.find((t) => t.id === input.toolId)?.name ?? input.toolId;
+              const { addedCount } = pushQuoteItemsToEstimator(
+                items,
+                `Tool Making: ${toolTitle}`
+              );
+              setBomBridgeNotice({
+                kind: 'quote',
+                text: `Added ${addedCount} BOM line item(s) to Job Quote Estimator.`,
+              });
+            };
+
+            return (
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Wrench className="w-4 h-4 text-blue-600" />
+                    Machining Stock &amp; Hardware Bill of Materials
+                    <span className="text-xs font-mono font-normal tabular-nums text-slate-500">
+                      ({result.bom.length} items)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {linearCuts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handlePush1DCuts}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                        title="Send RHS/bar/shaft linear cuts from this BOM to the 1D Stock Cut-List Optimizer"
+                      >
+                        <Scissors className="w-3.5 h-3.5" />
+                        Send Linear Stock → 1D Cut-List ({linearCuts.length})
+                      </button>
+                    )}
+                    {plateParts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handlePush2DPlates}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer whitespace-nowrap"
+                        title="Send rectangular plate blanks from this BOM to 2D Sheet Nesting"
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        Send Plates → 2D Nest ({plateParts.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handlePushQuote}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer whitespace-nowrap"
+                      title="Add all BOM line items to the Material Order & Job Quote Estimator"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      Add BOM → Job Quote
+                    </button>
+                  </div>
+                </div>
+
+                {bomBridgeNotice && (
+                  <div className="px-4 py-2 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{bomBridgeNotice.text}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {bomBridgeNotice.kind === 'cut' && onOpenStockOptimizer && (
+                        <button
+                          type="button"
+                          onClick={onOpenStockOptimizer}
+                          className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline cursor-pointer"
+                        >
+                          Open 1D Cut-List
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {bomBridgeNotice.kind === 'nest' && onOpenSheetNesting && (
+                        <button
+                          type="button"
+                          onClick={onOpenSheetNesting}
+                          className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:underline cursor-pointer"
+                        >
+                          Open 2D Sheet Nest
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {bomBridgeNotice.kind === 'quote' && onOpenJobQuote && (
+                        <button
+                          type="button"
+                          onClick={onOpenJobQuote}
+                          className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline cursor-pointer"
+                        >
+                          Open Job Quote
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setBomBridgeNotice(null)}
+                        className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                      <tr>
+                        <th className="py-2 px-3 font-semibold">#</th>
+                        <th className="py-2 px-3 font-semibold">Part / Component</th>
+                        <th className="py-2 px-3 font-semibold text-right">Qty</th>
+                        <th className="py-2 px-3 font-semibold">Material</th>
+                        <th className="py-2 px-3 font-semibold">Raw Stock Cut (UK / US)</th>
+                        <th className="py-2 px-3 font-semibold">Finished Size</th>
+                        <th className="py-2 px-3 font-semibold">Tolerance / Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {result.bom.map((row) => {
+                        const dualEquiv = formatDualStockEquivalent(row, unit);
+                        return (
+                          <tr key={row.itemNo} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500">
+                              {row.itemNo}
+                            </td>
+                            <td className="py-2.5 px-3 font-medium text-slate-900">{row.partName}</td>
+                            <td className="py-2.5 px-3 font-mono tabular-nums text-right font-semibold">
+                              {row.qty}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-700">{row.material}</td>
+                            <td className="py-2.5 px-3 font-mono tabular-nums text-slate-700">
+                              <div>{row.rawStockSize}</div>
+                              {dualEquiv && (
+                                <div className="text-[10.5px] text-slate-500 mt-0.5">
+                                  {dualEquiv}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono tabular-nums text-slate-900">
+                              {row.finishedSize}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600">
+                              <span className="font-mono text-slate-800">{row.toleranceSpec}</span>
+                              <span className="text-slate-500"> · {row.notes}</span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-500">
-                {result.bom.length} line items
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr>
-                    <th className="py-2 px-3 font-semibold">#</th>
-                    <th className="py-2 px-3 font-semibold">Part / Component</th>
-                    <th className="py-2 px-3 font-semibold text-right">Qty</th>
-                    <th className="py-2 px-3 font-semibold">Material</th>
-                    <th className="py-2 px-3 font-semibold">Raw Stock Cut</th>
-                    <th className="py-2 px-3 font-semibold">Finished Size</th>
-                    <th className="py-2 px-3 font-semibold">Tolerance / Notes</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {result.bom.map((row) => (
-                    <tr key={row.itemNo} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500">
-                        {row.itemNo}
-                      </td>
-                      <td className="py-2.5 px-3 font-medium text-slate-900">{row.partName}</td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-right font-semibold">
-                        {row.qty}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-700">{row.material}</td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-700">
-                        {row.rawStockSize}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-900">
-                        {row.finishedSize}
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        <span className="font-mono text-slate-800">{row.toleranceSpec}</span>
-                        <span className="text-slate-500"> · {row.notes}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Step-by-Step Machining Operations Plan */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">

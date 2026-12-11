@@ -168,6 +168,28 @@ import {
   PlasmaOxyCuttingPanel,
   WheelTubSweeperPanel,
 } from './CustomWorkshopPanelsB';
+import {
+  createDefaultEngineChassisToolsState,
+  EngineChassisToolId,
+  EngineChassisToolsState,
+} from '../utils/chassisHardwareMath';
+import {
+  exportEngineChassisCSV,
+  exportEngineChassisShopCardPDF,
+} from '../utils/engineChassisExporters';
+import {
+  BellhousingAdapterPanel,
+  CamValveShimPanel,
+  CompressionQuenchPanel,
+  InjectorFuelPumpPanel,
+  PulleyBeltDrivePanel,
+} from './EngineSwapPanels';
+import {
+  CoiloverShockMountPanel,
+  ExhaustHelmholtzPanel,
+  HingeSwingClearancePanel,
+  SteeringColumnUJointPanel,
+} from './ChassisHardwarePanels';
 
 interface EngineeringReferencesWorkspaceProps {
   unit: UnitSystem;
@@ -190,7 +212,8 @@ type CombinedRefToolId =
   | Extended2ToolId
   | WorkshopFabToolId
   | TracksideToolId
-  | CustomWorkshopToolId;
+  | CustomWorkshopToolId
+  | EngineChassisToolId;
 
 const HANDBOOK_IDS: EngineeringRefToolId[] = [
   'limits-fits',
@@ -269,6 +292,22 @@ function isCustomWorkshopTool(id: CombinedRefToolId): id is CustomWorkshopToolId
   return (CUSTOM_WORKSHOP_IDS as string[]).includes(id);
 }
 
+const ENGINE_CHASSIS_IDS: EngineChassisToolId[] = [
+  'compression-quench',
+  'injector-fuel-pump',
+  'pulley-belt-drive',
+  'cam-valve-shim',
+  'bellhousing-adapter',
+  'coilover-shock-mount',
+  'exhaust-helmholtz-silencer',
+  'steering-column-ujoint',
+  'hinge-swing-clearance',
+];
+
+function isEngineChassisTool(id: CombinedRefToolId): id is EngineChassisToolId {
+  return (ENGINE_CHASSIS_IDS as string[]).includes(id);
+}
+
 const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 
 interface CombinedRefWorkspaceState {
@@ -279,6 +318,7 @@ interface CombinedRefWorkspaceState {
   extended2: Extended2State;
   workshopFab: WorkshopFabState;
   customWorkshop: CustomWorkshopState;
+  engineChassis: EngineChassisToolsState;
 }
 
 function createDefaultCombinedState(): CombinedRefWorkspaceState {
@@ -290,6 +330,7 @@ function createDefaultCombinedState(): CombinedRefWorkspaceState {
     extended2: createDefaultExtended2State(),
     workshopFab: createDefaultWorkshopFabState(),
     customWorkshop: createDefaultCustomWorkshopState(),
+    engineChassis: createDefaultEngineChassisToolsState(),
   };
 }
 
@@ -366,6 +407,29 @@ function loadSavedCombinedState(): CombinedRefWorkspaceState {
         wheelTubSweeper: { ...def.customWorkshop.wheelTubSweeper, ...(parsed.customWorkshop?.wheelTubSweeper ?? {}) },
         hardlineFlare: { ...def.customWorkshop.hardlineFlare, ...(parsed.customWorkshop?.hardlineFlare ?? {}) },
         plasmaOxy: { ...def.customWorkshop.plasmaOxy, ...(parsed.customWorkshop?.plasmaOxy ?? {}) },
+      },
+      engineChassis: {
+        compressionQuench: { ...def.engineChassis.compressionQuench, ...(parsed.engineChassis?.compressionQuench ?? {}) },
+        injectorFuelPump: { ...def.engineChassis.injectorFuelPump, ...(parsed.engineChassis?.injectorFuelPump ?? {}) },
+        pulleyBeltDrive: {
+          ...def.engineChassis.pulleyBeltDrive,
+          ...(parsed.engineChassis?.pulleyBeltDrive ?? {}),
+          pulleys: Array.isArray(parsed.engineChassis?.pulleyBeltDrive?.pulleys)
+            ? parsed.engineChassis.pulleyBeltDrive.pulleys
+            : def.engineChassis.pulleyBeltDrive.pulleys,
+        },
+        camValveShim: {
+          ...def.engineChassis.camValveShim,
+          ...(parsed.engineChassis?.camValveShim ?? {}),
+          shimRows: Array.isArray(parsed.engineChassis?.camValveShim?.shimRows)
+            ? parsed.engineChassis.camValveShim.shimRows
+            : def.engineChassis.camValveShim.shimRows,
+        },
+        bellhousingAdapter: { ...def.engineChassis.bellhousingAdapter, ...(parsed.engineChassis?.bellhousingAdapter ?? {}) },
+        coiloverShockMount: { ...def.engineChassis.coiloverShockMount, ...(parsed.engineChassis?.coiloverShockMount ?? {}) },
+        exhaustHelmholtz: { ...def.engineChassis.exhaustHelmholtz, ...(parsed.engineChassis?.exhaustHelmholtz ?? {}) },
+        steeringColumnUJoint: { ...def.engineChassis.steeringColumnUJoint, ...(parsed.engineChassis?.steeringColumnUJoint ?? {}) },
+        hingeSwingClearance: { ...def.engineChassis.hingeSwingClearance, ...(parsed.engineChassis?.hingeSwingClearance ?? {}) },
       },
     };
   } catch {
@@ -711,6 +775,75 @@ const CUSTOM_BODY_SHOP_CATALOG: CatalogCardItem[] = [
   },
 ];
 
+const ENGINE_BUILDING_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'compression-quench',
+    code: 'Ref 44 · Engine CR',
+    title: 'Compression Ratio, Quench & Dynamic CR',
+    summary: 'Static & dynamic CR (IVC), squish/quench clearance, gasket/deck stack & fuel knock margin.',
+    icon: <Gauge className="w-4 h-4" />,
+  },
+  {
+    id: 'injector-fuel-pump',
+    code: 'Ref 45 · EFI Fuel',
+    title: 'Fuel Injector & Pump Sizing (Petrol/E85)',
+    summary: 'Injector cc/min & duty cycle, rail pressure scaling, boost-referenced pump LPH & AN line sizing.',
+    icon: <Droplets className="w-4 h-4" />,
+  },
+  {
+    id: 'pulley-belt-drive',
+    code: 'Ref 46 · Belt Drive',
+    title: 'Pulley Ratio, RPM & Serpentine Belt',
+    summary: 'Multi-pulley belt pitch length, 6PK/8PK order code, wrap angle & accessory redline RPM audit.',
+    icon: <RefreshCw className="w-4 h-4" />,
+  },
+  {
+    id: 'cam-valve-shim',
+    code: 'Ref 47 · Valvetrain',
+    title: 'Cam Degreeing & Valve-Lash Shim Helper',
+    summary: 'IVO/IVC/EVO/EVC timing events, overlap & DOHC bucket/shim replacement size calculator.',
+    icon: <SlidersHorizontal className="w-4 h-4" />,
+  },
+  {
+    id: 'bellhousing-adapter',
+    code: 'Ref 48 · Swap Plate',
+    title: 'Bellhousing Adapter & Flywheel Spacer',
+    summary: 'Engine-to-gearbox bolt overlap check, flywheel spacer/spigot reach & 1:1 CNC adapter DXF.',
+    icon: <Disc className="w-4 h-4" />,
+  },
+];
+
+const CHASSIS_HARDWARE_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'coilover-shock-mount',
+    code: 'Ref 49 · Suspension',
+    title: 'Coilover / Shock Mount & Bump-Stop',
+    summary: 'Ride eye-to-eye tab target, bump/droop stroke split, bump-stop clearance & coil-bind audit.',
+    icon: <Activity className="w-4 h-4" />,
+  },
+  {
+    id: 'exhaust-helmholtz-silencer',
+    code: 'Ref 50 · Exhaust',
+    title: 'Helmholtz Anti-Drone J-Pipe & Silencer',
+    summary: 'Quarter-wave branch length for cruise drone RPM plus perforated silencer acoustic wool weight.',
+    icon: <Wind className="w-4 h-4" />,
+  },
+  {
+    id: 'steering-column-ujoint',
+    code: 'Ref 51 · Steering',
+    title: 'Steering Column U-Joint Phasing & Cuts',
+    summary: '2-joint & 3-joint header-clearance shaft angles, heim support placement & DD shaft cut lengths.',
+    icon: <Compass className="w-4 h-4" />,
+  },
+  {
+    id: 'hinge-swing-clearance',
+    code: 'Ref 52 · Coachwork',
+    title: 'Door / Bonnet Hinge Swing-Arc Checker',
+    summary: 'Concealed, swan-neck & suicide hinge leading-edge sweep against fender/A-pillar lip.',
+    icon: <Triangle className="w-4 h-4" />,
+  },
+];
+
 export const EngineeringReferencesWorkspace: React.FC<
   EngineeringReferencesWorkspaceProps
 > = ({
@@ -824,6 +957,8 @@ export const EngineeringReferencesWorkspace: React.FC<
       }
     } else if (isCustomWorkshopTool(state.activeTool)) {
       exportCustomWorkshopCSV(state.activeTool, state.customWorkshop, unit);
+    } else if (isEngineChassisTool(state.activeTool)) {
+      exportEngineChassisCSV(state.activeTool, state.engineChassis, unit);
     } else {
       exportRaceRallyTableCSV(state.activeTool, state.raceRally, unit);
     }
@@ -849,6 +984,8 @@ export const EngineeringReferencesWorkspace: React.FC<
       }
     } else if (isCustomWorkshopTool(state.activeTool)) {
       exportCustomWorkshopShopCardPDF(state.activeTool, state.customWorkshop, unit);
+    } else if (isEngineChassisTool(state.activeTool)) {
+      exportEngineChassisShopCardPDF(state.activeTool, state.engineChassis, unit);
     } else {
       exportRaceRallyShopCardPDF(state.activeTool, state.raceRally, unit);
     }
@@ -1193,6 +1330,26 @@ export const EngineeringReferencesWorkspace: React.FC<
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
             {CUSTOM_BODY_SHOP_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 10: Engine Building & Custom Swap Mechanicals (Refs 44–48) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Engine Building &amp; Custom Swap Mechanicals (Refs 44–48)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            {ENGINE_BUILDING_CATALOG.map(renderCard)}
+          </div>
+        </div>
+
+        {/* Group 11: Custom Steering, Exhaust & Body Hardware (Refs 49–52) */}
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Custom Steering, Exhaust &amp; Body Hardware (Refs 49–52)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {CHASSIS_HARDWARE_CATALOG.map(renderCard)}
           </div>
         </div>
       </div>
@@ -1619,6 +1776,87 @@ export const EngineeringReferencesWorkspace: React.FC<
           input={state.customWorkshop.plasmaOxy}
           onChange={(plasmaOxy) =>
             setState({ ...state, customWorkshop: { ...state.customWorkshop, plasmaOxy } })
+          }
+        />
+      )}
+
+      {/* Refs 44–52: Engine Building, Custom Swap Mechanicals & Chassis Hardware */}
+      {state.activeTool === 'compression-quench' && (
+        <CompressionQuenchPanel
+          unit={unit}
+          input={state.engineChassis.compressionQuench}
+          onChange={(compressionQuench) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, compressionQuench } })
+          }
+        />
+      )}
+      {state.activeTool === 'injector-fuel-pump' && (
+        <InjectorFuelPumpPanel
+          input={state.engineChassis.injectorFuelPump}
+          onChange={(injectorFuelPump) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, injectorFuelPump } })
+          }
+        />
+      )}
+      {state.activeTool === 'pulley-belt-drive' && (
+        <PulleyBeltDrivePanel
+          unit={unit}
+          input={state.engineChassis.pulleyBeltDrive}
+          onChange={(pulleyBeltDrive) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, pulleyBeltDrive } })
+          }
+        />
+      )}
+      {state.activeTool === 'cam-valve-shim' && (
+        <CamValveShimPanel
+          input={state.engineChassis.camValveShim}
+          onChange={(camValveShim) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, camValveShim } })
+          }
+        />
+      )}
+      {state.activeTool === 'bellhousing-adapter' && (
+        <BellhousingAdapterPanel
+          unit={unit}
+          input={state.engineChassis.bellhousingAdapter}
+          onChange={(bellhousingAdapter) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, bellhousingAdapter } })
+          }
+        />
+      )}
+      {state.activeTool === 'coilover-shock-mount' && (
+        <CoiloverShockMountPanel
+          unit={unit}
+          input={state.engineChassis.coiloverShockMount}
+          onChange={(coiloverShockMount) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, coiloverShockMount } })
+          }
+        />
+      )}
+      {state.activeTool === 'exhaust-helmholtz-silencer' && (
+        <ExhaustHelmholtzPanel
+          unit={unit}
+          input={state.engineChassis.exhaustHelmholtz}
+          onChange={(exhaustHelmholtz) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, exhaustHelmholtz } })
+          }
+        />
+      )}
+      {state.activeTool === 'steering-column-ujoint' && (
+        <SteeringColumnUJointPanel
+          unit={unit}
+          input={state.engineChassis.steeringColumnUJoint}
+          onChange={(steeringColumnUJoint) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, steeringColumnUJoint } })
+          }
+        />
+      )}
+      {state.activeTool === 'hinge-swing-clearance' && (
+        <HingeSwingClearancePanel
+          unit={unit}
+          input={state.engineChassis.hingeSwingClearance}
+          onChange={(hingeSwingClearance) =>
+            setState({ ...state, engineChassis: { ...state.engineChassis, hingeSwingClearance } })
           }
         />
       )}

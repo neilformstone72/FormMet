@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, dialog } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 const gotLock = app.requestSingleInstanceLock();
@@ -72,6 +73,73 @@ function createApplicationMenu(win) {
   Menu.setApplicationMenu(menu);
 }
 
+function registerFileDialogHandlers() {
+  ipcMain.handle('dialog:saveProjectFile', async (_event, payload) => {
+    const defaultFileName =
+      payload && typeof payload.defaultFileName === 'string' && payload.defaultFileName.trim()
+        ? payload.defaultFileName.trim()
+        : 'FormMet-Model.formmet.json';
+    const content = payload && typeof payload.content === 'string' ? payload.content : '';
+    const win = mainWindow || BrowserWindow.getFocusedWindow();
+    const result = await dialog.showSaveDialog(win, {
+      title: 'Save FormMetal Project As',
+      defaultPath: path.join(app.getPath('documents'), defaultFileName),
+      filters: [
+        { name: 'FormMetal Project (*.formmet.json)', extensions: ['formmet.json', 'json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+    const finalPath = result.filePath.toLowerCase().endsWith('.json')
+      ? result.filePath
+      : `${result.filePath}.formmet.json`;
+    await fs.promises.writeFile(finalPath, content, 'utf8');
+    return {
+      canceled: false,
+      filePath: finalPath,
+      fileName: path.basename(finalPath),
+    };
+  });
+
+  ipcMain.handle('dialog:writeProjectFilePath', async (_event, payload) => {
+    if (!payload || typeof payload.filePath !== 'string' || !payload.filePath) {
+      return { ok: false, error: 'Invalid file path' };
+    }
+    await fs.promises.writeFile(payload.filePath, String(payload.content ?? ''), 'utf8');
+    return {
+      ok: true,
+      filePath: payload.filePath,
+      fileName: path.basename(payload.filePath),
+    };
+  });
+
+  ipcMain.handle('dialog:openProjectFile', async () => {
+    const win = mainWindow || BrowserWindow.getFocusedWindow();
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Open FormMetal Project File',
+      defaultPath: app.getPath('documents'),
+      properties: ['openFile'],
+      filters: [
+        { name: 'FormMetal Project (*.formmet.json, *.json)', extensions: ['formmet.json', 'json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const filePath = result.filePaths[0];
+    const content = await fs.promises.readFile(filePath, 'utf8');
+    return {
+      canceled: false,
+      filePath,
+      fileName: path.basename(filePath),
+      content,
+    };
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -136,6 +204,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  registerFileDialogHandlers();
   createWindow();
 
   app.on('activate', () => {

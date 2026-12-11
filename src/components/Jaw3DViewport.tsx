@@ -1616,7 +1616,7 @@ function buildSheetFolderAssembly(
     edgeLine: THREE.LineBasicMaterial;
   },
   disposables: { geometries: THREE.BufferGeometry[] }
-): { group: THREE.Group; anim: AnimatedCartridgeRefs; sheetMesh: THREE.Mesh } {
+): { group: THREE.Group; anim: AnimatedCartridgeRefs; sheetMesh: THREE.Object3D } {
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     disposables.geometries.push(g);
     return g;
@@ -1871,9 +1871,22 @@ function buildSheetFolderAssembly(
     leafPivot.add(arm, grip);
   }
 
-  // 4. Translucent Test Sheet on Bed
-  const sheetMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(W * 0.9, 1.2, leg * 2.2)), mats.sheet);
-  sheetMesh.position.set(0, 0.7, leg * 0.25);
+  // 4. Hinged Two-Segment Test Sheet on Bed (rear clamped + front flange folding with leaf)
+  const sheetMesh = new THREE.Group();
+  const rearSheet = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(W * 0.9, 1.0, leg * 1.1)),
+    mats.sheet
+  );
+  rearSheet.position.set(0, 0.5, -leg * 0.55);
+  const frontFlangePivot = new THREE.Group();
+  frontFlangePivot.position.set(0, 0.5, 0);
+  const frontFlange = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(W * 0.9, 1.0, leg * 1.1)),
+    mats.sheet
+  );
+  frontFlange.position.set(0, 0, leg * 0.55);
+  frontFlangePivot.add(frontFlange);
+  sheetMesh.add(rearSheet, frontFlangePivot);
 
   root.add(bedGroup, clampGroup, leafPivot, sheetMesh);
 
@@ -1885,6 +1898,7 @@ function buildSheetFolderAssembly(
       upperHousing: clampGroup,
       lowerHousing: bedGroup,
       fabPivotA: leafPivot,
+      fabPivotB: frontFlangePivot,
       fabExtraGroup: trussGroup,
       springs: [],
       maxStrokeMm: 100,
@@ -2932,6 +2946,47 @@ function buildTubeNotcherAssembly(
   const minZFront = rawMinZ * zScale;
   const maxZBack = rawMaxZ * zScale;
 
+  const pipeFront = Math.min(-26, Math.floor(minZFront) - 16);
+  const halfNotch3D = Math.min(34, ((ns?.notchLengthAlongAxis ?? 50.8) * toMm) * 0.48 * 0.5);
+  const zFrontSafe = Math.max(tubeR + 6, halfNotch3D + 5, Math.ceil(maxZBack) + 4);
+  const troughLen = 36;
+  const clampCenterZ = zFrontSafe + troughLen * 0.5;
+  const pipeBack = clampCenterZ + troughLen * 0.5 + 16;
+
+  // Exact world-X reaches of the angled tube stub and saddle exit curve relative to the swivel pivot
+  const perpU = Math.hypot(ux, uy);
+  const tubeFrontReach = tubeR * perpU + Math.abs(pipeFront) * uz;
+  let maxCutExitReach = tubeR + 3;
+  let minKeptWorldRelX = 0;
+  for (let i = 0; i < 48; i++) {
+    const phi = (i / 48) * Math.PI * 2;
+    const zb = zBackFn(phi, tubeR);
+    const wx = tubeR * Math.cos(phi) * ux + tubeR * Math.sin(phi) * uy + zb * uz;
+    if (wx > maxCutExitReach) maxCutExitReach = wx;
+    if (wx < minKeptWorldRelX) minKeptWorldRelX = wx;
+  }
+  const minKeptReach = Math.max(0, -minKeptWorldRelX);
+
+  // Size hole-saw cup deep enough for full breakthrough without cap bottoming on kept saddle
+  const cupLen = Math.max(26, Math.min(54, Math.ceil(maxCutExitReach + minKeptReach + 4)));
+  const toothLocalX = 9 + cupLen + 1.6;
+  const toothClearGap = 7.5;
+  const sawRestToothRelX = -(tubeFrontReach + toothClearGap);
+  const sawPlungeToothRelX = maxCutExitReach + 12;
+  const maxNotcherStroke = sawPlungeToothRelX - sawRestToothRelX;
+
+  // Extended bearing-to-pivot setback so retracted hole saw + arbor clears the bearing block
+  const arborClearGap = 4.0;
+  const bearingFrontRelX = sawRestToothRelX - (toothLocalX - 7.5) - arborClearGap;
+  const bearingBlockW = 38;
+  const bearingCenterRelX = bearingFrontRelX - bearingBlockW * 0.5;
+  const baseLeftRelX = bearingCenterRelX - 24;
+  const baseRightRelX = 34;
+  const baseLen = baseRightRelX - baseLeftRelX;
+  const clampPivotX = -(baseLeftRelX + baseRightRelX) * 0.5;
+  const bearingCenterX = clampPivotX + bearingCenterRelX;
+  const spindleRestX = clampPivotX + sawRestToothRelX - toothLocalX;
+
   const root = new THREE.Group();
   const baseGroup = new THREE.Group(); // lowerHousing
   const bearingGroup = new THREE.Group(); // upperHousing (Ghost reveals spindle & bearings!)
@@ -2940,9 +2995,9 @@ function buildTubeNotcherAssembly(
   const clampGroup = new THREE.Group();
   const pitchGroup = new THREE.Group();
 
-  // 1. Welded Steel Baseplate & 0-90° Horizontal Swivel Degree Quadrant
-  const basePlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(128, 6, 62)), mats.base);
-  basePlate.position.set(2, -26, 0);
+  // 1. Extended Welded Steel Baseplate & 0-90° Horizontal Swivel Degree Quadrant
+  const basePlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(baseLen, 6, 64)), mats.base);
+  basePlate.position.set(0, -26, 0);
   addEdges(basePlate);
   baseGroup.add(basePlate);
 
@@ -2950,36 +3005,37 @@ function buildTubeNotcherAssembly(
     trackGeo(new THREE.CylinderGeometry(28, 28, 3.2, 24, 1, false, 0, Math.PI * 0.5)),
     mats.housing
   );
-  swivelQuadrant.position.set(34, -21.4, 0);
+  swivelQuadrant.position.set(clampPivotX, -21.4, 0);
   addEdges(swivelQuadrant);
   baseGroup.add(swivelQuadrant);
 
   const pivotTower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 42, 26)), mats.base);
-  pivotTower.position.set(-28, -3, 0);
+  pivotTower.position.set(bearingCenterX, -3, 0);
   addEdges(pivotTower);
   baseGroup.add(pivotTower);
 
-  // 2. Bearing Housing Block + Sealed Bearing Collars
-  bearingGroup.position.set(-28, 8, 0);
-  const block = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(38, 24, 24)), mats.housing);
+  // 2. Bearing Housing Block + Sealed Bearing Collars (set back clear of retracted saw & stub)
+  bearingGroup.position.set(bearingCenterX, 8, 0);
+  const block = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bearingBlockW, 24, 24)), mats.housing);
   addEdges(block);
   bearingGroup.add(block);
 
-  // 3. 4140 Spindle Shaft + Bi-Metal Hole Saw (along +X into tube V-saddle)
-  const spindleRestX = -tubeR - 4;
-  const maxNotcherStroke = 2 * tubeR + 8; // plunges from dx = -tubeR-3 cleanly past +tubeR+5
+  // 3. Extended 4140 Spindle Shaft + Deep-Cut Bi-Metal Hole Saw (along +X into tube V-saddle)
+  const shaftRearLocal = bearingCenterRelX - bearingBlockW * 0.5 - 12 - (sawRestToothRelX - toothLocalX + maxNotcherStroke);
+  const shaftFrontLocal = 9.5;
+  const shaftLen = Math.max(96, shaftFrontLocal - shaftRearLocal);
   spindlePlunge.position.set(spindleRestX, 8, 0);
-  const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(spindleR, spindleR, 92, 20)), mats.spindle);
+  const shaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(spindleR, spindleR, shaftLen, 20)), mats.spindle);
   shaft.rotation.z = Math.PI * 0.5;
-  shaft.position.set(-18, 0, 0);
+  shaft.position.set((shaftFrontLocal + shaftRearLocal) * 0.5, 0, 0);
   spindlePlunge.add(shaft);
 
   const holeSawCup = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(sawR, sawR, 26, 32, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(sawR, sawR, cupLen, 32, 1, true)),
     mats.holeSaw
   );
   holeSawCup.rotation.z = Math.PI * 0.5;
-  holeSawCup.position.set(22, 0, 0);
+  holeSawCup.position.set(9 + cupLen * 0.5, 0, 0);
   sawSpin.add(holeSawCup);
 
   // Bi-Metal Hole Saw Cutting Teeth Ring
@@ -2993,7 +3049,7 @@ function buildTubeNotcherAssembly(
     );
     tooth.rotation.z = -Math.PI * 0.5;
     tooth.rotation.x = a;
-    tooth.position.set(35.3, Math.sin(a) * (sawR - 0.25), Math.cos(a) * (sawR - 0.25));
+    tooth.position.set(9 + cupLen + 0.3, Math.sin(a) * (sawR - 0.25), Math.cos(a) * (sawR - 0.25));
     teethGroup.add(tooth);
   }
   sawSpin.add(teethGroup);
@@ -3006,13 +3062,9 @@ function buildTubeNotcherAssembly(
   spindlePlunge.add(sawSpin);
 
   // 4. Dual-Axis V-Cradle Assembly: Horizontal Swivel (0-90°) + Compound Pitch Trunnion (0-90°)
-  clampGroup.position.set(34, 8, 0);
+  clampGroup.position.set(clampPivotX, 8, 0);
+  clampGroup.userData.baseX = clampPivotX;
   clampGroup.rotation.y = Math.PI * 0.5 - angleRad;
-
-  const halfNotch3D = Math.min(34, ((ns?.notchLengthAlongAxis ?? 50.8) * toMm) * 0.48 * 0.5);
-  const zFrontSafe = Math.max(tubeR + 6, halfNotch3D + 5, Math.ceil(maxZBack) + 4);
-  const troughLen = 36;
-  const clampCenterZ = zFrontSafe + troughLen * 0.5;
   const vVertexY = -tubeR * Math.SQRT2;
   const stemTopY = compoundEnabled ? -Math.max(15, tubeR + 6) : vVertexY - 4.8;
   const stemBotY = -29.4;
@@ -3230,8 +3282,6 @@ function buildTubeNotcherAssembly(
   }
 
   // 5. Exact 4-Piece Hollow Pipe Assembly (seamless at s=0; cleanly severs bottom, top & side walls at breakthrough)
-  const pipeFront = Math.min(-26, Math.floor(minZFront) - 16);
-  const pipeBack = clampCenterZ + troughLen * 0.5 + 16;
   const phiSaw = Math.hypot(ux, uy) > 1e-5 ? Math.atan2(uy, ux) : 0;
 
   const tubeWorkGroup = new THREE.Group();
@@ -3426,6 +3476,9 @@ function applyCartridgeKinematics(
       anim.fabPivotA.position.y = -e * 12;
       anim.fabPivotA.position.z = 1 + e * 14;
     }
+    if (anim.fabPivotB) {
+      anim.fabPivotB.rotation.x = -foldRad;
+    }
     anim.upperHousing.position.y = e * 26;
     anim.lowerHousing.position.y = -e * 10;
     if (anim.fabExtraGroup) {
@@ -3493,10 +3546,11 @@ function applyCartridgeKinematics(
       anim.fabPivotB.rotation.x = s * Math.PI * 10;
     }
     if (anim.fabExtraGroup) {
-      anim.fabExtraGroup.position.x = 34 + e * 22;
+      const baseX = (anim.fabExtraGroup.userData.baseX as number) ?? 34;
+      anim.fabExtraGroup.position.x = baseX + e * 22;
     }
     if (anim.notcherCutEdges) {
-      const showEdges = s >= 0.12;
+      const showEdges = s >= 0.16;
       for (let i = 0; i < anim.notcherCutEdges.length; i++) {
         anim.notcherCutEdges[i].visible = showEdges;
       }
@@ -3504,13 +3558,13 @@ function applyCartridgeKinematics(
 
     const [sx, sy, sz] = anim.notcherSawDir ?? [1, 0, 0];
     const [gx, gy, gz] = anim.notcherGravDir ?? [0, -1, 0];
-    const dropFrac = s >= 0.75 ? (s - 0.75) / 0.25 : 0;
+    const dropFrac = s >= 0.80 ? (s - 0.80) / 0.20 : 0;
     const fallDist = dropFrac * dropFrac * 34;
 
     // 1. Severed Inline Pipe End Stub drops away cleanly on breakthrough
     if (anim.notcherEndStub) {
       const baseZ = (anim.notcherEndStub.userData.baseZ as number) ?? -25;
-      if (s < 0.75) {
+      if (s < 0.80) {
         anim.notcherEndStub.position.set(0, 0, baseZ);
         anim.notcherEndStub.rotation.set(0, 0, 0);
       } else {
@@ -3525,17 +3579,17 @@ function applyCartridgeKinematics(
 
     // 2. Near Entry-Wall Curved Arc Section separates as teeth clear centerline and drops away on breakthrough
     if (anim.notcherEntryArc) {
-      const pushIn = s >= 0.45 && s < 0.75 ? ((s - 0.45) / 0.30) * 3.5 : s >= 0.75 ? 3.5 : 0;
+      const pushIn = s >= 0.52 && s < 0.80 ? ((s - 0.52) / 0.28) * 3.5 : s >= 0.80 ? 3.5 : 0;
       const arcFall = fallDist * 0.92;
       anim.notcherEntryArc.position.set(
         sx * pushIn + gx * arcFall,
         sy * pushIn + gy * arcFall,
         sz * pushIn + gz * arcFall
       );
-      if (s < 0.45) {
+      if (s < 0.52) {
         anim.notcherEntryArc.rotation.set(0, 0, 0);
-      } else if (s < 0.75) {
-        const settle = (s - 0.45) / 0.30;
+      } else if (s < 0.80) {
+        const settle = (s - 0.52) / 0.28;
         anim.notcherEntryArc.rotation.set(settle * 0.04, 0, settle * 0.05);
       } else {
         anim.notcherEntryArc.rotation.set(dropFrac * 1.4, -dropFrac * 0.8, dropFrac * 1.1);
@@ -3551,7 +3605,7 @@ function applyCartridgeKinematics(
         sy * pushOut + gy * arcFall,
         sz * pushOut + gz * arcFall
       );
-      if (s < 0.75) {
+      if (s < 0.80) {
         anim.notcherExitArc.rotation.set(0, 0, 0);
       } else {
         anim.notcherExitArc.rotation.set(-dropFrac * 1.2, dropFrac * 0.9, -dropFrac * 1.4);

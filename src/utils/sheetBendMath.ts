@@ -37,6 +37,64 @@ export function estimateAutoKFactor(
   return Number(k.toFixed(4));
 }
 
+export function calibrateSpringbackScale(
+  ramOverbendDeg: number,
+  relaxedDeg: number,
+  referenceBendAngleDeg: number,
+  referencePredictedSpringbackDeg: number,
+  currentScale = 1.0
+): { measuredSpringbackDeg: number; nextScale: number } {
+  const measuredSpringbackDeg = Math.max(0.1, ramOverbendDeg - relaxedDeg);
+  const safeCurrentScale = Math.max(0.1, currentScale);
+  const unscaledSbAtRef =
+    (Math.max(0.1, referencePredictedSpringbackDeg) / safeCurrentScale) *
+    (Math.max(5, relaxedDeg) / Math.max(5, referenceBendAngleDeg));
+  const nextScale = Number(
+    Math.min(3.5, Math.max(0.2, measuredSpringbackDeg / Math.max(0.1, unscaledSbAtRef))).toFixed(2)
+  );
+  return {
+    measuredSpringbackDeg: Number(measuredSpringbackDeg.toFixed(2)),
+    nextScale,
+  };
+}
+
+export function calibrateKFactorFromCoupon(
+  flatBlankLength: number,
+  measuredFlangeA: number,
+  measuredFlangeB: number,
+  measuredBendAngleDeg: number,
+  insideRadius: number,
+  thickness: number,
+  dimensionRef: 'outside' | 'inside'
+): {
+  actualBendAllowance: number;
+  actualBendDeduction: number;
+  calibratedKFactor: number;
+  inBounds: boolean;
+} {
+  const safeT = Math.max(0.01, thickness);
+  const safeAngle = Math.min(175, Math.max(5, measuredBendAngleDeg));
+  const thetaRad = safeAngle * DEG2RAD;
+  const halfTan = Math.tan((safeAngle * 0.5) * DEG2RAD);
+  const setback =
+    dimensionRef === 'outside'
+      ? halfTan * (insideRadius + safeT)
+      : halfTan * insideRadius;
+  const straightSum = Math.max(0, measuredFlangeA - setback) + Math.max(0, measuredFlangeB - setback);
+  const actualBendAllowance = Math.max(0, flatBlankLength - straightSum);
+  const outsideSetback = halfTan * (insideRadius + safeT);
+  const actualBendDeduction = 2 * outsideSetback - actualBendAllowance;
+  const rawK = (actualBendAllowance / thetaRad - insideRadius) / safeT;
+  const inBounds = rawK >= 0.15 && rawK <= 0.5;
+  const calibratedKFactor = Number(Math.min(0.5, Math.max(0.15, rawK)).toFixed(3));
+  return {
+    actualBendAllowance: Number(actualBendAllowance.toFixed(3)),
+    actualBendDeduction: Number(actualBendDeduction.toFixed(3)),
+    calibratedKFactor,
+    inBounds,
+  };
+}
+
 export function calculateSheetBend(
   input: SheetBendInput,
   unit: UnitSystem

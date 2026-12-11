@@ -34,6 +34,10 @@ import {
   exportSheetFlatTemplatePDF,
 } from '../utils/exporters';
 import {
+  calibrateKFactorFromCoupon,
+  calibrateSpringbackScale,
+} from '../utils/sheetBendMath';
+import {
   convertMassFromKg,
   convertModulusFromGPa,
   convertStressFromMPa,
@@ -89,6 +93,15 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   const [showCalibrator, setShowCalibrator] = useState(false);
   const [calPulledDeg, setCalPulledDeg] = useState(93);
   const [calMeasuredDeg, setCalMeasuredDeg] = useState(90);
+  const [calCouponBlank, setCalCouponBlank] = useState<number>(() =>
+    unit === 'in' ? 3.85 : 96.8
+  );
+  const [calFlangeA, setCalFlangeA] = useState<number>(() =>
+    unit === 'in' ? 2.0 : 50
+  );
+  const [calFlangeB, setCalFlangeB] = useState<number>(() =>
+    unit === 'in' ? 2.0 : 50
+  );
   const [selectedSampleId, setSelectedSampleId] = useState('');
 
   useEffect(() => {
@@ -155,17 +168,46 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   };
 
   const applySheetCalibration = () => {
-    const measuredSb = Math.max(0.1, calPulledDeg - calMeasuredDeg);
     const refBend = result.bends[0];
-    const currentScale = Math.max(0.1, input.springbackScale ?? 1.0);
-    const unscaledSbAtRef =
-      ((refBend?.springbackDeg ?? 2.0) / currentScale) *
-      (Math.max(5, calMeasuredDeg) / Math.max(5, refBend?.bendAngleDeg ?? 90));
-    const nextScale = Number(
-      Math.min(3.5, Math.max(0.2, measuredSb / Math.max(0.1, unscaledSbAtRef))).toFixed(2)
+    const { nextScale } = calibrateSpringbackScale(
+      calPulledDeg,
+      calMeasuredDeg,
+      refBend?.bendAngleDeg ?? 90,
+      refBend?.springbackDeg ?? 2.0,
+      input.springbackScale ?? 1.0
     );
     onChange({ ...input, springbackScale: nextScale });
     setShowCalibrator(false);
+  };
+
+  const couponCalResult = useMemo(
+    () =>
+      calibrateKFactorFromCoupon(
+        calCouponBlank,
+        calFlangeA,
+        calFlangeB,
+        calMeasuredDeg,
+        input.insideRadius,
+        input.thickness,
+        input.dimensionRef
+      ),
+    [
+      calCouponBlank,
+      calFlangeA,
+      calFlangeB,
+      calMeasuredDeg,
+      input.insideRadius,
+      input.thickness,
+      input.dimensionRef,
+    ]
+  );
+
+  const applyMeasuredKFactor = () => {
+    onChange({
+      ...input,
+      kFactorMode: 'manual',
+      manualKFactor: couponCalResult.calibratedKFactor,
+    });
   };
 
   const selectedMat = useMemo(
@@ -874,7 +916,7 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
               </div>
 
               {showCalibrator && (
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md space-y-2.5">
                   <div className="text-[11px] font-semibold text-slate-700">
                     Press-Brake Test Bend Calibration
                   </div>
@@ -919,6 +961,72 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                     >
                       Apply Scale
                     </button>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 space-y-2">
+                    <div className="text-[11px] font-semibold text-slate-700">
+                      Empirical Coupon K-Factor Back-Solve ({unit})
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <div>
+                        <label className="block text-[10px] text-slate-500">
+                          Flat Blank
+                        </label>
+                        <input
+                          type="number"
+                          step={unit === 'in' ? 0.01 : 0.2}
+                          min={0.5}
+                          value={calCouponBlank}
+                          onChange={(e) =>
+                            setCalCouponBlank(Math.max(0.1, Number(e.target.value) || 0))
+                          }
+                          className="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500">
+                          Leg A ({input.dimensionRef === 'outside' ? 'OML' : 'IML'})
+                        </label>
+                        <input
+                          type="number"
+                          step={unit === 'in' ? 0.01 : 0.2}
+                          min={0.1}
+                          value={calFlangeA}
+                          onChange={(e) =>
+                            setCalFlangeA(Math.max(0.1, Number(e.target.value) || 0))
+                          }
+                          className="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-500">
+                          Leg B ({input.dimensionRef === 'outside' ? 'OML' : 'IML'})
+                        </label>
+                        <input
+                          type="number"
+                          step={unit === 'in' ? 0.01 : 0.2}
+                          min={0.1}
+                          value={calFlangeB}
+                          onChange={(e) =>
+                            setCalFlangeB(Math.max(0.1, Number(e.target.value) || 0))
+                          }
+                          className="w-full px-1.5 py-1 text-xs font-mono bg-white border border-slate-300 rounded"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono text-slate-700">
+                        K = <strong>{couponCalResult.calibratedKFactor.toFixed(3)}</strong> (BA{' '}
+                        {couponCalResult.actualBendAllowance.toFixed(dec)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={applyMeasuredKFactor}
+                        className="px-2.5 py-1 text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded cursor-pointer whitespace-nowrap"
+                      >
+                        Apply K-Factor
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

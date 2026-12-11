@@ -1,33 +1,101 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AboutModal } from './components/AboutModal';
-import { CageAssemblyWorkspace } from './components/CageAssemblyWorkspace';
 import { EscortSamplesModal } from './components/EscortSamplesModal';
 import { ExportModal } from './components/ExportModal';
 import { Header } from './components/Header';
-import { JointProfilingWorkspace } from './components/JointProfilingWorkspace';
-import { MaterialSpecView } from './components/MaterialSpecView';
-import { PanelFormingWorkspace } from './components/PanelFormingWorkspace';
-import { PlateRollingWorkspace } from './components/PlateRollingWorkspace';
 import { ProjectsModal, ProjectsModalMode } from './components/ProjectsModal';
+import { SaveFileAsModal } from './components/SaveFileAsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
-import { ShrinkStretchWorkspace } from './components/ShrinkStretchWorkspace';
-import { ToolMakingWorkspace } from './components/ToolMakingWorkspace';
-import { TorqueSpecWorkspace } from './components/TorqueSpecWorkspace';
-import { TubeBendingWorkspace } from './components/TubeBendingWorkspace';
-import { WeldingWorkspace } from './components/WeldingWorkspace';
-import { DrillingWorkspace } from './components/DrillingWorkspace';
-import { WiringWorkspace } from './components/WiringWorkspace';
-import { SuspensionWorkspace } from './components/SuspensionWorkspace';
-import { TransmissionWorkspace } from './components/TransmissionWorkspace';
-import { BracketDesignWorkspace } from './components/BracketDesignWorkspace';
-import {
-  MotorsportFabToolId,
-  MotorsportFabWorkspace,
-} from './components/MotorsportFabWorkspace';
-import { EngineeringReferencesWorkspace } from './components/EngineeringReferencesWorkspace';
+import type { MotorsportFabToolId } from './components/MotorsportFabWorkspace';
 import { CarProfileModal } from './components/CarProfileModal';
 import { QuickSearchModal, QuickSearchTarget } from './components/QuickSearchModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
+
+const CageAssemblyWorkspace = lazy(() =>
+  import('./components/CageAssemblyWorkspace').then((m) => ({
+    default: m.CageAssemblyWorkspace,
+  }))
+);
+const JointProfilingWorkspace = lazy(() =>
+  import('./components/JointProfilingWorkspace').then((m) => ({
+    default: m.JointProfilingWorkspace,
+  }))
+);
+const MaterialSpecView = lazy(() =>
+  import('./components/MaterialSpecView').then((m) => ({
+    default: m.MaterialSpecView,
+  }))
+);
+const PanelFormingWorkspace = lazy(() =>
+  import('./components/PanelFormingWorkspace').then((m) => ({
+    default: m.PanelFormingWorkspace,
+  }))
+);
+const PlateRollingWorkspace = lazy(() =>
+  import('./components/PlateRollingWorkspace').then((m) => ({
+    default: m.PlateRollingWorkspace,
+  }))
+);
+const ShrinkStretchWorkspace = lazy(() =>
+  import('./components/ShrinkStretchWorkspace').then((m) => ({
+    default: m.ShrinkStretchWorkspace,
+  }))
+);
+const ToolMakingWorkspace = lazy(() =>
+  import('./components/ToolMakingWorkspace').then((m) => ({
+    default: m.ToolMakingWorkspace,
+  }))
+);
+const TorqueSpecWorkspace = lazy(() =>
+  import('./components/TorqueSpecWorkspace').then((m) => ({
+    default: m.TorqueSpecWorkspace,
+  }))
+);
+const TubeBendingWorkspace = lazy(() =>
+  import('./components/TubeBendingWorkspace').then((m) => ({
+    default: m.TubeBendingWorkspace,
+  }))
+);
+const WeldingWorkspace = lazy(() =>
+  import('./components/WeldingWorkspace').then((m) => ({
+    default: m.WeldingWorkspace,
+  }))
+);
+const DrillingWorkspace = lazy(() =>
+  import('./components/DrillingWorkspace').then((m) => ({
+    default: m.DrillingWorkspace,
+  }))
+);
+const WiringWorkspace = lazy(() =>
+  import('./components/WiringWorkspace').then((m) => ({
+    default: m.WiringWorkspace,
+  }))
+);
+const SuspensionWorkspace = lazy(() =>
+  import('./components/SuspensionWorkspace').then((m) => ({
+    default: m.SuspensionWorkspace,
+  }))
+);
+const TransmissionWorkspace = lazy(() =>
+  import('./components/TransmissionWorkspace').then((m) => ({
+    default: m.TransmissionWorkspace,
+  }))
+);
+const BracketDesignWorkspace = lazy(() =>
+  import('./components/BracketDesignWorkspace').then((m) => ({
+    default: m.BracketDesignWorkspace,
+  }))
+);
+const MotorsportFabWorkspace = lazy(() =>
+  import('./components/MotorsportFabWorkspace').then((m) => ({
+    default: m.MotorsportFabWorkspace,
+  }))
+);
+const EngineeringReferencesWorkspace = lazy(() =>
+  import('./components/EngineeringReferencesWorkspace').then((m) => ({
+    default: m.EngineeringReferencesWorkspace,
+  }))
+);
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
@@ -87,11 +155,18 @@ import {
   createDefaultPlateRollInput,
 } from './utils/plateRollMath';
 import {
+  clearLinkedProjectFile,
+  downloadProjectFile,
   generateProjectId,
+  getLinkedProjectFileName,
   loadActiveProjectId,
   loadProjectLibrary,
+  openProjectFileDialog,
+  parseUploadedProjectFile,
   saveActiveProjectId,
+  saveProjectAsFileDialog,
   saveProjectLibrary,
+  saveProjectToLinkedFile,
   SavedProjectRecord,
 } from './utils/projectStorage';
 import { calculateSheetBend } from './utils/sheetBendMath';
@@ -105,6 +180,10 @@ import {
   convertToolMakingInputUnits,
   createDefaultToolMakingInput,
 } from './utils/toolMakingMath';
+import {
+  getDefaultExtendedParams,
+  isExtendedToolId,
+} from './utils/toolMakingExtendedMath';
 import {
   calculateFastenerTorque,
   createDefaultTorqueInput,
@@ -594,8 +673,12 @@ export default function App() {
   const [escortSamplesOpen, setEscortSamplesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
+  const [saveAsModalOpen, setSaveAsModalOpen] = useState(false);
+  const [fileBindVersion, setFileBindVersion] = useState(0);
   const [justSaved, setJustSaved] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
+  const quickOpenFileRef = useRef<HTMLInputElement | null>(null);
+  const saveShortcutRef = useRef<(shiftKey: boolean) => void>(() => {});
 
   // Active Car Profile & Workshop Garage
   const [initialCarBoot] = useState(() => bootstrapCarProfilesState());
@@ -676,6 +759,9 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setQuickSearchOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveShortcutRef.current(e.shiftKey);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -740,6 +826,7 @@ export default function App() {
               drillInput,
               wireInput,
               suspensionInput,
+              transmissionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -765,6 +852,7 @@ export default function App() {
     drillInput,
     wireInput,
     suspensionInput,
+    transmissionInput,
     tubeInput,
     jointInput,
     cageInput,
@@ -1096,6 +1184,19 @@ export default function App() {
     ]
   );
 
+  const showStatusToast = (message: string, durationMs = 2600) => {
+    setCarSyncToast(message);
+    if (carToastTimerRef.current !== null) {
+      window.clearTimeout(carToastTimerRef.current);
+    }
+    carToastTimerRef.current = window.setTimeout(() => setCarSyncToast(null), durationMs);
+  };
+
+  const linkedFileName = useMemo(() => {
+    void fileBindVersion;
+    return getLinkedProjectFileName(activeProjectId);
+  }, [activeProjectId, fileBindVersion]);
+
   const triggerSavedFlash = () => {
     setJustSaved(true);
     if (saveTimerRef.current !== null) {
@@ -1148,6 +1249,73 @@ export default function App() {
     });
     saveActiveProjectId(activeProjectId);
     triggerSavedFlash();
+  };
+
+  const buildSnapshotForFile = (nameOverride?: string): SavedProjectRecord => {
+    const trimmed = nameOverride?.trim();
+    if (!trimmed) return currentProjectSnapshot;
+    return {
+      ...currentProjectSnapshot,
+      name: trimmed,
+      cageInput: { ...currentProjectSnapshot.cageInput, projectName: trimmed },
+    };
+  };
+
+  const handleSaveProjectFile = async (newName?: string) => {
+    handleSaveCurrentProject(newName);
+    const snapshot = buildSnapshotForFile(newName);
+    const res = await saveProjectToLinkedFile(snapshot);
+    if (res.status === 'saved') {
+      setFileBindVersion((v) => v + 1);
+      triggerSavedFlash();
+      showStatusToast(`Saved to ${res.fileName || snapshot.name}`);
+    } else if (res.status === 'fallback-needed') {
+      setSaveAsModalOpen(true);
+    } else if (res.status === 'error') {
+      showStatusToast(res.error || 'Unable to save project file.');
+    }
+  };
+
+  const handleSaveAsFileDialog = async (newName?: string) => {
+    const trimmed = newName?.trim();
+    if (trimmed) {
+      handleSaveCurrentProject(trimmed);
+    }
+    const snapshot = buildSnapshotForFile(trimmed);
+    const res = await saveProjectAsFileDialog(snapshot, trimmed || snapshot.name);
+    if (res.status === 'saved') {
+      setFileBindVersion((v) => v + 1);
+      const nextTitle =
+        res.derivedProjectName && res.derivedProjectName !== snapshot.name
+          ? res.derivedProjectName
+          : trimmed;
+      handleSaveCurrentProject(nextTitle);
+      showStatusToast(`Saved file as ${res.fileName || snapshot.name}`);
+    } else if (res.status === 'fallback-needed') {
+      setSaveAsModalOpen(true);
+    } else if (res.status === 'error') {
+      showStatusToast(res.error || 'Unable to save project file.');
+    }
+  };
+
+  const handleConfirmFallbackSaveAs = (
+    finalFileName: string,
+    nextProjectTitle: string
+  ) => {
+    handleSaveCurrentProject(nextProjectTitle);
+    const snapshot = buildSnapshotForFile(nextProjectTitle);
+    downloadProjectFile(snapshot, finalFileName);
+    showStatusToast(`Saved ${finalFileName}`);
+  };
+
+  saveShortcutRef.current = (shiftKey: boolean) => {
+    if (shiftKey) {
+      void handleSaveAsFileDialog();
+    } else if (getLinkedProjectFileName(activeProjectId)) {
+      void handleSaveProjectFile();
+    } else {
+      handleSaveCurrentProject();
+    }
   };
 
   const handleSaveAsNewProject = (name: string) => {
@@ -1258,6 +1426,7 @@ export default function App() {
               drillInput,
               wireInput,
               suspensionInput,
+              transmissionInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -1452,6 +1621,8 @@ export default function App() {
     if (projects.length <= 1) return;
     const remaining = projects.filter((p) => p.id !== projectId);
     if (remaining.length === 0) return;
+    clearLinkedProjectFile(projectId);
+    setFileBindVersion((v) => v + 1);
     saveProjectLibrary(remaining);
     setProjects(remaining);
 
@@ -1549,6 +1720,40 @@ export default function App() {
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
     setActiveTab(normalizedImported.activeTab);
+    setFileBindVersion((v) => v + 1);
+  };
+
+  const handleQuickOpenLocalFile = async () => {
+    const res = await openProjectFileDialog();
+    if (res.status === 'cancelled') return;
+    if (res.status === 'error') {
+      showStatusToast(res.error || 'Unable to open selected project file.');
+      return;
+    }
+    if (res.status === 'opened' && res.project) {
+      handleImportProject(res.project);
+      showStatusToast(`Opened ${res.fileName || res.project.name}`);
+      return;
+    }
+    quickOpenFileRef.current?.click();
+  };
+
+  const handleQuickOpenFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parseUploadedProjectFile(text);
+      if (!imported) {
+        showStatusToast('Invalid FormMet project file (.formmet.json).');
+        return;
+      }
+      handleImportProject(imported);
+      showStatusToast(`Opened ${file.name}`);
+    } catch {
+      showStatusToast('Unable to read the selected file.');
+    }
   };
 
   const handleLoadGuideCage = (templateId: CageTemplateId) => {
@@ -1752,6 +1957,26 @@ export default function App() {
       setEscortSamplesOpen(true);
       return;
     }
+    if (target.action === 'save-as-file') {
+      void handleSaveAsFileDialog();
+      return;
+    }
+    if (target.action === 'open-local-file') {
+      void handleQuickOpenLocalFile();
+      return;
+    }
+    if (target.toolMakingToolId) {
+      const nextToolId = target.toolMakingToolId;
+      setToolMakingInput((prev) =>
+        isExtendedToolId(nextToolId)
+          ? {
+              ...prev,
+              toolId: nextToolId,
+              extParams: getDefaultExtendedParams(nextToolId, unit),
+            }
+          : { ...prev, toolId: nextToolId }
+      );
+    }
     setActiveTab(target.tab);
     if (target.refToolId) {
       setRequestedRefTool((prev) => ({
@@ -1787,9 +2012,17 @@ export default function App() {
         onOpenEscortSamples={() => setEscortSamplesOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
         activeProjectName={currentProjectSnapshot.name}
+        linkedFileName={linkedFileName}
         projectCount={projects.length}
         justSaved={justSaved}
-        onSaveProject={() => handleSaveCurrentProject()}
+        onSaveProject={() => {
+          if (linkedFileName) {
+            void handleSaveProjectFile();
+          } else {
+            handleSaveCurrentProject();
+          }
+        }}
+        onSaveAsFile={() => void handleSaveAsFileDialog()}
         onOpenProjects={() => setProjectsModalMode('library')}
         onCreateNewProject={() => setProjectsModalMode('new')}
         activeCarName={activeCarProfile.name}
@@ -1808,6 +2041,14 @@ export default function App() {
             onReset={() => setSheetInput(createDefaultSheetInput(unit))}
           />
         )}
+
+        <Suspense
+          fallback={
+            <div className="max-w-[1600px] mx-auto px-6 py-14 text-center text-xs font-medium text-slate-500">
+              Loading engineering workspace…
+            </div>
+          }
+        >
 
         {activeTab === 'rolling' && (
           <PlateRollingWorkspace
@@ -1996,6 +2237,27 @@ export default function App() {
             onChange={setToolMakingInput}
             result={toolMakingResult}
             onReset={() => setToolMakingInput(createDefaultToolMakingInput(unit))}
+            onOpenStockOptimizer={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'stock-cut-optimizer',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenSheetNesting={() => {
+              setActiveTab('fab-tools');
+              setRequestedFabTool((prev) => ({
+                toolId: 'sheet-nesting',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
         {activeTab === 'torque' && (
@@ -2081,6 +2343,7 @@ export default function App() {
             })()}
           />
         )}
+        </Suspense>
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-xs text-slate-500 no-print">
@@ -2152,7 +2415,10 @@ export default function App() {
         projects={projects}
         activeProjectId={activeProjectId}
         currentProjectSnapshot={currentProjectSnapshot}
+        linkedFileName={linkedFileName}
         onSaveCurrentProject={handleSaveCurrentProject}
+        onSaveProjectFile={handleSaveProjectFile}
+        onSaveAsFileDialog={handleSaveAsFileDialog}
         onSaveAsNewProject={handleSaveAsNewProject}
         onCreateNewProject={handleCreateNewProject}
         onSwitchProject={handleSwitchProject}
@@ -2163,6 +2429,21 @@ export default function App() {
         carProfiles={carProfiles}
         activeCarProfileId={activeCarProfileId}
         onAssignProjectToCar={handleAssignProjectToCar}
+      />
+
+      <SaveFileAsModal
+        isOpen={saveAsModalOpen}
+        defaultProjectName={currentProjectSnapshot.name}
+        onClose={() => setSaveAsModalOpen(false)}
+        onConfirmSaveAs={handleConfirmFallbackSaveAs}
+      />
+
+      <input
+        ref={quickOpenFileRef}
+        type="file"
+        accept=".json,.formmet.json,application/json"
+        onChange={handleQuickOpenFileChange}
+        className="hidden"
       />
 
       <CarProfileModal

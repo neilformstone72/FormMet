@@ -137,6 +137,68 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
 
   const renderLeftAndRight = () => {
     switch (toolId) {
+      case 'cartridge-c-frame': {
+        const isFoot = String(metrics.driveStyle ?? 'hand-lever') === 'foot-pedal';
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — TWIN C-FRAME &amp; COMPOUND TOGGLE
+            </text>
+            {/* Baseplate / Pedestal */}
+            <rect x={68} y={248} width={220} height={12} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            {isFoot && (
+              <rect x={88} y={260} width={38} height={38} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            )}
+            {/* Twin C-Plate Silhouette */}
+            <path
+              d="M 80 78 L 266 78 L 266 130 L 146 130 Q 134 130 134 142 L 134 190 Q 134 202 146 202 L 266 202 L 266 248 L 80 248 Z"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.7}
+            />
+            {/* Drop-In Cartridge Preview (Tools 02-04) */}
+            <rect x={222} y={132} width={38} height={28} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            <rect x={222} y={172} width={38} height={28} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            <line x1={186} y1={166} x2={310} y2={166} stroke="#dc2626" strokeWidth={3} />
+            {/* Clevis Pins */}
+            <circle cx={241} cy={120} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={241} cy={214} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Compound Rocker & Lever / Pushrod */}
+            <rect x={198} y={76} width={52} height={14} rx={4} fill="#fef3c7" stroke="#b45309" strokeWidth={1.5} />
+            <circle cx={212} cy={83} r={4.5} fill="#0f172a" />
+            <line x1={212} y1={83} x2={342} y2={38} stroke="#ea580c" strokeWidth={5} strokeLinecap="round" />
+            <text x={24} y={282} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Throat {fmtL(Number(metrics.throat ?? 115), 0)} · Cart {fmtL(Number(metrics.cartW ?? 38), 1)}×{fmtL(Number(metrics.clevisGap ?? 22.6), 1)}
+            </text>
+            <text x={24} y={300} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Toggle {metrics.mechAdvantage}:1 · Spread {fmtL(Number(metrics.throatFlexMm ?? 0.2), 2)}
+            </text>
+
+            {/* Right Panel: Twin C-Plate Clevis Gap & Double-Shear Pins */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              FRONT SECTION — CLEVIS SLOT &amp; QUICK-PIN FIT
+            </text>
+            {/* Left & Right Cheek Plates */}
+            <rect x={498} y={84} width={22} height={164} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={614} y={84} width={22} height={164} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Cartridge Blocks Inside Slot */}
+            <rect x={524} y={108} width={86} height={48} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            <rect x={524} y={176} width={86} height={48} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            {/* Double-Shear Quick Pins */}
+            <rect x={486} y={102} width={162} height={10} rx={2} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={486} y={220} width={162} height={10} rx={2} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Dimension Line for Clevis Slot */}
+            <line x1={520} y1={66} x2={614} y2={66} stroke="#dc2626" strokeWidth={1.4} />
+            <text x={567} y={60} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#dc2626">
+              SLOT {fmtL(Number(metrics.clevisGap ?? 22.6), 1)} (D + 0.4 mm)
+            </text>
+            <text x={567} y={272} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Twin {fmtL(Number(metrics.plateT ?? 12), 0)} Plates · Ø{fmtL(Number(metrics.pinDia ?? 9.52), 2)} 4140 Quick-Pins
+            </text>
+          </>
+        );
+      }
+
       case 'belt-grinder-2x72': {
         const mode = String(metrics.mode ?? 'flat-platen');
         return (
@@ -696,6 +758,250 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
             <path d="M 454 188 L 474 188 Q 563 226 652 188 L 672 188 L 672 246 L 454 246 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.8} />
             <text x={568} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
               Die Width {fmtL(Number(metrics.louvreW), 1)} · Shear Gap {(Number(metrics.maxT) * 0.09).toFixed(2)} mm
+            </text>
+          </>
+        );
+
+      case 'chassis-datum-table':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — TWIN RHS DATUM RAILS &amp; LEVELING LEGS
+            </text>
+            {/* Main RHS rail */}
+            <rect x={32} y={136} width={320} height={24} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.7} />
+            {/* Leveling jack-screw legs */}
+            {[54, 186, 318].map((lx) => (
+              <g key={lx}>
+                <rect x={lx} y={160} width={14} height={74} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+                <rect x={lx - 6} y={234} width={26} height={8} fill="#f59e0b" stroke="#92400e" strokeWidth={1.2} />
+              </g>
+            ))}
+            {/* Sliding datum towers holding chassis */}
+            {[94, 266].map((tx) => (
+              <g key={tx}>
+                <rect x={tx} y={84} width={16} height={52} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+                <rect x={tx - 6} y={76} width={28} height={8} fill="#ea580c" />
+              </g>
+            ))}
+            <line x1={68} y1={74} x2={316} y2={74} stroke="#2563eb" strokeWidth={4} />
+            <text x={24} y={280} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Jig {fmtL(Number(metrics.length))} × {fmtL(Number(metrics.width))} · {String(metrics.railH)}×{String(metrics.railW)}×{String(metrics.railT)} RHS
+            </text>
+            <text x={24} y={298} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Mid-Bay Sag {String(metrics.midBayDeflMm)} mm · {Number(metrics.legPairs) * 2}× M24 Jack Feet
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              END SECTION — CROSS-BRIDGE &amp; CENTERLINE WIRE
+            </text>
+            <rect x={448} y={142} width={28} height={38} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.7} />
+            <rect x={660} y={142} width={28} height={38} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.7} />
+            <rect x={436} y={124} width={264} height={18} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.6} />
+            <rect x={455} y={180} width={14} height={62} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={667} y={180} width={14} height={62} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+            <line x1={568} y1={60} x2={568} y2={252} stroke="#dc2626" strokeDasharray="5,3" strokeWidth={1.5} />
+            <text x={568} y={272} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Laser/Water Datum ±0.25 mm · Piano Wire Centerline
+            </text>
+          </>
+        );
+
+      case 'universal-compact-bender':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              PLAN VIEW — PIVOT DIE, BACK-STOP &amp; LEVERAGE SWING ARM
+            </text>
+            <rect x={58} y={76} width={186} height={156} rx={6} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.7} />
+            <circle cx={152} cy={154} r={34} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={2} />
+            <circle cx={152} cy={154} r={12} fill="#f59e0b" stroke="#92400e" strokeWidth={1.6} />
+            {/* Workpiece flat bar */}
+            <path d="M 48 118 L 152 118 Q 186 118 186 154 L 186 220" fill="none" stroke="#dc2626" strokeWidth={7} />
+            {/* Leverage arm */}
+            <line x1={152} y1={154} x2={342} y2={92} stroke="#0f172a" strokeWidth={8} strokeLinecap="round" />
+            <circle cx={204} cy={137} r={9} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={24} y={276} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Die R{fmtL(Number(metrics.dieR))} · Main Pin Ø{fmtL(Number(metrics.pinDia))} 4140
+            </text>
+            <text x={24} y={294} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Torque {String(metrics.bendMomentNm)} Nm · Pull {String(metrics.handPullN)} N · FOS {String(metrics.pinFos)}×
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — TWIN STRADDLE ARM &amp; PEDESTAL MOUNT
+            </text>
+            <rect x={462} y={208} width={212} height={22} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.7} />
+            <rect x={548} y={102} width={36} height={106} fill="#f59e0b" stroke="#92400e" strokeWidth={1.6} />
+            <rect x={522} y={128} width={88} height={52} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
+            <rect x={508} y={110} width={196} height={16} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={508} y={182} width={196} height={16} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={568} y={266} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Handle {fmtL(Number(metrics.handleL))} · Twin 16 mm Straddle Plates
+            </text>
+          </>
+        );
+
+      case 'engine-run-stand':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — ROLLING FRAME, RADIATOR &amp; CONTROL MAST
+            </text>
+            {/* Main RHS rail + 2 castors */}
+            <rect x={44} y={214} width={296} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.7} />
+            <circle cx={68} cy={244} r={12} fill="#334155" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={316} cy={244} r={12} fill="#334155" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Front Radiator Cradle */}
+            <rect x={52} y={104} width={26} height={110} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.6} />
+            {/* Sliding Mounts + Engine Block */}
+            <rect x={122} y={158} width={18} height={56} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={232} y={158} width={18} height={56} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={106} y={96} width={156} height={74} rx={5} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.8} />
+            {/* Rear Gauge Control Mast */}
+            <rect x={312} y={76} width={14} height={138} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={294} y={66} width={44} height={24} fill="#fef3c7" stroke="#b45309" strokeWidth={1.5} />
+            <text x={24} y={282} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Frame {fmtL(Number(metrics.standL))} × {fmtL(Number(metrics.standW))} · Load {String(metrics.engMass)} kg
+            </text>
+            <text x={24} y={300} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Blip Roll FOS {String(metrics.rollStabilityFos)}× · Tip Angle {String(metrics.staticTipAngleDeg)}°
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              FRONT STABILITY ENVELOPE &amp; TRACK WIDTH
+            </text>
+            <rect x={464} y={214} width={208} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.7} />
+            <circle cx={484} cy={244} r={12} fill="#334155" />
+            <circle cx={652} cy={244} r={12} fill="#334155" />
+            <polygon points="568,108 484,244 652,244" fill="#dbeafe" fillOpacity={0.45} stroke="#2563eb" strokeDasharray="5,3" strokeWidth={1.6} />
+            <circle cx={568} cy={108} r={8} fill="#dc2626" />
+            <text x={568} y={94} textAnchor="middle" fontSize={10} fontWeight="bold" fill="#b91c1c">
+              Engine CG
+            </text>
+            <text x={568} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Track {fmtL(Number(metrics.standW))} · Stability Margin {String(metrics.rollStabilityFos)}×
+            </text>
+          </>
+        );
+
+      case 'vehicle-rotisserie':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — HYDRAULIC MASTS, CG DROP-ARMS &amp; BODYSHELL
+            </text>
+            {/* Floor Line & Center Telescoping Tie-Beam */}
+            <line x1={26} y1={246} x2={354} y2={246} stroke="#94a3b8" strokeDasharray="4,3" />
+            <rect x={54} y={224} width={272} height={10} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Front & Rear Rolling H-Bases + Castors */}
+            <rect x={36} y={220} width={44} height={14} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={300} y={220} width={44} height={14} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            {[42, 74, 306, 338].map((cx) => (
+              <circle key={cx} cx={cx} cy={240} r={6} fill="#334155" stroke="#0f172a" strokeWidth={1.2} />
+            ))}
+            {/* Vertical Telescoping Masts & Long-Ram Hydraulic Jacks */}
+            <rect x={50} y={120} width={16} height={100} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={314} y={120} width={16} height={100} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={38} y={142} width={8} height={74} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <rect x={334} y={142} width={8} height={74} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            {/* Pivot Spindles + Index Discs + CG Drop-Arms */}
+            <line x1={44} y1={134} x2={336} y2={134} stroke="#dc2626" strokeWidth={1.2} strokeDasharray="6,3" />
+            <rect x={78} y={128} width={12} height={44} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.4} />
+            <rect x={290} y={128} width={12} height={44} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.4} />
+            {/* MK2 Escort / Generic Bodyshell Side Silhouette around CG line */}
+            <path
+              d="M 92 164 L 288 164 L 288 128 L 244 126 L 218 96 L 146 96 L 128 128 L 92 132 Z"
+              fill="#dbeafe"
+              fillOpacity={0.75}
+              stroke="#1d4ed8"
+              strokeWidth={1.8}
+            />
+            <text x={24} y={276} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Shell {fmtL(Number(metrics.bodyL))} × {fmtL(Number(metrics.bodyW))} ({String(metrics.shellMass)} kg) · CG +{fmtL(Number(metrics.cgH))}
+            </text>
+            <text x={24} y={294} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Pivot H {fmtL(Number(metrics.pivotHeightMm))} · Spindle Ø{fmtL(Number(metrics.spindleOD), 1)} (FOS {String(metrics.pivotFos)}×)
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              END ELEVATION — 360° SWING CIRCLE &amp; H-BASE STANCE
+            </text>
+            <line x1={426} y1={246} x2={710} y2={246} stroke="#94a3b8" strokeDasharray="4,3" />
+            {/* Outrigger H-Base & Upright Mast */}
+            <rect x={474} y={222} width={188} height={12} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={484} cy={240} r={6} fill="#334155" />
+            <circle cx={652} cy={240} r={6} fill="#334155" />
+            <rect x={560} y={126} width={16} height={96} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            {/* Full 360° Swing Envelope Circle */}
+            <circle cx={568} cy={138} r={78} fill="#eff6ff" fillOpacity={0.45} stroke="#2563eb" strokeDasharray="5,3" strokeWidth={1.7} />
+            {/* Rotated Bodyshell End Section */}
+            <g transform="translate(568, 138) rotate(32)">
+              <rect x={-48} y={-24} width={96} height={34} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+              <polygon points="-40,-24 40,-24 30,-50 -30,-50" fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            </g>
+            <circle cx={568} cy={138} r={6} fill="#dc2626" />
+            <text x={568} y={272} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#0f172a">
+              Swing Ø{fmtL(Number(metrics.maxSwingR) * 2)} · Track {fmtL(Number(metrics.standTrackW))} · 115 mm Clear
+            </text>
+          </>
+        );
+
+      case 'power-hacksaw':
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — PRISMATIC BOW, VISE &amp; CRANK DRIVE
+            </text>
+            {/* Bed & Chip Pan */}
+            <rect x={44} y={214} width={296} height={24} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Rear Motor & Crank Bull-Wheel */}
+            <circle cx={68} cy={176} r={22} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={68} cy={176} r={6} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            {/* Trunnion Post & Prismatic Guide Rails */}
+            <rect x={112} y={144} width={22} height={70} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <line x1={122} y1={134} x2={316} y2={134} stroke="#475569" strokeWidth={4} />
+            <line x1={122} y1={146} x2={316} y2={146} stroke="#475569" strokeWidth={4} />
+            {/* Connecting Rod */}
+            <line x1={84} y1={164} x2={156} y2={132} stroke="#b45309" strokeWidth={5} strokeLinecap="round" />
+            {/* Deep U-Bow + Commercial Blade + Sliding Weight */}
+            <path d="M 152 106 L 328 106 L 328 176 L 316 176 L 316 118 L 164 118 L 164 176 L 152 176 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={218} y={88} width={44} height={18} fill="#334155" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={164} y={168} width={152} height={8} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            {/* Vise & Stock Workpiece */}
+            <rect x={228} y={182} width={52} height={32} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={254} cy={184} r={18} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.7} />
+            <text x={24} y={276} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Blade {fmtL(Number(metrics.nomPinMm), 0)} × {fmtL(Number(metrics.bladeWidthMm), 1)} · Cap Ø{fmtL(Number(metrics.maxStockDia), 0)}
+            </text>
+            <text x={24} y={294} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Stroke {fmtL(Number(metrics.strokeLength), 0)} @ {String(metrics.strokesPerMin)} SPM ({String(metrics.avgCutSpeedMMin)} m/min)
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              UK / US COMMERCIAL BLADE CHUCK &amp; STEPPED PINS
+            </text>
+            {/* Slotted Universal Blade Tangs + Pin Slot */}
+            <rect x={442} y={108} width={252} height={32} fill="#fef3c7" stroke="#b45309" strokeWidth={1.7} />
+            {/* Saw Teeth along bottom edge */}
+            <path
+              d="M 442 140 L 450 148 L 458 140 L 466 148 L 474 140 L 482 148 L 490 140 L 498 148 L 506 140 L 514 148 L 522 140 L 530 148 L 538 140 L 546 148 L 554 140 L 562 148 L 570 140 L 578 148 L 586 140 L 594 148 L 602 140 L 610 148 L 618 140 L 626 148 L 634 140 L 642 148 L 650 140 L 658 148 L 666 140 L 674 148 L 682 140 L 694 140"
+              fill="none"
+              stroke="#b45309"
+              strokeWidth={1.6}
+            />
+            {/* Front & Rear Slotted Chuck Blocks */}
+            <rect x={426} y={96} width={44} height={56} fill="#cbd5e1" fillOpacity={0.65} stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={666} y={96} width={44} height={56} fill="#cbd5e1" fillOpacity={0.65} stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={456} cy={124} r={6} fill="#1d4ed8" />
+            <rect x={672} y={118} width={24} height={12} rx={6} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.6} />
+            <circle cx={684} cy={124} r={5} fill="#1d4ed8" />
+            <line x1={456} y1={174} x2={684} y2={174} stroke="#dc2626" strokeDasharray="5,3" />
+            <text x={570} y={194} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Pin Center {fmtL(Number(metrics.nomPinMm), 0)} ±18 mm (Fits Metric UK &amp; Inch US Blades)
+            </text>
+            <text x={570} y={232} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Stepped Ø{String(metrics.pinDiaMm)} / 6.5 mm Pins · Bow Spine {String(metrics.bowSpineH)}×40 RHS (FOS {String(metrics.bowFos)}×)
             </text>
           </>
         );

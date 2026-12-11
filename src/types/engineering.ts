@@ -1405,6 +1405,7 @@ export interface MotorsportTorquePreset {
 }
 
 export type ExtendedToolMakingId =
+  | 'cartridge-c-frame'
   | 'belt-grinder-2x72'
   | 'press-brake-kit'
   | 'bead-roller-frame'
@@ -1418,7 +1419,12 @@ export type ExtendedToolMakingId =
   | 'fixture-welding-table'
   | 'lathe-ball-turner'
   | 'axle-narrowing-jig'
-  | 'louvre-press-frame';
+  | 'louvre-press-frame'
+  | 'chassis-datum-table'
+  | 'universal-compact-bender'
+  | 'engine-run-stand'
+  | 'vehicle-rotisserie'
+  | 'power-hacksaw';
 
 export type ToolMakingToolId =
   | 'shrinker-stretcher-jaws'

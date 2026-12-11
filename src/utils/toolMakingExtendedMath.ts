@@ -176,15 +176,102 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
       'Gusseted deep-throat C-frame for full-width car bonnets with 6–12T hydraulic punch head, throat flex check & shear/form die geometry.',
     status: 'active',
   },
+  {
+    id: 'chassis-datum-table',
+    name: 'Car-Length Chassis Datum Table / Frame Jig',
+    shortName: 'Chassis Datum Table',
+    category: 'Full-Chassis Frame Jig',
+    summary:
+      'Twin heavy RHS main rails with leveling jack-screw feet, sliding cross-bridges, adjustable datum towers & rail-deflection audit.',
+    status: 'active',
+  },
+  {
+    id: 'universal-compact-bender',
+    name: 'Benchtop Universal Compact Bender (Hossfeld-Style)',
+    shortName: 'Compact Bar Bender',
+    category: 'Flat Bar, Rod & Bracket Bending',
+    summary:
+      'Heavy-plate pivot pedestal, interchangeable round/acute bending dies, telescoping leverage arm & human hand-pull audit.',
+    status: 'active',
+  },
+  {
+    id: 'engine-run-stand',
+    name: 'Universal Engine Run-In & Test Stand',
+    shortName: 'Engine Run Stand',
+    category: 'Engine Bench-Firing & Testing',
+    summary:
+      'Rolling RHS frame with sliding motor-mount towers, radiator cradle, battery/gauge control mast & CG tip-stability margin.',
+    status: 'active',
+  },
+  {
+    id: 'vehicle-rotisserie',
+    name: 'Universal Vehicle Bodyshell Rotisserie',
+    shortName: 'Vehicle Rotisserie',
+    category: '360° Restoration & Chassis Spit',
+    summary:
+      'MK2 Escort–baseline rolling twin-mast car rotisserie with hydraulic lift jacks, telescoping tie-beam, CG balance leadscrew & 360° swing check.',
+    status: 'active',
+  },
+  {
+    id: 'power-hacksaw',
+    name: 'Commercial-Blade Mechanical Power Hacksaw',
+    shortName: 'Power Hacksaw',
+    category: 'Automatic Bar & Tube Cold Sawing',
+    summary:
+      'Prismatic-guide reciprocating bow saw sized for standard UK/US 12", 14" & 18" (300/350/450 mm) commercial bimetal blades with return lift & dashpot feed.',
+    status: 'active',
+  },
 ];
 
-const EXTENDED_ID_SET = new Set<string>(EXTENDED_TOOL_CATALOG.map((t) => t.id));
+export const CARTRIDGE_C_FRAME_TOOL_DEF: ExtendedToolCatalogDef = {
+  id: 'cartridge-c-frame',
+  name: 'Cartridge C-Frame Press / Holder',
+  shortName: 'Cartridge C-Frame',
+  category: 'Shrinker / Joggle / Bead Frame',
+  summary:
+    'Twin-plate C-frame machine & compound toggle drive built to hold drop-in Shrinker/Stretcher Jaws, Joggling Dies & Bead Forming Dies.',
+  status: 'active',
+};
+
+const EXTENDED_ID_SET = new Set<string>([
+  CARTRIDGE_C_FRAME_TOOL_DEF.id,
+  ...EXTENDED_TOOL_CATALOG.map((t) => t.id),
+]);
 
 export function isExtendedToolId(id: ToolMakingToolId): id is ExtendedToolMakingId {
   return EXTENDED_ID_SET.has(id);
 }
 
 export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedParamField[]> = {
+  'cartridge-c-frame': [
+    {
+      key: 'cartridgeStd',
+      label: 'Matched Cartridge Envelope',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'lancaster-standard',
+      options: [
+        { value: 'lancaster-standard', label: 'Lancaster / Eastwood 38×22.2 mm (Ø9.52 mm Pin)' },
+        { value: 'heavy-cast-48', label: 'Heavy-Duty 48×28 mm (Ø12.7 mm Pin)' },
+        { value: 'custom-cartridge', label: 'Custom Mid-Frame 42×25 mm (Ø10.0 mm Pin)' },
+      ],
+    },
+    {
+      key: 'driveStyle',
+      label: 'Actuation Linkage Style',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'hand-lever',
+      options: [
+        { value: 'hand-lever', label: 'Benchtop Compound Hand Lever' },
+        { value: 'foot-pedal', label: 'Floor Stand + Foot-Pedal Linkage (Hands-Free)' },
+      ],
+    },
+    { key: 'throatDepth', label: 'Usable Throat Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 115, min: 75, max: 240, step: 5 },
+    { key: 'plateThick', label: 'Twin Cheek Plate Thickness (Each)', type: 'number', unitKind: 'length', defaultMmOrVal: 12, min: 8, max: 22, step: 1 },
+    { key: 'handleLen', label: 'Lever / Pedal Arm Length', type: 'number', unitKind: 'length', defaultMmOrVal: 460, min: 300, max: 720, step: 10 },
+    { key: 'targetRamTons', label: 'Design Ram Force (US Tons)', type: 'number', unitKind: 'ton', defaultMmOrVal: 1.8, min: 0.8, max: 4.0, step: 0.1 },
+  ],
   'belt-grinder-2x72': [
     {
       key: 'workArmMode',
@@ -541,9 +628,139 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'spineDepth', label: 'C-Frame Spine Section Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 200, min: 140, max: 320, step: 10 },
     { key: 'plateThick', label: 'Twin C-Plate / Web Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 16, min: 10, max: 25, step: 1 },
   ],
+  'chassis-datum-table': [
+    {
+      key: 'railSection',
+      label: 'Main Longitudinal Rail Section',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '150x100x6',
+      options: [
+        { value: '120x80x5', label: '120×80×5 mm RHS (Kit Car / Spaceframe)' },
+        { value: '150x100x6', label: '150×100×6 mm RHS (Hot Rod / Pro Street)' },
+        { value: '200x100x8', label: '200×100×8 mm RHS (Heavy Unibody / 4×4)' },
+      ],
+    },
+    { key: 'tableLength', label: 'Overall Jig Table Length', type: 'number', unitKind: 'length', defaultMmOrVal: 3600, min: 2400, max: 5200, step: 100 },
+    { key: 'railSpacing', label: 'Main Rail Center-to-Center Width', type: 'number', unitKind: 'length', defaultMmOrVal: 1100, min: 750, max: 1550, step: 50 },
+    { key: 'workHeight', label: 'Datum Surface Working Height', type: 'number', unitKind: 'length', defaultMmOrVal: 760, min: 550, max: 1000, step: 20 },
+    { key: 'chassisLoadKg', label: 'Design Chassis / Shell Mass', type: 'number', unitKind: 'mass', defaultMmOrVal: 550, min: 150, max: 1800, step: 50 },
+    { key: 'legPairs', label: 'Leveling Jack-Screw Leg Pairs', type: 'number', unitKind: 'none', defaultMmOrVal: 3, min: 2, max: 5, step: 1 },
+  ],
+  'universal-compact-bender': [
+    {
+      key: 'stockProfile',
+      label: 'Primary Workpiece Stock',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'flat-bar-mild',
+      options: [
+        { value: 'flat-bar-mild', label: 'Mild Steel Flat Bar (Brackets & Straps)' },
+        { value: 'round-rod-mild', label: 'Solid Mild Steel Rod (Hangers & Stays)' },
+        { value: 'flat-bar-stainless', label: '304 Stainless Flat Bar (Exhaust Hangers)' },
+      ],
+    },
+    { key: 'maxBarWidth', label: 'Max Flat Bar Width', type: 'number', unitKind: 'length', defaultMmOrVal: 50, min: 20, max: 100, step: 5 },
+    { key: 'maxBarThick', label: 'Max Stock Thickness / Rod Dia', type: 'number', unitKind: 'length', defaultMmOrVal: 8, min: 3, max: 16, step: 1 },
+    { key: 'dieRadius', label: 'Forming Die Radius', type: 'number', unitKind: 'length', defaultMmOrVal: 25, min: 12, max: 65, step: 2 },
+    { key: 'handleLen', label: 'Telescoping Leverage Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 1100, min: 600, max: 1600, step: 50 },
+    { key: 'pivotPinDia', label: 'Main Hardened Pivot Pin OD', type: 'number', unitKind: 'length', defaultMmOrVal: 32, min: 20, max: 50, step: 2 },
+  ],
+  'engine-run-stand': [
+    {
+      key: 'engineClass',
+      label: 'Target Engine Family',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'v8-iron-sb',
+      options: [
+        { value: 'inline-4-alloy', label: 'Inline-4 / K-Series / Cosworth (~150 kg)' },
+        { value: 'inline-6-jz', label: 'Inline-6 / 2JZ / BMW M50 (~230 kg)' },
+        { value: 'v8-iron-sb', label: 'Small-Block / LS V8 (~270 kg)' },
+        { value: 'v8-big-block', label: 'Big-Block V8 / Diesel (~380 kg)' },
+      ],
+    },
+    { key: 'standLength', label: 'Frame Rail Length', type: 'number', unitKind: 'length', defaultMmOrVal: 1150, min: 850, max: 1600, step: 50 },
+    { key: 'standWidth', label: 'Castor Track Width', type: 'number', unitKind: 'length', defaultMmOrVal: 760, min: 600, max: 1050, step: 20 },
+    { key: 'engineMassKg', label: 'Wet Engine + Bellhousing Mass', type: 'number', unitKind: 'mass', defaultMmOrVal: 270, min: 100, max: 550, step: 10 },
+    { key: 'crankHeight', label: 'Crank Centerline Height', type: 'number', unitKind: 'length', defaultMmOrVal: 680, min: 520, max: 880, step: 20 },
+    { key: 'peakTorqueNm', label: 'Throttle-Blip Reaction Torque (Nm)', type: 'number', unitKind: 'none', defaultMmOrVal: 520, min: 150, max: 1100, step: 20 },
+  ],
+  'vehicle-rotisserie': [
+    {
+      key: 'balanceDrive',
+      label: 'Pivot Indexing & Lift Drive',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'manual-pin-jack',
+      options: [
+        { value: 'manual-pin-jack', label: '3T/8T Long-Ram Jacks + 12-Pos 30° Lock Pin' },
+        { value: 'worm-gear-crank', label: 'Long-Ram Jacks + Self-Locking Worm Crank' },
+      ],
+    },
+    { key: 'bodyLength', label: 'Bodyshell Mount-to-Mount Length', type: 'number', unitKind: 'length', defaultMmOrVal: 3980, min: 2600, max: 5600, step: 50 },
+    { key: 'bodyWidth', label: 'Bodyshell Overall Width', type: 'number', unitKind: 'length', defaultMmOrVal: 1570, min: 1200, max: 2150, step: 20 },
+    { key: 'bodyHeight', label: 'Bodyshell Height (Sills to Roof)', type: 'number', unitKind: 'length', defaultMmOrVal: 1080, min: 820, max: 1450, step: 20 },
+    { key: 'shellMassKg', label: 'Bare Shell / Rollcage Mass', type: 'number', unitKind: 'mass', defaultMmOrVal: 290, min: 140, max: 750, step: 10 },
+    { key: 'cgHeightAboveRails', label: 'Shell CG Height Above Rail Datum', type: 'number', unitKind: 'length', defaultMmOrVal: 380, min: 220, max: 620, step: 10 },
+    { key: 'mountWidthSpan', label: 'Bumper / Rail Bracket Span', type: 'number', unitKind: 'length', defaultMmOrVal: 820, min: 550, max: 1250, step: 20 },
+  ],
+  'power-hacksaw': [
+    {
+      key: 'bladeStandard',
+      label: 'Commercial Blade Size (UK / USA)',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '14x1-350x25',
+      options: [
+        { value: '12x1-300x25', label: '12" × 1" × .050" (300×25×1.25 mm) — Bench Standard' },
+        { value: '14x1-350x25', label: '14" × 1" × .050" (350×25×1.25 mm) — Popular UK/US' },
+        { value: '14x1.25-350x32', label: '14" × 1-1/4" × .062" (350×32×1.60 mm) — Heavy' },
+        { value: '18x1.25-450x32', label: '18" × 1-1/4" × .062" (450×32×1.60 mm) — Industrial' },
+      ],
+    },
+    {
+      key: 'driveMethod',
+      label: 'Crank & Reduction Drive',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'v-belt-crank',
+      options: [
+        { value: 'v-belt-crank', label: '3-Step V-Belt Countershaft + Return Lift Cam' },
+        { value: 'worm-gear-crank', label: 'Worm Gearbox + Connecting-Rod Crank' },
+      ],
+    },
+    { key: 'maxStockDia', label: 'Max Round / Square Cut Capacity', type: 'number', unitKind: 'length', defaultMmOrVal: 135, min: 75, max: 220, step: 5 },
+    { key: 'strokeLength', label: 'Reciprocating Crank Stroke', type: 'number', unitKind: 'length', defaultMmOrVal: 115, min: 80, max: 165, step: 5 },
+    { key: 'motorHp', label: 'Drive Motor Power (HP)', type: 'number', unitKind: 'none', defaultMmOrVal: 0.75, min: 0.33, max: 2.0, step: 0.25 },
+    { key: 'strokesPerMin', label: 'Cutting Speed (Strokes / Min)', type: 'number', unitKind: 'none', defaultMmOrVal: 75, min: 45, max: 130, step: 5 },
+    { key: 'bladeTpi', label: 'Target Blade Pitch (TPI)', type: 'number', unitKind: 'none', defaultMmOrVal: 10, min: 4, max: 18, step: 2 },
+  ],
 };
 
 export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPreset[]> = {
+  'cartridge-c-frame': [
+    {
+      id: 'cframe-lancaster-bench',
+      label: 'Lancaster 38mm Bench Hand Lever',
+      paramsMm: { cartridgeStd: 'lancaster-standard', driveStyle: 'hand-lever', throatDepth: 115, plateThick: 12, handleLen: 460, targetRamTons: 1.8 },
+    },
+    {
+      id: 'cframe-lancaster-pedal',
+      label: 'Lancaster 38mm Floor Foot-Pedal',
+      paramsMm: { cartridgeStd: 'lancaster-standard', driveStyle: 'foot-pedal', throatDepth: 140, plateThick: 12, handleLen: 520, targetRamTons: 2.0 },
+    },
+    {
+      id: 'cframe-heavy-48mm',
+      label: 'Heavy 48mm Deep-Throat Frame',
+      paramsMm: { cartridgeStd: 'heavy-cast-48', driveStyle: 'hand-lever', throatDepth: 185, plateThick: 16, handleLen: 580, targetRamTons: 2.8 },
+    },
+    {
+      id: 'cframe-custom-42mm',
+      label: 'Custom 42mm Compact Holder',
+      paramsMm: { cartridgeStd: 'custom-cartridge', driveStyle: 'hand-lever', throatDepth: 110, plateThick: 12, handleLen: 440, targetRamTons: 1.9 },
+    },
+  ],
   'belt-grinder-2x72': [
     {
       id: 'grinder-2hp-platen',
@@ -725,6 +942,101 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       id: 'louvre-24in-alu',
       label: '24" (610mm) Alloy Coachbuilder',
       paramsMm: { driveStyle: 'air-hyd-8t', sheetAlloy: 'aluminum-3003', throatDepth: 610, louvreWidth: 76.2, maxSheetThick: 2.0, spineDepth: 170, plateThick: 12 },
+    },
+  ],
+  'chassis-datum-table': [
+    {
+      id: 'table-spaceframe-3m',
+      label: 'Kit Car / Locost 3.0m Jig Table',
+      paramsMm: { railSection: '120x80x5', tableLength: 3000, railSpacing: 950, workHeight: 740, chassisLoadKg: 350, legPairs: 3 },
+    },
+    {
+      id: 'table-hotrod-36m',
+      label: 'Hot Rod / Classic 3.6m Frame Jig',
+      paramsMm: { railSection: '150x100x6', tableLength: 3600, railSpacing: 1100, workHeight: 760, chassisLoadKg: 550, legPairs: 3 },
+    },
+    {
+      id: 'table-unibody-46m',
+      label: 'Pro Unibody 4.6m Heavy Jig',
+      paramsMm: { railSection: '200x100x8', tableLength: 4600, railSpacing: 1300, workHeight: 780, chassisLoadKg: 1100, legPairs: 4 },
+    },
+  ],
+  'universal-compact-bender': [
+    {
+      id: 'bender-bracket-50x8',
+      label: '50×8 mm Bracket & Tab Bender',
+      paramsMm: { stockProfile: 'flat-bar-mild', maxBarWidth: 50, maxBarThick: 8, dieRadius: 25, handleLen: 1100, pivotPinDia: 32 },
+    },
+    {
+      id: 'bender-hanger-12rod',
+      label: '12 mm Exhaust Hanger Rod Bender',
+      paramsMm: { stockProfile: 'round-rod-mild', maxBarWidth: 25, maxBarThick: 12, dieRadius: 22, handleLen: 950, pivotPinDia: 28 },
+    },
+    {
+      id: 'bender-heavy-75x10',
+      label: '75×10 mm Heavy Chassis Strap',
+      paramsMm: { stockProfile: 'flat-bar-mild', maxBarWidth: 75, maxBarThick: 10, dieRadius: 32, handleLen: 1450, pivotPinDia: 40 },
+    },
+  ],
+  'engine-run-stand': [
+    {
+      id: 'runstand-4cyl-6cyl',
+      label: '4-Cyl / 6-Cyl Swap Test Stand',
+      paramsMm: { engineClass: 'inline-6-jz', standLength: 1050, standWidth: 720, engineMassKg: 220, crankHeight: 650, peakTorqueNm: 420 },
+    },
+    {
+      id: 'runstand-v8-ls',
+      label: 'Small-Block / LS V8 Run Stand',
+      paramsMm: { engineClass: 'v8-iron-sb', standLength: 1150, standWidth: 760, engineMassKg: 270, crankHeight: 680, peakTorqueNm: 540 },
+    },
+    {
+      id: 'runstand-bigblock',
+      label: 'Big-Block V8 Heavy Test Stand',
+      paramsMm: { engineClass: 'v8-big-block', standLength: 1350, standWidth: 880, engineMassKg: 380, crankHeight: 700, peakTorqueNm: 760 },
+    },
+  ],
+  'vehicle-rotisserie': [
+    {
+      id: 'rotisserie-mk2-escort',
+      label: 'Ford Escort MK1/MK2 Bare Shell',
+      paramsMm: { balanceDrive: 'manual-pin-jack', bodyLength: 3980, bodyWidth: 1570, bodyHeight: 1080, shellMassKg: 290, cgHeightAboveRails: 380, mountWidthSpan: 820 },
+    },
+    {
+      id: 'rotisserie-compact-hatch',
+      label: 'Mini / Compact Hatch / MG',
+      paramsMm: { balanceDrive: 'manual-pin-jack', bodyLength: 3150, bodyWidth: 1410, bodyHeight: 970, shellMassKg: 210, cgHeightAboveRails: 340, mountWidthSpan: 720 },
+    },
+    {
+      id: 'rotisserie-mid-coupe',
+      label: 'E30 / S13 / Mustang Coupe',
+      paramsMm: { balanceDrive: 'worm-gear-crank', bodyLength: 4480, bodyWidth: 1720, bodyHeight: 1120, shellMassKg: 410, cgHeightAboveRails: 410, mountWidthSpan: 920 },
+    },
+    {
+      id: 'rotisserie-fullsize',
+      label: 'Full-Size Muscle / Pickup Cab',
+      paramsMm: { balanceDrive: 'worm-gear-crank', bodyLength: 5100, bodyWidth: 1940, bodyHeight: 1260, shellMassKg: 580, cgHeightAboveRails: 460, mountWidthSpan: 1040 },
+    },
+  ],
+  'power-hacksaw': [
+    {
+      id: 'hacksaw-14-workshop',
+      label: '14"×1" (350×25 mm) UK/US Shop Saw',
+      paramsMm: { bladeStandard: '14x1-350x25', driveMethod: 'v-belt-crank', maxStockDia: 135, strokeLength: 115, motorHp: 0.75, strokesPerMin: 75, bladeTpi: 10 },
+    },
+    {
+      id: 'hacksaw-12-compact',
+      label: '12"×1" (300×25 mm) Compact Benchtop',
+      paramsMm: { bladeStandard: '12x1-300x25', driveMethod: 'v-belt-crank', maxStockDia: 100, strokeLength: 95, motorHp: 0.5, strokesPerMin: 80, bladeTpi: 14 },
+    },
+    {
+      id: 'hacksaw-14-heavy',
+      label: '14"×1-1/4" (350×32 mm) Heavy Duty',
+      paramsMm: { bladeStandard: '14x1.25-350x32', driveMethod: 'v-belt-crank', maxStockDia: 150, strokeLength: 125, motorHp: 1.0, strokesPerMin: 70, bladeTpi: 6 },
+    },
+    {
+      id: 'hacksaw-18-industrial',
+      label: '18"×1-1/4" (450×32 mm) Industrial 2HP',
+      paramsMm: { bladeStandard: '18x1.25-450x32', driveMethod: 'worm-gear-crank', maxStockDia: 200, strokeLength: 150, motorHp: 2.0, strokesPerMin: 65, bladeTpi: 6 },
     },
   ],
 };
@@ -915,6 +1227,242 @@ export function calculateExtendedToolMaking(
   }
 
   const warnings: string[] = [];
+
+  // =========================================================================
+  // 0. CARTRIDGE C-FRAME PRESS / HOLDER (TOOL 01 FOR TOOLS 02–04)
+  // =========================================================================
+  if (toolId === 'cartridge-c-frame') {
+    const cartridgeStd = pStr.cartridgeStd ?? 'lancaster-standard';
+    const driveStyle = pStr.driveStyle ?? 'hand-lever';
+    const throat = Math.max(75, pNum.throatDepth);
+    const plateT = Math.max(8, pNum.plateThick);
+    const handleL = Math.max(300, pNum.handleLen);
+    const ramTons = Math.max(0.8, pNum.targetRamTons);
+
+    // Exact match to Tools 02, 03, and 04 Cartridge Standards
+    const cartW = cartridgeStd === 'heavy-cast-48' ? 48.0 : cartridgeStd === 'custom-cartridge' ? 42.0 : 38.0;
+    const cartD = cartridgeStd === 'heavy-cast-48' ? 28.0 : cartridgeStd === 'custom-cartridge' ? 25.0 : 22.2;
+    const cartH = cartridgeStd === 'heavy-cast-48' ? 58.0 : cartridgeStd === 'custom-cartridge' ? 50.0 : 46.0;
+    const pinDia = cartridgeStd === 'heavy-cast-48' ? 12.7 : cartridgeStd === 'custom-cartridge' ? 10.0 : 9.52;
+    const cartStroke = cartridgeStd === 'heavy-cast-48' ? 3.2 : cartridgeStd === 'custom-cartridge' ? 2.8 : 2.5;
+    const clevisGap = Number((cartD + 0.4).toFixed(1));
+
+    const ramForceKN = ramTons * 8.896;
+    const ramForceN = ramForceKN * 1000;
+    // Compound rocker toggle: short eccentric/rocker throw ~28-32 mm with 1.25 cam gain
+    const rockerArmMm = cartridgeStd === 'heavy-cast-48' ? 32 : 28;
+    const mechAdvantage = Number(((handleL / rockerArmMm) * 1.15).toFixed(1));
+    const operatorPullN = Math.round(ramForceN / mechAdvantage);
+    const operatorPullKg = Number((operatorPullN / 9.81).toFixed(1));
+
+    // Twin-plate C-frame structural spine & bending deflection under ram load
+    const spineDepth = Math.round(Math.max(82, throat * 0.48 + ramTons * 12));
+    const jawLegDepth = Math.round(Math.max(58, cartW * 1.15 + 16));
+    const frameHeight = Math.round(cartH * 2 + jawLegDepth * 1.7 + 34);
+    const frameDepth = Math.round(throat + spineDepth + cartW * 0.7);
+
+    // Bending stress & jaw-tip spread of twin C-plates (I = 2 * plateT * spineDepth^3 / 12)
+    const armToSpineCenter = throat + spineDepth * 0.5;
+    const momentNmm = ramForceN * armToSpineCenter;
+    const iSpine = (2 * plateT * Math.pow(spineDepth, 3)) / 12;
+    const bendingMpa = (momentNmm * (spineDepth * 0.5)) / iSpine;
+    const directTensionMpa = ramForceN / (2 * plateT * spineDepth);
+    const spineStressMpa = Number((bendingMpa + directTensionMpa).toFixed(1));
+
+    const beamSpanH = cartH * 2 + 24;
+    const iJaw = (2 * plateT * Math.pow(jawLegDepth, 3)) / 12;
+    const throatFlexMm = Number(
+      (
+        (ramForceN * armToSpineCenter * beamSpanH * throat) / (205000 * iSpine) +
+        (2 * ramForceN * Math.pow(throat, 3)) / (3 * 205000 * iJaw)
+      ).toFixed(2)
+    );
+
+    // Quick-change clevis pin double-shear check across twin cheek plates
+    const pinAreaMm2 = Math.PI * Math.pow(pinDia * 0.5, 2);
+    const pinShearMpa = ramForceN / (2 * pinAreaMm2);
+    const pinShearFos = Number((520 / Math.max(1, pinShearMpa)).toFixed(2)); // 4140 pin ~520 MPa shear strength
+
+    const frameMassKg = Number(
+      ((2 * (frameHeight * frameDepth - throat * (cartH * 2 + 12)) * plateT * 7.85e-6) +
+        (driveStyle === 'foot-pedal' ? 14.5 : 4.2)).toFixed(1)
+    );
+
+    if (throatFlexMm > 0.45) {
+      warnings.push(
+        `Estimated throat spread (${throatFlexMm} mm) at ${fmtL(throat, 0)} throat can soften crisp joggle steps; thicken cheek plates or weld an external spine flange.`
+      );
+    }
+    if (operatorPullN > (driveStyle === 'foot-pedal' ? 320 : 220)) {
+      warnings.push(
+        `Operator ${driveStyle === 'foot-pedal' ? 'pedal' : 'hand'} force (${operatorPullN} N / ${operatorPullKg} kgf) is heavy; lengthen the lever arm beyond ${fmtL(handleL, 0)}.`
+      );
+    }
+    if (pinShearFos < 2.2) {
+      warnings.push(
+        `Clevis pin double-shear FOS is ${pinShearFos}× on Ø${fmtL(pinDia, 2)} pin; use hardened 4140 dowel/hitch pins rather than mild steel bolts.`
+      );
+    }
+
+    const stdLabel =
+      cartridgeStd === 'heavy-cast-48'
+        ? 'Heavy-Duty 48×28 mm'
+        : cartridgeStd === 'custom-cartridge'
+          ? 'Custom 42×25 mm'
+          : 'Lancaster / Eastwood 38×22.2 mm';
+
+    const summary: ExtendedMachineSummary = {
+      toolId,
+      title: 'Cartridge C-Frame Press / Holder',
+      shortTitle: 'Cartridge C-Frame',
+      subtitle: `${stdLabel} · ${fmtL(throat, 0)} Throat · ${mechAdvantage}:1 Toggle · ${ramTons.toFixed(1)}T`,
+      viewportTitle: `Cartridge C-Frame Press (${stdLabel} · ${fmtL(throat, 0)} Throat)`,
+      viewportSubMeta: `· Slot ${fmtL(clevisGap, 1)} × Ø${fmtL(pinDia, 2)} Pin · ${mechAdvantage}:1 Lever`,
+      exportSummary: `${stdLabel} · Throat ${fmtL(throat, 0)} · Pin Ø${fmtL(pinDia, 2)} · ${ramTons.toFixed(1)}T`,
+      slug: `cartridge-c-frame-${cartridgeStd}-${Math.round(throat)}mm`,
+      diagramTitle: 'CARTRIDGE C-FRAME PRESS — TWIN CHEEK THROAT & COMPOUND TOGGLE DRIVE',
+      diagramSubtitle: 'Side Elevation: Twin C-Plates, Quick-Pin Cartridge Throat & Compound Lever (left) · Front Section: Clevis Slot Width & Double-Shear Pins (right)',
+      specCardTitle: 'Cartridge Receiver Fit, C-Frame Stiffness & Toggle Force Audit',
+      shopNote:
+        'Machine or shim the internal spine spacers to Cartridge Depth + 0.4 mm so Shrinker/Stretcher Jaws, Joggling Dies & Bead Dies (Tools 02–04) slide smoothly between the twin C-plates with zero side-play.',
+      kpis: [
+        { label: 'Matched Cartridge', value: `${fmtL(cartW, 1)} × ${fmtL(clevisGap, 1)}`, subtext: `Fits Tools 02–04 · Ø${fmtL(pinDia, 2)} pin`, accent: 'blue' },
+        { label: 'Compound Leverage', value: `${mechAdvantage}:1`, subtext: `Input ${operatorPullN} N (${operatorPullKg} kgf) → ${ramForceKN.toFixed(1)} kN`, accent: operatorPullN <= 220 ? 'emerald' : 'amber' },
+        { label: 'Throat Deflection', value: fmtL(throatFlexMm, 2), subtext: `Spine ${fmtL(spineDepth, 0)} · ${spineStressMpa} MPa`, accent: throatFlexMm <= 0.4 ? 'emerald' : 'amber' },
+        { label: 'Pin Double-Shear FOS', value: `${pinShearFos}×`, subtext: `4140 Quick-Pins · Stroke ${fmtL(cartStroke, 1)}`, accent: pinShearFos >= 2.2 ? 'emerald' : 'amber' },
+      ],
+      specs: [
+        { label: 'Cartridge Pocket Envelope', value: `${fmtL(cartW, 1)} Wide × ${fmtL(clevisGap, 1)} Clevis Slot (${stdLabel})`, highlight: 'blue' },
+        { label: 'Twin C-Frame Side Plates', value: `2× ${fmtL(plateT, 0)} Steel Plate · ${fmtL(frameDepth, 0)} D × ${fmtL(frameHeight, 0)} H` },
+        { label: 'Actuation & Toggle Drive', value: `${driveStyle === 'foot-pedal' ? 'Floor Foot-Pedal + Vertical Pushrod' : 'Benchtop Compound Hand Lever'} (${fmtL(handleL, 0)} Arm)`, highlight: 'emerald' },
+        { label: 'Quick-Change Drive Pins (×2)', value: `Ø${fmtL(pinDia, 2)} Hardened 4140 Clevis/Hitch Pins (Top Ram & Lower Anvil)` },
+        { label: 'Throat & Daylight Clearance', value: `${fmtL(throat, 0)} Usable Throat × ${fmtL(cartH * 2 + 8, 0)} Die Stack Height` },
+        { label: 'Return Mechanism', value: `Heavy External Tension/Compression Return Spring + Adjustable Stop Bolt` },
+      ],
+      metrics: {
+        cartridgeStd,
+        driveStyle,
+        throat,
+        plateT,
+        handleL,
+        ramTons,
+        cartW,
+        cartD,
+        cartH,
+        pinDia,
+        clevisGap,
+        spineDepth,
+        jawLegDepth,
+        frameHeight,
+        frameDepth,
+        mechAdvantage,
+        operatorPullN,
+        throatFlexMm,
+        pinShearFos,
+      },
+    };
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Twin C-Frame Side Cheek Plates (Laser / Plasma Cut)',
+        qty: 2,
+        material: 'Mild Steel / S275 Plate',
+        rawStockSize: `2× ${fmtL(frameDepth, 0)} × ${fmtL(frameHeight, 0)} × ${fmtL(plateT, 0)}`,
+        finishedSize: `${fmtL(throat, 0)} throat · ${fmtL(spineDepth, 0)} spine · Coaxial Ø${fmtL(pinDia, 2)} bores`,
+        toleranceSpec: 'Clamp & ream pin bores together as matched pair',
+        notes: 'Drill/ream both C-plates bolted together so upper & lower cartridge pins stay dead square',
+      },
+      {
+        itemNo: 2,
+        partName: 'Internal Spine Spacer Blocks & Throat Backing Flange',
+        qty: 1,
+        material: '1018 / Mild Steel Flat Bar',
+        rawStockSize: `${fmtL(clevisGap, 2)} Wide × ${fmtL(spineDepth, 0)} × ${fmtL(frameHeight, 0)}`,
+        finishedSize: `Precision ${fmtL(clevisGap, 1)} gap between twin C-plates (Cartridge D + 0.4 mm)`,
+        toleranceSpec: '+0.3 / +0.5 mm over cartridge depth',
+        notes: 'Check fit with a gauge block equal to cartridge depth before finish-welding perimeter',
+      },
+      {
+        itemNo: 3,
+        partName: driveStyle === 'foot-pedal' ? 'Rocker Cam, Vertical Pushrod & Floor Foot-Pedal' : 'Compound Rocker Cam & Benchtop Lever Handle',
+        qty: 1,
+        material: '4140 Cam Block + Ø22 mm Steel Tube Handle',
+        rawStockSize: `${fmtL(clevisGap - 0.5, 1)} Thick Rocker + ${fmtL(handleL, 0)} Lever Arm`,
+        finishedSize: `${mechAdvantage}:1 mechanical advantage · Upper ram plunger guided in slot`,
+        toleranceSpec: 'Bronze pivot bushing · Grease fitting on main cam pin',
+        notes: driveStyle === 'foot-pedal' ? 'Floor pedal frees both hands to feed curved wing/arch panels' : 'Rotate handle socket for bench-front or side-pull ergonomics',
+      },
+      {
+        itemNo: 4,
+        partName: 'Quick-Release Cartridge Drive Pins & Return Spring',
+        qty: 2,
+        material: '4140 Hardened Ground Pins + Music-Wire Return Spring',
+        rawStockSize: `2× Ø${fmtL(pinDia, 2)} × ${fmtL(plateT * 2 + clevisGap + 14, 0)} + Ø24 mm Coil Spring`,
+        finishedSize: 'Drop-in quick swap between Shrinker/Stretcher, Joggle & Bead Dies',
+        toleranceSpec: '0.03–0.05 mm sliding clearance in cartridge tangs',
+        notes: 'Retain with R-clips or ball-detent hitch pins for 10-second die swaps',
+      },
+      {
+        itemNo: 5,
+        partName: driveStyle === 'foot-pedal' ? 'Welded Floor Pedestal Stand & Bolt-Down Base' : 'Heavy Bench Mounting Baseplate (4× Ø13 mm Holes)',
+        qty: 1,
+        material: driveStyle === 'foot-pedal' ? '60×60×4 RHS Column + 10 mm Base' : '10 mm Mild Steel Plate',
+        rawStockSize: driveStyle === 'foot-pedal' ? '920 mm Column + 380×380 mm Footplate' : `${fmtL(frameDepth + 40, 0)} × 150 × 10 mm`,
+        finishedSize: 'Rigid zero-rock bench or floor mount',
+        toleranceSpec: 'Flat bottom seating',
+        notes: 'Bolt solidly to heavy bench or floor—2-ton toggle pull easily tips an unbolted unit',
+      },
+    ];
+
+    const machiningOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Match-Drill & Ream Twin C-Frame Side Plates',
+        machine: 'Bridgeport / Drill Press + Reamer',
+        workholding: 'Clamp both plates together with toolmaker clamps',
+        datumAndTolerance: `Ø${fmtL(pinDia, 2)} H7 cartridge bores · Coaxial ±0.03 mm`,
+        instruction: `Spot, drill, and ream the lower anvil pin bore, upper ram guide slot/rocker pivot, and handle pivot through BOTH plates clamped together before welding.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Weld Spine Spacers Using Precision Gauge Shim',
+        machine: 'TIG / MIG Welder + Surface Plate',
+        workholding: `Insert ${fmtL(clevisGap, 2)} spacer gauge between plates`,
+        datumAndTolerance: `Internal slot = ${fmtL(clevisGap, 1)} ± 0.15 mm`,
+        instruction: `Tack-weld around the spine and lower jaw while clamping against a ${fmtL(clevisGap, 2)} spacer block so weld shrinkage never pinches the cartridge slot.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Machine Rocker Toggle Cam, Ram Plunger & Lever Linkage',
+        machine: 'Mill / Lathe',
+        workholding: 'Machine vise',
+        datumAndTolerance: 'Bronze-bushed cam pivot · Zero side play',
+        instruction: `Radius the hardened 4140 rocker nose bearing on the upper cartridge plunger so vertical stroke (${fmtL(cartStroke, 1)}) stays axial without side-loading the cartridge.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Trial-Fit Tools 02, 03 & 04 Cartridges + Adjust Stroke Stop',
+        machine: 'Assembly Bench',
+        workholding: 'Bolted to bench/floor',
+        datumAndTolerance: 'Smooth drop-in swap · Crisp return spring snap',
+        instruction: `Test-pin Shrinker/Stretcher Jaws, Joggling Dies, and Bead Dies; adjust the handle stop bolt so jaws open ~${fmtL(cartStroke, 1)} at rest and bottom cleanly on 18ga sheet.`,
+      },
+    ];
+
+    return makeBaseResult(
+      toolId,
+      summary,
+      bom,
+      machiningOps,
+      warnings,
+      frameMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `Slot ${fmtL(clevisGap, 1)} (+0.4 mm)`,
+      `Ø${fmtL(pinDia, 2)} 4140 Quick-Pin`,
+      ramForceKN
+    );
+  }
 
   // =========================================================================
   // 1. 2×72 BELT GRINDER CHASSIS
@@ -2036,113 +2584,810 @@ export function calculateExtendedToolMaking(
     );
   }
 
+  if (toolId === 'louvre-press-frame') {
+    const driveStyle = pStr.driveStyle;
+    const sheetAlloy = pStr.sheetAlloy;
+    const throat = Math.max(450, pNum.throatDepth);
+    const louvreW = Math.max(38, pNum.louvreWidth);
+    const maxT = Math.max(0.8, pNum.maxSheetThick);
+    const spineD = Math.max(140, pNum.spineDepth);
+    const plateT = Math.max(10, pNum.plateThick);
+
+    const shearMpa =
+      sheetAlloy === 'stainless-304' ? 460 : sheetAlloy === 'aluminum-3003' ? 140 : 320;
+    const reqForceN = louvreW * maxT * shearMpa * (0.72 + 0.36);
+    const reqForceKn = Number((reqForceN / 1000).toFixed(1));
+    const reqUsTons = Number((reqForceKn / 8.8964).toFixed(1));
+    const ramRatingTons = driveStyle === 'bottle-jack-12t' ? 12 : driveStyle === 'air-hyd-8t' ? 8 : 5;
+    const ramRatingN = ramRatingTons * 8896.4;
+
+    const designForceN = Math.max(reqForceN * 1.4, ramRatingN * 0.65);
+    const bendingMomentNmm = designForceN * throat;
+    const flangeW = 100;
+    const flangeT = Math.max(12, plateT);
+    const I_box =
+      (flangeW * Math.pow(spineD, 3) - (flangeW - 2 * plateT) * Math.pow(Math.max(40, spineD - 2 * flangeT), 3)) / 12;
+    const sectionModMm3 = I_box / (spineD / 2);
+    const spineStressMpa = Math.round(bendingMomentNmm / Math.max(1, sectionModMm3));
+    const spineFos = Number((250 / Math.max(1, spineStressMpa)).toFixed(2));
+    const jawOpenFlexMm = Number(((2 * reqForceN * Math.pow(throat, 3)) / (3 * 205000 * I_box)).toFixed(2));
+    const frameMassKg = Number(
+      (((2 * throat + 520) * (2 * plateT * spineD + 2 * flangeW * flangeT) * 7.85e-6) + 28).toFixed(1)
+    );
+
+    if (reqUsTons > ramRatingTons * 0.85) {
+      warnings.push(
+        `Punch load (${reqUsTons} US Tons) exceeds 85% of ${ramRatingTons}-Ton ram rating — upgrade to 12-Ton hydraulic drive or reduce die width.`
+      );
+    }
+    if (jawOpenFlexMm > 1.8) {
+      warnings.push(
+        `Throat jaw spring deflection (${jawOpenFlexMm} mm) is high — die shear clearance will open unevenly. Increase spine depth above ${fmtL(spineD + 40, 0)} or add corner knee gussets.`
+      );
+    }
+    if (spineFos < 2.0) {
+      warnings.push(
+        `C-frame bending FOS (${spineFos}× at ${spineStressMpa} MPa) is below 2.0× fatigue target — thicken flanges or deepen spine section.`
+      );
+    }
+
+    const lSummary: ExtendedMachineSummary = {
+      toolId: 'louvre-press-frame',
+      title: 'Deep-Throat Louvre Press Frame',
+      shortTitle: 'Louvre Press Frame',
+      subtitle: `${fmtL(throat, 0)} Throat · ${fmtL(louvreW, 1)} Die · ${ramRatingTons}-Ton ${driveStyle === 'air-hyd-8t' ? 'Air-Hyd' : driveStyle === 'bottle-jack-12t' ? 'Hydraulic' : 'Manual'}`,
+      viewportTitle: `Deep-Throat Louvre Press Frame (${fmtL(throat, 0)} Throat · ${ramRatingTons}T)`,
+      viewportSubMeta: `· Req ${reqUsTons}T (${reqForceKn} kN) · Jaw Flex ${jawOpenFlexMm} mm · Spine FOS ${spineFos}×`,
+      exportSummary: `Throat ${fmtL(throat, 0)} · Die ${fmtL(louvreW, 1)} · ${reqUsTons}T / ${ramRatingTons}T`,
+      slug: `louvre-press-${Math.round(throat)}mm`,
+      diagramTitle: 'DEEP-THROAT LOUVRE PRESS FRAME — BOXED C-SPINE & DIE ALIGNMENT',
+      diagramSubtitle: 'Side Elevation: Twin-Plate Boxed C-Frame, Ram & Stripper Guide (left) · Die Cross-Section: Shear Edge & Dome Clearance (right)',
+      specCardTitle: 'Punch Tonnage, Throat Deflection & C-Frame Stress Audit',
+      shopNote: 'Keep punch-to-die shear blade clearance to 8–10% of sheet thickness (~0.12 mm for 1.2 mm steel) and guide the upper ram on twin hardened linear posts so throat flex never kisses the hardened D2 shear edge.',
+      kpis: [
+        { label: 'Punch Force Req.', value: `${reqUsTons} T`, subtext: `${reqForceKn} kN vs ${ramRatingTons}T ram`, accent: reqUsTons <= ramRatingTons * 0.85 ? 'emerald' : 'amber' },
+        { label: 'Throat Jaw Flex', value: `${jawOpenFlexMm} mm`, subtext: `At ${fmtL(throat, 0)} deep reach`, accent: jawOpenFlexMm <= 1.6 ? 'emerald' : 'amber' },
+        { label: 'C-Spine Bending FOS', value: `${spineFos}×`, subtext: `${spineStressMpa} MPa (A36 250 MPa)`, accent: spineFos >= 2.2 ? 'blue' : 'amber' },
+        { label: 'Frame Build Mass', value: fmtM(frameMassKg), subtext: `Box ${fmtL(spineD, 0)} × ${fmtL(plateT, 0)} Twin Plate`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Throat Reach & Capacity', value: `${fmtL(throat, 0)} Clear Throat (Reaches center of ${fmtL(throat * 2, 0)} wide bonnet)`, highlight: 'blue' },
+        { label: 'Boxed C-Frame Construction', value: `Twin ${fmtL(plateT, 0)} Laser Side Plates + ${fmtL(flangeW, 0)}×${fmtL(flangeT, 0)} Flanges (${fmtL(spineD, 0)} Deep)`, highlight: 'emerald' },
+        { label: 'Ram Drive & Return', value: driveStyle === 'air-hyd-8t' ? '8T Air-Over-Hydraulic Foot Pedal Ram + Dual Return Springs' : driveStyle === 'bottle-jack-12t' ? '12T Hydraulic Cylinder + Guided Twin-Post Die Shoe' : 'Manual Compound Toggle Lever Head' },
+        { label: 'Die Clearance & Material', value: `D2 / O1 Hardened 58–60 HRC · Shear Gap ${(maxT * 0.09).toFixed(2)} mm (${sheetAlloy})` },
+        { label: 'Sheet Support & Indexing', value: 'Adjustable Back-Gauge Fence + Laser Crosshair Center-Mark Pointer' },
+        { label: 'Recommended Stand', value: 'Pedestal Floor Stand w/ Bolt-Down Base & Removable Bonnet Side Wings' },
+      ],
+      metrics: { throat, louvreW, maxT, spineD, plateT, reqUsTons, reqForceKn, jawOpenFlexMm, spineFos, driveStyle, sheetAlloy },
+    };
+
+    const lBom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Twin Deep-Throat C-Frame Side Plates', qty: 2, material: 'S275 / A36 Mild Steel Plate', rawStockSize: `${fmtL(throat + spineD + 90, 0)} × ${fmtL(spineD * 2 + 260, 0)} × ${fmtL(plateT, 0)}`, finishedSize: `Internal R65 knee fillets · ${fmtL(throat, 0)} throat`, toleranceSpec: 'Laser-cut matched pair ±0.2 mm', notes: 'Large R65 inner throat radii eliminate weld/fatigue stress risers' },
+      { itemNo: 2, partName: 'Top, Bottom & Spine Perimeter Flange Wraps', qty: 4, material: 'Mild Steel Flat Bar', rawStockSize: `${fmtL(flangeW, 0)} × ${fmtL(flangeT, 0)} × ${fmtL(throat + spineD, 0)}`, finishedSize: 'Box-welded continuous perimeter around twin plates', toleranceSpec: 'Full-penetration V-groove welds at throat knees', notes: 'Triples bending stiffness compared to open flat plate' },
+      { itemNo: 3, partName: 'Upper & Lower Die Bolster Plates + Twin Ø25 Guide Posts', qty: 1, material: '4140 Pre-Hard + Ground Thomson Shafts', rawStockSize: '200 × 150 × 25 mm Plates + 2× Ø25 Posts', finishedSize: 'Bronze-bushed anti-rotation die shoe', toleranceSpec: 'Parallel within 0.05 mm across die face', notes: 'Prevents male louvre punch from twisting into female shear blade' },
+      { itemNo: 4, partName: `Matched ${fmtL(louvreW, 1)} Male/Female Louvre Punch & Die Set`, qty: 1, material: 'D2 / O1 Tool Steel (58–60 HRC)', rawStockSize: `${fmtL(louvreW + 40, 0)} × 65 × 45 mm Blocks`, finishedSize: `Shear blade + crowned forming dome (${fmtL(louvreW, 1)})`, toleranceSpec: `Blade clearance ${(maxT * 0.09).toFixed(2)} mm`, notes: 'Polish forming dome to 600 grit mirror to eliminate aluminum galling' },
+      { itemNo: 5, partName: `${ramRatingTons}-Ton Ram Assembly, Return Springs & Adjustable Fence`, qty: 1, material: 'Hydraulic Cylinder + 50×50 RHS Stand', rawStockSize: '150 mm Stroke Ram + Foot Air Valve', finishedSize: 'Hands-free foot operation so both hands steer bonnet', toleranceSpec: 'Positive depth stop collar for identical dome height', notes: 'Add inexpensive red line-laser module above die to hit scribe marks fast' },
+    ];
+
+    const lOps: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Laser-Cut Twin C-Frame Side Plates & Internal Baffle Ribs', machine: 'CNC Fiber Laser / Plasma', workholding: 'Flat prime plate', datumAndTolerance: 'Matched pair ±0.2 mm', instruction: 'Cut both C-plates with generous R65 inside throat radii and tab-and-slot internal bulkhead spacers.' },
+      { opNumber: 'OP 20', operation: 'Box-Weld C-Frame Spine & Stress-Check Throat Squareness', machine: 'MIG Welder + Welding Table', workholding: 'Clamped flat on fixture table', datumAndTolerance: 'Upper/lower jaw faces parallel within 0.5 mm', instruction: 'Stitch-weld outer perimeter flange wraps alternating left/right sides so the deep throat stays dead straight.' },
+      { opNumber: 'OP 30', operation: 'Machine Die Bolsters & Line-Bore Twin Ø25 Guide Post Shoe', machine: 'Vertical Mill', workholding: 'Bolted pair in mill vise', datumAndTolerance: 'Post centers ±0.03 mm', instruction: 'Stack upper and lower die shoes together, drill and ream twin guide post bores in one setup for effortless binding-free stroke.' },
+      { opNumber: 'OP 40', operation: 'Heat-Treat Louvre Dies, Shim Shear Gap & Test-Punch Scrap', machine: 'Heat Treat + Surface Grinder', workholding: 'Magnetic chuck', datumAndTolerance: `Uniform ${(maxT * 0.09).toFixed(2)} mm shear gap`, instruction: 'Harden D2 dies to 59 HRC, set mechanical stroke stop collar, and test-punch 5 consecutive louvres on 1.2 mm scrap checking burr-free shear.' },
+    ];
+
+    return makeBaseResult(
+      'louvre-press-frame',
+      lSummary,
+      lBom,
+      lOps,
+      warnings,
+      frameMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `${(maxT * 0.09).toFixed(2)} mm Shear Gap`,
+      `Throat Flex ${jawOpenFlexMm} mm`,
+      reqForceKn
+    );
+  }
+
   // =========================================================================
-  // 14. DEEP-THROAT LOUVRE PRESS FRAME
+  // 15. CAR-LENGTH CHASSIS DATUM TABLE / FRAME JIG
   // =========================================================================
-  const driveStyle = pStr.driveStyle;
-  const sheetAlloy = pStr.sheetAlloy;
-  const throat = Math.max(450, pNum.throatDepth);
-  const louvreW = Math.max(38, pNum.louvreWidth);
-  const maxT = Math.max(0.8, pNum.maxSheetThick);
-  const spineD = Math.max(140, pNum.spineDepth);
-  const plateT = Math.max(10, pNum.plateThick);
+  if (toolId === 'chassis-datum-table') {
+    const railSection = pStr.railSection || '150x100x6';
+    const length = Math.max(2400, pNum.tableLength);
+    const width = Math.max(750, pNum.railSpacing);
+    const workH = Math.max(550, pNum.workHeight);
+    const loadKg = Math.max(150, pNum.chassisLoadKg);
+    const legPairs = Math.max(2, Math.round(pNum.legPairs || 3));
 
-  const shearMpa =
-    sheetAlloy === 'stainless-304' ? 460 : sheetAlloy === 'aluminum-3003' ? 140 : 320;
-  // Combined progressive shear + stretch-form dome punch force
-  const reqForceN = louvreW * maxT * shearMpa * (0.72 + 0.36);
-  const reqForceKn = Number((reqForceN / 1000).toFixed(1));
-  const reqUsTons = Number((reqForceKn / 8.8964).toFixed(1));
-  const ramRatingTons = driveStyle === 'bottle-jack-12t' ? 12 : driveStyle === 'air-hyd-8t' ? 8 : 5;
-  const ramRatingN = ramRatingTons * 8896.4;
+    const [railH, railW, railT] =
+      railSection === '200x100x8'
+        ? [200, 100, 8]
+        : railSection === '150x100x6'
+          ? [150, 100, 6]
+          : [120, 80, 5];
 
-  // Boxed twin-plate C-frame spine (twin plates spaced 90 mm apart with 12 mm top/bottom flanges)
-  const designForceN = Math.max(reqForceN * 1.4, ramRatingN * 0.65);
-  const bendingMomentNmm = designForceN * throat;
-  const flangeW = 100;
-  const flangeT = Math.max(12, plateT);
-  const I_box =
-    (flangeW * Math.pow(spineD, 3) - (flangeW - 2 * plateT) * Math.pow(Math.max(40, spineD - 2 * flangeT), 3)) / 12;
-  const sectionModMm3 = I_box / (spineD / 2);
-  const spineStressMpa = Math.round(bendingMomentNmm / Math.max(1, sectionModMm3));
-  const spineFos = Number((250 / Math.max(1, spineStressMpa)).toFixed(2));
-  // Combined top + bottom cantilever jaw opening deflection (2 * F * L^3 / (3 E I))
-  const jawOpenFlexMm = Number(((2 * reqForceN * Math.pow(throat, 3)) / (3 * 205000 * I_box)).toFixed(2));
-  const frameMassKg = Number(
-    (((2 * throat + 520) * (2 * plateT * spineD + 2 * flangeW * flangeT) * 7.85e-6) + 28).toFixed(1)
-  );
+    const I_rail =
+      (railW * Math.pow(railH, 3) - (railW - 2 * railT) * Math.pow(railH - 2 * railT, 3)) / 12;
+    const baySpanMm = length / Math.max(1, legPairs - 1);
+    const loadPerRailN = (loadKg * 9.81) / 2;
+    // Uniformly distributed load deflection per bay: 5 w L^4 / (384 E I) approximated by point-mid worst case FL^3/(48EI) * 0.65
+    const midBayDeflMm = Number(
+      ((0.65 * loadPerRailN * Math.pow(baySpanMm, 3)) / (48 * 205000 * I_rail)).toFixed(3)
+    );
+    const railAreaMm2 = railW * railH - (railW - 2 * railT) * (railH - 2 * railT);
+    const tableMassKg = Number(
+      (
+        (2 * length * railAreaMm2 + 5 * width * 1600 + legPairs * 2 * workH * 1400) *
+        7.85e-6 +
+        38
+      ).toFixed(1)
+    );
+    const loadPerFootKg = Math.round((loadKg + tableMassKg) / (legPairs * 2));
 
-  if (reqUsTons > ramRatingTons * 0.85) {
-    warnings.push(
-      `Punch load (${reqUsTons} US Tons) exceeds 85% of ${ramRatingTons}-Ton ram rating — upgrade to 12-Ton hydraulic drive or reduce die width.`
+    if (midBayDeflMm > 0.35) {
+      warnings.push(
+        `Mid-bay rail deflection (${midBayDeflMm} mm) exceeds ±0.35 mm chassis datum budget — add an extra leveling leg pair or step up to 200×100×8 RHS.`
+      );
+    }
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'chassis-datum-table',
+      title: 'Car-Length Chassis Datum Table / Frame Jig',
+      shortTitle: 'Chassis Datum Table',
+      subtitle: `${fmtL(length, 0)} × ${fmtL(width, 0)} · ${railH}×${railW}×${railT} RHS · ${legPairs * 2} Leveling Feet`,
+      viewportTitle: `Chassis Datum Table (${fmtL(length, 0)} × ${fmtL(width, 0)})`,
+      viewportSubMeta: `· ${railH}×${railW}×${railT} RHS · Sag ${midBayDeflMm} mm · ${legPairs * 2} Jack Feet`,
+      exportSummary: `${fmtL(length, 0)} × ${fmtL(width, 0)} · ${railSection} · Defl ${midBayDeflMm} mm`,
+      slug: `chassis-datum-table-${Math.round(length)}mm`,
+      diagramTitle: 'CAR-LENGTH CHASSIS DATUM TABLE — TWIN RHS RAILS & DATUM TOWERS',
+      diagramSubtitle: 'Side Elevation: Twin RHS Spine, Leveling Jack-Screw Legs & Sliding Datum Towers (left) · End Section: Cross-Bridge & Centerline Datum (right)',
+      specCardTitle: 'Rail Flatness Deflection, Leg Loads & Datum Calibration',
+      shopNote: 'Level all jack-screw feet using a rotating laser level or clear water-tube level until all four corners and center bays read within ±0.25 mm BEFORE tacking a single chassis rail.',
+      kpis: [
+        { label: 'Mid-Bay Rail Sag', value: `${midBayDeflMm} mm`, subtext: `Bay span ${fmtL(baySpanMm, 0)} @ ${fmtM(loadKg)}`, accent: midBayDeflMm <= 0.3 ? 'emerald' : 'amber' },
+        { label: 'Datum Footprint', value: `${fmtL(length, 0)}`, subtext: `Width ${fmtL(width, 0)} · H ${fmtL(workH, 0)}`, accent: 'blue' },
+        { label: 'Foot Load (Each)', value: fmtM(loadPerFootKg), subtext: `${legPairs * 2}× M24 Levelling Screws`, accent: 'emerald' },
+        { label: 'Total Jig Mass', value: fmtM(tableMassKg), subtext: `${railH}×${railW}×${railT} mm RHS`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Twin Main Rails (×2)', value: `${railH}×${railW}×${railT} mm Structural RHS × ${fmtL(length, 0)}`, highlight: 'blue' },
+        { label: 'Leveling Jack-Screw Legs', value: `${legPairs * 2}× 80×80×5 RHS Legs w/ M24 Threaded Pads + Retractable Castors`, highlight: 'emerald' },
+        { label: 'Sliding Cross-Bridges (×4)', value: `100×50×5 RHS Bridges w/ Saddle Clamps & Laser Centerline Scribe` },
+        { label: 'Adjustable Datum Towers (×8)', value: `50×50×4 Telescoping Posts w/ M16 Fine-Height Collars & Chassis Brackets` },
+        { label: 'Datum Flatness Budget', value: `±0.25 mm Across Diagonal Water/Laser Level Reference` },
+        { label: 'Centerline Reference', value: 'Taut 0.5 mm Piano Wire Stretched Between End-Rail Datum Notches' },
+      ],
+      metrics: { length, width, workH, loadKg, legPairs, railH, railW, railT, midBayDeflMm, baySpanMm },
+    };
+
+    const bom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Twin Longitudinal Main Datum Rails', qty: 2, material: 'S355 / A500 Grade C RHS', rawStockSize: `${railH}×${railW}×${railT} mm × ${fmtL(length, 0)}`, finishedSize: 'Milled/ground top datum pads or verified straight ±0.5 mm/m', toleranceSpec: 'Coplanar within 0.25 mm', notes: 'Check steel mill straightness with taut string before cutting' },
+      { itemNo: 2, partName: 'Fixed End Cross-Members & Diagonal Corner Braces', qty: 4, material: '100×50×5 mm RHS', rawStockSize: `${fmtL(width - railW, 0)} × 4 pcs`, finishedSize: 'Square welded ladder base checked by X-diagonals', toleranceSpec: 'Diagonals equal within 1.0 mm', notes: 'Scribe permanent 0.0 mm vehicle centerline on front & rear crossbars' },
+      { itemNo: 3, partName: 'Leveling Legs & M24 Heavy Jack-Screw Feet', qty: legPairs * 2, material: '80×80×5 RHS + M24 Threaded Rod', rawStockSize: `${fmtL(workH - railH, 0)} Legs + 12 mm Foot Plates`, finishedSize: '60 mm leveling stroke to compensate for uneven shop floor', toleranceSpec: 'Lock-nuts prevent vibration creep', notes: 'Add bolt-on 250 kg swivel castors beside jack feet for easy moving' },
+      { itemNo: 4, partName: 'Sliding Cross-Bridges w/ Clamp Saddles', qty: 4, material: '100×50×5 RHS + 10 mm Saddle Plates', rawStockSize: `${fmtL(width + 180, 0)} × 4 pcs`, finishedSize: 'Slide anywhere along rails for axle/bulkhead stations', toleranceSpec: 'Zero rock on top rail datum', notes: 'Lock down with twin M12 T-bolts underneath main rails' },
+      { itemNo: 5, partName: 'Telescoping Chassis Datum Towers & Pickup Plates', qty: 8, material: '50×50×4 + 40×40×4 RHS + 8 mm Plate', rawStockSize: '350 mm Outer / 450 mm Inner Telescoping', finishedSize: 'Bolts directly to suspension mounts, sill seams or chassis rails', toleranceSpec: 'Engraved mm height scale', notes: 'Holds frame dead rigid against weld shrinkage distortion' },
+    ];
+
+    const ops: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Inspect Main RHS Rails for Mill Bow & Mark Top Datum Faces', machine: 'Laser Level / Taut Piano Wire', workholding: 'Sawhorses', datumAndTolerance: 'Crown upward < 0.5 mm', instruction: 'Sight both main rails and orient any slight mill crown identically before cross-member welding.' },
+      { opNumber: 'OP 20', operation: 'Tack-Weld Ladder Frame, Check X-Diagonals & Stitch-Weld', machine: 'MIG Welder', workholding: 'Shop floor stands', datumAndTolerance: 'Diagonals equal ≤ 1.0 mm', instruction: 'Alternate welds top/bottom and left/right so the rails do not banana during cooling.' },
+      { opNumber: 'OP 30', operation: 'Fabricate Jack-Screw Feet, Sliding Cross-Bridges & Datum Towers', machine: 'Band Saw + Drill Press + MIG', workholding: 'Welding table', datumAndTolerance: 'Saddles clear main rails by +1 mm', instruction: 'Weld M24 coupling nuts inside bottom leg plates and fit locking handles.' },
+      { opNumber: 'OP 40', operation: 'Laser-Level Table & Scribe Permanent 100 mm Station Grid', machine: 'Laser Level + Center Punch', workholding: 'Shop floor final position', datumAndTolerance: 'All datum points ±0.25 mm', instruction: 'Level every jack foot, stretch centerline piano wire, and stamp 100 mm longitudinal station marks along both rails.' },
+    ];
+
+    return makeBaseResult(
+      'chassis-datum-table',
+      summary,
+      bom,
+      ops,
+      warnings,
+      tableMassKg,
+      STANDARD_STRUCTURAL_HT,
+      '±0.25 mm Laser Datum',
+      `Bay Sag ${midBayDeflMm} mm`,
+      Number(((loadKg * 9.81) / 1000).toFixed(1))
     );
   }
-  if (jawOpenFlexMm > 1.8) {
-    warnings.push(
-      `Throat jaw spring deflection (${jawOpenFlexMm} mm) is high — die shear clearance will open unevenly. Increase spine depth above ${fmtL(spineD + 40, 0)} or add corner knee gussets.`
-    );
-  }
-  if (spineFos < 2.0) {
-    warnings.push(
-      `C-frame bending FOS (${spineFos}× at ${spineStressMpa} MPa) is below 2.0× fatigue target — thicken flanges or deepen spine section.`
+
+  // =========================================================================
+  // 16. BENCHTOP UNIVERSAL COMPACT BENDER (HOSSFELD-STYLE)
+  // =========================================================================
+  if (toolId === 'universal-compact-bender') {
+    const stockProfile = pStr.stockProfile || 'flat-bar-mild';
+    const barW = Math.max(15, pNum.maxBarWidth);
+    const barT = Math.max(3, pNum.maxBarThick);
+    const dieR = Math.max(12, pNum.dieRadius);
+    const handleL = Math.max(600, pNum.handleLen);
+    const pinDia = Math.max(20, pNum.pivotPinDia);
+
+    const yieldMpa = stockProfile === 'flat-bar-stainless' ? 320 : 265;
+    // Plastic section modulus Z_p (mm^3): flat bar = b*t^2 / 4; solid round rod = d^3 / 6
+    const ZpMm3 =
+      stockProfile === 'round-rod-mild'
+        ? Math.pow(barT, 3) / 6
+        : (barW * barT * barT) / 4;
+    // Plastic bending moment M_p (N·m) with 1.25× strain-hardening & friction factor
+    const bendMomentNm = Number(((ZpMm3 * yieldMpa * 1.25) / 1000).toFixed(1));
+    const handPullN = Math.round((bendMomentNm * 1000) / handleL);
+    const handPullKgf = Number((handPullN / 9.81).toFixed(1));
+    // Shear load on main center pivot pin (die reaction arm ≈ dieR + barT + 18 mm)
+    const reactionArmMm = dieR + barT + 18;
+    const pinForceN = (bendMomentNm * 1000) / reactionArmMm;
+    const pinAreaMm2 = Math.PI * Math.pow(pinDia / 2, 2);
+    const pinShearMpa = Math.round(pinForceN / pinAreaMm2);
+    const pinFos = Number((380 / Math.max(1, pinShearMpa)).toFixed(2)); // 4140 shear yield ~380 MPa
+    const benderMassKg = Number((18 + (pinDia * pinDia * 0.008) + (handleL * 0.004)).toFixed(1));
+
+    if (handPullN > 420) {
+      warnings.push(
+        `Required handle pull is ${handPullN} N (${handPullKgf} kgf) — hard for one person. Extend telescoping handle to ≥ ${Math.ceil((bendMomentNm * 1000) / 340)} mm or heat thick stock.`
+      );
+    }
+    if (pinFos < 2.2) {
+      warnings.push(
+        `Main pivot pin shear FOS is ${pinFos}× (${pinShearMpa} MPa) — step up 4140 pivot pin to Ø${Math.ceil(pinDia + 6)} mm.`
+      );
+    }
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'universal-compact-bender',
+      title: 'Benchtop Universal Compact Bender (Hossfeld-Style)',
+      shortTitle: 'Compact Bar Bender',
+      subtitle: `${stockProfile === 'round-rod-mild' ? `Ø${fmtL(barT, 1)} Rod` : `${fmtL(barW, 0)}×${fmtL(barT, 1)} Flat`} · R${fmtL(dieR, 0)} Die · ${handPullN} N Pull`,
+      viewportTitle: `Universal Compact Bender (Handle ${fmtL(handleL, 0)} · Pin Ø${fmtL(pinDia, 0)})`,
+      viewportSubMeta: `· Moment ${bendMomentNm} Nm · Pull ${handPullN} N (${handPullKgf} kgf) · Pin FOS ${pinFos}×`,
+      exportSummary: `Cap ${fmtL(barW, 0)}×${fmtL(barT, 1)} · Moment ${bendMomentNm} Nm · Pull ${handPullN} N`,
+      slug: `universal-compact-bender-${Math.round(barW)}x${Math.round(barT)}mm`,
+      diagramTitle: 'BENCHTOP UNIVERSAL COMPACT BENDER — PIVOT DIE & SWING ARM',
+      diagramSubtitle: 'Plan View: Main Center Pivot, Stop Block, Forming Die & Leverage Swing Arm (left) · Side Elevation: Pedestal Plate & Pin Stack (right)',
+      specCardTitle: 'Bending Torque, Operator Pull Force & Pivot Shear Audit',
+      shopNote: 'Mount the base plate to a heavy concrete-anchored pedestal or weld a 50×50 receiver hitch stub underneath so you can swing the 1.1 m leverage bar 180° around a clear floor radius.',
+      kpis: [
+        { label: 'Bending Torque', value: `${bendMomentNm} Nm`, subtext: `${stockProfile.replace(/-/g, ' ')}`, accent: 'blue' },
+        { label: 'Operator Pull', value: `${handPullN} N`, subtext: `${handPullKgf} kgf on ${fmtL(handleL, 0)} bar`, accent: handPullN <= 380 ? 'emerald' : 'amber' },
+        { label: 'Pivot Pin FOS', value: `${pinFos}×`, subtext: `Ø${fmtL(pinDia, 0)} 4140 (${pinShearMpa} MPa)`, accent: pinFos >= 2.5 ? 'emerald' : 'amber' },
+        { label: 'Bender Mass', value: fmtM(benderMassKg), subtext: `Die R${fmtL(dieR, 0)} · 0–180° Sweep`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Bending Capacity', value: stockProfile === 'round-rod-mild' ? `Up to Ø${fmtL(barT, 1)} Solid Round Bar Cold` : `Up to ${fmtL(barW, 0)} × ${fmtL(barT, 1)} Flat Bar Cold`, highlight: 'blue' },
+        { label: 'Main Center Pivot Pin', value: `Ø${fmtL(pinDia, 0)} × 140 mm 4140 Pre-Hard Pressed into 20 mm Base Plate`, highlight: 'emerald' },
+        { label: 'Interchangeable Round Dies', value: `Turned 4140 / Mild Dies (R${fmtL(dieR, 0)}, R${fmtL(dieR * 1.5, 0)}, Sharp 90° Nose)` },
+        { label: 'Swing Arm & Roller Follower', value: `Twin 16 mm Laser Plates w/ Hardened Needle-Bearing Pressure Roller` },
+        { label: 'Adjustable Stop & Degree Ring', value: `0–180° Laser-Etched Protractor + Positive Repeatable Angle Stop Pin` },
+        { label: 'Telescoping Leverage Handle', value: `${fmtL(handleL, 0)} Heavy-Wall 38×5 mm Tube Sliding Inside Swing Socket` },
+      ],
+      metrics: { barW, barT, dieR, handleL, pinDia, bendMomentNm, handPullN, pinFos, stockProfile },
+    };
+
+    const bom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Heavy Pedestal Base & Stop-Pin Quadrant Plate', qty: 1, material: '20 mm S275 / A36 Steel Plate', rawStockSize: '260 × 260 × 20 mm', finishedSize: `Bored Ø${fmtL(pinDia, 0)} H7 + 5°/15° stop-pin hole arc`, toleranceSpec: 'Perpendicular bore ≤ 0.05 mm', notes: 'Weld 4× gussets onto a 100×100 floor pedestal or bench overhang' },
+      { itemNo: 2, partName: 'Twin Swing-Arm Plates & Handle Receiver Socket', qty: 2, material: '16 mm Laser Steel Plate + 45×5 Tube', rawStockSize: '320 × 95 × 16 mm × 2', finishedSize: 'Straddles forming die with zero vertical flex', toleranceSpec: 'Matched bore centers ±0.05 mm', notes: 'Space upper and lower swing arms with 40 mm welded spacer blocks' },
+      { itemNo: 3, partName: 'Main Hardened Center Pivot Pin & Follower Pin', qty: 2, material: '4140 Pre-Hard Shafting', rawStockSize: `Ø${fmtL(pinDia, 0)} × 150 mm + Ø22 × 110 mm`, finishedSize: 'Slip-fit interchangeable die arbor + bronze-bushed roller pin', toleranceSpec: 'g6 ground finish', notes: 'Cross-drill grease groove on main pivot pin' },
+      { itemNo: 4, partName: `Interchangeable Forming Die Set (R${fmtL(dieR, 0)} + Acute Bracket Die)`, qty: 3, material: '4140 / 1045 Steel Rounds', rawStockSize: `Ø${fmtL(dieR * 2 + 12, 0)} × 60 mm`, finishedSize: 'Smooth radiused face + optional round-rod groove', toleranceSpec: 'Bore H7 on center pivot', notes: 'Add a sharp-angle wedge block for crisp chassis bracket bends' },
+      { itemNo: 5, partName: 'Telescoping Leverage Handle & Adjustable Back-Stop Block', qty: 1, material: '38×5 mm CDS Tube + 20 mm Cam Block', rawStockSize: `${fmtL(handleL, 0)} Handle + M16 Stop Bolt`, finishedSize: 'Quick-lock cam clamps workpiece flush against die', toleranceSpec: 'Zero slip under full pull', notes: 'Knurl or grip-tape outer 300 mm of handle' },
+    ];
+
+    const ops: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Laser-Cut Base Quadrant & Matched Twin Swing-Arm Plates', machine: 'CNC Laser / Mill', workholding: 'Flat plate', datumAndTolerance: 'Ream pivot bores stacked together', instruction: 'Stack both swing arm plates and ream pivot & follower holes together so the arm sweeps completely flat.' },
+      { opNumber: 'OP 20', operation: 'Turn Center Pivot, Follower Roller & Interchangeable Radius Dies', machine: 'Engine Lathe', workholding: '3-jaw chuck', datumAndTolerance: 'H7/g6 slip fit on dies', instruction: 'Turn radius dies with 2 mm chamfered bottom edge and optional half-round rod grooves.' },
+      { opNumber: 'OP 30', operation: 'Weld Pedestal Mount, Handle Socket & Cam Back-Stop', machine: 'MIG Welder', workholding: 'Fixture table', datumAndTolerance: 'Pivot perpendicular to base', instruction: 'Insert dummy pivot pin while welding socket and pedestal gussets to prevent bore distortion.' },
+      { opNumber: 'OP 40', operation: 'Calibrate 90° / 135° Degree Stop & Test-Bend Bracket Scrap', machine: 'Bench Test', workholding: 'Pedestal bolted to floor', datumAndTolerance: 'Repeatable bend angle ±0.5°', instruction: 'Bend 50×6 mm mild steel flat bar to 90°, note springback (~3°), and mark repeatable stop-pin index holes.' },
+    ];
+
+    return makeBaseResult(
+      'universal-compact-bender',
+      summary,
+      bom,
+      ops,
+      warnings,
+      benderMassKg,
+      TOOL_STEEL_DIE_HT,
+      `Ø${fmtL(pinDia, 0)} H7/g6`,
+      `Pull ${handPullN} N`,
+      Number((pinForceN / 1000).toFixed(1))
     );
   }
 
-  const lSummary: ExtendedMachineSummary = {
-    toolId: 'louvre-press-frame',
-    title: 'Deep-Throat Louvre Press Frame',
-    shortTitle: 'Louvre Press Frame',
-    subtitle: `${fmtL(throat, 0)} Throat · ${fmtL(louvreW, 1)} Die · ${ramRatingTons}-Ton ${driveStyle === 'air-hyd-8t' ? 'Air-Hyd' : driveStyle === 'bottle-jack-12t' ? 'Hydraulic' : 'Manual'}`,
-    viewportTitle: `Deep-Throat Louvre Press Frame (${fmtL(throat, 0)} Throat · ${ramRatingTons}T)`,
-    viewportSubMeta: `· Req ${reqUsTons}T (${reqForceKn} kN) · Jaw Flex ${jawOpenFlexMm} mm · Spine FOS ${spineFos}×`,
-    exportSummary: `Throat ${fmtL(throat, 0)} · Die ${fmtL(louvreW, 1)} · ${reqUsTons}T / ${ramRatingTons}T`,
-    slug: `louvre-press-${Math.round(throat)}mm`,
-    diagramTitle: 'DEEP-THROAT LOUVRE PRESS FRAME — BOXED C-SPINE & DIE ALIGNMENT',
-    diagramSubtitle: 'Side Elevation: Twin-Plate Boxed C-Frame, Ram & Stripper Guide (left) · Die Cross-Section: Shear Edge & Dome Clearance (right)',
-    specCardTitle: 'Punch Tonnage, Throat Deflection & C-Frame Stress Audit',
-    shopNote: 'Keep punch-to-die shear blade clearance to 8–10% of sheet thickness (~0.12 mm for 1.2 mm steel) and guide the upper ram on twin hardened linear posts so throat flex never kisses the hardened D2 shear edge.',
+  // =========================================================================
+  // 17. UNIVERSAL ENGINE RUN-IN & TEST STAND
+  // =========================================================================
+  if (toolId === 'engine-run-stand') {
+    const engineClass = pStr.engineClass;
+    const standL = Math.max(800, pNum.standLength);
+    const standW = Math.max(550, pNum.standWidth);
+    const engMass = Math.max(80, pNum.engineMassKg);
+    const crankH = Math.max(450, pNum.crankHeight);
+    const blipTorque = Math.max(100, pNum.peakTorqueNm);
+
+    const cgHeightMm = crankH + 140;
+    const standMassKg = Number(((standL * 2 + standW * 3 + 2200) / 1000 * 6.8 + 18).toFixed(1));
+    const totalMassKg = engMass + standMassKg;
+    const rightingMomentNm = totalMassKg * 9.81 * (standW / 2000) * 0.88;
+    const rollStabilityFos = Number((rightingMomentNm / Math.max(50, blipTorque)).toFixed(2));
+    const staticTipAngleDeg = Number(((Math.atan((standW * 0.5) / cgHeightMm) * 180) / Math.PI).toFixed(1));
+    const castorLoadEachKg = Math.round((totalMassKg * 1.25) / 4);
+    const railStressMpa = Number((((engMass * 9.81 * (standL * 0.25)) / 42000)).toFixed(1));
+
+    if (rollStabilityFos < 1.8) {
+      warnings.push(
+        `Throttle-blip roll stability (${rollStabilityFos}×) is narrow against ${blipTorque} Nm snap torque; widen castor track beyond ${fmtL(standW + 100, 0)} or bolt-anchor the front outriggers.`
+      );
+    }
+
+    const rSummary: ExtendedMachineSummary = {
+      toolId: 'engine-run-stand',
+      title: 'Universal Engine Run-In & Test Stand',
+      shortTitle: 'Engine Run Stand',
+      subtitle: `${fmtM(engMass)} Engine · ${fmtL(standL, 0)} × ${fmtL(standW, 0)} Track · Roll FOS ${rollStabilityFos}×`,
+      viewportTitle: `Universal Engine Run-In Stand (${fmtM(engMass)} · Track ${fmtL(standW, 0)})`,
+      viewportSubMeta: `· Blip Roll FOS ${rollStabilityFos}× · Tip ∠ ${staticTipAngleDeg}° · ${fmtM(castorLoadEachKg)}/Castor`,
+      exportSummary: `${fmtL(standL, 0)} × ${fmtL(standW, 0)} · ${fmtM(engMass)} · Roll FOS ${rollStabilityFos}×`,
+      slug: `engine-run-stand-${Math.round(engMass)}kg`,
+      diagramTitle: 'UNIVERSAL ENGINE RUN-IN & TEST STAND — SLIDING MOUNTS & RADIATOR CRADLE',
+      diagramSubtitle: 'Side Elevation: Sliding Mount Towers, Front Radiator Cradle & Rear Control Mast (left) · Front View: Track Stability & CG Envelope (right)',
+      specCardTitle: 'Throttle-Blip Roll Stability, Rail Stress & Castor Load Audit',
+      shopNote: 'Always lock all 4 swivel/brake castors AND engage rubber isolation bobbins under the engine mounts—never rev a high-torque V8 on unlocked wheels or un-braced narrow stands.',
+      kpis: [
+        { label: 'Blip Roll Stability', value: `${rollStabilityFos}×`, subtext: `Vs ${blipTorque} Nm snap torque`, accent: rollStabilityFos >= 2.0 ? 'emerald' : 'amber' },
+        { label: 'Static Tip Angle', value: `${staticTipAngleDeg}°`, subtext: `CG H ~${fmtL(cgHeightMm, 0)}`, accent: staticTipAngleDeg >= 28 ? 'emerald' : 'amber' },
+        { label: 'Castor Load Each', value: fmtM(castorLoadEachKg), subtext: `Use ≥ ${fmtM(castorLoadEachKg * 2)} rated locks`, accent: 'blue' },
+        { label: 'Stand Steel Mass', value: fmtM(standMassKg), subtext: `60×60×4 RHS · ${railStressMpa} MPa`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Main Rolling Chassis', value: `60×60×4 mm RHS Perimeter (${fmtL(standL, 0)} L × ${fmtL(standW, 0)} W)`, highlight: 'blue' },
+        { label: 'Sliding Motor-Mount Towers (×4)', value: `70×70×4 Outer Clamping Sleeves + Poly Bobbins (Fits ${engineClass.replace(/-/g, ' ')})`, highlight: 'emerald' },
+        { label: 'Front Radiator & Fan Cradle', value: `Removable 30×30 RHS Hoop w/ Rubber Isolators & Overflow Catch Bracket` },
+        { label: 'Rear Control & Gauge Mast', value: `Oil Pressure, Coolant Temp, Tach, Ignition Toggle, Starter Push & Kill Switch` },
+        { label: 'Battery & Fuel Cell Tray', value: `Low-Mounted Battery Box + Isolated 5 L Gravity/EFI Test Fuel Tank Tray` },
+        { label: 'Castors & Floor Locks', value: `4× Ø125 mm Polyurethane Total-Lock Swivel Castors (Rated ≥ ${fmtM(castorLoadEachKg * 2)} ea)` },
+      ],
+      metrics: { standL, standW, engMass, crankH, blipTorque, rollStabilityFos, staticTipAngleDeg, standMassKg, engineClass },
+    };
+
+    const rBom: ToolBillItem[] = [
+      { itemNo: 1, partName: 'Twin Main Frame Rails & 3× Cross-Members', qty: 1, material: '60×60×4 mm Structural RHS', rawStockSize: `${fmtL(standL * 2 + standW * 3, 0)} Total Cut`, finishedSize: `${fmtL(standL, 0)} × ${fmtL(standW, 0)} Flat Welded Base`, toleranceSpec: 'Square within 1.5 mm', notes: 'Leave open inner channels so mount towers slide full length' },
+      { itemNo: 2, partName: '4× Sliding Engine & Bellhousing Mount Towers', qty: 4, material: '70×70×4 RHS Sleeves + 50×50 Arms', rawStockSize: '4× 160 mm Sleeves + 4× 320 mm Uprights', finishedSize: '3-axis adjustable (fore/aft, width, height) w/ M12 pinch bolts', toleranceSpec: 'Positive lock under vibration', notes: 'Fit polyurethane chassis bushes to damp high-RPM buzz' },
+      { itemNo: 3, partName: 'Front Radiator Hoop & Electric Fan Shroud Frame', qty: 1, material: '30×30×3 mm RHS', rawStockSize: '650 × 520 mm Removable Frame', finishedSize: 'Drops into front twin sockets for easy engine hoisting', toleranceSpec: 'Clearance for crank fan/pulley', notes: 'Wire thermostatic fan switch through 40A relay' },
+      { itemNo: 4, partName: 'Rear Instrument Panel & Master Kill-Switch Mast', qty: 1, material: '40×40×3 RHS + 2 mm Alloy Dash Plate', rawStockSize: '950 mm Mast + 360×180 mm Panel', finishedSize: 'Mechanical oil pressure, water temp, voltmeter, FIA kill switch', toleranceSpec: 'Clear of flywheel / bellhousing', notes: 'Keep fuel cell on opposite side from exhaust headers!' },
+      { itemNo: 5, partName: '4× Total-Lock Castors, Battery Tray & Drip Pan', qty: 1, material: 'Ø125 mm Heavy Poly Castors + 1.5 mm Tray', rawStockSize: `4× ${fmtM(Math.max(150, castorLoadEachKg * 2))} Castors + Folded Pan`, finishedSize: 'Removable galvanized oil drip pan underneath sump', toleranceSpec: 'Brake locks both wheel & swivel', notes: 'Add bolt-down stabilizer feet if breaking in high-HP big blocks' },
+    ];
+
+    const rOps: MachiningStepSpec[] = [
+      { opNumber: 'OP 10', operation: 'Cut & Miter 60×60×4 RHS Base Frame & Weld Castor Pads', machine: 'Band Saw + MIG Welder', workholding: 'Welding table', datumAndTolerance: 'All 4 castor pads coplanar', instruction: 'Weld 8 mm castor mounting plates with gussets at outer corners for maximum track stability.' },
+      { opNumber: 'OP 20', operation: 'Fabricate 4× Sliding Mount Sleeves & Adjustable Motor Arms', machine: 'MIG Welder + Drill Press', workholding: 'Test-fit on 60×60 rail', datumAndTolerance: 'Smooth slide, zero rock when clamped', instruction: 'Weld M12 nuts onto sleeve sides for dual pinch bolts and add slotted engine-mount ears.' },
+      { opNumber: 'OP 30', operation: 'Build Removable Radiator Cradle, Battery Tray & Gauge Mast', machine: 'MIG / TIG + Hole Saws', workholding: 'Bench vise', datumAndTolerance: 'Radiator frame lifts out cleanly', instruction: 'Position battery low between the rails to lower CG and route heavy 35 mm² starter cable cleanly.' },
+      { opNumber: 'OP 40', operation: 'Pre-Run Safety Check: Oil Prime, Kill Switch & Castor Lock', machine: 'Assembly Bench', workholding: 'Locked floor castors', datumAndTolerance: 'Zero fuel/oil leaks; immediate kill', instruction: 'Verify master kill switch cuts ignition AND electric fuel pump before first crank.' },
+    ];
+
+    return makeBaseResult(
+      'engine-run-stand',
+      rSummary,
+      rBom,
+      rOps,
+      warnings,
+      standMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `Roll FOS ${rollStabilityFos}×`,
+      `Tip ∠ ${staticTipAngleDeg}°`,
+      Number(((engMass * 9.81) / 1000).toFixed(1))
+    );
+  }
+
+  // =========================================================================
+  // 17. UNIVERSAL VEHICLE BODYSHELL ROTISSERIE (MK2 ESCORT BASELINE + GENERIC)
+  // =========================================================================
+  if (toolId === 'vehicle-rotisserie') {
+    const balanceDrive = pStr.balanceDrive ?? 'manual-pin-jack';
+    const bodyL = Math.max(2400, pNum.bodyLength);
+    const bodyW = Math.max(1200, pNum.bodyWidth);
+    const bodyH = Math.max(820, pNum.bodyHeight);
+    const shellMass = Math.max(120, pNum.shellMassKg);
+    const cgH = Math.max(200, Math.min(bodyH * 0.75, pNum.cgHeightAboveRails));
+    const mountSpan = Math.max(500, pNum.mountWidthSpan);
+
+    // Exact 360° bodyshell swing radius from balanced CG axis
+    const lowerCornerR = Math.hypot(bodyW * 0.5, cgH);
+    const upperCornerR = Math.hypot(bodyW * 0.5, bodyH - cgH);
+    const maxSwingR = Math.round(Math.max(lowerCornerR, upperCornerR));
+    const floorClearanceMm = 115;
+    const pivotHeightMm = Math.round(maxSwingR + floorClearanceMm);
+    const mastHeightMm = Math.round(pivotHeightMm + 120);
+    const standTrackW = Math.max(1060, Math.round(bodyW * 0.76));
+    const outriggerFootLen = 1040;
+    const tieBeamMinMm = Math.max(2400, Math.round(bodyL - 400));
+    const tieBeamMaxMm = Math.round(bodyL + 1100);
+
+    // Cantilever pivot spindle sizing (auto-steps up for heavy shells)
+    const spindleOD = shellMass > 450 ? 63.5 : 50.8;
+    const spindleWall = shellMass > 450 ? 6.3 : 5.0;
+    const spindleID = spindleOD - 2 * spindleWall;
+    const overhangMm = 340;
+    const endLoadN = (shellMass * 9.81 * 0.5) * 1.35;
+    const pivotMomentNmm = endLoadN * overhangMm;
+    const zSpindle = (Math.PI * (Math.pow(spindleOD, 4) - Math.pow(spindleID, 4))) / (32 * spindleOD);
+    const pivotStressMpa = pivotMomentNmm / zSpindle;
+    const pivotFos = Number((355 / Math.max(1, pivotStressMpa)).toFixed(2));
+
+    const cgDropArmRangeMm = Math.max(460, Math.round(cgH + 140));
+    const imbalancePer50mmNm = Math.round(shellMass * 9.81 * 0.05);
+    const totalMachineMassKg = Number((108 + (standTrackW / 1000) * 18 + (bodyL / 1000) * 12).toFixed(1));
+    const castorLoadEachKg = Math.round((shellMass + totalMachineMassKg) / 6);
+
+    if (pivotFos < 2.2) {
+      warnings.push(
+        `Pivot spindle bending FOS (${pivotFos}×) under ${fmtM(shellMass)} shell load is tight; use solid Ø${fmtL(spindleOD, 1)} 4140 bar or step up outer sleeve to 76.2×6.3 DOM.`
+      );
+    }
+    if (standTrackW < maxSwingR * 0.95) {
+      warnings.push(
+        `Widen outrigger H-bases to ≥ ${fmtL(maxSwingR * 1.02, 0)} so side tipping stability stays wide when a caged or asymmetric shell swings past 90°.`
+      );
+    }
+
+    const vSummary: ExtendedMachineSummary = {
+      toolId: 'vehicle-rotisserie',
+      title: 'Universal Vehicle Bodyshell Rotisserie',
+      shortTitle: 'Vehicle Rotisserie',
+      subtitle: `${fmtL(bodyL, 0)} × ${fmtL(bodyW, 0)} Body · ${fmtM(shellMass)} · Swing Ø${fmtL(maxSwingR * 2, 0)}`,
+      viewportTitle: `Vehicle Bodyshell Rotisserie (${fmtL(bodyL, 0)} × ${fmtL(bodyW, 0)} · ${fmtM(shellMass)})`,
+      viewportSubMeta: `· Pivot H ${fmtL(pivotHeightMm, 0)} · Swing R${fmtL(maxSwingR, 0)} · Spindle Ø${fmtL(spindleOD, 1)} (FOS ${pivotFos}×)`,
+      exportSummary: `${fmtL(bodyL, 0)}×${fmtL(bodyW, 0)} · ${fmtM(shellMass)} · Pivot H ${fmtL(pivotHeightMm, 0)}`,
+      slug: `vehicle-rotisserie-${Math.round(bodyL)}mm-${Math.round(shellMass)}kg`,
+      diagramTitle: 'UNIVERSAL VEHICLE ROTISSERIE — MK2 ESCORT BASELINE & SCALABLE CHASSIS SPIT',
+      diagramSubtitle: 'Side Elevation: Twin Hydraulic Lift Stands, Telescoping Tie-Spine & CG Drop-Arms (left) · End View: 360° Roof/Sill Swing Circle & H-Base (right)',
+      specCardTitle: '360° Swing Clearance, CG Balance Screw & Pivot Spindle Audit',
+      shopNote:
+        'Set the vertical CG balance screw to match Shell CG Height (~380 mm above rails on an Escort MK2 bare shell) BEFORE pulling the index pin—a properly balanced bodyshell rotates effortlessly with one hand.',
+      kpis: [
+        { label: 'Min 360° Pivot Height', value: fmtL(pivotHeightMm, 0), subtext: `Swing R${fmtL(maxSwingR, 0)} + ${fmtL(floorClearanceMm, 0)} floor clear`, accent: 'blue' },
+        { label: 'Pivot Spindle FOS', value: `${pivotFos}×`, subtext: `Ø${fmtL(spindleOD, 1)}×${spindleWall} DOM · ${(endLoadN / 1000).toFixed(1)} kN/end`, accent: pivotFos >= 2.2 ? 'emerald' : 'amber' },
+        { label: 'CG Screw & Imbalance', value: `${fmtL(cgDropArmRangeMm, 0)} Travel`, subtext: `${imbalancePer50mmNm} Nm per 50 mm CG miss`, accent: 'slate' },
+        { label: 'Outrigger & Tie Span', value: `${fmtL(standTrackW, 0)} W`, subtext: `Tie ${fmtL(tieBeamMinMm, 0)}–${fmtL(tieBeamMaxMm, 0)} · ${fmtM(castorLoadEachKg)}/castor`, accent: 'emerald' },
+      ],
+      specs: [
+        { label: 'Target Bodyshell Envelope', value: `${fmtL(bodyL, 0)} L × ${fmtL(bodyW, 0)} W × ${fmtL(bodyH, 0)} H (${fmtM(shellMass)})`, highlight: 'blue' },
+        { label: 'Telescoping Main Tie-Beam', value: `60×60×4 & 50×50×4 mm RHS (${fmtL(tieBeamMinMm, 0)}–${fmtL(tieBeamMaxMm, 0)} Adjustable)` },
+        { label: 'Lift Masts & Hydraulic Jacks', value: `80×80×5 Outer + 70×70×5 Slider · 2× 3T/8T Long-Ram Jacks` },
+        { label: 'Pivot & Indexing Mechanism', value: balanceDrive === 'worm-gear-crank' ? `Ø${fmtL(spindleOD, 1)} Spindle + 40:1 Self-Locking Worm Crank` : `Ø${fmtL(spindleOD, 1)} Heavy DOM Spindle + 12-Hole 30° Lock Pin`, highlight: 'emerald' },
+        { label: 'CG Balance & Mount Crossbar', value: `50×50×4 Drop-Arm + M20 Acme Screw · ${fmtL(mountSpan, 0)} Universal Rail Brackets` },
+        { label: 'Rolling Base Outriggers', value: `2× ${fmtL(standTrackW, 0)} × ${fmtL(outriggerFootLen, 0)} H-Bases + 6× Ø125 mm Total-Lock Castors` },
+      ],
+      metrics: {
+        balanceDrive,
+        bodyL,
+        bodyW,
+        bodyH,
+        shellMass,
+        cgH,
+        mountSpan,
+        maxSwingR,
+        pivotHeightMm,
+        mastHeightMm,
+        standTrackW,
+        spindleOD,
+        pivotFos,
+        cgDropArmRangeMm,
+        totalMachineMassKg,
+      },
+    };
+
+    const vBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Front & Rear Rolling H-Base Stands + 6× Total-Lock Castors',
+        qty: 2,
+        material: '70×70×4 mm RHS + 8 mm Gussets + Ø125 mm Poly Castors',
+        rawStockSize: `2× ${fmtL(standTrackW, 0)} Crossbars + 4× ${fmtL(outriggerFootLen, 0)} Legs`,
+        finishedSize: `Wide ${fmtL(standTrackW, 0)} stable stance · ${fmtM(castorLoadEachKg)}/castor static`,
+        toleranceSpec: 'Coplanar castor pads · Locking swivel + wheel brakes',
+        notes: 'Use 6× Ø125 mm phenolic/polyurethane castors so one person rolls the shell cleanly',
+      },
+      {
+        itemNo: 2,
+        partName: 'Telescoping Vertical Masts & 2× Long-Ram Hydraulic Jacks',
+        qty: 2,
+        material: '80×80×5 + 70×70×5 RHS + 2× 3T/8T Long-Ram Jacks',
+        rawStockSize: `2× ${fmtL(mastHeightMm - 200, 0)} Outer + ${fmtL(mastHeightMm - 250, 0)} Inner + Safety Pins`,
+        finishedSize: `Lifts pivot axis up to ${fmtL(pivotHeightMm + 100, 0)} with Ø16 mm safety lock pins`,
+        toleranceSpec: 'Drill safety pin holes every 50 mm—never rely solely on jack seals',
+        notes: 'Bolt long-ram jacks to rear mast clevis tabs for smooth one-man height raising',
+      },
+      {
+        itemNo: 3,
+        partName: balanceDrive === 'worm-gear-crank' ? 'Heavy DOM Pivot Spindles + 40:1 Worm Gearbox Crank' : 'Heavy DOM Pivot Spindles + 12-Hole 30° Index Plates',
+        qty: 2,
+        material: `Ø${fmtL(spindleOD, 1)}×${spindleWall} CDS/DOM Tube + 10 mm Index Discs`,
+        rawStockSize: `2× 480 mm Spindles + Outer Sleeve Housings + Ø260 mm Discs`,
+        finishedSize: `FOS ${pivotFos}× bending margin · Grease nipples on pivot sleeves`,
+        toleranceSpec: 'Bronze or Delrin thrust rings between housing & plate',
+        notes: '12-hole (30°) index plate lets you lock sills/floorpan at ideal TIG/MIG angles',
+      },
+      {
+        itemNo: 4,
+        partName: 'Vertical CG Balance Drop-Arms & M20 Acme Screws',
+        qty: 2,
+        material: '60×60×4 & 50×50×4 mm RHS + M20 Acme Leadscrews',
+        rawStockSize: `2× ${fmtL(cgDropArmRangeMm, 0)} Slider Tubes + 2× M20 Screws`,
+        finishedSize: `Centers rotation axis onto true shell CG (~${fmtL(cgH, 0)} above rails)`,
+        toleranceSpec: 'Weld captured M20 nut block cleanly at top of slider',
+        notes: 'Adjust equally front & rear until the shell stays balanced at 90° unpinned',
+      },
+      {
+        itemNo: 5,
+        partName: 'Universal Adjustable Bumper / Chassis-Rail Crossbars & Brackets',
+        qty: 2,
+        material: '50×50×4 RHS + 8 mm Laser-Cut Slotted Mounting Brackets',
+        rawStockSize: `2× ${fmtL(mountSpan + 360, 0)} Crossbars + 4× 40×40 Slider Sleeves`,
+        finishedSize: `Fits MK2 Escort bumper irons (${fmtL(760, 0)}–${fmtL(860, 0)}) up to ${fmtL(mountSpan + 250, 0)}`,
+        toleranceSpec: 'Grade 8.8/10.9 M12 clamp bolts on all mount sliders',
+        notes: 'Tie MK2 Escort front chassis rails & rear bumper/spring mounts rigidly with triangulated plates',
+      },
+      {
+        itemNo: 6,
+        partName: 'Center Telescoping Floor Tie-Spine (Anti-Splay Link)',
+        qty: 1,
+        material: '60×60×4 + 50×50×4 mm RHS',
+        rawStockSize: `${fmtL(tieBeamMaxMm, 0)} Total Telescoping Sections`,
+        finishedSize: `Locks front & rear stands from ${fmtL(tieBeamMinMm, 0)} to ${fmtL(tieBeamMaxMm, 0)}`,
+        toleranceSpec: 'Ø14 mm hitch pins every 150 mm along inner bar',
+        notes: 'Must stay pinned when jacking or rolling the shell to prevent stand splay',
+      },
+    ];
+
+    const vOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Fabricate Front & Rear Rolling H-Bases & Telescoping Tie-Spine',
+        machine: 'Bandsaw + MIG Welder',
+        workholding: 'Flat workshop floor / jig table',
+        datumAndTolerance: `Track ${fmtL(standTrackW, 0)} × ${fmtL(outriggerFootLen, 0)} · Square ±2 mm`,
+        instruction: `Weld both H-bases with gusseted castor pads and weld receiver sockets for the ${fmtL(tieBeamMinMm, 0)}–${fmtL(tieBeamMaxMm, 0)} telescoping center tie-beam.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Build Telescoping Lift Masts, Safety Pin Holes & Hydraulic Jack Tabs',
+        machine: 'Drill Press / Mag Drill + Welder',
+        workholding: 'Square to H-base with 10 mm corner gussets',
+        datumAndTolerance: `Plumb within 0.2° · Ø16 mm lock pins every 50 mm`,
+        instruction: `Drill matching safety pin holes along both ${fmtL(mastHeightMm - 200, 0)} masts, weld 10 mm diagonal mast braces, and mount the 3T/8T long-ram jack clevises.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Turn Pivot Spindles, Weld Index Discs & Assemble CG Drop-Arms',
+        machine: 'Lathe / Drill Press + Index Divider',
+        workholding: 'V-blocks on welding bench',
+        datumAndTolerance: `Pivot axes coaxial · 12-hole 30° index pattern`,
+        instruction: `Fit the Ø${fmtL(spindleOD, 1)} DOM spindles inside greased outer sleeves, weld the 30° index plates, and assemble the M20 Acme CG balance sliders.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Mount MK2 Escort / Target Shell, Balance CG & Verify Swing Clearance',
+        machine: 'Assembly Bay',
+        workholding: 'Chocked castors + safety pins engaged',
+        datumAndTolerance: `≥ ${fmtL(floorClearanceMm, 0)} roof-to-floor clearance @ 180°`,
+        instruction: `Bolt the front & rear adjustable arms to the chassis rails/bumper irons, jack evenly to ${fmtL(pivotHeightMm, 0)}, insert safety pins, and crank the CG screws until the shell balances neutrally.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'vehicle-rotisserie',
+      vSummary,
+      vBom,
+      vOps,
+      warnings,
+      totalMachineMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `Pivot H ${fmtL(pivotHeightMm, 0)} (Clear +${fmtL(floorClearanceMm, 0)})`,
+      `Ø${fmtL(spindleOD, 1)} DOM · FOS ${pivotFos}×`,
+      Number((shellMass * 9.81 / 1000).toFixed(1))
+    );
+  }
+
+  // =========================================================================
+  // 18. COMMERCIAL-BLADE MECHANICAL POWER HACKSAW (UK & USA BLADE STANDARDS)
+  // =========================================================================
+  const bladeStandard = pStr.bladeStandard ?? '14x1-350x25';
+  const driveMethod = pStr.driveMethod ?? 'v-belt-crank';
+  const maxStockDia = Math.max(70, pNum.maxStockDia);
+  const strokeLength = Math.max(75, pNum.strokeLength);
+  const motorHp = Math.max(0.33, pNum.motorHp);
+  const strokesPerMin = Math.max(40, pNum.strokesPerMin);
+  const bladeTpi = Math.max(4, pNum.bladeTpi);
+
+  const bladeSpecs: Record<string, { labelUs: string; labelUk: string; nomPinMm: number; widthMm: number; thickMm: number; pinDiaMm: number; tensionN: number }> = {
+    '12x1-300x25': { labelUs: '12" × 1" × .050"', labelUk: '300 × 25 × 1.25 mm', nomPinMm: 300, widthMm: 25.4, thickMm: 1.25, pinDiaMm: 6.5, tensionN: 3600 },
+    '14x1-350x25': { labelUs: '14" × 1" × .050"', labelUk: '350 × 25 × 1.25 mm', nomPinMm: 350, widthMm: 25.4, thickMm: 1.25, pinDiaMm: 6.5, tensionN: 4200 },
+    '14x1.25-350x32': { labelUs: '14" × 1-1/4" × .062"', labelUk: '350 × 32 × 1.60 mm', nomPinMm: 350, widthMm: 31.8, thickMm: 1.60, pinDiaMm: 8.5, tensionN: 5400 },
+    '18x1.25-450x32': { labelUs: '18" × 1-1/4" × .062"', labelUk: '450 × 32 × 1.60 mm', nomPinMm: 450, widthMm: 31.8, thickMm: 1.60, pinDiaMm: 8.5, tensionN: 6200 },
+  };
+  const bSpec = bladeSpecs[bladeStandard] ?? bladeSpecs['14x1-350x25'];
+  const pinSlotAdjustMm = 18; // accommodates both exact inch (12"/14"/18" = 304.8/355.6/457.2) & metric (300/350/450 mm)
+  const guideBarDiaMm = bSpec.nomPinMm >= 400 ? 25 : 20;
+  const bowSpineH = bSpec.nomPinMm >= 400 ? 80 : 60;
+  const bowSpineW = 40;
+  const bowSpineWall = 5;
+  const bowClearThroatMm = Math.round(maxStockDia + 45);
+  const bladeClearMarginMm = Math.round(bSpec.nomPinMm - (maxStockDia + strokeLength));
+
+  // Cutting speed & tooth engagement check
+  const avgCutSpeedMMin = Number(((2 * strokeLength * strokesPerMin) / 1000).toFixed(1));
+  const avgCutSpeedSfm = Math.round(avgCutSpeedMMin * 3.2808);
+  const motorWatts = motorHp * 745.7;
+  const pulleyRatio = Number((1425 / strokesPerMin).toFixed(1));
+  // Effective cutting pull at blade teeth & crank torque
+  const crankForceN = Math.round((motorWatts * 0.78) / Math.max(0.08, (avgCutSpeedMMin / 60)));
+  const bowMomentNmm = bSpec.tensionN * bowClearThroatMm;
+  const bowZ = ((bowSpineW * Math.pow(bowSpineH, 3)) - ((bowSpineW - 2 * bowSpineWall) * Math.pow(bowSpineH - 2 * bowSpineWall, 3))) / (6 * bowSpineH);
+  const bowStressMpa = Math.round(bowMomentNmm / Math.max(1, bowZ) + bSpec.tensionN / (bowSpineW * bowSpineH - (bowSpineW - 2 * bowSpineWall) * (bowSpineH - 2 * bowSpineWall)));
+  const bowFos = Number((250 / Math.max(1, bowStressMpa)).toFixed(2));
+  const sawFootL = Math.round(bSpec.nomPinMm + strokeLength + 340);
+  const sawFootW = Math.round(maxStockDia + 290);
+  const sawMassKg = Number((46 + (bSpec.nomPinMm / 350) * 28 + (maxStockDia / 135) * 16).toFixed(1));
+
+  if (bladeClearMarginMm < 24) {
+    warnings.push(
+      `Blade length (${fmtL(bSpec.nomPinMm, 0)}) vs Stock (${fmtL(maxStockDia, 0)}) + Stroke (${fmtL(strokeLength, 0)}) leaves only ${bladeClearMarginMm} mm margin; reduce stroke or switch to a 14"/18" blade so clamps clear the vise.`
+    );
+  }
+  if (avgCutSpeedMMin > 34) {
+    warnings.push(
+      `Surface speed is ${avgCutSpeedMMin} m/min (${avgCutSpeedSfm} SFM). Drop step-pulley speed to ≤ 75 SPM (~18–26 m/min) for mild & stainless steel with HSS bimetal blades.`
+    );
+  }
+  if (bowFos < 2.0) {
+    warnings.push(
+      `Saw bow compression/bending FOS (${bowFos}×) under ${bSpec.tensionN} N blade tension is tight; increase overarm box section depth or reduce throat height.`
+    );
+  }
+
+  const hSummary: ExtendedMachineSummary = {
+    toolId: 'power-hacksaw',
+    title: 'Commercial-Blade Mechanical Power Hacksaw',
+    shortTitle: 'Power Hacksaw',
+    subtitle: `${bSpec.labelUs} / ${bSpec.labelUk} · ${fmtL(maxStockDia, 0)} Cap · ${avgCutSpeedMMin} m/min`,
+    viewportTitle: `Power Hacksaw (${bSpec.labelUs} / ${bSpec.labelUk} · ${fmtL(maxStockDia, 0)} Cap)`,
+    viewportSubMeta: `· Stroke ${fmtL(strokeLength, 0)} @ ${strokesPerMin} SPM · Tension ${bSpec.tensionN} N · Bow FOS ${bowFos}×`,
+    exportSummary: `${bSpec.labelUk} (${bSpec.labelUs}) · Cap Ø${fmtL(maxStockDia, 0)} · ${strokesPerMin} SPM`,
+    slug: `power-hacksaw-${bSpec.nomPinMm}mm-${Math.round(maxStockDia)}cap`,
+    diagramTitle: 'COMMERCIAL-BLADE POWER HACKSAW — UK/US UNIVERSAL BLADE CHUCKS & PRISMATIC BOW',
+    diagramSubtitle: 'Side Elevation: Welded Bed, 0–45° Mitre Vise, Prismatic Trunnion Bow & Return Lift Crank (left) · Blade Chuck & UK/US Pin Travel (right)',
+    specCardTitle: 'UK/US Blade Compatibility, Surface Speed & Bow Tension Audit',
+    shopNote:
+      'Use standard HSS M42 Bimetal power hacksaw blades (Starrett Redstripe, Bahco Sandflex, Eclipse, Lenox): always keep ≥ 3 teeth engaged in thin-wall tube (14–18 TPI) and drop to 6–10 TPI for solid bar.',
     kpis: [
-      { label: 'Punch Force Req.', value: `${reqUsTons} T`, subtext: `${reqForceKn} kN vs ${ramRatingTons}T ram`, accent: reqUsTons <= ramRatingTons * 0.85 ? 'emerald' : 'amber' },
-      { label: 'Throat Jaw Flex', value: `${jawOpenFlexMm} mm`, subtext: `At ${fmtL(throat, 0)} deep reach`, accent: jawOpenFlexMm <= 1.6 ? 'emerald' : 'amber' },
-      { label: 'C-Spine Bending FOS', value: `${spineFos}×`, subtext: `${spineStressMpa} MPa (A36 250 MPa)`, accent: spineFos >= 2.2 ? 'blue' : 'amber' },
-      { label: 'Frame Build Mass', value: fmtM(frameMassKg), subtext: `Box ${fmtL(spineD, 0)} × ${fmtL(plateT, 0)} Twin Plate`, accent: 'slate' },
+      { label: 'Commercial Blade Fit', value: bSpec.labelUs, subtext: `UK ${bSpec.labelUk} · ±${pinSlotAdjustMm} mm slot`, accent: 'blue' },
+      { label: 'Cutting Surface Speed', value: `${avgCutSpeedMMin} m/min`, subtext: `${avgCutSpeedSfm} SFM (${strokesPerMin} SPM · ${bladeTpi} TPI)`, accent: avgCutSpeedMMin <= 34 ? 'emerald' : 'amber' },
+      { label: 'Bow Spine Tension FOS', value: `${bowFos}×`, subtext: `${bSpec.tensionN} N preload · ${bowSpineH}×${bowSpineW}×${bowSpineWall} RHS`, accent: bowFos >= 2.0 ? 'emerald' : 'amber' },
+      { label: 'Reduction & Cut Thrust', value: `${pulleyRatio}:1 Drive`, subtext: `${motorHp} HP · ~${crankForceN} N peak stroke`, accent: 'slate' },
     ],
     specs: [
-      { label: 'Throat Reach & Capacity', value: `${fmtL(throat, 0)} Clear Throat (Reaches center of ${fmtL(throat * 2, 0)} wide bonnet)`, highlight: 'blue' },
-      { label: 'Boxed C-Frame Construction', value: `Twin ${fmtL(plateT, 0)} Laser Side Plates + ${fmtL(flangeW, 0)}×${fmtL(flangeT, 0)} Flanges (${fmtL(spineD, 0)} Deep)`, highlight: 'emerald' },
-      { label: 'Ram Drive & Return', value: driveStyle === 'air-hyd-8t' ? '8T Air-Over-Hydraulic Foot Pedal Ram + Dual Return Springs' : driveStyle === 'bottle-jack-12t' ? '12T Hydraulic Cylinder + Guided Twin-Post Die Shoe' : 'Manual Compound Toggle Lever Head' },
-      { label: 'Die Clearance & Material', value: `D2 / O1 Hardened 58–60 HRC · Shear Gap ${(maxT * 0.09).toFixed(2)} mm (${sheetAlloy})` },
-      { label: 'Sheet Support & Indexing', value: 'Adjustable Back-Gauge Fence + Laser Crosshair Center-Mark Pointer' },
-      { label: 'Recommended Stand', value: 'Pedestal Floor Stand w/ Bolt-Down Base & Removable Bonnet Side Wings' },
+      { label: 'Supported Commercial Blades', value: `${bSpec.labelUs} (US) & ${bSpec.labelUk} (UK) — Ø${bSpec.pinDiaMm} mm Stepped Pins`, highlight: 'blue' },
+      { label: 'Reciprocating Guide & Bow', value: `Twin Ø${fmtL(guideBarDiaMm, 0)} Hard Chrome Shafts + Linear Bronze Bushes (${bowSpineH}×${bowSpineW} Bow)` },
+      { label: 'Capacity & Stroke Clearance', value: `Ø${fmtL(maxStockDia, 0)} @ 90° · ${fmtL(strokeLength, 0)} Stroke (${bladeClearMarginMm} mm Clamp Margin)`, highlight: 'emerald' },
+      { label: 'Drive & Return-Stroke Lift', value: driveMethod === 'worm-gear-crank' ? `Worm Gearbox (${pulleyRatio}:1) + Eccentric Relief Cam + Limit Microswitch` : `3-Step V-Belt Countershaft (${pulleyRatio}:1) + Eccentric Relief Cam + Auto Shutoff` },
+      { label: 'Feed Control & Counterweight', value: `Hydraulic Damper Dashpot + Sliding 4 kg Cast Weight (Prevents Tooth Slam)` },
+      { label: 'Mitre Vise & Machine Bed', value: `0°–45° Swivel Jaw Vise + ${fmtL(sawFootL, 0)}×${fmtL(sawFootW, 0)} Welded RHS/Chip-Pan Bed` },
     ],
-    metrics: { throat, louvreW, maxT, spineD, plateT, reqUsTons, reqForceKn, jawOpenFlexMm, spineFos, driveStyle, sheetAlloy },
+    metrics: {
+      bladeStandard,
+      driveMethod,
+      nomPinMm: bSpec.nomPinMm,
+      bladeWidthMm: bSpec.widthMm,
+      bladeThickMm: bSpec.thickMm,
+      pinDiaMm: bSpec.pinDiaMm,
+      maxStockDia,
+      strokeLength,
+      strokesPerMin,
+      avgCutSpeedMMin,
+      bowSpineH,
+      bowClearThroatMm,
+      bowFos,
+      sawFootL,
+      sawFootW,
+      sawMassKg,
+    },
   };
 
-  const lBom: ToolBillItem[] = [
-    { itemNo: 1, partName: 'Twin Deep-Throat C-Frame Side Plates', qty: 2, material: 'S275 / A36 Mild Steel Plate', rawStockSize: `${fmtL(throat + spineD + 90, 0)} × ${fmtL(spineD * 2 + 260, 0)} × ${fmtL(plateT, 0)}`, finishedSize: `Internal R65 knee fillets · ${fmtL(throat, 0)} throat`, toleranceSpec: 'Laser-cut matched pair ±0.2 mm', notes: 'Large R65 inner throat radii eliminate weld/fatigue stress risers' },
-    { itemNo: 2, partName: 'Top, Bottom & Spine Perimeter Flange Wraps', qty: 4, material: 'Mild Steel Flat Bar', rawStockSize: `${fmtL(flangeW, 0)} × ${fmtL(flangeT, 0)} × ${fmtL(throat + spineD, 0)}`, finishedSize: 'Box-welded continuous perimeter around twin plates', toleranceSpec: 'Full-penetration V-groove welds at throat knees', notes: 'Triples bending stiffness compared to open flat plate' },
-    { itemNo: 3, partName: 'Upper & Lower Die Bolster Plates + Twin Ø25 Guide Posts', qty: 1, material: '4140 Pre-Hard + Ground Thomson Shafts', rawStockSize: '200 × 150 × 25 mm Plates + 2× Ø25 Posts', finishedSize: 'Bronze-bushed anti-rotation die shoe', toleranceSpec: 'Parallel within 0.05 mm across die face', notes: 'Prevents male louvre punch from twisting into female shear blade' },
-    { itemNo: 4, partName: `Matched ${fmtL(louvreW, 1)} Male/Female Louvre Punch & Die Set`, qty: 1, material: 'D2 / O1 Tool Steel (58–60 HRC)', rawStockSize: `${fmtL(louvreW + 40, 0)} × 65 × 45 mm Blocks`, finishedSize: `Shear blade + crowned forming dome (${fmtL(louvreW, 1)})`, toleranceSpec: `Blade clearance ${(maxT * 0.09).toFixed(2)} mm`, notes: 'Polish forming dome to 600 grit mirror to eliminate aluminum galling' },
-    { itemNo: 5, partName: `${ramRatingTons}-Ton Ram Assembly, Return Springs & Adjustable Fence`, qty: 1, material: 'Hydraulic Cylinder + 50×50 RHS Stand', rawStockSize: '150 mm Stroke Ram + Foot Air Valve', finishedSize: 'Hands-free foot operation so both hands steer bonnet', toleranceSpec: 'Positive depth stop collar for identical dome height', notes: 'Add inexpensive red line-laser module above die to hit scribe marks fast' },
+  const hBom: ToolBillItem[] = [
+    {
+      itemNo: 1,
+      partName: 'Welded Channel/RHS Base Bed, Chip Tray & Swivel Mitre Vise',
+      qty: 1,
+      material: '100×50×5 mm Channel / RHS + 12 mm Vise Plates + ACME Screw',
+      rawStockSize: `${fmtL(sawFootL, 0)} × ${fmtL(sawFootW, 0)} Footprint`,
+      finishedSize: `0°–45° quick-pivot vise opening to ${fmtL(maxStockDia + 10, 0)} w/ microswitch stop`,
+      toleranceSpec: 'Vise bed flat & perpendicular to blade travel ≤ 0.2 mm',
+      notes: 'Weld end-of-cut limit switch bracket under the rear trunnion so saw shuts off automatically',
+    },
+    {
+      itemNo: 2,
+      partName: 'Trunnion Pivot Yoke & Twin Prismatic Guide Shafts',
+      qty: 1,
+      material: `10 mm Laser-Cut Trunnion Plates + 2× Ø${fmtL(guideBarDiaMm, 0)} Induction Chrome Shafts`,
+      rawStockSize: `2× Ø${fmtL(guideBarDiaMm, 0)} × ${fmtL(bSpec.nomPinMm + strokeLength + 180, 0)} Ground Bars`,
+      finishedSize: '4× Oilite bronze bushings pressed into bow guide block',
+      toleranceSpec: 'Parallel within 0.05 mm across full stroke',
+      notes: 'Twin cylindrical shafts prevent blade twist far better than single flat slideways',
+    },
+    {
+      itemNo: 3,
+      partName: 'Deep-Throat Reciprocating Saw Bow & UK/US Universal Blade Chucks',
+      qty: 1,
+      material: `${bowSpineH}×${bowSpineW}×${bowSpineWall} RHS Spine + 12 mm Slotted Tangs + M14 Tension Screw`,
+      rawStockSize: `Span ${fmtL(bSpec.nomPinMm, 0)} ±${pinSlotAdjustMm} mm + Ø${bSpec.pinDiaMm}/6.5 Stepped Pins`,
+      finishedSize: `Accepts BOTH US (${bSpec.labelUs}) & UK (${bSpec.labelUk}) commercial blades`,
+      toleranceSpec: 'Front & rear blade slots coplanar to ±0.15 mm',
+      notes: 'Offset blade pins slightly or supply reversible 6.5 mm / 8.5 mm dowel pins to cover all brands',
+    },
+    {
+      itemNo: 4,
+      partName: driveMethod === 'worm-gear-crank' ? 'Worm Gearbox, Crank Disc & Return-Lift Cam' : '2-Stage 3-Step V-Belt Countershaft, Bull Crank & Return Lift Cam',
+      qty: 1,
+      material: `${motorHp} HP TEFC Motor + Ø220 mm Crank Wheel + Bronze Connecting Rod`,
+      rawStockSize: `3-Step Pulleys + Ø25 Shaft + Pillows + ${pulleyRatio}:1 Reduction`,
+      finishedSize: `${strokesPerMin} SPM (${avgCutSpeedMMin} m/min) w/ ${fmtL(strokeLength, 0)} adjustable crank slot`,
+      toleranceSpec: 'Slot crank pin from 80–165 mm stroke for different stock diameters',
+      notes: 'Include a simple cam lobe on the crank shaft or pivoted dashpot to unload teeth on return stroke',
+    },
+    {
+      itemNo: 5,
+      partName: 'Hydraulic Feed Damper Dashpot & Sliding Cast Counterweight',
+      qty: 1,
+      material: 'Modified Hydraulic Door/Trailer Damper + 4 kg Sliding Bar Weight',
+      rawStockSize: '180 mm Stroke Oil Damper w/ Needle Valve + 30×30 Bar',
+      finishedSize: 'Cushions bow descent onto round tube & regulates tooth bite pressure',
+      toleranceSpec: 'Check-valve bypass allows free rapid lifting by hand',
+      notes: 'Never let a power hacksaw drop unchecked onto thin-wall tubing—dashpot saves teeth!',
+    },
   ];
 
-  const lOps: MachiningStepSpec[] = [
-    { opNumber: 'OP 10', operation: 'Laser-Cut Twin C-Frame Side Plates & Internal Baffle Ribs', machine: 'CNC Fiber Laser / Plasma', workholding: 'Flat prime plate', datumAndTolerance: 'Matched pair ±0.2 mm', instruction: 'Cut both C-plates with generous R65 inside throat radii and tab-and-slot internal bulkhead spacers.' },
-    { opNumber: 'OP 20', operation: 'Box-Weld C-Frame Spine & Stress-Check Throat Squareness', machine: 'MIG Welder + Welding Table', workholding: 'Clamped flat on fixture table', datumAndTolerance: 'Upper/lower jaw faces parallel within 0.5 mm', instruction: 'Stitch-weld outer perimeter flange wraps alternating left/right sides so the deep throat stays dead straight.' },
-    { opNumber: 'OP 30', operation: 'Machine Die Bolsters & Line-Bore Twin Ø25 Guide Post Shoe', machine: 'Vertical Mill', workholding: 'Bolted pair in mill vise', datumAndTolerance: 'Post centers ±0.03 mm', instruction: 'Stack upper and lower die shoes together, drill and ream twin guide post bores in one setup for effortless binding-free stroke.' },
-    { opNumber: 'OP 40', operation: 'Heat-Treat Louvre Dies, Shim Shear Gap & Test-Punch Scrap', machine: 'Heat Treat + Surface Grinder', workholding: 'Magnetic chuck', datumAndTolerance: `Uniform ${(maxT * 0.09).toFixed(2)} mm shear gap`, instruction: 'Harden D2 dies to 59 HRC, set mechanical stroke stop collar, and test-punch 5 consecutive louvres on 1.2 mm scrap checking burr-free shear.' },
+  const hOps: MachiningStepSpec[] = [
+    {
+      opNumber: 'OP 10',
+      operation: 'Fabricate Base Bed, Chip Tray & 0°–45° Swivel Mitre Vise',
+      machine: 'Bandsaw + MIG Welder + Mill',
+      workholding: 'Flat welding bench',
+      datumAndTolerance: 'Vise bed datum flat within 0.2 mm',
+      instruction: `Weld the ${fmtL(sawFootL, 0)}×${fmtL(sawFootW, 0)} RHS frame, fit the swivel jaw pivot and M18 ACME vise screw, and mount the auto-shutoff microswitch.`,
+    },
+    {
+      opNumber: 'OP 20',
+      operation: 'Bore Trunnion Hinge, Press Bronze Bushes & Fit Prismatic Guide Bars',
+      machine: 'Milling Machine / Line Borer',
+      workholding: 'Pair-clamped trunnion plates',
+      datumAndTolerance: `Guide shafts parallel ≤ 0.05 mm; bow clearance ${fmtL(bowClearThroatMm, 0)}`,
+      instruction: `Line-ream the trunnion pivot and guide-bar bores together so the reciprocating bow glides with zero bind.`,
+    },
+    {
+      opNumber: 'OP 30',
+      operation: 'Machine Universal UK/US Blade Chucks, Stepped Pins & Tension Drawbar',
+      machine: 'Lathe + Mill',
+      workholding: 'Collet / 4-jaw chuck',
+      datumAndTolerance: `Slot width ${(bSpec.thickMm + 0.35).toFixed(2)} mm · ±${pinSlotAdjustMm} mm travel`,
+      instruction: `Slit both front & rear blade tangs for ${bSpec.thickMm} mm blades and turn stepped 6.5 / 8.5 mm hardened pins to suit both UK metric and US inch blades.`,
+    },
+    {
+      opNumber: 'OP 40',
+      operation: 'Assemble V-Belt Crank Drive, Return-Lift Cam & Test-Cut Bar Stock',
+      machine: 'Assembly Bench',
+      workholding: 'Vise clamped on test bar',
+      datumAndTolerance: `${strokesPerMin} SPM (${avgCutSpeedMMin} m/min); squareness ≤ 0.25 mm/100 mm`,
+      instruction: `Tension the ${bSpec.labelUs} blade to ~${bSpec.tensionN} N, set dashpot feed rate, verify auto-shutoff at bottom of cut, and check cut squareness.`,
+    },
   ];
 
   return makeBaseResult(
-    'louvre-press-frame',
-    lSummary,
-    lBom,
-    lOps,
+    'power-hacksaw',
+    hSummary,
+    hBom,
+    hOps,
     warnings,
-    frameMassKg,
+    sawMassKg,
     STANDARD_STRUCTURAL_HT,
-    `${(maxT * 0.09).toFixed(2)} mm Shear Gap`,
-    `Throat Flex ${jawOpenFlexMm} mm`,
-    reqForceKn
+    `${bSpec.labelUs} / ${bSpec.labelUk}`,
+    `${avgCutSpeedMMin} m/min (${strokesPerMin} SPM)`,
+    Number((bSpec.tensionN / 1000).toFixed(1))
   );
 }

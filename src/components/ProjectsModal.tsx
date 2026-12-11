@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Download,
+  FileCheck2,
   FilePlus2,
   FolderOpen,
   Link2,
@@ -18,6 +19,7 @@ import { CageTemplateId, UnitSystem } from '../types/engineering';
 import { CAGE_TEMPLATE_LIST } from '../utils/cageTemplates';
 import {
   downloadProjectFile,
+  openProjectFileDialog,
   parseUploadedProjectFile,
   SavedProjectRecord,
 } from '../utils/projectStorage';
@@ -32,7 +34,10 @@ interface ProjectsModalProps {
   projects: SavedProjectRecord[];
   activeProjectId: string;
   currentProjectSnapshot: SavedProjectRecord;
+  linkedFileName: string | null;
   onSaveCurrentProject: (newName?: string) => void;
+  onSaveProjectFile: (newName?: string) => Promise<void>;
+  onSaveAsFileDialog: (newName?: string) => Promise<void>;
   onSaveAsNewProject: (name: string) => void;
   onCreateNewProject: (
     name: string,
@@ -71,7 +76,10 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   projects,
   activeProjectId,
   currentProjectSnapshot,
+  linkedFileName,
   onSaveCurrentProject,
+  onSaveProjectFile,
+  onSaveAsFileDialog,
   onSaveAsNewProject,
   onCreateNewProject,
   onSwitchProject,
@@ -127,14 +135,31 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     setTimeout(() => setSavedNotice(false), 1800);
   };
 
-  const handleDownloadActiveFile = () => {
+  const handleSaveToLocalFile = async () => {
     const trimmed = activeNameDraft.trim() || currentProjectSnapshot.name;
-    onSaveCurrentProject(trimmed);
-    downloadProjectFile({
-      ...currentProjectSnapshot,
-      name: trimmed,
-      updatedAt: new Date().toISOString(),
-    });
+    await onSaveProjectFile(trimmed);
+  };
+
+  const handleSaveAsLocalFile = async () => {
+    const trimmed = activeNameDraft.trim() || currentProjectSnapshot.name;
+    await onSaveAsFileDialog(trimmed);
+  };
+
+  const handleOpenLocalFile = async () => {
+    setImportError(null);
+    const res = await openProjectFileDialog();
+    if (res.status === 'cancelled') return;
+    if (res.status === 'error') {
+      setImportError(res.error || 'Unable to open selected file.');
+      return;
+    }
+    if (res.status === 'opened' && res.project) {
+      onImportProject(res.project);
+      onClose();
+      return;
+    }
+    // Fallback to standard hidden <input type="file">
+    fileInputRef.current?.click();
   };
 
   const handleSaveAsSubmit = (e: React.FormEvent) => {
@@ -325,10 +350,18 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <>
               {/* Current Active Model Save Bar */}
               <div className="border border-slate-200 rounded-md p-4 bg-slate-50/60 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    Current Open Model
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Current Open Model
+                    </span>
+                    {linkedFileName && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                        <FileCheck2 className="w-3 h-3 text-emerald-600" />
+                        {linkedFileName}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[11px] font-mono text-slate-500">
                     {currentProjectSnapshot.unit.toUpperCase()} · Last saved{' '}
                     {formatUpdatedTime(currentProjectSnapshot.updatedAt)}
@@ -345,7 +378,17 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={handleSaveCurrent}
+                    onClick={() => {
+                      handleSaveCurrent();
+                      if (linkedFileName) {
+                        void handleSaveToLocalFile();
+                      }
+                    }}
+                    title={
+                      linkedFileName
+                        ? `Save to workspace & update ${linkedFileName}`
+                        : 'Save to local workspace library'
+                    }
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     {savedNotice ? (
@@ -356,26 +399,27 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     ) : (
                       <>
                         <Save className="w-3.5 h-3.5" />
-                        Save Current State
+                        {linkedFileName ? 'Save File' : 'Save'}
                       </>
                     )}
                   </button>
                   <button
                     type="button"
-                    onClick={handleDownloadActiveFile}
-                    title="Save current model state as a portable .formmet.json project file"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                    onClick={() => void handleSaveAsLocalFile()}
+                    title="Choose a local folder and filename (.formmet.json) via standard Save As dialog"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5 text-blue-600" />
-                    Save File (.json)
+                    Save As File…
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowSaveAs((v) => !v)}
+                    title="Duplicate into a separate project inside the workspace library"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <Copy className="w-3.5 h-3.5 text-slate-600" />
-                    Save Copy As…
+                    Save Copy in Library…
                   </button>
                 </div>
 
@@ -442,11 +486,11 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => void handleOpenLocalFile()}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5 text-blue-600" />
-                    Open File (.json)
+                    Open Local File…
                   </button>
                   <button
                     type="button"

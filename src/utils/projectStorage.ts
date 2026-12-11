@@ -114,24 +114,353 @@ export function sanitizeFilename(name: string): string {
   );
 }
 
-export function downloadProjectFile(project: SavedProjectRecord): void {
+export function ensureProjectFileExtension(fileName: string): string {
+  const cleaned = fileName.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'FormMet-Model';
+  if (cleaned.toLowerCase().endsWith('.formmet.json')) return cleaned;
+  if (cleaned.toLowerCase().endsWith('.json')) {
+    return `${cleaned.slice(0, -5)}.formmet.json`;
+  }
+  return `${cleaned}.formmet.json`;
+}
+
+export function deriveProjectNameFromFilename(fileName: string): string {
+  return (
+    fileName
+      .trim()
+      .replace(/\.formmet\.json$/i, '')
+      .replace(/\.json$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim() || 'Saved Project'
+  );
+}
+
+export function buildProjectEnvelopeJson(project: SavedProjectRecord): string {
   const envelope: ProjectFileEnvelope = {
     format: 'formmet-project',
     version: 1,
     exportedAt: new Date().toISOString(),
     project,
   };
-  const blob = new Blob([JSON.stringify(envelope, null, 2)], {
+  return JSON.stringify(envelope, null, 2);
+}
+
+export function downloadProjectFile(
+  project: SavedProjectRecord,
+  customFileName?: string
+): string {
+  const finalName = customFileName
+    ? ensureProjectFileExtension(customFileName)
+    : `${sanitizeFilename(project.name)}.formmet.json`;
+  const blob = new Blob([buildProjectEnvelopeJson(project)], {
     type: 'application/json;charset=utf-8',
   });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${sanitizeFilename(project.name)}.formmet.json`;
+  a.download = finalName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return finalName;
+}
+
+interface BrowserWritableStream {
+  write: (data: string) => Promise<void>;
+  close: () => Promise<void>;
+}
+
+interface BrowserFileSystemFileHandle {
+  name: string;
+  createWritable: () => Promise<BrowserWritableStream>;
+  getFile: () => Promise<File>;
+  queryPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
+  requestPermission?: (desc: { mode: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
+}
+
+interface DesktopBridge {
+  isDesktop?: boolean;
+  saveProjectFile?: (payload: {
+    defaultFileName: string;
+    content: string;
+  }) => Promise<{ canceled: boolean; filePath?: string; fileName?: string }>;
+  writeProjectFilePath?: (payload: {
+    filePath: string;
+    content: string;
+  }) => Promise<{ ok: boolean; fileName?: string; error?: string }>;
+  openProjectFile?: () => Promise<{
+    canceled: boolean;
+    filePath?: string;
+    fileName?: string;
+    content?: string;
+  }>;
+}
+
+interface WindowWithPickers extends Window {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    excludeAcceptAllOption?: boolean;
+    types?: Array<{
+      description?: string;
+      accept: Record<string, string[]>;
+    }>;
+  }) => Promise<BrowserFileSystemFileHandle>;
+  showOpenFilePicker?: (options?: {
+    multiple?: boolean;
+    excludeAcceptAllOption?: boolean;
+    types?: Array<{
+      description?: string;
+      accept: Record<string, string[]>;
+    }>;
+  }) => Promise<BrowserFileSystemFileHandle[]>;
+  formmetDesktop?: DesktopBridge;
+}
+
+interface LinkedFileBinding {
+  fileName: string;
+  webHandle?: BrowserFileSystemFileHandle;
+  desktopPath?: string;
+}
+
+const projectFileBindings = new Map<string, LinkedFileBinding>();
+
+export function getLinkedProjectFileName(projectId: string): string | null {
+  return projectFileBindings.get(projectId)?.fileName ?? null;
+}
+
+export function clearLinkedProjectFile(projectId: string): void {
+  projectFileBindings.delete(projectId);
+}
+
+export function supportsNativeFileSaveDialog(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as WindowWithPickers;
+  return Boolean(w.formmetDesktop?.saveProjectFile || typeof w.showSaveFilePicker === 'function');
+}
+
+export interface LocalFileSaveResult {
+  status: 'saved' | 'cancelled' | 'fallback-needed' | 'error';
+  fileName?: string;
+  derivedProjectName?: string;
+  error?: string;
+}
+
+export async function saveProjectAsFileDialog(
+  project: SavedProjectRecord,
+  suggestedName?: string
+): Promise<LocalFileSaveResult> {
+  const defaultFileName = ensureProjectFileExtension(
+    suggestedName || sanitizeFilename(project.name)
+  );
+  const content = buildProjectEnvelopeJson(project);
+  const w = window as WindowWithPickers;
+
+  if (w.formmetDesktop?.saveProjectFile) {
+    try {
+      const res = await w.formmetDesktop.saveProjectFile({ defaultFileName, content });
+      if (res.canceled || !res.filePath) {
+        return { status: 'cancelled' };
+      }
+      const chosenName = res.fileName || defaultFileName;
+      projectFileBindings.set(project.id, {
+        fileName: chosenName,
+        desktopPath: res.filePath,
+      });
+      return {
+        status: 'saved',
+        fileName: chosenName,
+        derivedProjectName: deriveProjectNameFromFilename(chosenName),
+      };
+    } catch (err) {
+      return {
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Unable to save file.',
+      };
+    }
+  }
+
+  if (typeof w.showSaveFilePicker === 'function') {
+    try {
+      const handle = await w.showSaveFilePicker({
+        suggestedName: defaultFileName,
+        types: [
+          {
+            description: 'FormMetal Project (.formmet.json)',
+            accept: { 'application/json': ['.formmet.json', '.json'] },
+          },
+        ],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      projectFileBindings.set(project.id, {
+        fileName: handle.name,
+        webHandle: handle,
+      });
+      return {
+        status: 'saved',
+        fileName: handle.name,
+        derivedProjectName: deriveProjectNameFromFilename(handle.name),
+      };
+    } catch (err) {
+      if (err instanceof DOMException) {
+        if (err.name === 'AbortError') {
+          return { status: 'cancelled' };
+        }
+        if (err.name === 'SecurityError' || err.name === 'NotAllowedError') {
+          return { status: 'fallback-needed' };
+        }
+      }
+      return {
+        status: 'fallback-needed',
+        error: err instanceof Error ? err.message : undefined,
+      };
+    }
+  }
+
+  return { status: 'fallback-needed' };
+}
+
+export async function saveProjectToLinkedFile(
+  project: SavedProjectRecord
+): Promise<LocalFileSaveResult> {
+  const binding = projectFileBindings.get(project.id);
+  if (!binding) {
+    return saveProjectAsFileDialog(project);
+  }
+  const content = buildProjectEnvelopeJson(project);
+  const w = window as WindowWithPickers;
+
+  if (binding.desktopPath && w.formmetDesktop?.writeProjectFilePath) {
+    try {
+      const res = await w.formmetDesktop.writeProjectFilePath({
+        filePath: binding.desktopPath,
+        content,
+      });
+      if (res.ok) {
+        return {
+          status: 'saved',
+          fileName: res.fileName || binding.fileName,
+          derivedProjectName: deriveProjectNameFromFilename(res.fileName || binding.fileName),
+        };
+      }
+    } catch {
+      // Fall through to Save As dialog if existing path is no longer writable
+    }
+  }
+
+  if (binding.webHandle) {
+    try {
+      if (binding.webHandle.queryPermission) {
+        const perm = await binding.webHandle.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted' && binding.webHandle.requestPermission) {
+          const requested = await binding.webHandle.requestPermission({ mode: 'readwrite' });
+          if (requested !== 'granted') {
+            return saveProjectAsFileDialog(project);
+          }
+        }
+      }
+      const writable = await binding.webHandle.createWritable();
+      await writable.write(content);
+      await writable.close();
+      return {
+        status: 'saved',
+        fileName: binding.fileName,
+        derivedProjectName: deriveProjectNameFromFilename(binding.fileName),
+      };
+    } catch {
+      // Fall back to Save As picker if handle expired
+    }
+  }
+
+  return saveProjectAsFileDialog(project);
+}
+
+export interface LocalFileOpenResult {
+  status: 'opened' | 'cancelled' | 'fallback-needed' | 'error';
+  project?: SavedProjectRecord;
+  fileName?: string;
+  error?: string;
+}
+
+export async function openProjectFileDialog(): Promise<LocalFileOpenResult> {
+  const w = window as WindowWithPickers;
+
+  if (w.formmetDesktop?.openProjectFile) {
+    try {
+      const res = await w.formmetDesktop.openProjectFile();
+      if (res.canceled || !res.content) {
+        return { status: 'cancelled' };
+      }
+      const parsed = parseUploadedProjectFile(res.content);
+      if (!parsed) {
+        return {
+          status: 'error',
+          error: 'Invalid FormMetal project file. Please choose a valid .formmet.json file.',
+        };
+      }
+      if (res.filePath && res.fileName) {
+        projectFileBindings.set(parsed.id, {
+          fileName: res.fileName,
+          desktopPath: res.filePath,
+        });
+      }
+      return {
+        status: 'opened',
+        project: parsed,
+        fileName: res.fileName,
+      };
+    } catch (err) {
+      return {
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Unable to open project file.',
+      };
+    }
+  }
+
+  if (typeof w.showOpenFilePicker === 'function') {
+    try {
+      const handles = await w.showOpenFilePicker({
+        multiple: false,
+        types: [
+          {
+            description: 'FormMetal Project (.formmet.json, *.json)',
+            accept: { 'application/json': ['.formmet.json', '.json'] },
+          },
+        ],
+      });
+      const handle = handles[0];
+      if (!handle) return { status: 'cancelled' };
+      const file = await handle.getFile();
+      const text = await file.text();
+      const parsed = parseUploadedProjectFile(text);
+      if (!parsed) {
+        return {
+          status: 'error',
+          error: 'Invalid FormMetal project file. Please choose a valid .formmet.json file.',
+        };
+      }
+      projectFileBindings.set(parsed.id, {
+        fileName: handle.name,
+        webHandle: handle,
+      });
+      return {
+        status: 'opened',
+        project: parsed,
+        fileName: handle.name,
+      };
+    } catch (err) {
+      if (err instanceof DOMException) {
+        if (err.name === 'AbortError') return { status: 'cancelled' };
+        if (err.name === 'SecurityError' || err.name === 'NotAllowedError') {
+          return { status: 'fallback-needed' };
+        }
+      }
+      return { status: 'fallback-needed' };
+    }
+  }
+
+  return { status: 'fallback-needed' };
 }
 
 export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | null {
