@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildProjectEnvelopeJson,
+  CONSERVATIVE_STORAGE_QUOTA_BYTES,
   deriveProjectNameFromFilename,
   ensureProjectFileExtension,
+  getLocalStorageUsageSummary,
   parseUploadedProjectFile,
+  PROJECTS_STORAGE_KEY,
   sanitizeFilename,
+  saveProjectLibrary,
   SavedProjectRecord,
 } from '../projectStorage';
 import { createDefaultCageInput } from '../cageTemplates';
@@ -66,6 +70,10 @@ function makeMinimalProject(): SavedProjectRecord {
 }
 
 describe('projectStorage file format & filename helpers', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('enforces .formmet.json extension and derives clean project titles', () => {
     expect(ensureProjectFileExtension('Escort Mk2')).toBe('Escort Mk2.formmet.json');
     expect(ensureProjectFileExtension('chassis.json')).toBe('chassis.formmet.json');
@@ -92,4 +100,69 @@ describe('projectStorage file format & filename helpers', () => {
     expect(parseUploadedProjectFile('{}')).toBeNull();
     expect(parseUploadedProjectFile(JSON.stringify({ format: 'formmet-project', project: {} }))).toBeNull();
   });
+
+  it('meters UTF-16 byte consumption and reports nearLimit at >=80% quota', () => {
+    const hugeChars = Math.ceil((CONSERVATIVE_STORAGE_QUOTA_BYTES * 0.85) / 2);
+    const store = new Map<string, string>([
+      [PROJECTS_STORAGE_KEY, 'x'.repeat(hugeChars)],
+      ['other.key', 'abc'],
+    ]);
+    const keys = Array.from(store.keys());
+
+    vi.stubGlobal('window', {
+      localStorage: {
+        get length() {
+          return keys.length;
+        },
+        key: (idx: number) => keys[idx] ?? null,
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+      },
+      dispatchEvent: vi.fn(),
+    });
+
+    const summary = getLocalStorageUsageSummary();
+    expect(summary.quotaBytes).toBe(CONSERVATIVE_STORAGE_QUOTA_BYTES);
+    expect(summary.projectLibraryBytes).toBe((PROJECTS_STORAGE_KEY.length + hugeChars) * 2);
+    expect(summary.pct).toBeGreaterThanOrEqual(80);
+    expect(summary.nearLimit).toBe(true);
+  });
+
+  it('returns quotaExceeded and dispatches non-silent warning event when localStorage overflows', () => {
+    const dispatched: Array<{ type: string; detail: { level: string; message: string } }> = [];
+    const quotaErr = Object.assign(new Error('Quota exceeded'), { name: 'QuotaExceededError', code: 22 });
+
+    vi.stubGlobal('CustomEvent', class MockCustomEvent {
+      type: string;
+      detail: { level: string; message: string };
+      constructor(type: string, init: { detail: { level: string; message: string } }) {
+        this.type = type;
+        this.detail = init.detail;
+      }
+    });
+
+    vi.stubGlobal('window', {
+      localStorage: {
+        length: 0,
+        key: () => null,
+        getItem: () => null,
+        setItem: () => {
+          throw quotaErr;
+        },
+      },
+      dispatchEvent: (ev: { type: string; detail: { level: string; message: string } }) => {
+        dispatched.push(ev);
+        return true;
+      },
+    });
+
+    const res = saveProjectLibrary([makeMinimalProject()]);
+    expect(res.ok).toBe(false);
+    expect(res.quotaExceeded).toBe(true);
+    expect(res.error).toMatch(/quota exceeded/i);
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0].type).toBe('formmet:storage-warning');
+    expect(dispatched[0].detail.level).toBe('error');
+  });
 });
+

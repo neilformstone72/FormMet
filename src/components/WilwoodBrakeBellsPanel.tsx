@@ -29,6 +29,11 @@ import {
   exportBrakeBellAndBracketPDF,
   exportBrakeWheelFitmentGaugePDF,
 } from '../utils/refPdfExporters';
+import {
+  generateBrakeBellCadQueryScript,
+  generateBrakeBellOpenScadScript,
+} from '../utils/hardwareCadScriptExporter';
+import { downloadCadScriptArtifact } from '../utils/hardwareCadDownloads';
 import { BrakeCombinationAdvisor } from './BrakeCombinationAdvisor';
 import {
   SuggestedBrakeCombination,
@@ -210,6 +215,68 @@ export const WilwoodBrakeBellsPanel: React.FC<{
           >
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Export Bell DXF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCadScriptArtifact(
+                generateBrakeBellCadQueryScript({
+                  partLabel: result.rotor.name,
+                  materialGrade:
+                    effectiveInput.bellMaterial === 'alu-7075-t6'
+                      ? 'EN AW-7075-T651'
+                      : 'EN AW-6061-T6',
+                  bellOuterDiaMm: result.bellOutsideDiaMm,
+                  hubFaceDiaMm: effectiveInput.hubFlangeDiaMm,
+                  hubSpigotDiaMm: effectiveInput.hubSpigotDiaMm,
+                  hubPcdMm: effectiveInput.hubPcdMm,
+                  hubStudCount: effectiveInput.hubNumStuds,
+                  hubStudHoleDiaMm: effectiveInput.hubStudHoleDiaMm,
+                  rotorBoltPcdMm: result.bellRotorMountPcdMm,
+                  rotorBoltCount: result.rotor.numBolts,
+                  rotorBoltHoleDiaMm: result.rotor.boltHoleDiaMm,
+                  bellOffsetHeightMm: result.bellOverallHeightMm,
+                  mountingFlangeThickMm: effectiveInput.bellHubFlangeThicknessMm,
+                  rotorFlangeThickMm: effectiveInput.bellRotorFlangeThicknessMm,
+                  barrelWallThickMm: effectiveInput.bellWallThicknessMm,
+                })
+              )
+            }
+            title="Download parametric Python CadQuery 2.x billet brake bell script (SI mm, H7 spigot)"
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer"
+          >
+            <span>CadQuery .py</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCadScriptArtifact(
+                generateBrakeBellOpenScadScript({
+                  partLabel: result.rotor.name,
+                  materialGrade:
+                    effectiveInput.bellMaterial === 'alu-7075-t6'
+                      ? 'EN AW-7075-T651'
+                      : 'EN AW-6061-T6',
+                  bellOuterDiaMm: result.bellOutsideDiaMm,
+                  hubFaceDiaMm: effectiveInput.hubFlangeDiaMm,
+                  hubSpigotDiaMm: effectiveInput.hubSpigotDiaMm,
+                  hubPcdMm: effectiveInput.hubPcdMm,
+                  hubStudCount: effectiveInput.hubNumStuds,
+                  hubStudHoleDiaMm: effectiveInput.hubStudHoleDiaMm,
+                  rotorBoltPcdMm: result.bellRotorMountPcdMm,
+                  rotorBoltCount: result.rotor.numBolts,
+                  rotorBoltHoleDiaMm: result.rotor.boltHoleDiaMm,
+                  bellOffsetHeightMm: result.bellOverallHeightMm,
+                  mountingFlangeThickMm: effectiveInput.bellHubFlangeThicknessMm,
+                  rotorFlangeThickMm: effectiveInput.bellRotorFlangeThicknessMm,
+                  barrelWallThickMm: effectiveInput.bellWallThicknessMm,
+                })
+              )
+            }
+            title="Download parametric OpenSCAD billet brake bell script (SI mm, H7 spigot)"
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+          >
+            <span>OpenSCAD</span>
           </button>
         </div>
       </div>

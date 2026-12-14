@@ -29,6 +29,8 @@ import {
   WIRE_INSULATION_SPECS,
   WIRE_PRESETS,
 } from '../utils/wiringMath';
+import { WiringLoomPlannerPanel } from './WiringLoomPlannerPanel';
+import { ColdCrankPinoutPanel } from './ColdCrankPinoutPanel';
 
 interface WiringWorkspaceProps {
   unit: UnitSystem;
@@ -48,6 +50,20 @@ export const WiringWorkspace: React.FC<WiringWorkspaceProps> = ({
   onChange,
   onReset,
 }) => {
+  const [wiringMode, setWiringMode] = useState<
+    'single-circuit' | 'whole-car-loom' | 'cold-crank-pinout'
+  >('single-circuit');
+
+  React.useEffect(() => {
+    const handler = (ev: Event) => {
+      const mode = (ev as CustomEvent<string>).detail;
+      if (mode === 'cold-crank-pinout' || mode === 'whole-car-loom' || mode === 'single-circuit') {
+        setWiringMode(mode);
+      }
+    };
+    window.addEventListener('formmet:wiring-mode', handler);
+    return () => window.removeEventListener('formmet:wiring-mode', handler);
+  }, []);
   const [tableView, setTableView] = useState<'sensors' | 'gauges'>('sensors');
   const [categoryFilter, setCategoryFilter] = useState<
     'all' | WireCircuitSpec['category']
@@ -169,6 +185,67 @@ export const WiringWorkspace: React.FC<WiringWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Mode Switcher: Single Circuit AWG vs Whole-Car Loom & PDM */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Wiring workspace mode"
+          className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wiringMode === 'single-circuit'}
+            onClick={() => setWiringMode('single-circuit')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              wiringMode === 'single-circuit'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Single Circuit AWG &amp; Sensor Shielding
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wiringMode === 'whole-car-loom'}
+            onClick={() => setWiringMode('whole-car-loom')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              wiringMode === 'whole-car-loom'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Whole-Car Loom, PDM Budget &amp; FIA Kill-Switch
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wiringMode === 'cold-crank-pinout'}
+            onClick={() => setWiringMode('cold-crank-pinout')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              wiringMode === 'cold-crank-pinout'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Cold-Crank Thermal &amp; OEM / Superseal / Deutsch Pinouts
+          </button>
+        </div>
+        <span className="text-xs text-slate-500">
+          {wiringMode === 'cold-crank-pinout'
+            ? 'IEC 60228 / SAE J537 / J541 adiabatic crank thermal + Mixed Superseal 1.5 / OEM / Deutsch pinout sheets'
+            : wiringMode === 'whole-car-loom'
+              ? 'Saved automatically inside .formmet.json project files'
+              : 'Switch tabs for Whole-Car PDM budgeting or Cold-Crank Thermal & Motorsport Pinout Sheets'}
+        </span>
+      </div>
+
+      {wiringMode === 'whole-car-loom' ? (
+        <WiringLoomPlannerPanel />
+      ) : wiringMode === 'cold-crank-pinout' ? (
+        <ColdCrankPinoutPanel />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Configurator Sidebar */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -1063,6 +1140,7 @@ export const WiringWorkspace: React.FC<WiringWorkspaceProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

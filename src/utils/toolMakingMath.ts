@@ -1,7 +1,9 @@
 import {
   BroachPassStep,
   BroachWorkpieceAlloy,
+  EnglishWheelActiveStation,
   EnglishWheelFrameType,
+  EnglishWheelOptionId,
   HeatTreatSpec,
   JawFrameStandard,
   JawMaterialId,
@@ -144,12 +146,15 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'universal-compact-bender',
   'rotary-draw-bender',
 
-  // 3. Panel Shaping, Swaging & Forming Presses (Tools 11–15)
+  // 3. Panel Shaping, Swaging & Forming Presses (Tools 11–18)
   'bead-roller-frame',
   'english-wheel',
   'planishing-hammer',
   'louvre-press-frame',
   'dimple-die-set',
+  'tube-beader',
+  'sheet-punch-crimper',
+  'tube-saddle-protractor',
 
   // 4. Cutting, Sawing, Coping & Stock Removal (Tools 16–19)
   'power-hacksaw',
@@ -157,8 +162,10 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'tube-notcher',
   'belt-grinder-2x72',
 
-  // 5. Shop Presses, Mill & Lathe Tooling (Tools 20–23)
+  // 5. Shop Presses, Benchtop Machines, Mill & Lathe Tooling (Tools 20–25)
   'h-frame-press',
+  'mini-lathe',
+  'mini-mill',
   't-slot-clamps',
   'broaching-guide',
   'lathe-ball-turner',
@@ -176,6 +183,136 @@ export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = ORDERED_TOOL_IDS.map((id)
   if (id === CARTRIDGE_C_FRAME_TOOL_DEF.id) return CARTRIDGE_C_FRAME_TOOL_DEF;
   return LEGACY_TOOL_MAP[id] ?? EXTENDED_TOOL_MAP[id];
 }).filter((entry): entry is ToolCatalogEntry => Boolean(entry));
+
+export interface EnglishWheelOptionDef {
+  id: EnglishWheelOptionId;
+  group: 'frame' | 'edge' | 'bead' | 'shaping';
+  label: string;
+  shortLabel: string;
+  description: string;
+  massKg: number;
+  wheelCountDelta: number;
+  previewStation?: EnglishWheelActiveStation;
+}
+
+export const ENGLISH_WHEEL_OPTIONS_CATALOG: EnglishWheelOptionDef[] = [
+  {
+    id: 'rotatable-yokes-90',
+    group: 'frame',
+    label: '90°-Rotatable Upper & Lower Yokes',
+    shortLabel: '90° Index Yokes',
+    description: 'Index-pinned 90° turrets on upper fork & lower slider to wheel long sills/flanges sideways.',
+    massKg: 2.4,
+    wheelCountDelta: 0,
+  },
+  {
+    id: 'removable-crank-fence',
+    group: 'frame',
+    label: 'Removable Upper Crank, Keyed Axle & Depth Fence',
+    shortLabel: 'Crank + Depth Fence',
+    description: 'Keyed upper spindle stub with bolt-on hand crank + adjustable lower edge guide for positive feed.',
+    massKg: 2.1,
+    wheelCountDelta: 0,
+  },
+  {
+    id: 'urethane-soft-anvil',
+    group: 'edge',
+    label: 'Urethane Soft Lower Anvil (85A–90A)',
+    shortLabel: 'Urethane Anvil',
+    description: 'Cast polyurethane-tyred lower wheel for low-crown alu curves & zero track marks.',
+    massKg: 0.9,
+    wheelCountDelta: 1,
+    previewStation: 'urethane-soft',
+  },
+  {
+    id: 'tipping-flange-set',
+    group: 'edge',
+    label: 'Edge Tipping & Curved Flange Set',
+    shortLabel: 'Tipping Set',
+    description: 'Narrow stepped upper tipping wheel + 90° urethane anvil for curved arch & boot return flanges.',
+    massKg: 2.6,
+    wheelCountDelta: 2,
+    previewStation: 'tipping-flange',
+  },
+  {
+    id: 'step-joggle-dies',
+    group: 'edge',
+    label: 'Step / Joggle Offset Rollers (1.2 mm Lap)',
+    shortLabel: 'Step Joggle Dies',
+    description: 'Matched stepped upper & lower dies for flush lap-weld patch panels & quarter seams.',
+    massKg: 2.8,
+    wheelCountDelta: 2,
+    previewStation: 'step-joggle',
+  },
+  {
+    id: 'hemming-rollers',
+    group: 'edge',
+    label: '45° Pre-Hem & Edge-Folding Rollers',
+    shortLabel: 'Hemming Rollers',
+    description: '45° bevelled pre-hem upper wheel + flat closing anvil for door-skin & bonnet hems.',
+    massKg: 2.2,
+    wheelCountDelta: 2,
+  },
+  {
+    id: 'bead-swage-dies',
+    group: 'bead',
+    label: 'Keyed Bead & Swage Roller Set (6 / 10 / 12 mm)',
+    shortLabel: 'Bead / Swage Dies',
+    description: '3× matched male/female round & ogee bead rollers turning the wheel into a deep-throat swager.',
+    massKg: 4.2,
+    wheelCountDelta: 6,
+    previewStation: 'bead-swage',
+  },
+  {
+    id: 'bodyline-creaser',
+    group: 'bead',
+    label: 'Body-Line / Feature-Line Creasing Anvil',
+    shortLabel: 'Body-Line Creaser',
+    description: 'Tight R12 / soft-V lower creasing anvil paired with urethane upper band for crisp wing peaks.',
+    massKg: 1.8,
+    wheelCountDelta: 2,
+  },
+  {
+    id: 'narrow-reverse-set',
+    group: 'shaping',
+    label: 'Narrow High-Crown & Reverse-Curve Set',
+    shortLabel: 'Narrow Reverse Set',
+    description: '20 mm narrow upper wheel + 2× 25 mm tight-radius anvils (R25 & R40) for tight corners & tanks.',
+    massKg: 2.9,
+    wheelCountDelta: 3,
+    previewStation: 'narrow-reverse',
+  },
+  {
+    id: 'flat-planish-anvil',
+    group: 'shaping',
+    label: 'Flat-Center / Soft-Edge Planishing Anvil',
+    shortLabel: 'Soft-Edge Planisher',
+    description: '18 mm flat center band with generous blended shoulders to erase weld & hammer marks track-free.',
+    massKg: 1.1,
+    wheelCountDelta: 1,
+  },
+  {
+    id: 'tucking-gather-wheel',
+    group: 'shaping',
+    label: 'Light Edge-Gathering / Tucking Roller',
+    shortLabel: 'Tucking Roller',
+    description: 'Stepped edge-gathering lower roller to put controlled light tucks along curved wheel-arch lips.',
+    massKg: 1.3,
+    wheelCountDelta: 1,
+  },
+];
+
+export const ENGLISH_WHEEL_BODYWORK_OPTIONS: EnglishWheelOptionId[] = [
+  'rotatable-yokes-90',
+  'removable-crank-fence',
+  'urethane-soft-anvil',
+  'tipping-flange-set',
+  'step-joggle-dies',
+  'flat-planish-anvil',
+];
+
+export const ENGLISH_WHEEL_ALL_OPTIONS: EnglishWheelOptionId[] =
+  ENGLISH_WHEEL_OPTIONS_CATALOG.map((o) => o.id);
 
 export interface TSlotTableSpec {
   id: TSlotTableStandard;
@@ -651,6 +788,9 @@ export function createDefaultToolMakingInput(unit: UnitSystem): ToolMakingInput 
     wheelUpperDia: r(180.0, unit === 'in' ? 3 : 1),
     wheelWidth: r(50.0, unit === 'in' ? 3 : 1),
     wheelClampLoadKN: 4.0,
+    wheelOptions: [],
+    wheelActiveStation: 'standard-crown',
+    wheelYokeIndexed90: false,
     // Tube Notcher defaults (Up to 2.5" / 63.5mm Hole-Saw Coper)
     notcherMaxTubeOD: r(50.8, unit === 'in' ? 3 : 1),
     notcherAngleDeg: 45,
@@ -2259,12 +2399,82 @@ export function calculateToolMaking(
       );
     }
 
+    const enabledSet = new Set<EnglishWheelOptionId>(input.wheelOptions ?? []);
+    const enabledOptionDefs = ENGLISH_WHEEL_OPTIONS_CATALOG.filter((o) => enabledSet.has(o.id));
+    const enabledOptions = enabledOptionDefs.map((o) => o.id);
+    const enabledOptionLabels = enabledOptionDefs.map((o) => o.shortLabel);
+    const hasRotatableYokes = enabledSet.has('rotatable-yokes-90');
+    const hasCrankFence = enabledSet.has('removable-crank-fence');
+    const hasUrethane = enabledSet.has('urethane-soft-anvil');
+    const hasTipping = enabledSet.has('tipping-flange-set');
+    const hasJoggle = enabledSet.has('step-joggle-dies');
+    const hasHemming = enabledSet.has('hemming-rollers');
+    const hasBeadSwage = enabledSet.has('bead-swage-dies');
+    const hasCreaser = enabledSet.has('bodyline-creaser');
+    const hasNarrowReverse = enabledSet.has('narrow-reverse-set');
+    const hasFlatPlanish = enabledSet.has('flat-planish-anvil');
+    const hasTucking = enabledSet.has('tucking-gather-wheel');
+
+    const stationAllowed = (st: EnglishWheelActiveStation): boolean => {
+      if (st === 'standard-crown') return true;
+      if (st === 'urethane-soft') return hasUrethane;
+      if (st === 'tipping-flange') return hasTipping;
+      if (st === 'step-joggle') return hasJoggle;
+      if (st === 'bead-swage') return hasBeadSwage;
+      if (st === 'narrow-reverse') return hasNarrowReverse;
+      return false;
+    };
+    const requestedStation: EnglishWheelActiveStation = input.wheelActiveStation ?? 'standard-crown';
+    const activeStation: EnglishWheelActiveStation = stationAllowed(requestedStation)
+      ? requestedStation
+      : 'standard-crown';
+    const STATION_LABELS: Record<EnglishWheelActiveStation, string> = {
+      'standard-crown': 'Standard Crowned Anvil',
+      'urethane-soft': 'Urethane Soft Anvil (85A–90A)',
+      'tipping-flange': 'Edge Tipping & 90° Urethane Set',
+      'step-joggle': 'Step / Joggle 1.2 mm Lap Dies',
+      'bead-swage': 'Keyed Bead / Swage Rollers',
+      'narrow-reverse': 'Narrow Reverse-Curve Set',
+    };
+    const activeStationLabel = STATION_LABELS[activeStation];
+    const yokeIndexed90 = hasRotatableYokes && Boolean(input.wheelYokeIndexed90);
+
+    // Smart warnings for optional tooling combinations
+    if ((hasBeadSwage || hasJoggle || hasTipping) && !hasCrankFence) {
+      warnings.push(
+        `Bead/joggle/tipping rollers generate high tangential feed drag — add the "Removable Upper Crank, Keyed Axle & Depth Fence" option for positive drive and straight edge tracking.`
+      );
+    }
+    if ((hasJoggle || hasTipping || hasHemming) && !hasRotatableYokes) {
+      warnings.push(
+        `Tip: Enable "90°-Rotatable Upper & Lower Yokes" to feed long sills, wing lips, and bonnet hems parallel to the C-frame throat without hitting the spine.`
+      );
+    }
+    if (hasBeadSwage && totalDeflMm > 0.65) {
+      warnings.push(
+        `Deep bead swaging concentrates load onto a narrow rib; current frame spread (${fmtDim(totalDeflMm, 2)}) may soften bead depth on 18 ga steel — increase RHS wall or spine depth.`
+      );
+    }
+
+    const auxiliaryMassKg = Number(
+      enabledOptionDefs.reduce((sum, o) => sum + o.massKg, 0).toFixed(1)
+    );
+    const totalWheelCount =
+      7 + enabledOptionDefs.reduce((sum, o) => sum + o.wheelCountDelta, 0);
+
     const spineSpec = `${fmtDim(spineH_mm, 0)}×${fmtDim(spineW_mm, 0)}×${fmtDim(spineWallMm, 1)} RHS + 8mm Gussets`;
     const totalTubeLenMm = throatD_mm * 2 + throatH_mm + (frameType === 'floor-cframe' ? 750 : 200);
     const areaSpineMm2 = spineW_mm * spineH_mm - innerW * innerH;
     const frameMassKg = ((totalTubeLenMm * areaSpineMm2) / 1e9) * 7850;
     const wheelMassKg = ((Math.PI * (upperDiaMm * 0.5) ** 2 * wheelW_mm) / 1e9) * 7850;
-    const totalMassKg = Number((frameMassKg + wheelMassKg + 9.5).toFixed(1));
+    const totalMassKg = Number((frameMassKg + wheelMassKg + 9.5 + auxiliaryMassKg).toFixed(1));
+
+    const upperAxleSpec = hasCrankFence
+      ? '2× 6204-2RS + Keyed Ø20 mm Spindle + Crank Stub'
+      : '2× 6204-2RS Sealed on M20 Axle';
+    const jackSpec = hasRotatableYokes
+      ? 'Tr24×5 Acme + 90° Index Turret Yokes + Quick Cam'
+      : 'Tr24×5 Acme + 40×40 Slider + Quick Cam';
 
     const bom: ToolBillItem[] = [
       {
@@ -2291,11 +2501,15 @@ export function calculateToolMaking(
         itemNo: 3,
         partName: `Hardened Upper Tension Wheel (Ø${fmtDim(upperDiaMm, 0)} × ${fmtDim(wheelW_mm, 0)})`,
         qty: 1,
-        material: '4140 Q&T (48–52 HRC) + 2× 6204-2RS',
+        material: hasCrankFence
+          ? '4140 Q&T (48–52 HRC) + 2× 6204-2RS + 6 mm Keyway Hub'
+          : '4140 Q&T (48–52 HRC) + 2× 6204-2RS',
         rawStockSize: `Ø${fmtDim(upperDiaMm + 5, 0)} × ${fmtDim(wheelW_mm + 5, 0)}`,
-        finishedSize: `Flat crown with R3mm edge blend · M20 axle`,
+        finishedSize: `Flat crown with R3mm edge blend · Ø20mm axle`,
         toleranceSpec: 'Runout ≤ 0.02 mm TIR; mirror polish 800-grit',
-        notes: 'Twin sealed 6204 bearings separated by hardened inner spacer sleeve',
+        notes: hasCrankFence
+          ? 'Includes removable drive pin / key dog so upper wheel can free-spin OR lock to crank'
+          : 'Twin sealed 6204 bearings separated by hardened inner spacer sleeve',
       },
       {
         itemNo: 4,
@@ -2309,15 +2523,145 @@ export function calculateToolMaking(
       },
       {
         itemNo: 5,
-        partName: 'Telescoping Anvil Yoke, Tr24×5 Jack Screw & Cam Quick-Release',
+        partName: hasRotatableYokes
+          ? 'Telescoping Jack, 90°-Indexing Turret Yokes & Quick-Release Cam'
+          : 'Telescoping Anvil Yoke, Tr24×5 Jack Screw & Cam Quick-Release',
         qty: 1,
-        material: '40×40 Solid Bar inside 50×50×5 Sleeve + Brass Shims',
-        rawStockSize: `Slider 40×40×240 + Tr24×5 Screw + Fork Yoke`,
-        finishedSize: '75 mm vertical travel + quick-release cam lever',
-        toleranceSpec: 'Zero rotational slop via brass wear pads',
+        material: hasRotatableYokes
+          ? '40×40 Bar + 50×50×5 Sleeve + Ø50 mm Index Turrets + Ø10 mm Lock Pins'
+          : '40×40 Solid Bar inside 50×50×5 Sleeve + Brass Shims',
+        rawStockSize: hasRotatableYokes
+          ? `Slider 40×40×240 + Tr24×5 Screw + 2× Ø50×65 Turret Hubs`
+          : `Slider 40×40×240 + Tr24×5 Screw + Fork Yoke`,
+        finishedSize: hasRotatableYokes
+          ? '75 mm travel + 0°/90° positive-pin yoke rotation + 4 mm cam drop'
+          : '75 mm vertical travel + quick-release cam lever',
+        toleranceSpec: 'Zero rotational slop via brass wear pads & H7 index pins',
         notes: 'Cam quick-release drops lower anvil 4 mm to inspect/remove deep panels without losing tension setting',
       },
     ];
+
+    let nextItemNo = 6;
+    if (hasCrankFence) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Removable Upper Axle Crank Handle, Keyed Spindle & Adjustable Depth Fence',
+        qty: 1,
+        material: '4140 Keyed Ø20 mm Spindle + 10 mm Crank Arm + 6 mm Fence Plate',
+        rawStockSize: `Ø22 × ${fmtDim(wheelW_mm + 95, 0)} Shaft + 210 × 32 × 10 mm Arm + 180 × 70 × 6 mm Fence`,
+        finishedSize: `6 mm DIN 6885 keyway + 180 mm throw crank + 0–${fmtDim(110, 0)} slotted edge guide`,
+        toleranceSpec: 'Sliding dog clutch / quick-pin crank removal in <5 sec',
+        notes: 'Positive torque drive for bead rolling, step joggling & flange tipping without sheet slip',
+      });
+    }
+    if (hasUrethane) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: `Urethane Soft Lower Anvil Wheel (85A–90A Cast Sleeve)`,
+        qty: 1,
+        material: 'Steel Hub + 85A/90A Cast Polyurethane Tyre + 2× 6204-2RS',
+        rawStockSize: `Ø${fmtDim(lowerAnvilDiaMm + 6, 0)} × ${fmtDim(wheelW_mm, 0)} Urethane Tube on Ø${fmtDim(Math.round(lowerAnvilDiaMm * 0.65), 0)} Hub`,
+        finishedSize: `Ø${fmtDim(lowerAnvilDiaMm + 4, 0)} × ${fmtDim(wheelW_mm, 0)} (12 mm elastomer wall)`,
+        toleranceSpec: 'Bond with Chemlok / key-grooved hub; turn OD concentric',
+        notes: 'Forms gentle curves & works against tipping/creasing uppers without thinning soft aluminum',
+      });
+    }
+    if (hasTipping) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Edge Tipping Upper Wheel (14 mm Nose) + 90° Urethane Lower Anvil',
+        qty: 2,
+        material: '4140 Q&T (50 HRC) Upper + 90A Polyurethane Lower Wheel',
+        rawStockSize: `Ø${fmtDim(Math.min(upperDiaMm, 150), 0)} × 18 mm Steel + Ø${fmtDim(lowerAnvilDiaMm + 4, 0)} × ${fmtDim(wheelW_mm, 0)} 90A Urethane`,
+        finishedSize: `R1.5 mm tipping nose (with 2× side spacers) + flat 90A anvil`,
+        toleranceSpec: 'Center spacer bushings match standard yoke width',
+        notes: 'Turns crisp curved 90° return flanges on wheel arches & boot lids in 3–4 progressive passes',
+      });
+    }
+    if (hasJoggle) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Matched Step / Joggle Offset Die Wheels (1.2 mm Flush Lap Step)',
+        qty: 2,
+        material: '4140 / O1 Tool Steel (52–56 HRC) + Spacer Collars',
+        rawStockSize: `Ø${fmtDim(Math.min(upperDiaMm, 140), 0)} × 36 mm Upper + Ø${fmtDim(lowerAnvilDiaMm + 12, 0)} × 36 mm Lower`,
+        finishedSize: `1.2 mm (0.047") step shoulder · R2.0 mm smooth blend radii`,
+        toleranceSpec: 'Clearance gap 1.3× sheet gauge between vertical step faces',
+        notes: 'Forms continuous straight or curved flush lap seams on 18–20 ga patch panels',
+      });
+    }
+    if (hasHemming) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: '45° Pre-Hem Bevel Upper Wheel & Flat Hem-Closing Lower Anvil',
+        qty: 2,
+        material: '4140 Alloy Steel (48–52 HRC) + 6204-2RS Bearings',
+        rawStockSize: `Ø${fmtDim(Math.min(upperDiaMm, 150), 0)} × 32 mm Upper + Ø${fmtDim(lowerAnvilDiaMm, 0)} × 40 mm Flat Lower`,
+        finishedSize: `45° tapered closing bevel + zero-crown flat backing roller`,
+        toleranceSpec: 'Mirror-lapped faces to protect outer door-skin paint surface',
+        notes: 'Folds tipped 90° door & bonnet flanges down to 135° then flat 180° without hammer marks',
+      });
+    }
+    if (hasBeadSwage) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Keyed Bead & Swage Roller Kit (6 mm, 10 mm Round & 12 mm Ogee Pairs)',
+        qty: 6,
+        material: '4140 / EN19 Alloy Steel (48–52 HRC) + 6 mm Keyed Bores',
+        rawStockSize: `6× Ø${fmtDim(Math.max(lowerAnvilDiaMm + 14, 78), 0)} × 28 mm Blanks + Centering Spacers`,
+        finishedSize: `3× matched male/female die pairs (6, 10 & 12 mm beads · 1.5 mm groove clearance)`,
+        toleranceSpec: 'Keyed Ø20 mm bore (6 mm key) on upper dies; 6204 bearings on lowers',
+        notes: 'Turns the English wheel into a deep-throat floor-pan & firewall bead roller using the crank drive',
+      });
+    }
+    if (hasCreaser) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Body-Line / Feature-Line Creasing Anvil (R12 / Soft-V) + Urethane Band',
+        qty: 2,
+        material: '4140 Hardened Lower Anvil + 85A Urethane Upper Band',
+        rawStockSize: `Ø${fmtDim(lowerAnvilDiaMm, 0)} × 32 mm Anvil + Ø${fmtDim(upperDiaMm, 0)} × 32 mm Band`,
+        finishedSize: `R12 mm sharp crown ridge + cushioned upper sleeve`,
+        toleranceSpec: 'Polished 1200-grit apex for crisp fender swage lines',
+        notes: 'Raises defined character/peak lines on wings and bonnets cleanly along a layout scribe line',
+      });
+    }
+    if (hasNarrowReverse) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Narrow High-Crown & Reverse-Curve Set (20 mm Upper + R25 & R40 Anvils)',
+        qty: 3,
+        material: '4140 Alloy Steel (50–54 HRC) + 6204-2RS + Yoke Spacers',
+        rawStockSize: `Ø${fmtDim(Math.min(upperDiaMm, 150), 0)} × 24 mm Upper + 2× Ø${fmtDim(lowerAnvilDiaMm, 0)} × 28 mm Anvils`,
+        finishedSize: `20 mm wide upper + 25 mm wide R25 & R40 tight-crown anvils`,
+        toleranceSpec: 'Includes machined side spacer sleeves to fill main yoke width',
+        notes: 'Reaches tight headlight buckets, cowl valleys & motorcycle tank recesses where 50 mm wheels bridge',
+      });
+    }
+    if (hasFlatPlanish) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Flat-Center / Soft-Edge Planishing Anvil (18 mm Flat + R25 Shoulders)',
+        qty: 1,
+        material: '4140 Q&T (50–52 HRC) + 2× 6204-2RS',
+        rawStockSize: `Ø${fmtDim(lowerAnvilDiaMm + 4, 0)} × ${fmtDim(wheelW_mm + 4, 0)}`,
+        finishedSize: `18 mm dead-flat center band smoothly blended into soft outer edge radii`,
+        toleranceSpec: '1200-grit mirror finish; tangent blend without step',
+        notes: 'Ideal finishing anvil to planish TIG weld seams & shrinking marks smooth without tramlines',
+      });
+    }
+    if (hasTucking) {
+      bom.push({
+        itemNo: nextItemNo++,
+        partName: 'Light Edge-Gathering / Tucking Lower Roller (Stepped Shrink Groove)',
+        qty: 1,
+        material: '4140 Alloy Steel (48–52 HRC) + 2× 6204-2RS',
+        rawStockSize: `Ø${fmtDim(lowerAnvilDiaMm + 4, 0)} × 34 mm`,
+        finishedSize: `Offset 3 mm recessed gather band along outboard shoulder`,
+        toleranceSpec: 'Smooth R4 mm transition edges to avoid creasing sheet',
+        notes: 'Puts light, controlled pre-tucks along curved arch lips before final planishing',
+      });
+    }
 
     const machiningOps: MachiningStepSpec[] = [
       {
@@ -2330,11 +2674,15 @@ export function calculateToolMaking(
       },
       {
         opNumber: 'OP 20',
-        operation: 'Fabricate Telescoping Lower Jack Sleeve & Upper Fork',
-        machine: 'Milling Machine + Welder',
+        operation: hasRotatableYokes
+          ? 'Machine 90°-Indexing Yoke Turrets, Jack Sleeve & Plumb Alignment'
+          : 'Fabricate Telescoping Lower Jack Sleeve & Upper Fork',
+        machine: 'Milling Machine / Lathe + Welder',
         workholding: 'Align upper & lower forks with a plumb bob / long laser shaft',
-        datumAndTolerance: 'Upper wheel & anvil centered within ±0.20 mm',
-        instruction: `Fit UHMW or brass wear shims inside the lower 50×50 RHS jack sleeve so the 40×40 solid slider moves smoothly with zero twist. Weld upper clevis fork plates coaxially directly above.`,
+        datumAndTolerance: 'Upper wheel & anvil centered within ±0.20 mm · 0°/90° H7 index pin',
+        instruction: hasRotatableYokes
+          ? `Turn twin Ø50 mm rotary turret stems for the upper fork and lower jack slider, ream perpendicular 0° and 90° Ø10 mm lock-pin cross-bores on an indexer, and shim the 40×40 lower slider with brass wear pads.`
+          : `Fit UHMW or brass wear shims inside the lower 50×50 RHS jack sleeve so the 40×40 solid slider moves smoothly with zero twist. Weld upper clevis fork plates coaxially directly above.`,
       },
       {
         opNumber: 'OP 30',
@@ -2354,10 +2702,54 @@ export function calculateToolMaking(
       },
     ];
 
+    let opSeq = 50;
+    if (hasCrankFence) {
+      machiningOps.push({
+        opNumber: `OP ${opSeq}`,
+        operation: 'Broach/Mill Keyed Upper Drive Spindle, Detachable Crank & Depth Fence',
+        machine: 'Vertical Mill + Keyway Broach',
+        workholding: 'V-blocks on mill table',
+        datumAndTolerance: '6 mm DIN 6885 keyway · ±0.03 mm sliding fit',
+        instruction: `Mill a 6 mm keyway along the extended Ø20 mm upper spindle stub, fit a quick-pin removable crank hub, and tap two M8 mounting holes on the lower yoke cheeks for the slotted depth-guide fence.`,
+      });
+      opSeq += 10;
+    }
+    if (hasTipping || hasJoggle || hasHemming || hasBeadSwage || hasCreaser || hasTucking) {
+      const selectedDieNames = [
+        hasTipping && 'Tipping',
+        hasJoggle && 'Step Joggle',
+        hasHemming && '45° Hemming',
+        hasBeadSwage && 'Bead/Swage',
+        hasCreaser && 'Body-Line Creaser',
+        hasTucking && 'Tucking',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      machiningOps.push({
+        opNumber: `OP ${opSeq}`,
+        operation: `Turn Matched Auxiliary Forming Rollers (${selectedDieNames})`,
+        machine: 'Engine Lathe + Form Tools + Spacer Collars',
+        workholding: 'Expandable Ø20 mm arbor + matched side spacers',
+        datumAndTolerance: 'Matched spacer stack = exact yoke width ±0.05 mm',
+        instruction: `Turn each narrow auxiliary upper/lower die set with matching side spacer sleeves so every profile centers automatically on the C-frame plane. Broach 6 mm keyways in driven bead/joggle upper wheels and polish all forming radii to 800+ grit.`,
+      });
+      opSeq += 10;
+    }
+    if (hasUrethane || hasNarrowReverse || hasFlatPlanish) {
+      machiningOps.push({
+        opNumber: `OP ${opSeq}`,
+        operation: 'Turn Urethane Anvil Sleeve & Narrow/Soft-Edge Specialty Anvils',
+        machine: 'Engine Lathe (High-Rake HSS Tool for Urethane)',
+        workholding: 'Arbor mandrel between centers',
+        datumAndTolerance: 'Concentric ≤ 0.05 mm · Smooth tangent blends',
+        instruction: `Freeze 85A–90A polyurethane sleeves briefly (or use a razor-sharp positive-rake HSS bit at high RPM) for a glass-smooth OD finish, and blend the narrow reverse-curve & soft-edge planishing shoulders completely free of steps.`,
+      });
+    }
+
     return {
       toolId: input.toolId,
       cartridgeCount: 1,
-      totalSlidingBlocks: 6,
+      totalSlidingBlocks: totalWheelCount,
       housingBlockWidth: rnd(throatD_mm * fromMm, 0),
       housingBlockHeight: rnd(throatH_mm * fromMm, 0),
       housingBlockDepth: rnd(spineW_mm * fromMm, 0),
@@ -2367,26 +2759,26 @@ export function calculateToolMaking(
       wedgeRampRun: rnd(throatD_mm * fromMm, 0),
       wedgeRampRise: rnd(totalDeflMm * fromMm, dec),
       wedgeSlopeRatio: Number((throatD_mm / spineH_mm).toFixed(2)),
-      mechanicalAdvantage: 1.0,
+      mechanicalAdvantage: hasCrankFence ? 2.4 : 1.0,
       horizontalSlidePerStroke: rnd(totalDeflMm * fromMm, dec),
       recommendedRamForceKN: clampLoadKN,
       recommendedRamForceTons: Number((clampLoadKN * 0.1124).toFixed(2)),
       effectiveJawClampKN: clampLoadKN,
-      serrationToothCountPerHalf: 6,
+      serrationToothCountPerHalf: totalWheelCount,
       springWireDia: 0,
       springFreeLength: 0,
       springSolidLength: 0,
       springCompressionTravel: 0,
       springBindClearance: 0,
       slidingFitClearance: `${fmtDim(totalDeflMm, 2)} spread @ ${clampLoadKN}kN`,
-      pinFitSpec: 'M20 Axle + 6204-2RS',
-      joggleHorizontalClearance: 0,
-      joggleTransitionAngleDeg: 0,
+      pinFitSpec: hasCrankFence ? 'Keyed Ø20 mm + 6204-2RS' : 'M20 Axle + 6204-2RS',
+      joggleHorizontalClearance: hasJoggle ? rnd(1.2 * fromMm, 3) : 0,
+      joggleTransitionAngleDeg: hasHemming ? 45 : 0,
       joggleArcAllowance: 0,
-      beadFemaleWidth: 0,
-      beadFemaleDepth: 0,
+      beadFemaleWidth: hasBeadSwage ? rnd(12 * fromMm, 2) : 0,
+      beadFemaleDepth: hasBeadSwage ? rnd(4.5 * fromMm, 2) : 0,
       beadDrawStrainPct: 0,
-      beadGuidePinDia: 0,
+      beadGuidePinDia: hasRotatableYokes ? rnd(10 * fromMm, 2) : 0,
       englishWheelSummary: {
         frameType,
         throatDepth: rnd(throatD_mm * fromMm, 0),
@@ -2398,9 +2790,16 @@ export function calculateToolMaking(
         anvilRadiiSetLabel,
         frameTipDeflection: rnd(totalDeflMm * fromMm, unit === 'in' ? 3 : 2),
         deflectionRating: rating,
-        jackScrewSpec: 'Tr24×5 Acme + 40×40 Slider + Quick Cam',
-        upperBearingSpec: '2× 6204-2RS Sealed on M20 Axle',
+        jackScrewSpec: jackSpec,
+        upperBearingSpec: upperAxleSpec,
         recommendedSheetMax: totalDeflMm <= 0.5 ? '1.2 mm (18ga) Steel / 2.0 mm Alu' : '1.0 mm (20ga) Steel / 1.6 mm Alu',
+        enabledOptions,
+        enabledOptionLabels,
+        activeStation,
+        activeStationLabel,
+        yokeIndexed90,
+        totalWheelCount,
+        auxiliaryMassKg,
       },
       totalFinishedMassKg: totalMassKg,
       totalRawStockMassKg: Number((totalMassKg * 1.08).toFixed(1)),

@@ -26,6 +26,11 @@ import {
 } from '../utils/raceRallyExtendedMath2';
 import { exportRadialCaliperAdapterDXF } from '../utils/engineeringRefExporters2';
 import { exportRadialCaliperAdapterPDF } from '../utils/refPdfExporters';
+import {
+  generateRadialAdapterCadQueryScript,
+  generateRadialAdapterOpenScadScript,
+} from '../utils/hardwareCadScriptExporter';
+import { downloadCadScriptArtifact } from '../utils/hardwareCadDownloads';
 
 export const RadialCaliperAdapterPanel: React.FC<{
   unit: UnitSystem;
@@ -121,6 +126,60 @@ export const RadialCaliperAdapterPanel: React.FC<{
           >
             <Download className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Export Adapter DXF</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCadScriptArtifact(
+                generateRadialAdapterCadQueryScript({
+                  caliperName: result.caliper.name,
+                  materialGrade:
+                    input.bracketMaterial === 'alu-7075-t6'
+                      ? 'EN AW-7075-T651'
+                      : input.bracketMaterial === 'steel-4130'
+                        ? 'EN 10083 4130 (25CrMo4)'
+                        : 'EN AW-6061-T6',
+                  adapterLengthMm: result.bracketWidthMm,
+                  adapterHeightMm: result.bracketHeightMm,
+                  adapterThicknessMm: result.adapterThicknessMm,
+                  knuckleCentersMm: input.knuckleLugsCentersMm,
+                  knuckleBoltDiaMm: input.knuckleBoltDiaMm,
+                  caliperCentersMm: result.caliper.radialCentersMm,
+                  caliperBoltDiaMm: result.caliper.studDiaMm,
+                  radialOffsetMm: result.radialLiftMm,
+                })
+              )
+            }
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer"
+          >
+            <span>CadQuery .py</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadCadScriptArtifact(
+                generateRadialAdapterOpenScadScript({
+                  caliperName: result.caliper.name,
+                  materialGrade:
+                    input.bracketMaterial === 'alu-7075-t6'
+                      ? 'EN AW-7075-T651'
+                      : input.bracketMaterial === 'steel-4130'
+                        ? 'EN 10083 4130 (25CrMo4)'
+                        : 'EN AW-6061-T6',
+                  adapterLengthMm: result.bracketWidthMm,
+                  adapterHeightMm: result.bracketHeightMm,
+                  adapterThicknessMm: result.adapterThicknessMm,
+                  knuckleCentersMm: input.knuckleLugsCentersMm,
+                  knuckleBoltDiaMm: input.knuckleBoltDiaMm,
+                  caliperCentersMm: result.caliper.radialCentersMm,
+                  caliperBoltDiaMm: result.caliper.studDiaMm,
+                  radialOffsetMm: result.radialLiftMm,
+                })
+              )
+            }
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+          >
+            <span>OpenSCAD</span>
           </button>
         </div>
       </div>

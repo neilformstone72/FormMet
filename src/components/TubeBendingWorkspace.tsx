@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
@@ -24,6 +24,7 @@ import {
 } from '../data/materials';
 import { ALL_GUIDE_TUBE_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSamples';
 import {
+  EngineeringAssumptionRow,
   FixedStockFitConfig,
   PieCutConfig,
   PieCutSizingMode,
@@ -39,6 +40,7 @@ import {
   TubeVec3,
   UnitSystem,
 } from '../types/engineering';
+import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import {
   exportTubeCAD,
   exportTubeCSV,
@@ -186,6 +188,52 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const [calMeasured2Deg, setCalMeasured2Deg] = useState(45);
   const [selectedSampleId, setSelectedSampleId] = useState('');
   const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'stock' | 'quote'>('idle');
+  const [assumptionsVerified, setAssumptionsVerified] = useState(false);
+  const tubeAssumptionRows: EngineeringAssumptionRow[] = useMemo(() => {
+    const k = unit === 'in' ? 25.4 : 1;
+    return [
+      {
+        parameter: 'Tube Outer Diameter',
+        symbol: 'OD',
+        value: (input.outerDiameter * k).toFixed(2),
+        siUnit: 'mm',
+        standard: input.shape === 'rectangular' ? 'RHS Section' : 'ASTM A513 / BS4',
+        source: 'verified',
+      },
+      {
+        parameter: 'Wall Thickness',
+        symbol: 't_w',
+        value: (input.wallThickness * k).toFixed(2),
+        siUnit: 'mm',
+        standard: 'Tube Mill Tolerance ±10%',
+        source: 'verified',
+      },
+      {
+        parameter: 'Centerline Radius (CLR)',
+        symbol: 'R_CL',
+        value: (input.centerlineRadius * k).toFixed(1),
+        siUnit: 'mm',
+        standard: `D-Ratio ${(input.centerlineRadius / Math.max(0.1, input.outerDiameter)).toFixed(2)}×D`,
+        source: input.toolingProfileId ? 'verified' : 'assumed',
+      },
+      {
+        parameter: 'Springback Compensation',
+        symbol: 'K_sb',
+        value: (input.springbackScale ?? 1.0).toFixed(2),
+        siUnit: '—',
+        standard: 'Test Bend Calibration',
+        source: input.toolingProfileId ? 'verified' : 'assumed',
+      },
+      {
+        parameter: 'Total Cut Blank Length',
+        symbol: 'L_cut',
+        value: (result.totalCutLength * k).toFixed(1),
+        siUnit: 'mm',
+        standard: 'Neutral-Axis Arc Sum',
+        source: 'constant',
+      },
+    ];
+  }, [input, result.totalCutLength, unit]);
 
   useEffect(() => {
     try {
@@ -3363,6 +3411,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'ai')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export 1:1 layered Adobe Illustrator (.ai) orthographic routing"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                      2D .AI
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '3d', 'dxf')}
                       className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
                     >
@@ -3534,6 +3591,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
                       2D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'ai')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export 1:1 layered Adobe Illustrator (.ai) orthographic routing"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                      2D .AI
                     </button>
                     <button
                       type="button"
@@ -3889,6 +3955,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => exportTubeCAD(input, result, unit, '2d', 'ai')}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      title="Export 1:1 layered Adobe Illustrator (.ai) orthographic routing"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                      2D .AI
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '3d', 'dxf')}
                       className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
                     >
@@ -3966,6 +4041,13 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
               </div>
             </div>
           )}
+
+          <EngineeringAssumptionTable
+            title="SI Rotary-Draw & Mandrel Tube Bending Parameter Audit"
+            rows={tubeAssumptionRows}
+            verified={assumptionsVerified}
+            onToggleVerified={setAssumptionsVerified}
+          />
         </section>
       </div>
     </div>

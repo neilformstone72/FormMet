@@ -23,6 +23,11 @@ import {
   PulleyBeltDriveInput,
 } from '../utils/engineSwapMath';
 import { exportBellhousingAdapterDXF } from '../utils/engineChassisExporters';
+import {
+  generateBellhousingCadQueryScript,
+  generateBellhousingOpenScadScript,
+} from '../utils/hardwareCadScriptExporter';
+import { downloadCadScriptArtifact } from '../utils/hardwareCadDownloads';
 
 // ============================================================================
 // REF 44: COMPRESSION RATIO, QUENCH & DYNAMIC CR CALCULATOR
@@ -1217,6 +1222,64 @@ export const BellhousingAdapterPanel: React.FC<{
           >
             <Download className="w-3.5 h-3.5" /> Export 1:1 Bellhousing Adapter DXF
           </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                downloadCadScriptArtifact(
+                  generateBellhousingCadQueryScript({
+                    swapLabel: `${res.enginePattern.name} to ${res.gearboxPattern.name}`,
+                    materialGrade:
+                      input.plateMaterial === '7075-t6-alloy'
+                        ? 'EN AW-7075-T651'
+                        : input.plateMaterial === 'mild-steel-s355'
+                          ? 'EN 10025-2 S355J2'
+                          : 'EN AW-6082-T651',
+                    plateThicknessMm: input.plateThicknessMm,
+                    outerDiaMm: res.outerPlateRadiusMm * 2,
+                    centerPilotBoreDiaMm: 110,
+                    engineBoltCount: res.enginePattern.bolts.length,
+                    engineBoltPcdMm: res.outerPlateRadiusMm * 1.62,
+                    gearboxBoltCount: res.gearboxPattern.bolts.length,
+                    gearboxBoltPcdMm: res.outerPlateRadiusMm * 1.48,
+                    dowelDiaMm: 14,
+                    dowelSpanMm: res.outerPlateRadiusMm * 1.32,
+                  })
+                )
+              }
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer"
+            >
+              CadQuery .py
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCadScriptArtifact(
+                  generateBellhousingOpenScadScript({
+                    swapLabel: `${res.enginePattern.name} to ${res.gearboxPattern.name}`,
+                    materialGrade:
+                      input.plateMaterial === '7075-t6-alloy'
+                        ? 'EN AW-7075-T651'
+                        : input.plateMaterial === 'mild-steel-s355'
+                          ? 'EN 10025-2 S355J2'
+                          : 'EN AW-6082-T651',
+                    plateThicknessMm: input.plateThicknessMm,
+                    outerDiaMm: res.outerPlateRadiusMm * 2,
+                    centerPilotBoreDiaMm: 110,
+                    engineBoltCount: res.enginePattern.bolts.length,
+                    engineBoltPcdMm: res.outerPlateRadiusMm * 1.62,
+                    gearboxBoltCount: res.gearboxPattern.bolts.length,
+                    gearboxBoltPcdMm: res.outerPlateRadiusMm * 1.48,
+                    dowelDiaMm: 14,
+                    dowelSpanMm: res.outerPlateRadiusMm * 1.32,
+                  })
+                )
+              }
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+            >
+              OpenSCAD .scad
+            </button>
+          </div>
         </div>
 
         <div className="lg:col-span-7 space-y-3">

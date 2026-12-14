@@ -7,6 +7,8 @@ import { UnitSystem } from '../types/engineering';
 import { fmtLen } from './engineeringRefMath';
 import { SheetNestConfig } from './workshopBridge';
 import { SheetNestingResult } from './sheetNestingMath';
+import { CAM_DXF_LAYER_NAMES, STANDARD_CAM_DXF_HEADER_LAYERS } from './dxfLayers';
+import { buildAiBytesFromDxfString, triggerAiDownload } from './vectorAiExporter';
 
 function downloadTextFile(filename: string, content: string, mime = 'application/dxf') {
   const blob = new Blob([content], { type: `${mime};charset=utf-8;` });
@@ -57,11 +59,11 @@ function dxfText(x: number, y: number, height: number, text: string, layer: stri
   return `0\nTEXT\n8\n${layer}\n10\n${x.toFixed(3)}\n20\n${y.toFixed(3)}\n30\n0.0\n40\n${height.toFixed(2)}\n1\n${text}\n`;
 }
 
-export function exportSheetNestDXF(
+export function buildSheetNestDXFString(
   config: SheetNestConfig,
   result: SheetNestingResult,
   onlySheetIndex?: number
-): void {
+): string {
   let entities = '';
   const sheetW = config.sheetWidthMm;
   const sheetH = config.sheetHeightMm;
@@ -72,7 +74,7 @@ export function exportSheetNestDXF(
   targetSheets.forEach((sheet, idx) => {
     const offsetX = onlySheetIndex ? 0 : idx * (sheetW + 150);
 
-    // Outer raw sheet perimeter
+    // Outer raw sheet perimeter (dimension / stock boundary reference)
     entities += dxfClosedPolyline(
       [
         { x: offsetX, y: 0 },
@@ -80,14 +82,14 @@ export function exportSheetNestDXF(
         { x: offsetX + sheetW, y: sheetH },
         { x: offsetX, y: sheetH },
       ],
-      'SHEET_BORDER'
+      CAM_DXF_LAYER_NAMES.DIMENSIONS
     );
     entities += dxfText(
       offsetX + 10,
       sheetH + 18,
       18,
       `SHEET #${sheet.sheetIndex} (${sheetW}x${sheetH}mm - ${sheet.utilizationPct}% USED)`,
-      'PART_LABELS'
+      CAM_DXF_LAYER_NAMES.TEXT
     );
 
     for (const part of sheet.placedParts) {
@@ -95,10 +97,10 @@ export function exportSheetNestDXF(
         x: p.x + offsetX,
         y: p.y,
       }));
-      entities += dxfClosedPolyline(shiftedOutline, 'CUT_OUTER');
+      entities += dxfClosedPolyline(shiftedOutline, CAM_DXF_LAYER_NAMES.GEOMETRY);
 
       for (const h of part.holes) {
-        entities += dxfCircle(h.x + offsetX, h.y, h.diaMm / 2, 'CUT_HOLES');
+        entities += dxfCircle(h.x + offsetX, h.y, h.diaMm / 2, CAM_DXF_LAYER_NAMES.GEOMETRY);
       }
 
       for (const b of part.bendLines) {
@@ -107,7 +109,7 @@ export function exportSheetNestDXF(
           b.from.y,
           b.to.x + offsetX,
           b.to.y,
-          'BEND_LINES'
+          CAM_DXF_LAYER_NAMES.CENTERLINES
         );
       }
 
@@ -116,26 +118,54 @@ export function exportSheetNestDXF(
         part.y + Math.max(6, part.placedHeightMm * 0.45),
         Math.max(4, Math.min(10, Math.min(part.placedWidthMm, part.placedHeightMm) * 0.14)),
         `${part.name} #${part.instanceIndex}`,
-        'PART_LABELS'
+        CAM_DXF_LAYER_NAMES.TEXT
       );
     }
   });
 
-  const dxf =
-    dxfHeader([
-      { name: 'CUT_OUTER', color: 7 },
-      { name: 'CUT_HOLES', color: 1 },
-      { name: 'BEND_LINES', color: 3 },
-      { name: 'SHEET_BORDER', color: 8 },
-      { name: 'PART_LABELS', color: 5 },
-    ]) +
+  return (
+    dxfHeader(STANDARD_CAM_DXF_HEADER_LAYERS) +
     entities +
-    `0\nENDSEC\n0\nEOF\n`;
+    `0\nENDSEC\n0\nEOF\n`
+  );
+}
 
+export function buildSheetNestAIBytes(
+  config: SheetNestConfig,
+  result: SheetNestingResult,
+  onlySheetIndex?: number
+): Uint8Array {
+  const dxf = buildSheetNestDXFString(config, result, onlySheetIndex);
+  return buildAiBytesFromDxfString(
+    dxf,
+    'mm',
+    `FormMet Sheet Nesting (${config.sheetWidthMm}x${config.sheetHeightMm}mm)`
+  );
+}
+
+export function exportSheetNestDXF(
+  config: SheetNestConfig,
+  result: SheetNestingResult,
+  onlySheetIndex?: number
+): void {
+  const dxf = buildSheetNestDXFString(config, result, onlySheetIndex);
   const suffix = onlySheetIndex ? `-Sheet${onlySheetIndex}` : '-AllSheets';
   downloadTextFile(
     `FormMetal-Nested-Sheet-${config.sheetWidthMm}x${config.sheetHeightMm}${suffix}.dxf`,
     dxf
+  );
+}
+
+export function exportSheetNestAI(
+  config: SheetNestConfig,
+  result: SheetNestingResult,
+  onlySheetIndex?: number
+): void {
+  const bytes = buildSheetNestAIBytes(config, result, onlySheetIndex);
+  const suffix = onlySheetIndex ? `-Sheet${onlySheetIndex}` : '-AllSheets';
+  triggerAiDownload(
+    `FormMetal-Nested-Sheet-${config.sheetWidthMm}x${config.sheetHeightMm}${suffix}.ai`,
+    bytes
   );
 }
 

@@ -26,6 +26,11 @@ import {
   createDefaultBumpSteerInput,
   createDefaultScrutineeringPack,
   createDefaultSetupForCar,
+  ScrutineeringItem,
+  ScrutineeringPackState,
+  SetupSessionRecord,
+} from '../utils/tracksideSetupMath';
+import {
   deleteSetupLogRecord,
   exportBumpSteerCSV,
   exportBumpSteerPDF,
@@ -35,10 +40,7 @@ import {
   loadSetupLogsForCar,
   saveScrutineeringPack,
   saveSetupLogRecord,
-  ScrutineeringItem,
-  ScrutineeringPackState,
-  SetupSessionRecord,
-} from '../utils/tracksideSetupMath';
+} from '../utils/tracksideSetupExporters';
 
 // ============================================================================
 // REF 32: TRACKSIDE CORNER-WEIGHT & ALIGNMENT SETUP SHEET

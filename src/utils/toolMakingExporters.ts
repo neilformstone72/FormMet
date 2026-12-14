@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -12,6 +11,8 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
+import { buildAiBytesFromCadDocument, triggerAiDownload } from './vectorAiExporter';
 import {
   ToolMakingInput,
   ToolMakingResult,
@@ -23,6 +24,12 @@ import {
   appendExtendedDXFEntities,
   buildExtendedBlueprintSVGString,
 } from './toolMakingExtendedExporters';
+import {
+  DEFAULT_PARAMETRIC_TOLERANCES,
+  generateToolMakingCadQueryScript,
+  generateToolMakingOpenScadScript,
+  ParametricToolingTolerances,
+} from './parametricCadScriptExporter';
 
 function triggerDownload(filename: string, content: string | Blob, mimeType: string) {
   const blob =
@@ -403,38 +410,52 @@ ${driveSvg}
 
   if (input.toolId === 'english-wheel' && result.englishWheelSummary) {
     const ew = result.englishWheelSummary;
+    const escXml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const rowStep = result.bom.length > 8 ? 30 : 38;
+    const svgH = Math.max(450, 128 + result.bom.length * rowStep + 34);
+    const hasRot = ew.enabledOptions.includes('rotatable-yokes-90');
+    const hasCrank = ew.enabledOptions.includes('removable-crank-fence');
+    const optionsLine =
+      ew.enabledOptionLabels.length > 0
+        ? `Options (${ew.enabledOptionLabels.length}): ${ew.enabledOptionLabels.slice(0, 3).join(', ')}${ew.enabledOptionLabels.length > 3 ? ` +${ew.enabledOptionLabels.length - 3} more` : ''}`
+        : 'Build Tier: Basic Planishing Wheel (7 standard rollers)';
+
     const bomLines = result.bom
-      .slice(0, 5)
       .map(
         (b, idx) =>
-          `<text x="455" y="${122 + idx * 44}" font-family="monospace" font-size="11" fill="#0f172a">${b.itemNo}. ${b.partName} (×${b.qty})</text>
-           <text x="468" y="${138 + idx * 44}" font-family="monospace" font-size="10" fill="#475569">${b.material} | ${b.finishedSize}</text>`
+          `<text x="455" y="${116 + idx * rowStep}" font-family="monospace" font-size="${result.bom.length > 8 ? 9.5 : 10.5}" fill="#0f172a">${b.itemNo}. ${escXml(b.partName)} (×${b.qty})</text>
+           <text x="466" y="${129 + idx * rowStep}" font-family="monospace" font-size="${result.bom.length > 8 ? 8.5 : 9.5}" fill="#475569">${escXml(b.material)} | ${escXml(b.finishedSize)}</text>`
       )
       .join('\n');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450">
-  <rect x="0" y="0" width="880" height="450" fill="#ffffff"/>
-  <rect x="14" y="14" width="852" height="422" fill="none" stroke="#0f172a" stroke-width="1.5"/>
-  <line x1="435" y1="14" x2="435" y2="436" stroke="#cbd5e1" stroke-width="1"/>
-  <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — ENGLISH WHEEL C-FRAME</text>
-  <text x="30" y="55" font-family="monospace" font-size="11" fill="#475569">Throat ${ew.throatDepth} × ${ew.throatHeight} ${unit} | Spine: ${ew.spineSectionSpec}</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="${svgH}" viewBox="0 0 880 ${svgH}">
+  <rect x="0" y="0" width="880" height="${svgH}" fill="#ffffff"/>
+  <rect x="14" y="14" width="852" height="${svgH - 28}" fill="none" stroke="#0f172a" stroke-width="1.5"/>
+  <line x1="435" y1="14" x2="435" y2="${svgH - 14}" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="30" y="38" font-family="sans-serif" font-size="14" font-weight="bold" fill="#0f172a">FORMMET SHOP BLUEPRINT — MODULAR ENGLISH WHEEL</text>
+  <text x="30" y="55" font-family="monospace" font-size="11" fill="#475569">Throat ${ew.throatDepth} × ${ew.throatHeight} ${unit} | Spine: ${escXml(ew.spineSectionSpec)}</text>
   <rect x="75" y="90" width="44" height="200" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
   <rect x="75" y="90" width="245" height="36" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
   <rect x="75" y="254" width="245" height="36" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.6"/>
   <polygon points="119,126 175,126 119,178" fill="#f59e0b" fill-opacity="0.7" stroke="#b45309" stroke-width="1.4"/>
   <polygon points="119,254 175,254 119,202" fill="#f59e0b" fill-opacity="0.7" stroke="#b45309" stroke-width="1.4"/>
-  <circle cx="300" cy="160" r="32" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
-  <circle cx="300" cy="208" r="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>
-  <text x="30" y="340" font-family="monospace" font-size="11" fill="#1e293b">Upper Wheel: Ø${ew.upperWheelDia} × ${ew.upperWheelWidth} ${unit} (${ew.upperBearingSpec})</text>
-  <text x="30" y="358" font-family="monospace" font-size="11" fill="#1d4ed8">Lower Anvils: Ø${ew.lowerAnvilDia} ${unit} | ${ew.anvilRadiiSetLabel}</text>
-  <text x="30" y="376" font-family="monospace" font-size="11" fill="#1e293b">Tip Spread: ${ew.frameTipDeflection} ${unit} (${ew.deflectionRating})</text>
-  <text x="30" y="396" font-family="monospace" font-size="10" fill="#475569">Jack: ${ew.jackScrewSpec} | Max Gauge: ${ew.recommendedSheetMax}</text>
-  <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">RHS FRAME &amp; WHEEL ROLLER BOM</text>
-  <text x="455" y="62" font-family="monospace" font-size="11" fill="#475569">Type: ${ew.frameType.toUpperCase()} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)}</text>
+  ${hasRot ? `<rect x="286" y="126" width="28" height="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.2"/><rect x="286" y="242" width="28" height="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.2"/>` : ''}
+  <circle cx="300" cy="164" r="30" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.7"/>
+  ${hasCrank ? `<line x1="300" y1="164" x2="344" y2="146" stroke="#b45309" stroke-width="3.2" stroke-linecap="round"/><circle cx="344" cy="146" r="4.5" fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/>` : ''}
+  <circle cx="300" cy="210" r="14" fill="${ew.activeStation === 'urethane-soft' || ew.activeStation === 'tipping-flange' ? '#fde68a' : '#93c5fd'}" stroke="${ew.activeStation === 'urethane-soft' || ew.activeStation === 'tipping-flange' ? '#d97706' : '#1d4ed8'}" stroke-width="1.6"/>
+  <text x="30" y="324" font-family="monospace" font-size="10.5" font-weight="bold" fill="#0f172a">Active Station: ${escXml(ew.activeStationLabel)}${ew.yokeIndexed90 ? ' [90° SIDEWAYS]' : ' [0° INLINE]'}</text>
+  <text x="30" y="342" font-family="monospace" font-size="10.5" fill="#1e293b">Upper Wheel: Ø${ew.upperWheelDia} × ${ew.upperWheelWidth} ${unit} (${escXml(ew.upperBearingSpec)})</text>
+  <text x="30" y="359" font-family="monospace" font-size="10.5" fill="#1d4ed8">Rollers: ${ew.totalWheelCount} total | Base Anvils: ${escXml(ew.anvilRadiiSetLabel)}</text>
+  <text x="30" y="376" font-family="monospace" font-size="10.5" fill="#1e293b">Tip Spread: ${ew.frameTipDeflection} ${unit} (${escXml(ew.deflectionRating)})</text>
+  <text x="30" y="393" font-family="monospace" font-size="10" fill="#475569">Jack: ${escXml(ew.jackScrewSpec)} | Max Gauge: ${escXml(ew.recommendedSheetMax)}</text>
+  <text x="30" y="410" font-family="monospace" font-size="9.5" fill="#0f766e">${escXml(optionsLine)}</text>
+  <text x="455" y="42" font-family="sans-serif" font-size="13" font-weight="bold" fill="#0f172a">RHS FRAME &amp; MODULAR TOOLING BOM (${result.bom.length} ITEMS)</text>
+  <text x="455" y="62" font-family="monospace" font-size="10.5" fill="#475569">Type: ${ew.frameType.toUpperCase()} | Mass: ${formatMass(result.totalFinishedMassKg, unit, 1)} | Kits: +${ew.enabledOptions.length}</text>
   <line x1="455" y1="80" x2="845" y2="80" stroke="#cbd5e1" stroke-width="1"/>
   ${bomLines}
-  <text x="455" y="419" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
+  <text x="455" y="${svgH - 22}" font-family="monospace" font-size="10" fill="#2563eb">FormMet Fabrication Engineering Suite</text>
 </svg>`;
   }
 
@@ -718,11 +739,11 @@ export function exportToolMakingBlueprintSVG(
   );
 }
 
-export function exportToolMakingDXF(
+export function buildToolMakingCadDocument(
   input: ToolMakingInput,
   result: ToolMakingResult,
   unit: UnitSystem
-) {
+): CadDocument {
   const doc = new CadDocument(ACadVersion.AC1015, true);
   if (doc.header) {
     doc.header.insUnits = unit === 'in' ? UnitsType.Inches : UnitsType.Millimeters;
@@ -730,17 +751,11 @@ export function exportToolMakingDXF(
     doc.header.lastSavedBy = 'FormMet Tool Making Suite';
   }
 
-  const outlineLayer = new Layer('DIE_PROFILE');
-  outlineLayer.color = new Color(7);
-  doc.layers?.add(outlineLayer);
-
-  const boreLayer = new Layer('BORES_CENTERLINES');
-  boreLayer.color = new Color(1);
-  doc.layers?.add(boreLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(3);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const outlineLayer = cam.geometry;
+  const boreLayer = cam.geometry;
+  const centerLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const W = input.cartridgeWidth;
   const H = result.housingBlockHeight;
@@ -774,7 +789,8 @@ export function exportToolMakingDXF(
       outlineLayer,
       boreLayer,
       textLayer,
-      addPoly
+      addPoly,
+      centerLayer
     );
   } else if (input.toolId === 't-slot-clamps' && result.tslotSummary) {
     const ts = result.tslotSummary;
@@ -822,7 +838,7 @@ export function exportToolMakingDXF(
       new XYZ(0, -ts.slotTotalDepthH - 16, 0),
       new XYZ(0, nutY0 + ts.tnutTotalHeight + 10, 0)
     );
-    cl.layer = boreLayer;
+    cl.layer = centerLayer;
     doc.entities?.add(cl);
 
     const label = new TextEntity(
@@ -884,9 +900,9 @@ export function exportToolMakingDXF(
     }
 
     const clH = new Line(new XYZ(-hubOd * 0.65, 0, 0), new XYZ(hubOd * 0.65, 0, 0));
-    clH.layer = boreLayer;
+    clH.layer = centerLayer;
     const clV = new Line(new XYZ(0, -hubOd * 0.65, 0), new XYZ(0, hubOd * 0.65, 0));
-    clV.layer = boreLayer;
+    clV.layer = centerLayer;
     doc.entities?.add(clH);
     doc.entities?.add(clV);
 
@@ -1170,7 +1186,7 @@ export function exportToolMakingDXF(
       new XYZ(0, -tangH * 0.5, 0),
       new XYZ(0, offset + H + tangH * 0.5, 0)
     );
-    cl.layer = boreLayer;
+    cl.layer = centerLayer;
     doc.entities?.add(cl);
 
     const label = new TextEntity(
@@ -1182,6 +1198,15 @@ export function exportToolMakingDXF(
     doc.entities?.add(label);
   }
 
+  return doc;
+}
+
+export function buildToolMakingDXFString(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  unit: UnitSystem
+): string {
+  const doc = buildToolMakingCadDocument(input, result, unit);
   const chunks: string[] = [];
   DxfWriter.writeToStream(
     {
@@ -1192,10 +1217,38 @@ export function exportToolMakingDXF(
     doc,
     false
   );
+  return chunks.join('');
+}
+
+export function buildToolMakingAIBytes(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  unit: UnitSystem
+): Uint8Array {
+  const doc = buildToolMakingCadDocument(input, result, unit);
+  return buildAiBytesFromCadDocument(doc, unit, `FormMet ${getToolSlug(input).toUpperCase()}`);
+}
+
+export function exportToolMakingDXF(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  unit: UnitSystem
+) {
   triggerDownload(
     `${getToolSlug(input)}-2d.dxf`,
-    chunks.join(''),
+    buildToolMakingDXFString(input, result, unit),
     'application/dxf;charset=utf-8'
+  );
+}
+
+export function exportToolMakingAI(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  unit: UnitSystem
+) {
+  triggerAiDownload(
+    `${getToolSlug(input)}-2d.ai`,
+    buildToolMakingAIBytes(input, result, unit)
   );
 }
 
@@ -1242,11 +1295,12 @@ export function exportToolMakingCSV(
           ]
         : input.toolId === 'english-wheel' && ew
           ? [
-              `# FormMet English Wheel C-Frame Schedule (${unit})`,
+              `# FormMet Modular English Wheel C-Frame Schedule (${unit})`,
               `# Frame Type,${ew.frameType}`,
               `# Throat & Spine,${ew.throatDepth} x ${ew.throatHeight} ${unit} | ${ew.spineSectionSpec}`,
               `# Rigidity Check,Tip Deflection ${ew.frameTipDeflection} ${unit} (${ew.deflectionRating})`,
-              `# Rollers,Upper ${ew.upperWheelDia}x${ew.upperWheelWidth} ${unit} | Anvils ${ew.anvilRadiiSetLabel}`,
+              `# Rollers,${ew.totalWheelCount} total | Upper ${ew.upperWheelDia}x${ew.upperWheelWidth} ${unit} | Anvils ${ew.anvilRadiiSetLabel}`,
+              `# Active Station & Options,${ew.activeStationLabel}${ew.yokeIndexed90 ? ' (90 deg Sideways)' : ''} | Enabled: ${ew.enabledOptionLabels.length > 0 ? ew.enabledOptionLabels.join('; ') : 'Basic Planishing Only'}`,
             ]
           : input.toolId === 'tube-notcher' && tn
             ? [
@@ -1380,7 +1434,7 @@ export function exportToolMakingSheetHTML(
       : input.toolId === 'ring-roller' && rr
         ? `Tool: ${getToolSlug(input).toUpperCase()} · Min Ring Ø${rr.minAchievableRingDia} ${unit} · Pinch ${rr.pinchForceKN} kN · Shaft FOS ${rr.shaftBendingSafety}×`
         : input.toolId === 'english-wheel' && ew
-          ? `Tool: ${getToolSlug(input).toUpperCase()} · Throat ${ew.throatDepth}×${ew.throatHeight} ${unit} · Tip Defl ${ew.frameTipDeflection} ${unit} · ${ew.spineSectionSpec}`
+          ? `Tool: ${getToolSlug(input).toUpperCase()} · Throat ${ew.throatDepth}×${ew.throatHeight} ${unit} · ${ew.totalWheelCount} Rollers · Station: ${ew.activeStationLabel}${ew.enabledOptions.length > 0 ? ` · +${ew.enabledOptions.length} Modular Kits` : ' · Basic'}`
           : input.toolId === 'tube-notcher' && tn
             ? `Tool: ${getToolSlug(input).toUpperCase()} · ${tn.cutAngleDeg}° Swivel${tn.compoundEnabled ? ` + ${tn.compoundAngleDeg}° Pitch` : ''} · True ${tn.effectiveCompoundAngleDeg}° · ${tn.clampStyleLabel} (SF ${tn.clampSafetyFactor}×) · Steel ${tn.recommendedHoleSawRpmSteel} RPM`
             : input.toolId === 't-slot-clamps' && ts
@@ -1423,4 +1477,22 @@ export function exportToolMakingSheetHTML(
     html,
     'text/html;charset=utf-8'
   );
+}
+
+export function exportToolMakingCadQuery(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  tol: ParametricToolingTolerances = DEFAULT_PARAMETRIC_TOLERANCES
+) {
+  const { filename, content } = generateToolMakingCadQueryScript(input, result, tol);
+  triggerDownload(filename, content, 'text/x-python;charset=utf-8');
+}
+
+export function exportToolMakingOpenScad(
+  input: ToolMakingInput,
+  result: ToolMakingResult,
+  tol: ParametricToolingTolerances = DEFAULT_PARAMETRIC_TOLERANCES
+) {
+  const { filename, content } = generateToolMakingOpenScadScript(input, result, tol);
+  triggerDownload(filename, content, 'text/plain;charset=utf-8');
 }

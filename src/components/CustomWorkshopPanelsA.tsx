@@ -32,6 +32,7 @@ import {
   UJOINT_SERIES_SPECS,
   UJointSeriesId,
 } from '../utils/customWorkshopMathA';
+import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 
 // ============================================================================
 // REF 35: UNIVERSAL PROPSHAFT & DRIVELINE SWAP CALCULATOR
@@ -408,6 +409,30 @@ export const CoolingSizingPanel: React.FC<{
             />
           </label>
           <label className="block">
+            <span className="text-[11px] font-semibold text-slate-600">Ambient Pressure (kPa)</span>
+            <input
+              type="number"
+              step={0.5}
+              min={65}
+              max={108}
+              value={input.ambientPressureKpa ?? 101.325}
+              onChange={(e) => set('ambientPressureKpa', Number(e.target.value) || 101.325)}
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-semibold text-slate-600">Radiator Target ΔT (K)</span>
+            <input
+              type="number"
+              step={0.5}
+              min={4}
+              max={14}
+              value={input.coolantDeltaTK ?? 7.5}
+              onChange={(e) => set('coolantDeltaTK', Number(e.target.value) || 7.5)}
+              className="mt-1 w-full rounded border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
+            />
+          </label>
+          <label className="block">
             <span className="text-[11px] font-semibold text-slate-600">Induction / Fuel</span>
             <select
               value={input.inductionType}
@@ -605,6 +630,13 @@ export const CoolingSizingPanel: React.FC<{
             </div>
           ))}
         </div>
+
+        <EngineeringAssumptionTable
+          title="Cooling & Intercooler SI Parameter & Assumption Table (ISO 2533 / SAE J1393)"
+          rows={res.parameterAssumptions}
+          verified={Boolean(input.verifiedParameters)}
+          onToggleVerified={(v) => set('verifiedParameters', v)}
+        />
       </div>
     </div>
   );

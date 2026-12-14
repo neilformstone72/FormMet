@@ -82,7 +82,7 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
     }
   }, []);
 
-  const categories = ['All', 'Carbon Steel', 'Stainless Steel', 'Aluminum', 'Alloy Steel', 'Copper & Brass'];
+  const categories = ['All', 'Carbon Steel', 'Stainless Steel', 'Aluminum', 'Alloy Steel', 'Titanium', 'Copper & Brass'];
   const filteredMaterials =
     categoryFilter === 'All'
       ? MATERIAL_DATABASE

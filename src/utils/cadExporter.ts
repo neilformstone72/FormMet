@@ -36,8 +36,10 @@ import {
   UnitSystem,
 } from '../types/engineering';
 import { sampleCrossSection } from './jointProfileMath';
+import { createStandardCamDxfLayers } from './dxfLayers';
+import { buildAiBytesFromCadDocument } from './vectorAiExporter';
 
-export type CadFormat = 'dxf' | 'dwg';
+export type CadFormat = 'dxf' | 'dwg' | 'ai';
 export type CadDimension = '2d' | '3d';
 
 interface Vec3 {
@@ -214,6 +216,11 @@ export function serializeCadDocument(doc: CadDocument, format: CadFormat): Uint8
   if (format === 'dwg') {
     return DwgWriter.writeToBuffer(doc);
   }
+  if (format === 'ai') {
+    const unit: UnitSystem = doc.header?.insUnits === UnitsType.Inches ? 'in' : 'mm';
+    const title = doc.header?.projectName || 'FormMet Fabrication CAD Export';
+    return buildAiBytesFromCadDocument(doc, unit, title);
+  }
   const chunks: string[] = [];
   DxfWriter.writeToStream(
     {
@@ -228,11 +235,17 @@ export function serializeCadDocument(doc: CadDocument, format: CadFormat): Uint8
 }
 
 function triggerCadDownload(filename: string, payload: Uint8Array | string, format: CadFormat) {
+  const mime =
+    format === 'dwg'
+      ? 'application/acad'
+      : format === 'ai'
+        ? 'application/postscript'
+        : 'application/dxf';
   const blob =
     typeof payload === 'string'
       ? new Blob([payload], { type: 'application/dxf;charset=utf-8' })
       : new Blob([payload as BlobPart], {
-          type: format === 'dwg' ? 'application/acad' : 'application/dxf',
+          type: mime,
         });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -258,13 +271,14 @@ export function buildSheetCadDocument(
   const txtH = Math.max(unit === 'in' ? 0.12 : 3.0, Math.min(result.totalFlatLength, input.bendWidth) * 0.035);
 
   if (dimension === '2d') {
-    const lOuter = getLayer(doc, 'OUTER_PROFILE', 7);
-    const lBendUp = getLayer(doc, 'BEND_UP', 5);
-    const lBendDown = getLayer(doc, 'BEND_DOWN', 30);
-    const lBendZone = getLayer(doc, 'BEND_ZONE', 8);
-    const lFormed = getLayer(doc, 'FORMED_PROFILE', 4);
-    const lNeutral = getLayer(doc, 'FORMED_NEUTRAL_AXIS', 2);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 3);
+    const cam = createStandardCamDxfLayers(doc);
+    const lOuter = cam.geometry;
+    const lBendUp = cam.centerlines;
+    const lBendDown = cam.centerlines;
+    const lBendZone = cam.dimensions;
+    const lFormed = cam.geometry;
+    const lNeutral = cam.centerlines;
+    const lNote = cam.text;
 
     const blankW = result.totalFlatLength;
     const blankH = input.bendWidth;
@@ -512,11 +526,12 @@ export function buildTubeCadDocument(
   const doc = createCadDocument(unit, 'Tube Bending Routing');
 
   if (dimension === '2d') {
-    const lTop = getLayer(doc, 'TOP_PLAN_XY', 4);
-    const lElev = getLayer(doc, 'ELEVATION_XZ', 5);
-    const lCenter = getLayer(doc, 'CENTERLINE_2D', 2);
-    const lMarks = getLayer(doc, 'SOB_EOB_MARKS', 3);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 7);
+    const cam = createStandardCamDxfLayers(doc);
+    const lTop = cam.geometry;
+    const lElev = cam.geometry;
+    const lCenter = cam.centerlines;
+    const lMarks = cam.dimensions;
+    const lNote = cam.text;
 
     const pts = result.centerline3D;
     if (pts.length >= 2) {
@@ -748,12 +763,13 @@ export function buildJointCadDocument(
   const doc = createCadDocument(unit, 'Joint Cope Profile');
 
   if (dimension === '2d') {
-    const lOuter = getLayer(doc, result.dualEndEnabled ? 'END_A_OUTER_CUT' : 'OUTER_CUT', 4);
-    const lInner = getLayer(doc, result.dualEndEnabled ? 'END_A_INNER_WALL' : 'INNER_WALL', 30);
-    const lPrep = getLayer(doc, 'WELD_PREP_OUTER', 3);
-    const lRef = getLayer(doc, 'REFERENCE_WRAP', 8);
-    const lTicks = getLayer(doc, 'QUARTER_TICKS', 2);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 7);
+    const cam = createStandardCamDxfLayers(doc);
+    const lOuter = cam.geometry;
+    const lInner = cam.dimensions;
+    const lPrep = cam.dimensions;
+    const lRef = cam.dimensions;
+    const lTicks = cam.centerlines;
+    const lNote = cam.text;
 
     const baseZ = result.minZOuter;
     const outerPts = result.samples.map((s) => ({
@@ -784,9 +800,9 @@ export function buildJointCadDocument(
         result.tipToTipLength ?? Math.max(input.branchLength, unit === 'in' ? 6 : 150);
       maxYRef = tipLen;
       const endB = result.endBResult;
-      const lOuterB = getLayer(doc, 'END_B_OUTER_CUT', 5);
-      const lInnerB = getLayer(doc, 'END_B_INNER_WALL', 6);
-      const lScribe = getLayer(doc, 'SCRIBE_0_DEG', 3);
+      const lOuterB = cam.geometry;
+      const lInnerB = cam.dimensions;
+      const lScribe = cam.centerlines;
 
       addLwPolyline(
         doc,
@@ -1220,13 +1236,14 @@ export function buildCageCadDocument(
   const scaleMmToUnit = unit === 'in' ? 1 / 25.4 : 1;
 
   if (dimension === '2d') {
-    const lSide = getLayer(doc, 'CAGE_SIDE_XZ', 4);
-    const lTop = getLayer(doc, 'CAGE_TOP_XY', 5);
-    const lFront = getLayer(doc, 'CAGE_FRONT_YZ', 3);
-    const lCenter = getLayer(doc, 'CENTERLINES_2D', 2);
-    const lPlates = getLayer(doc, 'PLATES_2D', 30);
-    const lPanels = getLayer(doc, 'FABRICATED_PANELS_2D', 6);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 7);
+    const cam = createStandardCamDxfLayers(doc);
+    const lSide = cam.geometry;
+    const lTop = cam.geometry;
+    const lFront = cam.geometry;
+    const lCenter = cam.centerlines;
+    const lPlates = cam.geometry;
+    const lPanels = cam.geometry;
+    const lNote = cam.text;
 
     let minX = Infinity,
       maxX = -Infinity,
@@ -1587,11 +1604,12 @@ export function buildRollingCadDocument(
   );
 
   if (dimension === '2d') {
-    const lOuter = getLayer(doc, 'CUT_OUTER', 7);
-    const lTrim = getLayer(doc, 'PREBEND_TRIM', 30);
-    const lScribe = getLayer(doc, 'ROLL_SCRIBE', 5);
-    const lSection = getLayer(doc, 'ROLLED_CROSS_SECTION', 4);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 3);
+    const cam = createStandardCamDxfLayers(doc);
+    const lOuter = cam.geometry;
+    const lTrim = cam.dimensions;
+    const lScribe = cam.centerlines;
+    const lSection = cam.geometry;
+    const lNote = cam.text;
 
     if (input.profileType === 'cone' && result.coneLayout) {
       const cone = result.coneLayout;
@@ -1810,13 +1828,14 @@ export function buildShrinkStretchCadDocument(
   );
 
   if (dimension === '2d') {
-    const lStrip = getLayer(doc, 'FLAT_STRIP_OUTER', 7);
-    const lBend = getLayer(doc, 'BRAKE_BEND_LINES', 2);
-    const lTrim = getLayer(doc, 'END_TRIM_ALLOWANCE', 30);
-    const lShrink = getLayer(doc, 'JAW_SHRINK_MARKS', 1);
-    const lStretch = getLayer(doc, 'JAW_STRETCH_MARKS', 3);
-    const lSweep = getLayer(doc, 'FORMED_SWEEP_CHECK', 4);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 5);
+    const cam = createStandardCamDxfLayers(doc);
+    const lStrip = cam.geometry;
+    const lBend = cam.centerlines;
+    const lTrim = cam.dimensions;
+    const lShrink = cam.dimensions;
+    const lStretch = cam.dimensions;
+    const lSweep = cam.geometry;
+    const lNote = cam.text;
 
     const len = result.flatStripCutLength;
     const wid = result.flatStripWidth;
@@ -2018,13 +2037,14 @@ export function buildPanelFormingCadDocument(
   const txtH = Math.max(unit === 'in' ? 0.14 : 3.5, Math.min(w, l) * 0.032);
 
   if (dimension === '2d') {
-    const lCut = getLayer(doc, 'PANEL_CUT_OUTER', 7);
-    const lBead = getLayer(doc, 'BEAD_CENTERLINES', 4);
-    const lBeadEdge = getLayer(doc, 'BEAD_WIDTH_ZONE', 5);
-    const lHoles = getLayer(doc, 'PILOT_AND_PLUG_HOLES', 1);
-    const lBell = getLayer(doc, 'DIMPLE_FLARE_BELL', 3);
-    const lBend = getLayer(doc, 'JOGGLE_BEND_LINES', 2);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 8);
+    const cam = createStandardCamDxfLayers(doc);
+    const lCut = cam.geometry;
+    const lBead = cam.centerlines;
+    const lBeadEdge = cam.dimensions;
+    const lHoles = cam.geometry;
+    const lBell = cam.dimensions;
+    const lBend = cam.centerlines;
+    const lNote = cam.text;
 
     addLwPolyline(
       doc,
@@ -2159,11 +2179,12 @@ export function buildBracketCadDocument(
   );
 
   if (dimension === '2d') {
-    const lCut = getLayer(doc, 'CUT_OUTER', 7);
-    const lHoles = getLayer(doc, 'HOLES', 1);
-    const lBend = getLayer(doc, 'BEND_LINES', 2);
-    const lMark = getLayer(doc, 'CENTER_MARKS', 3);
-    const lNote = getLayer(doc, 'ANNOTATIONS', 5);
+    const cam = createStandardCamDxfLayers(doc);
+    const lCut = cam.geometry;
+    const lHoles = cam.geometry;
+    const lBend = cam.centerlines;
+    const lMark = cam.centerlines;
+    const lNote = cam.text;
 
     addLwPolyline(doc, lCut, result.flatOutlinePts, true);
 

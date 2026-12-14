@@ -96,6 +96,7 @@ const EngineeringReferencesWorkspace = lazy(() =>
     default: m.EngineeringReferencesWorkspace,
   }))
 );
+import { exportOneClickCarBuildPack } from './utils/carBuildPackExporter';
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
@@ -163,11 +164,15 @@ import {
   loadProjectLibrary,
   openProjectFileDialog,
   parseUploadedProjectFile,
+  readEngineeringRefsSnapshot,
+  readWiringLoomSnapshot,
   saveActiveProjectId,
   saveProjectAsFileDialog,
   saveProjectLibrary,
   saveProjectToLinkedFile,
   SavedProjectRecord,
+  writeEngineeringRefsSnapshot,
+  writeWiringLoomSnapshot,
 } from './utils/projectStorage';
 import { calculateSheetBend } from './utils/sheetBendMath';
 import {
@@ -687,7 +692,17 @@ export default function App() {
   const [carProfileOpen, setCarProfileOpen] = useState(false);
   const [carSyncVersion, setCarSyncVersion] = useState(0);
   const [carSyncToast, setCarSyncToast] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<{ level: 'warning' | 'error'; message: string } | null>(null);
   const carToastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onStorageWarning = (e: Event) => {
+      const detail = (e as CustomEvent<{ level: 'warning' | 'error'; message: string }>).detail;
+      if (detail?.message) setStorageWarning(detail);
+    };
+    window.addEventListener('formmet:storage-warning', onStorageWarning);
+    return () => window.removeEventListener('formmet:storage-warning', onStorageWarning);
+  }, []);
 
   // Quick Search (Ctrl+K) & Ref Deep-Link Navigation
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
@@ -1156,7 +1171,10 @@ export default function App() {
       tubeInput,
       jointInput,
       cageInput,
-      carProfileId: activeProjectRecord?.carProfileId,
+      carProfileId: activeProjectRecord?.carProfileId ?? activeCarProfileId,
+      carProfile: activeCarProfile,
+      engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
+      wiringLoomSnapshot: readWiringLoomSnapshot(),
     }),
     [
       activeProjectId,
@@ -1164,6 +1182,8 @@ export default function App() {
       activeProjectRecord?.createdAt,
       activeProjectRecord?.updatedAt,
       activeProjectRecord?.carProfileId,
+      activeCarProfileId,
+      activeCarProfile,
       activeTab,
       unit,
       sheetInput,
@@ -1217,6 +1237,8 @@ export default function App() {
       setCageInput(nextCage);
     }
     const now = new Date().toISOString();
+    const refsSnap = readEngineeringRefsSnapshot();
+    const loomSnap = readWiringLoomSnapshot();
     setProjects((prev) => {
       const next = prev.map((p) =>
         p.id === activeProjectId
@@ -1241,6 +1263,10 @@ export default function App() {
               tubeInput,
               jointInput,
               cageInput: nextCage,
+              carProfileId: activeCarProfileId,
+              carProfile: activeCarProfile,
+              engineeringRefsSnapshot: refsSnap,
+              wiringLoomSnapshot: loomSnap,
             }
           : p
       );
@@ -1253,11 +1279,18 @@ export default function App() {
 
   const buildSnapshotForFile = (nameOverride?: string): SavedProjectRecord => {
     const trimmed = nameOverride?.trim();
-    if (!trimmed) return currentProjectSnapshot;
-    return {
+    const freshSnapshot: SavedProjectRecord = {
       ...currentProjectSnapshot,
+      carProfileId: activeCarProfileId,
+      carProfile: activeCarProfile,
+      engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
+      wiringLoomSnapshot: readWiringLoomSnapshot(),
+    };
+    if (!trimmed) return freshSnapshot;
+    return {
+      ...freshSnapshot,
       name: trimmed,
-      cageInput: { ...currentProjectSnapshot.cageInput, projectName: trimmed },
+      cageInput: { ...freshSnapshot.cageInput, projectName: trimmed },
     };
   };
 
@@ -1347,7 +1380,10 @@ export default function App() {
       tubeInput: JSON.parse(JSON.stringify(tubeInput)),
       jointInput: JSON.parse(JSON.stringify(jointInput)),
       cageInput: clonedCage,
-      carProfileId: activeProjectRecord?.carProfileId,
+      carProfileId: activeCarProfileId,
+      carProfile: activeCarProfile,
+      engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
+      wiringLoomSnapshot: readWiringLoomSnapshot(),
     };
     setProjects((prev) => {
       const next = [newProj, ...prev];
@@ -1518,6 +1554,25 @@ export default function App() {
     setTubeInput(target.tubeInput);
     setJointInput(target.jointInput);
     setCageInput(normalizedCage);
+    if (target.engineeringRefsSnapshot) {
+      writeEngineeringRefsSnapshot(target.engineeringRefsSnapshot);
+    }
+    if (target.wiringLoomSnapshot) {
+      writeWiringLoomSnapshot(target.wiringLoomSnapshot);
+    }
+    if (target.carProfile) {
+      setCarProfiles((prev) => {
+        const exists = prev.some((c) => c.id === target.carProfile!.id);
+        const next = exists ? prev : [target.carProfile!, ...prev];
+        saveCarProfileLibrary(next);
+        return next;
+      });
+      setActiveCarProfileId(target.carProfile.id);
+      saveActiveCarProfileId(target.carProfile.id);
+    } else if (target.carProfileId && carProfiles.some((c) => c.id === target.carProfileId)) {
+      setActiveCarProfileId(target.carProfileId);
+      saveActiveCarProfileId(target.carProfileId);
+    }
     setActiveTab(target.activeTab);
   };
 
@@ -1719,6 +1774,31 @@ export default function App() {
     setTubeInput(normalizedImported.tubeInput);
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
+    if (normalizedImported.engineeringRefsSnapshot) {
+      writeEngineeringRefsSnapshot(normalizedImported.engineeringRefsSnapshot);
+    }
+    if (normalizedImported.wiringLoomSnapshot) {
+      writeWiringLoomSnapshot(normalizedImported.wiringLoomSnapshot);
+    }
+    if (normalizedImported.carProfile) {
+      const embeddedCar = normalizedImported.carProfile;
+      setCarProfiles((prev) => {
+        const exists = prev.some((c) => c.id === embeddedCar.id);
+        const next = exists
+          ? prev.map((c) => (c.id === embeddedCar.id ? embeddedCar : c))
+          : [embeddedCar, ...prev];
+        saveCarProfileLibrary(next);
+        return next;
+      });
+      setActiveCarProfileId(embeddedCar.id);
+      saveActiveCarProfileId(embeddedCar.id);
+    } else if (
+      normalizedImported.carProfileId &&
+      carProfiles.some((c) => c.id === normalizedImported.carProfileId)
+    ) {
+      setActiveCarProfileId(normalizedImported.carProfileId);
+      saveActiveCarProfileId(normalizedImported.carProfileId);
+    }
     setActiveTab(normalizedImported.activeTab);
     setFileBindVersion((v) => v + 1);
   };
@@ -1965,6 +2045,13 @@ export default function App() {
       void handleQuickOpenLocalFile();
       return;
     }
+    if (target.action === 'export-one-click-build-pack') {
+      exportOneClickCarBuildPack(
+        activeCarProfile,
+        projects.filter((p) => p.carProfileId === activeCarProfile.id)
+      );
+      return;
+    }
     if (target.toolMakingToolId) {
       const nextToolId = target.toolMakingToolId;
       setToolMakingInput((prev) =>
@@ -1978,6 +2065,13 @@ export default function App() {
       );
     }
     setActiveTab(target.tab);
+    if (target.id === 'wiring-cold-crank-pinout') {
+      setTimeout(() => window.dispatchEvent(new CustomEvent('formmet:wiring-mode', { detail: 'cold-crank-pinout' })), 50);
+    } else if (target.id === 'wiring-loom-pdm') {
+      setTimeout(() => window.dispatchEvent(new CustomEvent('formmet:wiring-mode', { detail: 'whole-car-loom' })), 50);
+    } else if (target.id === 'susp-front-kinematics') {
+      setTimeout(() => window.dispatchEvent(new CustomEvent('formmet:suspension-mode', { detail: 'front-kinematics' })), 50);
+    }
     if (target.refToolId) {
       setRequestedRefTool((prev) => ({
         toolId: target.refToolId!,
@@ -2028,6 +2122,7 @@ export default function App() {
         activeCarName={activeCarProfile.name}
         onOpenCarProfile={() => setCarProfileOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
+        onSelectQuickSearchTarget={handleQuickSearchSelect}
       />
 
       <main className="flex-1 print-full">
@@ -2475,6 +2570,37 @@ export default function App() {
       <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
 
       <OfflineIndicator />
+
+      {storageWarning && (
+        <div
+          role="alert"
+          className={`fixed bottom-4 left-4 z-50 max-w-md rounded-lg px-4 py-3 text-xs shadow-lg border no-print flex items-start gap-3 ${
+            storageWarning.level === 'error'
+              ? 'bg-red-50 text-red-900 border-red-300'
+              : 'bg-amber-50 text-amber-900 border-amber-300'
+          }`}
+        >
+          <div className="flex-1 space-y-1.5">
+            <div className="font-semibold">{storageWarning.message}</div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSaveAsFileDialog()}
+                className="px-2.5 py-1 rounded bg-slate-900 text-white font-semibold hover:bg-slate-800 cursor-pointer"
+              >
+                Save .formmet.json File
+              </button>
+              <button
+                type="button"
+                onClick={() => setStorageWarning(null)}
+                className="px-2 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {carSyncToast && (
         <div className="fixed bottom-4 right-4 z-50 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 no-print">

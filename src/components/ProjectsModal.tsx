@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Car,
   Check,
   Copy,
@@ -7,6 +8,7 @@ import {
   FileCheck2,
   FilePlus2,
   FolderOpen,
+  HardDrive,
   Link2,
   Pencil,
   Save,
@@ -19,6 +21,7 @@ import { CageTemplateId, UnitSystem } from '../types/engineering';
 import { CAGE_TEMPLATE_LIST } from '../utils/cageTemplates';
 import {
   downloadProjectFile,
+  getLocalStorageUsageSummary,
   openProjectFileDialog,
   parseUploadedProjectFile,
   SavedProjectRecord,
@@ -125,6 +128,10 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     setConfirmDeleteId(null);
     setImportError(null);
   }, [isOpen, initialMode, currentProjectSnapshot.name, currentProjectSnapshot.unit, projects.length]);
+
+  const usage = getLocalStorageUsageSummary();
+  const usedKb = Math.round(usage.usedBytes / 1024);
+  const quotaMb = (usage.quotaBytes / (1024 * 1024)).toFixed(1);
 
   if (!isOpen) return null;
 
@@ -444,6 +451,39 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     </button>
                   </form>
                 )}
+              </div>
+
+              {/* Browser Storage Quota Meter */}
+              <div
+                className={`rounded-md border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${
+                  usage.nearLimit
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {usage.nearLimit ? (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  ) : (
+                    <HardDrive className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  )}
+                  <span>
+                    Browser Cache:{' '}
+                    <span className="font-mono font-semibold text-slate-900">
+                      {usedKb >= 1024 ? `${(usedKb / 1024).toFixed(2)} MB` : `${usedKb} KB`}
+                    </span>{' '}
+                    / {quotaMb} MB ({usage.pct}%)
+                    {usage.nearLimit && ' — Export builds as .formmet.json files to prevent quota loss.'}
+                  </span>
+                </div>
+                <div className="w-28 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      usage.pct >= 90 ? 'bg-red-600' : usage.nearLimit ? 'bg-amber-500' : 'bg-blue-600'
+                    }`}
+                    style={{ width: `${Math.min(100, usage.pct)}%` }}
+                  />
+                </div>
               </div>
 
               {/* Project List Header + Car Filter + Import File Button */}

@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -12,6 +11,7 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { UnitSystem } from '../types/engineering';
@@ -165,21 +165,11 @@ export function exportWishboneJigDXF(
     doc.header.lastSavedBy = 'FormMetal Wishbone & Link Jig Designer';
   }
 
-  const centerLayer = new Layer('TUBE_CENTERLINES');
-  centerLayer.color = new Color(4);
-  doc.layers?.add(centerLayer);
-
-  const tubeLayer = new Layer('TUBE_CUT_OUTLINES');
-  tubeLayer.color = new Color(3);
-  doc.layers?.add(tubeLayer);
-
-  const pinLayer = new Layer('JIG_PIN_HOLES');
-  pinLayer.color = new Color(1);
-  doc.layers?.add(pinLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const centerLayer = cam.centerlines;
+  const tubeLayer = cam.geometry;
+  const pinLayer = cam.geometry;
+  const textLayer = cam.text;
 
   const sc = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * sc).toFixed(4));
@@ -245,7 +235,7 @@ export function exportWishboneJigDXF(
       new XYZ(s(result.pinA.x), s(result.pinA.y), 0),
       new XYZ(s(result.pinB.x), s(result.pinB.y), 0)
     );
-    baseLine.layer = textLayer;
+    baseLine.layer = centerLayer;
     doc.entities?.add(baseLine);
   }
 
@@ -562,17 +552,10 @@ export function exportSquareToRoundDXF(
     doc.header.lastSavedBy = 'FormMetal Square-to-Round Transition Generator';
   }
 
-  const cutLayer = new Layer('CUT_OUTLINE');
-  cutLayer.color = new Color(4); // Cyan
-  doc.layers?.add(cutLayer);
-
-  const bendLayer = new Layer('BEND_LINES');
-  bendLayer.color = new Color(2); // Yellow
-  doc.layers?.add(bendLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const bendLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const sc = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * sc).toFixed(4));
@@ -661,11 +644,11 @@ export function exportSquareToRoundPDF(
 // 29. CHASSIS GUSSET & DIMPLE-DIE DXF & 1:1 / FIT PDF
 // ============================================================================
 
-export function exportChassisGussetDXF(
+export function buildChassisGussetDXFString(
   input: ChassisGussetInput,
   result: ChassisGussetResult,
   unit: UnitSystem
-) {
+): string {
   const doc = new CadDocument(ACadVersion.AC1015, true);
   if (doc.header) {
     doc.header.insUnits = unit === 'in' ? UnitsType.Inches : UnitsType.Millimeters;
@@ -673,21 +656,11 @@ export function exportChassisGussetDXF(
     doc.header.lastSavedBy = 'FormMetal Chassis Gusset & Dimple-Die Designer';
   }
 
-  const cutLayer = new Layer('CUT_OUTLINE');
-  cutLayer.color = new Color(4);
-  doc.layers?.add(cutLayer);
-
-  const holeLayer = new Layer('DIMPLE_PILOT_HOLES');
-  holeLayer.color = new Color(3);
-  doc.layers?.add(holeLayer);
-
-  const bendLayer = new Layer('BEND_LINES');
-  bendLayer.color = new Color(2);
-  doc.layers?.add(bendLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const holeLayer = cam.geometry;
+  const bendLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const sc = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * sc).toFixed(4));
@@ -731,9 +704,17 @@ export function exportChassisGussetDXF(
 
   const chunks: string[] = [];
   DxfWriter.writeToStream({ write(c: string) { chunks.push(c); } }, doc, false);
+  return chunks.join('');
+}
+
+export function exportChassisGussetDXF(
+  input: ChassisGussetInput,
+  result: ChassisGussetResult,
+  unit: UnitSystem
+) {
   triggerDownload(
     `formmetal-chassis-gusset-${Math.round(input.legAMm)}x${Math.round(input.legBMm)}mm.dxf`,
-    chunks.join(''),
+    buildChassisGussetDXFString(input, result, unit),
     'application/dxf;charset=utf-8'
   );
 }

@@ -12,6 +12,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import {
+  EngineeringAssumptionRow,
   SuspensionAnalysisInput,
   SuspensionFrontArch,
   SuspensionLateralLocate,
@@ -27,6 +28,8 @@ import {
   SUSPENSION_PRESETS,
 } from '../utils/suspensionMath';
 import { BumpSteerShimPanel } from './TracksideSetupPanel';
+import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
+import { FrontKinematicsPanel } from './FrontKinematicsPanel';
 
 interface SuspensionWorkspaceProps {
   unit: UnitSystem;
@@ -47,9 +50,22 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
   activeCarName,
   onSyncActiveCar,
 }) => {
+  const [suspMode, setSuspMode] = useState<'full-chassis' | 'front-kinematics'>('full-chassis');
   const [sidebarTab, setSidebarTab] = useState<
     'vehicle' | 'front' | 'rear' | 'travel'
   >('vehicle');
+  const [assumptionsVerified, setAssumptionsVerified] = useState(false);
+
+  React.useEffect(() => {
+    const handler = (ev: Event) => {
+      const mode = (ev as CustomEvent<string>).detail;
+      if (mode === 'front-kinematics' || mode === 'full-chassis') {
+        setSuspMode(mode);
+      }
+    };
+    window.addEventListener('formmet:suspension-mode', handler);
+    return () => window.removeEventListener('formmet:suspension-mode', handler);
+  }, []);
 
   const result = useMemo(() => calculateSuspensionAnalysis(input), [input]);
 
@@ -560,6 +576,63 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Mode Switcher: Full Chassis & Rear 4-Link vs Front Double-Wishbone / MacPherson Kinematics */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Suspension workspace mode"
+          className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={suspMode === 'full-chassis'}
+            onClick={() => setSuspMode('full-chassis')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              suspMode === 'full-chassis'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Full Chassis, Rear 4-Link &amp; Bump Steer
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={suspMode === 'front-kinematics'}
+            onClick={() => setSuspMode('front-kinematics')}
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              suspMode === 'front-kinematics'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Front Double-Wishbone (SLA) &amp; MacPherson Kinematics
+          </button>
+        </div>
+        <span className="text-xs text-slate-500">
+          {suspMode === 'front-kinematics'
+            ? 'Exact ISO 8855 4-bar / strut solver for Camber Gain, Roll Centre migration, Scrub Radius & Anti-Dive'
+            : 'Switch to Front Kinematics for exact Double-Wishbone SLA & MacPherson Roll Centre curves'}
+        </span>
+      </div>
+
+      {suspMode === 'front-kinematics' ? (
+        <FrontKinematicsPanel
+          unit={unit}
+          activeCarName={activeCarName}
+          activeCarSyncData={{
+            frontTrackMm: 1410,
+            wheelbaseMm: input.wheelbaseMm,
+            cgHeightMm: input.cgHeightMm,
+            loadedTireRadiusMm: input.tireRadiusMm,
+            wheelRimInnerDiaMm: Math.round(input.tireRadiusMm * 1.2),
+            frontBrakeBiasPct: input.frontBrakeBiasPct,
+            brakeDecelG: input.brakeDecelG,
+            vehicleMassKg: input.vehicleMassKg,
+          }}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Configurator Sidebar */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -1715,8 +1788,57 @@ export const SuspensionWorkspace: React.FC<SuspensionWorkspaceProps> = ({
           </div>
 
           <BumpSteerShimPanel unit={unit} />
+
+          <EngineeringAssumptionTable
+            title="SI Full-Chassis 4-Link & Anti-Geometry Parameter Audit (SAE J670)"
+            rows={[
+              {
+                parameter: 'Wheelbase',
+                symbol: 'L_wb',
+                value: input.wheelbaseMm.toFixed(0),
+                siUnit: 'mm',
+                standard: 'Chassis Datum',
+                source: 'verified',
+              },
+              {
+                parameter: 'Sprung / Total Mass',
+                symbol: 'm_total',
+                value: input.vehicleMassKg.toFixed(0),
+                siUnit: 'kg',
+                standard: 'Corner-Weight Scale',
+                source: 'verified',
+              },
+              {
+                parameter: 'CG Height Above Ground',
+                symbol: 'h_cg',
+                value: input.cgHeightMm.toFixed(0),
+                siUnit: 'mm',
+                standard: 'Estimated / Tilt-Test',
+                source: 'assumed',
+              },
+              {
+                parameter: 'Motion Ratio (Wheel/Spring)',
+                symbol: 'MR',
+                value: input.motionRatio.toFixed(2),
+                siUnit: '—',
+                standard: 'SAE J670',
+                source: 'verified',
+              },
+              {
+                parameter: 'Static Anti-Squat',
+                symbol: '%AS',
+                value: result.antiSquatPct.toFixed(1),
+                siUnit: '%',
+                standard: '4-Link IC Solver',
+                source: 'constant',
+              },
+            ] satisfies EngineeringAssumptionRow[]}
+            verified={assumptionsVerified}
+            onToggleVerified={setAssumptionsVerified}
+          />
         </section>
       </div>
+      )}
     </div>
   );
 };

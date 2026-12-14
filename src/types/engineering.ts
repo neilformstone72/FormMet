@@ -23,7 +23,13 @@ export type WorkspaceTab =
 export interface MaterialSpec {
   id: string;
   name: string;
-  category: 'Carbon Steel' | 'Stainless Steel' | 'Aluminum' | 'Alloy Steel' | 'Copper & Brass';
+  category:
+    | 'Carbon Steel'
+    | 'Stainless Steel'
+    | 'Aluminum'
+    | 'Alloy Steel'
+    | 'Copper & Brass'
+    | 'Titanium';
   grade: string;
   utsMPa: number; // Ultimate Tensile Strength (MPa)
   yieldMPa: number; // Yield Strength (MPa)
@@ -1424,7 +1430,12 @@ export type ExtendedToolMakingId =
   | 'universal-compact-bender'
   | 'engine-run-stand'
   | 'vehicle-rotisserie'
-  | 'power-hacksaw';
+  | 'power-hacksaw'
+  | 'mini-lathe'
+  | 'mini-mill'
+  | 'tube-beader'
+  | 'sheet-punch-crimper'
+  | 'tube-saddle-protractor';
 
 export type ToolMakingToolId =
   | 'shrinker-stretcher-jaws'
@@ -1607,6 +1618,9 @@ export interface ToolMakingInput {
   wheelUpperDia?: number;
   wheelWidth?: number;
   wheelClampLoadKN?: number;
+  wheelOptions?: EnglishWheelOptionId[];
+  wheelActiveStation?: EnglishWheelActiveStation;
+  wheelYokeIndexed90?: boolean;
   // Hole-Saw Tube Notcher parameters
   notcherMaxTubeOD?: number;
   notcherAngleDeg?: number;
@@ -1755,6 +1769,27 @@ export interface RingRollerEngineeringSummary {
   recommendedPasses: number;
 }
 
+export type EnglishWheelOptionId =
+  | 'rotatable-yokes-90'
+  | 'removable-crank-fence'
+  | 'urethane-soft-anvil'
+  | 'tipping-flange-set'
+  | 'step-joggle-dies'
+  | 'hemming-rollers'
+  | 'bead-swage-dies'
+  | 'bodyline-creaser'
+  | 'narrow-reverse-set'
+  | 'flat-planish-anvil'
+  | 'tucking-gather-wheel';
+
+export type EnglishWheelActiveStation =
+  | 'standard-crown'
+  | 'urethane-soft'
+  | 'tipping-flange'
+  | 'step-joggle'
+  | 'bead-swage'
+  | 'narrow-reverse';
+
 export interface EnglishWheelEngineeringSummary {
   frameType: EnglishWheelFrameType;
   throatDepth: number;
@@ -1769,6 +1804,13 @@ export interface EnglishWheelEngineeringSummary {
   jackScrewSpec: string;
   upperBearingSpec: string;
   recommendedSheetMax: string;
+  enabledOptions: EnglishWheelOptionId[];
+  enabledOptionLabels: string[];
+  activeStation: EnglishWheelActiveStation;
+  activeStationLabel: string;
+  yokeIndexed90: boolean;
+  totalWheelCount: number;
+  auxiliaryMassKg: number;
 }
 
 export interface TubeNotcherEngineeringSummary {
@@ -2399,7 +2441,12 @@ export interface SuspensionAnalysisResult {
   setupRecommendations: string[];
 }
 
-
-
-
-
+export interface EngineeringAssumptionRow {
+  parameter: string;
+  symbol: string;
+  value: string;
+  siUnit: string;
+  standard: string;
+  source: 'verified' | 'assumed' | 'constant';
+  note?: string;
+}

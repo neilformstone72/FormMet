@@ -58,6 +58,7 @@ import {
   exportShrinkStretchCSV,
   exportShrinkStretchFlatSVG,
   exportShrinkStretchTemplatePDF,
+  exportToolMakingAI,
   exportToolMakingBlueprintSVG,
   exportToolMakingCSV,
   exportToolMakingDXF,
@@ -152,7 +153,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <p className="text-xs text-slate-600 leading-relaxed">
             Generate physical 1:1 templates, 2D orthographic &amp; 3D solid CAD files (AutoCAD{' '}
             <span className="font-mono font-semibold text-slate-900">.DXF</span> /{' '}
-            <span className="font-mono font-semibold text-slate-900">.DWG</span>), or shop-floor coordinate tables in{' '}
+            <span className="font-mono font-semibold text-slate-900">.DWG</span>, Adobe Illustrator{' '}
+            <span className="font-mono font-semibold text-slate-900">.AI</span>), or shop-floor coordinate tables in{' '}
             <span className="font-mono font-semibold text-slate-900">{unit}</span> units.
           </p>
 
@@ -209,6 +211,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => exportSheetCAD(sheetInput, sheetResult, unit, '2d', 'ai')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                2D .AI
+              </button>
+              <button
+                type="button"
                 onClick={() => exportSheetCAD(sheetInput, sheetResult, unit, '3d', 'dxf')}
                 className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
@@ -218,7 +229,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <button
                 type="button"
                 onClick={() => exportSheetCAD(sheetInput, sheetResult, unit, '3d', 'dwg')}
-                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap sm:col-span-2"
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                 3D DWG
@@ -282,6 +293,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '2d', 'ai')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D .AI
+                </button>
+                <button
+                  type="button"
                   onClick={() => exportRollingCAD(rollingInput, rollingResult, unit, '3d', 'dxf')}
                   className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
@@ -299,7 +319,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => exportRollingCSV(rollingInput, rollingResult, unit)}
-                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                   Rolling Setup CSV
@@ -404,6 +424,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       shrinkStretchInput,
                       shrinkStretchResult,
                       unit,
+                      '2d',
+                      'ai'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D .AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchCAD(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
                       '3d',
                       'dxf'
                     )
@@ -438,7 +475,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       unit
                     )
                   }
-                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                   Jaw Setup CSV
@@ -543,6 +580,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       panelFormingInput,
                       panelFormingResult,
                       unit,
+                      '2d',
+                      'ai'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D .AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingCAD(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
                       '3d',
                       'dxf'
                     )
@@ -573,7 +627,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onClick={() =>
                     exportPanelFormingCSV(panelFormingInput, panelFormingResult, unit)
                   }
-                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                   Panel Setup CSV
@@ -649,6 +703,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() =>
+                    exportBracketCAD(bracketInput, bracketResult, unit, '2d', 'ai')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D .AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
                     exportBracketCAD(bracketInput, bracketResult, unit, '3d', 'dxf')
                   }
                   className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
@@ -671,7 +736,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   onClick={() =>
                     exportBracketCSV(bracketInput, bracketResult, unit)
                   }
-                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap col-span-2 sm:col-span-2"
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                   Bracket Cut CSV
@@ -734,6 +799,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               >
                 <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
                 2D Wrap DWG
+              </button>
+              <button
+                type="button"
+                onClick={() => exportJointCAD(jointInput, jointResult, unit, '2d', 'ai')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export 1:1 layered Adobe Illustrator (.ai) cope template"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                2D Wrap .AI
               </button>
               <button
                 type="button"
@@ -806,6 +880,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   >
                     <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
                     2D Views DWG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportTubeCAD(tubeInput, tubeResult, unit, '2d', 'ai')}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                    title="Export 1:1 layered Adobe Illustrator (.ai) orthographic routing"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                    2D Views .AI
                   </button>
                   <button
                     type="button"
@@ -912,6 +995,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 >
                   <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
                   2D Views DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportCageCAD(cageInput, cageResult, unit, '2d', 'ai')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) 3-view drawing"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D Views .AI
                 </button>
                 <button
                   type="button"
@@ -1059,9 +1151,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    exportToolMakingCSV(toolMakingInput, toolMakingResult, unit)
+                    exportToolMakingAI(toolMakingInput, toolMakingResult, unit)
                   }
                   className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export 1:1 layered Adobe Illustrator (.ai) tooling pattern"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                  2D .AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportToolMakingCSV(toolMakingInput, toolMakingResult, unit)
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap sm:col-span-2"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                   BOM &amp; Ops CSV

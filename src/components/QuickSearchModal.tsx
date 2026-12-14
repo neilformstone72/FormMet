@@ -17,12 +17,14 @@ export interface QuickSearchTarget {
     | 'open-projects'
     | 'open-samples'
     | 'save-as-file'
-    | 'open-local-file';
+    | 'open-local-file'
+    | 'export-one-click-build-pack';
 }
 
 const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   // Quick Actions
   { id: 'act-car', title: 'Active Car Profile & Workshop Garage', category: 'Vehicle Setup', keywords: 'car profile vehicle garage sync weight wheelbase pcd escort bmw mx5', tab: 'engineering-ref', action: 'open-car-profile' },
+  { id: 'act-build-pack', title: 'One-Click Car Build Pack Export (Dossier + CAD Bundle)', category: 'Vehicle Setup', keywords: 'one click car build pack export dossier pdf json cadquery openscad bundle scrutineering', tab: 'engineering-ref', action: 'export-one-click-build-pack' },
   { id: 'act-proj', title: 'Saved Models & Projects Library', category: 'Projects', keywords: 'save load open json project copy duplicate', tab: 'sheet', action: 'open-projects' },
   { id: 'act-save-as', title: 'Save Project File As… (.formmet.json)', category: 'Projects', keywords: 'save as local file dialog export json disk', tab: 'sheet', action: 'save-as-file' },
   { id: 'act-open-file', title: 'Open Local Project File… (.formmet.json)', category: 'Projects', keywords: 'open load import file dialog json disk', tab: 'sheet', action: 'open-local-file' },
@@ -46,6 +48,7 @@ const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'tab-drill', title: 'Drilling Speeds, Feeds & Tap Charts', category: 'Workspace', keywords: 'drilling rpm feed rate tap drill clearance hole', tab: 'drilling' },
   { id: 'tab-mat', title: 'Material Database & Tooling Profiles', category: 'Workspace', keywords: 'materials steel 4130 t45 5052 6061 7075 stainless yield', tab: 'materials' },
   { id: 'tab-torque', title: 'Fastener Torque Specifications', category: 'Workspace', keywords: 'torque bolt grade 8.8 10.9 12.9 an bolt clamp load', tab: 'torque' },
+  { id: 'tab-eng-ref', title: 'Engineering References & Calculators Hub (55+ Tools)', category: 'Workspace', keywords: 'engineering references calculators handbook hub directory index all tools', tab: 'engineering-ref' },
 
   // Engineering & Motorsport References (Refs 01–52)
   { id: 'ref-01', title: 'Ref 01 · ISO / ANSI Limits & Fits', category: 'Handbook', keywords: 'h7 g6 interference shrink fit bearing press tolerance', tab: 'engineering-ref', refToolId: 'limits-fits' },
@@ -101,6 +104,12 @@ const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'ref-50', title: 'Ref 50 · Exhaust Helmholtz Anti-Drone J-Pipe & Silencer', category: 'Exhaust', keywords: 'exhaust drone helmholtz j-pipe quarter wave resonator silencer muffler basalt wool packing db', tab: 'engineering-ref', refToolId: 'exhaust-helmholtz-silencer' },
   { id: 'ref-51', title: 'Ref 51 · Steering Column U-Joint Phasing & Routing', category: 'Steering', keywords: 'steering column u-joint borgeson dd shaft phasing working angle heim bearing header clearance', tab: 'engineering-ref', refToolId: 'steering-column-ujoint' },
   { id: 'ref-52', title: 'Ref 52 · Door / Bonnet Hinge Swing-Arc Clearance', category: 'Coachbuilding', keywords: 'door hinge bonnet boot swan neck gooseneck suicide door swing arc fender clearance shut gap', tab: 'engineering-ref', refToolId: 'hinge-swing-clearance' },
+  { id: 'ref-53', title: 'Ref 53 · Shop Alignment, String-Box & Caster Sweep', category: 'Suspension', keywords: 'alignment string box toe mm degrees caster sweep 20 ackermann camber shim tie rod turns', tab: 'engineering-ref', refToolId: 'shop-alignment-stringbox' },
+  { id: 'ref-54', title: 'Ref 54 · Turbocharger Sizing, Charge-Pipe & Oil Plumbing', category: 'Forced Induction', keywords: 'turbo turbocharger supercharger boost bar kpa psi pressure ratio airflow kg s lb min charge pipe velocity wastegate oil restrictor drain garrett efr', tab: 'engineering-ref', refToolId: 'turbo-forced-induction' },
+  { id: 'ref-55', title: 'Ref 55 · UK IVA / MOT, Coatings & Metal-Finishing Guide', category: 'Compliance & Finish', keywords: 'uk iva mot road legal exterior projection radius powder coat anodizing type iii zinc cerakote epoxy primer metal finishing pwht 4130 t45', tab: 'engineering-ref', refToolId: 'iva-coatings-guide' },
+  { id: 'wiring-loom-pdm', title: 'Whole-Car Wiring Loom, PDM Budget & FIA Kill-Switch', category: 'Vehicle Systems', keywords: 'whole car wiring loom pdm fusebox alternator budget battery cca starter cable drop dr25 heatshrink deutsch dt fia 6 pole kill switch', tab: 'wiring' },
+  { id: 'wiring-cold-crank-pinout', title: 'Cold-Crank Thermal, Alternator Cable & OEM / Superseal / Deutsch Pinout Sheet', category: 'Vehicle Systems', keywords: 'cold crank battery starter cable adiabatic thermal alternator amp superseal 1.5 oem sensor bosch ev6 jpt lsu 4.9 deutsch pinout harness board', tab: 'wiring' },
+  { id: 'susp-front-kinematics', title: 'Double-Wishbone (SLA) & MacPherson Front Suspension Kinematics', category: 'Suspension', keywords: 'double wishbone sla macpherson strut front kinematics camber gain roll centre instant centre scrub radius kpi anti dive brake pitch', tab: 'suspension' },
 ];
 
 const TOOL_MAKING_SEARCH_ITEMS: QuickSearchTarget[] = TOOL_MAKING_CATALOG.map(
@@ -196,7 +205,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder='Jump to any tool… e.g. "square to round", "AN-12", "M10", "wishbone", "LRA", "quote"'
+            placeholder='Jump to any screen, tool or ref… e.g. "turbo", "mini lathe", "english wheel", "alignment", "brake"'
             className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
           <button

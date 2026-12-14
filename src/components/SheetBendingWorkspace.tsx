@@ -22,12 +22,14 @@ import { ALL_GUIDE_SHEET_SAMPLES, BUILD_GUIDE_PACKS } from '../data/buildGuideSa
 import {
   BendProcess,
   DimensionReference,
+  EngineeringAssumptionRow,
   SheetBendInput,
   SheetBendResult,
   SheetFlangeSegment,
   SheetToolingProfile,
   UnitSystem,
 } from '../types/engineering';
+import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import {
   exportSheetCAD,
   exportSheetFlatSVG,
@@ -103,6 +105,7 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
     unit === 'in' ? 2.0 : 50
   );
   const [selectedSampleId, setSelectedSampleId] = useState('');
+  const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   useEffect(() => {
     try {
@@ -1324,6 +1327,15 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'ai')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+                  >
+                    <FileCode2 className="w-3 h-3 text-orange-600" />
+                    2D .AI
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => exportSheetCAD(input, result, unit, '3d', 'dxf')}
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
@@ -1633,6 +1645,54 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
               </table>
             </div>
           </div>
+
+          <EngineeringAssumptionTable
+            title="SI Sheet Metal & Press Brake Parameter Audit (DIN 6935 / ISO 1101)"
+            rows={[
+              {
+                parameter: 'Sheet Thickness',
+                symbol: 't',
+                value: (unit === 'in' ? input.thickness * 25.4 : input.thickness).toFixed(2),
+                siUnit: 'mm',
+                standard: 'DIN 6935',
+                source: 'verified',
+              },
+              {
+                parameter: 'Inside Bend Radius',
+                symbol: 'Rᵢ',
+                value: (unit === 'in' ? input.insideRadius * 25.4 : input.insideRadius).toFixed(2),
+                siUnit: 'mm',
+                standard: 'Press Punch Nose',
+                source: 'verified',
+              },
+              {
+                parameter: 'Effective K-Factor',
+                symbol: 'K',
+                value: result.effectiveKFactor.toFixed(3),
+                siUnit: '—',
+                standard: input.kFactorMode === 'manual' ? 'Shop Coupon' : 'DIN 6935 / Air-Bend',
+                source: input.kFactorMode === 'manual' ? 'verified' : 'assumed',
+              },
+              {
+                parameter: 'V-Die Opening (8×t Rule)',
+                symbol: 'V',
+                value: (unit === 'in' ? result.recommendedVDie * 25.4 : result.recommendedVDie).toFixed(1),
+                siUnit: 'mm',
+                standard: 'ISO Press Tooling',
+                source: 'assumed',
+              },
+              {
+                parameter: 'Estimated Brake Force',
+                symbol: 'F_bend',
+                value: result.totalTonnageKN.toFixed(1),
+                siUnit: 'kN',
+                standard: 'Air-Bending 1.33·UTS',
+                source: 'constant',
+              },
+            ] satisfies EngineeringAssumptionRow[]}
+            verified={assumptionsVerified}
+            onToggleVerified={setAssumptionsVerified}
+          />
         </section>
       </div>
     </div>

@@ -1006,6 +1006,342 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
           </>
         );
 
+      case 'mini-lathe': {
+        const isDremel = String(metrics.headstockDrive) === 'rotary-dremel-micro';
+        const isBelt = String(metrics.headstockDrive) === 'treadmill-dc-belt';
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              FRONT ELEVATION — COUPLED POWERHEAD, WAYS &amp; TAILSTOCK
+            </text>
+            {/* Heavy Sand-Filled Channel Bed + Feet */}
+            <rect x={28} y={222} width={328} height={22} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={36} y={244} width={32} height={12} fill="#334155" />
+            <rect x={316} y={244} width={32} height={12} fill="#334155" />
+            {/* Linear Ways + Z Leadscrew */}
+            <rect x={36} y={214} width={312} height={8} fill="#cbd5e1" stroke="#334155" strokeWidth={1.2} />
+            <line x1={40} y1={233} x2={344} y2={233} stroke="#f59e0b" strokeWidth={2.5} strokeDasharray="3,2" />
+            <circle cx={354} cy={233} r={8} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            {/* Powerhead (Corded Drill / Dremel / Belt Motor) */}
+            {isBelt ? (
+              <>
+                <rect x={30} y={162} width={44} height={50} rx={5} fill="#334155" stroke="#0f172a" strokeWidth={1.5} />
+                <line x1={52} y1={162} x2={98} y2={132} stroke="#0f172a" strokeWidth={2.4} />
+                <line x1={62} y1={188} x2={106} y2={156} stroke="#0f172a" strokeWidth={2.4} />
+              </>
+            ) : (
+              <>
+                <rect
+                  x={28}
+                  y={isDremel ? 132 : 122}
+                  width={isDremel ? 56 : 54}
+                  height={isDremel ? 24 : 38}
+                  rx={6}
+                  fill="#2563eb"
+                  stroke="#1e3a8a"
+                  strokeWidth={1.5}
+                />
+                {!isDremel && (
+                  <path d="M 38 160 L 48 160 L 54 196 L 36 196 Z" fill="#1d4ed8" stroke="#1e3a8a" strokeWidth={1.3} />
+                )}
+                {/* Split Neck Clamp */}
+                <rect x={76} y={128} width={14} height={86} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+                {/* Flexible Spider Coupling */}
+                <rect x={90} y={136} width={14} height={16} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+              </>
+            )}
+            {/* Twin Pillow Block Spindle + Chuck */}
+            <rect x={106} y={130} width={14} height={84} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={136} y={130} width={14} height={84} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <line x1={96} y1={144} x2={166} y2={144} stroke="#0f172a" strokeWidth={6} />
+            <rect x={156} y={120} width={22} height={48} fill="#475569" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Turned Workpiece + Centerline */}
+            <rect x={178} y={134} width={92} height={20} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            <line x1={24} y1={144} x2={358} y2={144} stroke="#dc2626" strokeWidth={1.1} strokeDasharray="5,3" />
+            {/* Carriage Saddle + Cross-Slide + Toolpost */}
+            <rect x={196} y={196} width={60} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={210} y={178} width={34} height={18} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={218} y={154} width={18} height={24} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <polygon points="222,154 222,146 230,154" fill="#0f172a" />
+            {/* Sliding Tailstock + Live Center */}
+            <rect x={294} y={130} width={44} height={84} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <polygon points="270,144 294,137 294,151" fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <circle cx={346} cy={144} r={10} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            <text x={24} y={278} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Swing {fmtL(Number(metrics.swingMm), 0)} × Centers {fmtL(Number(metrics.centersMm), 0)} · Chuck Ø{fmtL(Number(metrics.chuckDia), 0)}
+            </text>
+            <text x={24} y={296} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Center H {fmtL(Number(metrics.centerH), 1)} · Bed {fmtL(Number(metrics.bedLengthMm), 0)} · {String(metrics.rpm)} RPM
+            </text>
+
+            {/* Right: End Cross-Section */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              END SECTION — BED WAYS, CENTER HEIGHT &amp; TOOLPOST
+            </text>
+            {/* Channel Bed + Sand Core */}
+            <rect x={478} y={214} width={184} height={36} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={492} y={222} width={156} height={20} fill="#fef3c7" stroke="#b45309" strokeDasharray="3,2" />
+            <text x={570} y={236} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#92400e">
+              SAND / EPOXY-GRANITE CORE
+            </text>
+            {/* Twin Supported Ways */}
+            <circle cx={508} cy={204} r={9} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={632} cy={204} r={9} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Carriage + Cross-Slide + Toolbit on Centerline */}
+            <rect x={488} y={182} width={164} height={14} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={582} y={154} width={54} height={28} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={596} y={128} width={28} height={26} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <line x1={576} y1={134} x2={618} y2={134} stroke="#0f172a" strokeWidth={4} />
+            {/* Spindle Chuck Circle */}
+            <circle cx={542} cy={134} r={34} fill="#dbeafe" fillOpacity={0.75} stroke="#1d4ed8" strokeWidth={1.8} />
+            <circle cx={542} cy={134} r={10} fill="#334155" />
+            <line x1={470} y1={134} x2={672} y2={134} stroke="#dc2626" strokeDasharray="4,3" />
+            <line x1={542} y1={72} x2={542} y2={212} stroke="#dc2626" strokeDasharray="4,3" />
+            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Tool Bit Tip Shimmed Dead on Center H ({fmtL(Number(metrics.centerH), 1)})
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Spindle Shaft Ø{fmtL(Number(metrics.spindleShaftDia), 0)} · Pitch {fmtL(Number(metrics.leadPitchMm), 2)}
+            </text>
+          </>
+        );
+      }
+
+      case 'mini-mill': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — RIGID COLUMN, Z-SLIDE &amp; POWERHEAD
+            </text>
+            {/* Heavy Bolted Base Plate */}
+            <rect x={44} y={232} width={286} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Sand-Filled Column + Triangular Side Gusset */}
+            <rect x={68} y={54} width={44} height={178} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.7} />
+            <polygon points="112,232 162,232 112,164" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Top Z-Axis Handwheel + Leadscrew */}
+            <rect x={92} y={44} width={44} height={10} fill="#334155" />
+            <circle cx={114} cy={38} r={8} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <line x1={118} y1={54} x2={118} y2={198} stroke="#475569" strokeWidth={3.5} />
+            {/* Z-Carriage + Split Spindle Clamp + Powerhead (Router/Drill/Dremel/ER11) */}
+            <rect x={112} y={96} width={22} height={68} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={134} y={108} width={66} height={16} fill="#f59e0b" stroke="#92400e" strokeWidth={1.5} />
+            <rect x={134} y={136} width={66} height={14} fill="#f59e0b" stroke="#92400e" strokeWidth={1.5} />
+            <rect x={162} y={76} width={40} height={82} rx={5} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.6} />
+            {/* Collet & Endmill */}
+            <rect x={174} y={158} width={16} height={12} fill="#334155" />
+            <line x1={182} y1={170} x2={182} y2={196} stroke="#dc2626" strokeWidth={4} />
+            {/* Stacked XY Compound Table + Mini Vise + Workpiece */}
+            <rect x={136} y={214} width={162} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={122} y={198} width={186} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={158} y={182} width={58} height={16} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={168} y={176} width={34} height={10} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.4} />
+            <circle cx={316} cy={206} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            {/* Throat Dimension */}
+            <line x1={112} y1={66} x2={182} y2={66} stroke="#1d4ed8" strokeDasharray="4,2" />
+            <text x={24} y={278} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              X×Y×Z: {fmtL(Number(metrics.xTrav), 0)} × {fmtL(Number(metrics.yTrav), 0)} × {fmtL(Number(metrics.zTrav), 0)} · Throat {fmtL(Number(metrics.throatReachMm), 0)}
+            </text>
+            <text x={24} y={296} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Spindle Collar Ø{Number(metrics.clampDiaMm).toFixed(1)} mm · Col Flex {fmtL(Number(metrics.colDeflMm), 3)}
+            </text>
+
+            {/* Right: Front Elevation & Tramming Sweep */}
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              FRONT ELEVATION — COLUMN TRAMMING &amp; XY STAGE
+            </text>
+            <rect x={442} y={232} width={256} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={542} y={54} width={56} height={178} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Twin Z Rails */}
+            <line x1={552} y1={62} x2={552} y2={198} stroke="#475569" strokeWidth={3} />
+            <line x1={588} y1={62} x2={588} y2={198} stroke="#475569" strokeWidth={3} />
+            {/* Z Carriage + Spindle Centered */}
+            <rect x={534} y={96} width={72} height={66} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={550} y={76} width={40} height={82} rx={5} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.6} />
+            <line x1={570} y1={158} x2={570} y2={196} stroke="#dc2626" strokeWidth={3.5} />
+            {/* Wide X-Table + Dual X Handwheels */}
+            <rect x={456} y={214} width={228} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={446} y={198} width={248} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={434} cy={206} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <circle cx={706} cy={206} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Shim Base Flange for ≤ 0.05 mm Tram Error Over Ø120 mm Sweep
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Col H {fmtL(Number(metrics.colHeightMm), 0)} · Endmill Ø{fmtL(Number(metrics.cutterDia), 1)} · Alu DOC {fmtL(Number(metrics.recDocAluMm), 2)}
+            </text>
+          </>
+        );
+      }
+
+      case 'tube-beader': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE SECTION — MANDREL, CONVEX ROLL &amp; DEPTH COLLAR
+            </text>
+            {/* Vise Tang / Base */}
+            <rect x={110} y={248} width={64} height={24} fill="#475569" stroke="#0f172a" strokeWidth={1.5} />
+            {/* C-Frame Cheek */}
+            <path
+              d="M 88 92 L 222 92 L 222 128 L 136 128 L 136 212 L 222 212 L 222 248 L 88 248 Z"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.7}
+            />
+            {/* Upper Screw & Star Knob */}
+            <rect x={188} y={64} width={14} height={28} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={174} y={50} width={42} height={14} rx={4} fill="#1e293b" />
+            {/* Sliding Upper Block & Convex Bead Roller */}
+            <rect x={178} y={128} width={36} height={28} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            <circle cx={238} cy={148} r={20} fill="#f59e0b" stroke="#92400e" strokeWidth={1.6} />
+            {/* Lower Cantilevered 4140 Mandrel + Groove + Depth Stop */}
+            <rect x={122} y={178} width={174} height={18} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.5} />
+            <rect x={232} y={178} width={12} height={5} fill="#1e40af" />
+            <rect x={208} y={170} width={12} height={34} fill="#b45309" stroke="#78350f" strokeWidth={1.3} />
+            {/* Workpiece Tube Cutaway + Formed Bead */}
+            <path
+              d="M 220 166 L 232 166 Q 238 156 244 166 L 344 166 M 220 208 L 344 208"
+              fill="none"
+              stroke="#dc2626"
+              strokeWidth={3}
+            />
+            <text x={24} y={292} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Tube Ø{fmtL(Number(metrics.minTubeOd), 1)}–{fmtL(Number(metrics.maxTubeOd), 1)} · Mandrel Ø{fmtL(Number(metrics.mandrelDia), 1)}
+            </text>
+            <text x={24} y={310} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Bead {fmtL(Number(metrics.beadHeight), 1)} × {fmtL(Number(metrics.beadGrooveW), 1)} · Setback {fmtL(Number(metrics.beadOffset), 1)}
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              GEAR END — SYNCHRONIZED DRIVE &amp; CRANK LEVER
+            </text>
+            {/* Synchronized Spur Gears */}
+            <circle cx={536} cy={136} r={34} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.8} strokeDasharray="6,3" />
+            <circle cx={536} cy={136} r={11} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <circle cx={536} cy={204} r={34} fill="#cbd5e1" stroke="#1d4ed8" strokeWidth={1.8} strokeDasharray="6,3" />
+            <circle cx={536} cy={204} r={11} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.4} />
+            {/* Hand Crank Arm */}
+            <line x1={536} y1={204} x2={656} y2={132} stroke="#ea580c" strokeWidth={7} strokeLinecap="round" />
+            <circle cx={656} cy={132} r={10} fill="#1e293b" />
+            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Mod-{metrics.gearMod} {metrics.gearTeeth}T:{metrics.gearTeeth}T Synchronized Spur Drive (Prevents Tube Slip)
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Pinch {(Number(metrics.pinchForceN) / 1000).toFixed(2)} kN · Pull {metrics.crankPullN} N · Mandrel FOS {metrics.mandrelFos}×
+            </text>
+          </>
+        );
+      }
+
+      case 'sheet-punch-crimper': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — C-THROAT &amp; COMPOUND CAM LEVER
+            </text>
+            {/* Twin C-Frame Plate */}
+            <path
+              d="M 64 102 L 222 102 L 222 150 L 128 150 L 128 202 L 222 202 L 222 248 L 64 248 Z"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.7}
+            />
+            {/* Upper & Lower Compound Handles */}
+            <line x1={154} y1={246} x2={346} y2={246} stroke="#475569" strokeWidth={9} strokeLinecap="round" />
+            <line x1={174} y1={118} x2={344} y2={88} stroke="#dc2626" strokeWidth={9} strokeLinecap="round" />
+            {/* Eccentric Cam Pivot & Ram Plunger */}
+            <circle cx={174} cy={118} r={8} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={188} y={132} width={22} height={36} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.5} />
+            {/* Punch / Crimper Head & Lower Die */}
+            <rect x={193} y={168} width={12} height={22} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={184} y={202} width={30} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Sheet Workpiece */}
+            <line x1={146} y1={194} x2={294} y2={194} stroke="#0284c7" strokeWidth={3.5} />
+            <text x={24} y={292} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Throat {fmtL(Number(metrics.throat), 0)} · Lever {fmtL(Number(metrics.leverLen), 0)} ({metrics.mechAdv}:1)
+            </text>
+            <text x={24} y={310} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Ram {(Number(metrics.peakRamForceN) / 1000).toFixed(2)} kN · Grip {metrics.gripForceN} N · Pin FOS {metrics.pinFos}×
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              INTERCHANGEABLE PUNCH/DIE &amp; JOGGLE JAW DETAIL
+            </text>
+            {/* Punch & Cleared Die Section */}
+            <rect x={442} y={76} width={30} height={68} fill="#f59e0b" stroke="#92400e" strokeWidth={1.5} />
+            <polygon points="452,144 462,144 457,150" fill="#1e293b" />
+            <line x1={418} y1={156} x2={496} y2={156} stroke="#0284c7" strokeWidth={4} />
+            <polygon points="424,162 446,162 444,218 424,218" fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <polygon points="468,162 490,162 490,218 470,218" fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <text x={457} y={238} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              Ø{fmtL(Number(metrics.maxHoleDia), 1)} / Die Ø{fmtL(Number(metrics.dieBoreMm), 2)}
+            </text>
+            {/* Stepped Lap-Flange Joggle Jaw Profile */}
+            <path d="M 556 108 L 622 108 L 622 138 L 652 138 L 652 152 L 556 152 Z" fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.5} />
+            <path d="M 556 164 L 616 164 L 630 176 L 688 176" fill="none" stroke="#dc2626" strokeWidth={4} />
+            <path d="M 556 186 L 652 186 L 652 218 L 620 218 L 620 198 L 556 198 Z" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={626} y={238} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              Joggle {fmtL(Number(metrics.flangeStepW), 1)} × {fmtL(Number(metrics.joggleOffsetMm), 2)}
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Quick-Swap O1/D2 Heads · Throat Flex {fmtL(Number(metrics.throatDeflMm), 3)}
+            </text>
+          </>
+        );
+      }
+
+      case 'tube-saddle-protractor': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              END ELEVATION — SELF-CENTERING {metrics.vAngleDeg}° V-SADDLE
+            </text>
+            {/* Steel Digital Cube Pad */}
+            <rect x={126} y={68} width={104} height={20} fill="#475569" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={178} y={82} textAnchor="middle" fontSize={9} fontWeight={600} fill="#f8fafc">
+              DIGITAL CUBE DATUM
+            </text>
+            {/* V-Saddle Cheek Plate */}
+            <polygon
+              points="96,88 260,88 260,218 220,218 178,176 136,218 96,218"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.7}
+            />
+            {/* Small & Large Tube Envelopes */}
+            <circle cx={178} cy={204} r={22} fill="none" stroke="#16a34a" strokeWidth={1.8} strokeDasharray="4,3" />
+            <circle cx={178} cy={224} r={42} fill="#93c5fd" fillOpacity={0.55} stroke="#1d4ed8" strokeWidth={2} />
+            <line x1={178} y1={56} x2={178} y2={272} stroke="#dc2626" strokeWidth={1.4} strokeDasharray="5,3" />
+            <text x={24} y={292} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Range Ø{fmtL(Number(metrics.minTubeOd), 1)}–{fmtL(Number(metrics.maxTubeOd), 1)} · V-Mouth {fmtL(Number(metrics.saddleMouthW), 1)}
+            </text>
+            <text x={24} y={310} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Coaxial CL Shift {fmtL(Number(metrics.centerShiftTravelMm), 1)} · Apex Slot {fmtL(Number(metrics.apexReliefSlotW), 1)}
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE VIEW — 360° CLOCKING DIAL &amp; SCRIBER ARM
+            </text>
+            {/* Side Tube + Saddle */}
+            <rect x={420} y={182} width={286} height={36} fill="#93c5fd" fillOpacity={0.65} stroke="#1d4ed8" strokeWidth={1.7} />
+            <rect x={474} y={142} width={88} height={40} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            {/* 360 Degree Ring */}
+            <circle cx={518} cy={128} r={48} fill="#f8fafc" stroke="#1d4ed8" strokeWidth={2} />
+            <circle cx={518} cy={128} r={32} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.3} />
+            <line x1={518} y1={128} x2={554} y2={92} stroke="#ea580c" strokeWidth={3.2} strokeLinecap="round" />
+            {/* Sliding Centerline Scriber Arm */}
+            <rect x={556} y={196} width={116} height={10} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <polygon points="672,196 686,201 672,206" fill="#dc2626" />
+            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Dial Ø{fmtL(Number(metrics.dialDia), 0)} ({metrics.degTickSpacingMm} mm/deg) · Scribe {fmtL(Number(metrics.scribeReach), 0)}
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              {metrics.clockTargetDeg}° Clock Wrap Arc = {fmtL(Number(metrics.targetWrapArcMaxMm), 1)} on Ø{fmtL(Number(metrics.maxTubeOd), 1)}
+            </text>
+          </>
+        );
+      }
+
       default:
         // lathe-ball-turner
         return (

@@ -2585,6 +2585,12 @@ function buildEnglishWheelAssembly(
   };
 
   const ew = result.englishWheelSummary;
+  const enabledOpts = ew?.enabledOptions ?? [];
+  const activeStation = ew?.activeStation ?? 'standard-crown';
+  const hasRotatableYokes = enabledOpts.includes('rotatable-yokes-90');
+  const hasCrankFence = enabledOpts.includes('removable-crank-fence');
+  const yokeYaw = ew?.yokeIndexed90 ? Math.PI * 0.5 : 0;
+
   const throatD = ((ew?.throatDepth ?? 600) * toMm) * 0.16;
   const throatH = ((ew?.throatHeight ?? 480) * toMm) * 0.16;
   const spineH = Math.max(12, ((input.wheelSpineSize ?? 100) * toMm) * 0.16);
@@ -2595,6 +2601,7 @@ function buildEnglishWheelAssembly(
 
   const root = new THREE.Group();
   const cframeGroup = new THREE.Group(); // lowerHousing (Ghost frame)
+  const upperWheelOrientGroup = new THREE.Group();
   const upperWheelPivot = new THREE.Group();
   const lowerAnvilGroup = new THREE.Group(); // upperHousing
   const lowerAnvilSpin = new THREE.Group();
@@ -2642,30 +2649,176 @@ function buildEnglishWheelAssembly(
     cframeGroup.add(gMesh);
   }
 
-  // Upper Clevis Fork + Large Upper Tension Wheel
-  const upperFork = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(wheelW * 1.25, upperR * 1.2, wheelW * 1.45)),
+  // Optional 90°-Indexing Upper Turret Collar & Cross-Pin
+  const upperForkOrientGroup = new THREE.Group();
+  upperForkOrientGroup.position.set(workX, 0, 0);
+  upperForkOrientGroup.rotation.y = yokeYaw;
+  cframeGroup.add(upperForkOrientGroup);
+
+  if (hasRotatableYokes) {
+    const upperTurret = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(spineW * 0.56, spineW * 0.56, 6.2, 24)),
+      mats.hardware
+    );
+    upperTurret.position.set(0, throatH * 0.5 - 2.6, 0);
+    addEdges(upperTurret, 30);
+    upperForkOrientGroup.add(upperTurret);
+
+    const upperIndexPin = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.4, 1.4, spineW * 1.48, 12)),
+      mats.accent
+    );
+    upperIndexPin.rotation.z = Math.PI * 0.5;
+    upperIndexPin.position.set(0, throatH * 0.5 - 2.6, 0);
+    upperForkOrientGroup.add(upperIndexPin);
+  }
+
+  // Upper Clevis Fork (composite twin cheeks + crown bridge)
+  const forkTopY = throatH * 0.5 - (hasRotatableYokes ? 5.6 : 0.4);
+  const forkCheekH = upperR * 1.35;
+  const forkBridge = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(wheelW * 1.25, 3.6, wheelW * 1.48)),
     mats.hardware
   );
-  upperFork.position.set(workX, throatH * 0.5 - upperR * 0.2, 0);
-  addEdges(upperFork);
-  cframeGroup.add(upperFork);
+  forkBridge.position.set(0, forkTopY - 1.8, 0);
+  addEdges(forkBridge);
+  upperForkOrientGroup.add(forkBridge);
 
+  for (const sz of [-1, 1]) {
+    const cheek = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(wheelW * 0.72, forkCheekH, 3.0)),
+      mats.hardware
+    );
+    cheek.position.set(0, forkTopY - forkCheekH * 0.5 - 1.2, sz * (wheelW * 0.62));
+    addEdges(cheek);
+    upperForkOrientGroup.add(cheek);
+  }
+
+  // Upper Wheel Assembly (Rotates 90° with yokeYaw while spinning cleanly around local Z)
   const upperWheelY = throatH * 0.5 - upperR * 1.25;
-  upperWheelPivot.position.set(workX, upperWheelY, 0);
-  const uWheel = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(upperR, upperR, wheelW, 36)),
-    mats.wheelSteel
-  );
-  uWheel.rotation.x = Math.PI * 0.5;
-  uWheel.castShadow = true;
-  addEdges(uWheel, 32);
+  upperWheelOrientGroup.position.set(workX, 0, 0);
+  upperWheelOrientGroup.rotation.y = yokeYaw;
+  upperWheelPivot.position.set(0, upperWheelY, 0);
+  upperWheelOrientGroup.add(upperWheelPivot);
+
+  const addSpacers = (parent: THREE.Group, wheelSpan: number, radius: number) => {
+    const spacerW = Math.max(1.5, (wheelW - wheelSpan) * 0.48);
+    const offsetZ = wheelSpan * 0.5 + spacerW * 0.5;
+    for (const sz of [-1, 1]) {
+      const sp = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(radius, radius, spacerW, 20)),
+        mats.hardware
+      );
+      sp.rotation.x = Math.PI * 0.5;
+      sp.position.z = sz * offsetZ;
+      parent.add(sp);
+    }
+  };
+
+  if (activeStation === 'tipping-flange') {
+    const tipW = wheelW * 0.30;
+    const tipDisc = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR * 1.02, upperR * 1.02, tipW, 36)),
+      mats.wheelSteel
+    );
+    tipDisc.rotation.x = Math.PI * 0.5;
+    tipDisc.castShadow = true;
+    addEdges(tipDisc, 32);
+    upperWheelPivot.add(tipDisc);
+    addSpacers(upperWheelPivot, tipW, upperR * 0.36);
+  } else if (activeStation === 'step-joggle') {
+    const halfW = wheelW * 0.49;
+    const leftStep = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR, upperR, halfW, 36)),
+      mats.wheelSteel
+    );
+    leftStep.rotation.x = Math.PI * 0.5;
+    leftStep.position.z = -halfW * 0.5;
+    addEdges(leftStep, 32);
+    const rightStep = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR * 0.90, upperR * 0.90, halfW, 36)),
+      mats.anvilSteel
+    );
+    rightStep.rotation.x = Math.PI * 0.5;
+    rightStep.position.z = halfW * 0.5;
+    addEdges(rightStep, 32);
+    upperWheelPivot.add(leftStep, rightStep);
+  } else if (activeStation === 'bead-swage') {
+    const dieW = wheelW * 0.54;
+    const body = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR * 0.94, upperR * 0.94, dieW, 32)),
+      mats.wheelSteel
+    );
+    body.rotation.x = Math.PI * 0.5;
+    addEdges(body, 32);
+    const beadRib = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(upperR * 0.96, Math.max(1.8, dieW * 0.22), 14, 36)),
+      mats.anvilSteel
+    );
+    upperWheelPivot.add(body, beadRib);
+    addSpacers(upperWheelPivot, dieW, upperR * 0.36);
+  } else if (activeStation === 'narrow-reverse') {
+    const narrowW = wheelW * 0.40;
+    const narrowWheel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR, upperR, narrowW, 36)),
+      mats.wheelSteel
+    );
+    narrowWheel.rotation.x = Math.PI * 0.5;
+    narrowWheel.castShadow = true;
+    addEdges(narrowWheel, 32);
+    upperWheelPivot.add(narrowWheel);
+    addSpacers(upperWheelPivot, narrowW, upperR * 0.36);
+  } else {
+    const uWheel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(upperR, upperR, wheelW, 36)),
+      mats.wheelSteel
+    );
+    uWheel.rotation.x = Math.PI * 0.5;
+    uWheel.castShadow = true;
+    addEdges(uWheel, 32);
+    upperWheelPivot.add(uWheel);
+  }
+
+  const uAxleLen = hasCrankFence ? wheelW * 2.05 : wheelW * 1.6;
   const uAxle = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(3.2, 3.2, wheelW * 1.6, 16)),
+    trackGeo(new THREE.CylinderGeometry(3.2, 3.2, uAxleLen, 16)),
     mats.hardware
   );
   uAxle.rotation.x = Math.PI * 0.5;
-  upperWheelPivot.add(uWheel, uAxle);
+  if (hasCrankFence) {
+    uAxle.position.z = wheelW * 0.16;
+  }
+  upperWheelPivot.add(uAxle);
+
+  // Optional Removable Upper Crank Handle (spins with upperWheelPivot)
+  if (hasCrankFence) {
+    const crankZ = wheelW * 1.12;
+    const crankLen = upperR * 1.25;
+    const crankHub = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(5.0, 5.0, 4.2, 18)),
+      mats.hardware
+    );
+    crankHub.rotation.x = Math.PI * 0.5;
+    crankHub.position.set(0, 0, crankZ);
+    addEdges(crankHub, 30);
+
+    const crankArm = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(crankLen, 4.6, 2.8)),
+      mats.hardware
+    );
+    crankArm.position.set(crankLen * 0.5, 0, crankZ + 2.2);
+    addEdges(crankArm);
+
+    const crankKnob = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.6, 2.3, 12.5, 16)),
+      mats.accent
+    );
+    crankKnob.rotation.x = Math.PI * 0.5;
+    crankKnob.position.set(crankLen - 1.5, 0, crankZ + 8.5);
+    addEdges(crankKnob, 30);
+
+    upperWheelPivot.add(crankHub, crankArm, crankKnob);
+  }
 
   // Lower Jackscrew Sleeve + Slider + Quick-Release Yoke + Lower Anvil + Handwheel
   const jackSleeve = new THREE.Mesh(
@@ -2678,6 +2831,8 @@ function buildEnglishWheelAssembly(
 
   const anvilRestY = upperWheelY - upperR - anvilR - 2.2;
   lowerAnvilGroup.position.set(workX, anvilRestY, 0);
+  lowerAnvilGroup.rotation.y = yokeYaw;
+
   const anvilYoke = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(anvilR * 2.2, anvilR * 2.0, wheelW * 1.35)),
     mats.hardware
@@ -2686,14 +2841,118 @@ function buildEnglishWheelAssembly(
   addEdges(anvilYoke);
   lowerAnvilGroup.add(anvilYoke);
 
-  const lWheel = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(anvilR, anvilR, wheelW, 28)),
-    mats.anvilSteel
-  );
-  lWheel.rotation.x = Math.PI * 0.5;
-  addEdges(lWheel, 30);
-  lowerAnvilSpin.add(lWheel);
+  if (hasRotatableYokes) {
+    const lowerTurret = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(spineW * 0.52, spineW * 0.52, 5.5, 24)),
+      mats.hardware
+    );
+    lowerTurret.position.set(0, -anvilR * 2.25, 0);
+    addEdges(lowerTurret, 30);
+    const lowerIndexPin = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.35, 1.35, spineW * 1.35, 12)),
+      mats.accent
+    );
+    lowerIndexPin.rotation.z = Math.PI * 0.5;
+    lowerIndexPin.position.set(0, -anvilR * 2.25, 0);
+    lowerAnvilGroup.add(lowerTurret, lowerIndexPin);
+  }
+
+  // Lower Anvil Roller geometry per active station
+  if (activeStation === 'urethane-soft' || activeStation === 'tipping-flange') {
+    const core = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 0.65, anvilR * 0.65, wheelW * 1.02, 24)),
+      mats.anvilSteel
+    );
+    core.rotation.x = Math.PI * 0.5;
+    const sleeve = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 1.02, anvilR * 1.02, wheelW * 0.96, 28)),
+      mats.accent
+    );
+    sleeve.rotation.x = Math.PI * 0.5;
+    addEdges(sleeve, 32);
+    lowerAnvilSpin.add(core, sleeve);
+  } else if (activeStation === 'step-joggle') {
+    const halfW = wheelW * 0.49;
+    const lowHalf = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 0.88, anvilR * 0.88, halfW, 28)),
+      mats.anvilSteel
+    );
+    lowHalf.rotation.x = Math.PI * 0.5;
+    lowHalf.position.z = -halfW * 0.5;
+    addEdges(lowHalf, 30);
+    const highHalf = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 1.12, anvilR * 1.12, halfW, 28)),
+      mats.wheelSteel
+    );
+    highHalf.rotation.x = Math.PI * 0.5;
+    highHalf.position.z = halfW * 0.5;
+    addEdges(highHalf, 30);
+    lowerAnvilSpin.add(lowHalf, highHalf);
+  } else if (activeStation === 'bead-swage') {
+    const dieW = wheelW * 0.54;
+    const grooveCore = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 0.80, anvilR * 0.80, dieW, 28)),
+      mats.hardware
+    );
+    grooveCore.rotation.x = Math.PI * 0.5;
+    lowerAnvilSpin.add(grooveCore);
+    for (const sz of [-1, 1]) {
+      const rim = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(anvilR * 1.08, anvilR * 1.08, dieW * 0.28, 28)),
+        mats.anvilSteel
+      );
+      rim.rotation.x = Math.PI * 0.5;
+      rim.position.z = sz * (dieW * 0.36);
+      addEdges(rim, 30);
+      lowerAnvilSpin.add(rim);
+    }
+    addSpacers(lowerAnvilSpin, dieW, anvilR * 0.42);
+  } else if (activeStation === 'narrow-reverse') {
+    const narrowW = wheelW * 0.48;
+    const tightAnvil = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR * 0.96, anvilR * 0.96, narrowW, 28)),
+      mats.anvilSteel
+    );
+    tightAnvil.rotation.x = Math.PI * 0.5;
+    addEdges(tightAnvil, 30);
+    lowerAnvilSpin.add(tightAnvil);
+    addSpacers(lowerAnvilSpin, narrowW, anvilR * 0.42);
+  } else {
+    const lWheel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(anvilR, anvilR, wheelW, 28)),
+      mats.anvilSteel
+    );
+    lWheel.rotation.x = Math.PI * 0.5;
+    addEdges(lWheel, 30);
+    lowerAnvilSpin.add(lWheel);
+  }
   lowerAnvilGroup.add(lowerAnvilSpin);
+
+  // Optional Adjustable Depth Fence mounted to Lower Yoke
+  if (hasCrankFence) {
+    const fenceRail = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(anvilR * 2.1, 2.8, wheelW * 2.25)),
+      mats.hardware
+    );
+    fenceRail.position.set(-anvilR * 0.55, -anvilR * 0.72, -wheelW * 0.82);
+    addEdges(fenceRail);
+
+    const fenceGuidePlate = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(anvilR * 2.6, anvilR * 1.45, 2.2)),
+      mats.accent
+    );
+    fenceGuidePlate.position.set(-anvilR * 0.3, anvilR * 0.45, -wheelW * 1.25);
+    addEdges(fenceGuidePlate);
+
+    const fenceThumb = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.2, 2.2, 5.0, 14)),
+      mats.wheelSteel
+    );
+    fenceThumb.rotation.x = Math.PI * 0.5;
+    fenceThumb.position.set(-anvilR * 0.55, -anvilR * 0.72, -wheelW * 1.65);
+
+    lowerAnvilGroup.add(fenceRail, fenceGuidePlate, fenceThumb);
+  }
 
   const handWheel = new THREE.Mesh(
     trackGeo(new THREE.TorusGeometry(11, 1.8, 10, 24)),
@@ -2703,7 +2962,7 @@ function buildEnglishWheelAssembly(
   handWheel.position.set(0, -throatH * 0.32, 0);
   lowerAnvilGroup.add(handWheel);
 
-  // Spare 5 Lower Anvil Wheels racked along side column
+  // Base 5 Lower Anvil Wheels racked along rear column face
   for (let i = 0; i < 5; i++) {
     const spare = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(anvilR * 0.85, anvilR * 0.85, wheelW * 0.8, 20)),
@@ -2714,6 +2973,36 @@ function buildEnglishWheelAssembly(
     cframeGroup.add(spare);
   }
 
+  // Additional Auxiliary Roller Rack on side of column for selected wheel kits
+  const auxRackOptions = enabledOpts.filter(
+    (id) => id !== 'rotatable-yokes-90' && id !== 'removable-crank-fence'
+  );
+  if (auxRackOptions.length > 0) {
+    const rackBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2.8, Math.min(throatH * 0.9, auxRackOptions.length * anvilR * 2.1 + 8), 3.6)),
+      mats.hardware
+    );
+    rackBar.position.set(colX, 0, spineW * 0.55);
+    cframeGroup.add(rackBar);
+
+    const visibleCount = Math.min(6, auxRackOptions.length);
+    for (let i = 0; i < visibleCount; i++) {
+      const optId = auxRackOptions[i];
+      const isUrethane = optId === 'urethane-soft-anvil' || optId === 'tipping-flange-set' || optId === 'bodyline-creaser';
+      const auxRoller = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(anvilR * 0.78, anvilR * 0.78, wheelW * 0.68, 18)),
+        isUrethane ? mats.accent : mats.wheelSteel
+      );
+      auxRoller.rotation.x = Math.PI * 0.5;
+      auxRoller.position.set(
+        colX,
+        -throatH * 0.32 + i * (anvilR * 2.05),
+        spineW * 0.55 + wheelW * 0.45
+      );
+      cframeGroup.add(auxRoller);
+    }
+  }
+
   // Translucent Domed Panel Sheet between wheels
   const sheetMesh = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(throatD * 0.72, 1.4, throatD * 0.65)),
@@ -2721,7 +3010,7 @@ function buildEnglishWheelAssembly(
   );
   sheetMesh.position.set(workX - 8, upperWheelY - upperR - 1.1, 0);
 
-  root.add(cframeGroup, upperWheelPivot, lowerAnvilGroup, sheetMesh);
+  root.add(cframeGroup, upperWheelOrientGroup, lowerAnvilGroup, sheetMesh);
 
   return {
     group: root,
@@ -4320,7 +4609,9 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
         : input.toolId === 'ring-roller'
           ? `3-Roll Ring & Tube Roller (${input.rollerProfileMode === 'square-tube' ? 'Square Tube Rolls' : input.rollerProfileMode === 'round-tube' ? 'Round Tube Rolls' : 'Flat Bar & Rod'})`
           : input.toolId === 'english-wheel'
-            ? `English Wheel Planishing Frame (${input.wheelFrameType === 'floor-cframe' ? 'Floor C-Frame' : 'Benchtop RHS'})`
+            ? `English Wheel Planishing Frame (${input.wheelFrameType === 'floor-cframe' ? 'Floor C-Frame' : 'Benchtop RHS'}${
+                result.englishWheelSummary?.yokeIndexed90 ? ' · 90° Indexed' : ''
+              })`
             : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
               ? `Hole-Saw Tube Notcher (${result.tubeNotcherSummary.cutAngleDeg}° Swivel${
                   result.tubeNotcherSummary.compoundEnabled
@@ -4353,7 +4644,7 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
         : input.toolId === 'ring-roller' && result.ringRollerSummary
           ? `· Span ${result.ringRollerSummary.lowerRollSpan} ${unit} · Min Ring Ø${result.ringRollerSummary.minAchievableRingDia} ${unit} · ${result.ringRollerSummary.pinchForceKN} kN`
           : input.toolId === 'english-wheel' && result.englishWheelSummary
-            ? `· Throat ${result.englishWheelSummary.throatDepth} ${unit} · Wheel Ø${result.englishWheelSummary.upperWheelDia} ${unit} · Flex ${result.englishWheelSummary.frameTipDeflection} ${unit}`
+            ? `· ${result.englishWheelSummary.activeStationLabel} · ${result.englishWheelSummary.totalWheelCount} Rollers · Throat ${result.englishWheelSummary.throatDepth} ${unit} · Flex ${result.englishWheelSummary.frameTipDeflection} ${unit}`
             : input.toolId === 'tube-notcher' && result.tubeNotcherSummary
               ? `· Eff ${result.tubeNotcherSummary.effectiveCompoundAngleDeg}° · Max Ø${result.tubeNotcherSummary.maxTubeOD} ${unit} · ${result.tubeNotcherSummary.recommendedHoleSawRpmSteel} RPM Steel`
               : input.toolId === 't-slot-clamps' && result.tslotSummary

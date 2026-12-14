@@ -221,6 +221,51 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
       'Prismatic-guide reciprocating bow saw sized for standard UK/US 12", 14" & 18" (300/350/450 mm) commercial bimetal blades with return lift & dashpot feed.',
     status: 'active',
   },
+  {
+    id: 'mini-lathe',
+    name: 'DIY Benchtop Mini Lathe (Drill / Dremel / DC Drive)',
+    shortName: 'DIY Mini Lathe',
+    category: 'Budget Benchtop Turning',
+    summary:
+      'Low-cost home-built metal/brass/plastic bench lathe using a 43 mm corded drill, Dremel rotary tool, or salvaged treadmill motor, pillow-block spindle & SBR/skate-bearing ways.',
+    status: 'active',
+  },
+  {
+    id: 'mini-mill',
+    name: 'DIY Benchtop Mini Milling Machine (Router / Drill / ER11)',
+    shortName: 'DIY Mini Mill',
+    category: 'Budget Benchtop Milling',
+    summary:
+      'Compact benchtop vertical mill using a 65 mm trim router, 43 mm drill, Dremel rotary tool, or 500 W ER11 spindle on a sand-filled RHS/PFC column & cross-slide/SBR16 XY table.',
+    status: 'active',
+  },
+  {
+    id: 'tube-beader',
+    name: 'Hand-Crank Hardline Tube Beader',
+    shortName: 'Hardline Tube Beader',
+    category: 'Tube End Retention Beading',
+    summary:
+      'Vise- or bench-mounted geared rotary tube beader with cantilevered 4140 grooved mandrel, sliding upper convex bead wheel, depth stop collar & mandrel bending FOS.',
+    status: 'active',
+  },
+  {
+    id: 'sheet-punch-crimper',
+    name: 'Hand-Lever Sheet Punch & Flange Crimper (Roper Whitney Style)',
+    shortName: 'Sheet Punch & Crimper',
+    category: 'Hole Punching & Lap Joggling',
+    summary:
+      'Compound-lever twin-plate C-frame portable/bench tool with quick-change O1/D2 round punches & dies plus stepped lap-flange crimping jaws.',
+    status: 'active',
+  },
+  {
+    id: 'tube-saddle-protractor',
+    name: 'Tube Centerline Saddle Protractor & Clocking Clamp',
+    shortName: 'Tube Saddle Protractor',
+    category: 'Tube Layout & Clocking Gauge',
+    summary:
+      'Self-centering V-saddle wrap clamp with 360° engraved dial, digital cube datum flat & sliding centerline scriber for roll cages & multi-bend headers.',
+    status: 'active',
+  },
 ];
 
 export const CARTRIDGE_C_FRAME_TOOL_DEF: ExtendedToolCatalogDef = {
@@ -736,6 +781,174 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'strokesPerMin', label: 'Cutting Speed (Strokes / Min)', type: 'number', unitKind: 'none', defaultMmOrVal: 75, min: 45, max: 130, step: 5 },
     { key: 'bladeTpi', label: 'Target Blade Pitch (TPI)', type: 'number', unitKind: 'none', defaultMmOrVal: 10, min: 4, max: 18, step: 2 },
   ],
+  'mini-lathe': [
+    {
+      key: 'headstockDrive',
+      label: 'Headstock Power Unit (Common / Cheap)',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'corded-drill-43mm',
+      options: [
+        { value: 'corded-drill-43mm', label: '43 mm Euro-Neck Corded Drill + Coupled Pillow-Block Spindle' },
+        { value: 'rotary-dremel-micro', label: 'Dremel / Rotary Tool (Ø19 mm Neck) Micro-Lathe' },
+        { value: 'treadmill-dc-belt', label: 'Salvaged Treadmill / Washing-Machine DC Motor + 3-Step Belt' },
+      ],
+    },
+    {
+      key: 'bedWayStyle',
+      label: 'Bed Ways & Carriage Slide',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'twin-sbr-rails',
+      options: [
+        { value: 'twin-sbr-rails', label: 'Twin SBR16/SBR20 Supported Linear Rails on Channel Bed' },
+        { value: 'angle-iron-skate', label: 'Angle-Iron Ways + 608 Skate Bearing Carriage (Ultra-Cheap)' },
+        { value: 'ground-shaft-bush', label: 'Twin Ø20 mm Chrome Shafts + LM20UU Linear Bearings' },
+      ],
+    },
+    { key: 'swingOverBed', label: 'Swing Over Bed (2 × Center Height)', type: 'number', unitKind: 'length', defaultMmOrVal: 140, min: 70, max: 240, step: 10 },
+    { key: 'betweenCenters', label: 'Distance Between Centers', type: 'number', unitKind: 'length', defaultMmOrVal: 300, min: 140, max: 600, step: 20 },
+    { key: 'chuckDia', label: 'Chuck / Collet Nose OD', type: 'number', unitKind: 'length', defaultMmOrVal: 80, min: 30, max: 125, step: 5 },
+    { key: 'leadscrewPitch', label: 'Feed Leadscrew Pitch (M10/M12/Tr12)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.75, min: 1.0, max: 4.0, step: 0.25 },
+    { key: 'spindleRpm', label: 'Operating Spindle Speed (RPM)', type: 'number', unitKind: 'rpm', defaultMmOrVal: 1100, min: 250, max: 6000, step: 50 },
+  ],
+  'mini-mill': [
+    {
+      key: 'spindleHead',
+      label: 'Spindle Powerhead (Common / Cheap)',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'palm-router-65mm',
+      options: [
+        { value: 'palm-router-65mm', label: '65 mm Trim / Palm Router (710 W · 10k–30k RPM Alu/Plastic)' },
+        { value: 'corded-drill-43mm', label: '43 mm Euro-Neck Drill + Aux Bearing ER16 Quill (Low-RPM)' },
+        { value: 'dremel-rotary-19mm', label: 'Dremel / Rotary Tool (Ø19 mm Neck · Micro-Mill)' },
+        { value: 'bldc-er11-500w', label: '500 W Air-Cooled ER11 Spindle (Ø52 mm Clamp · Quiet)' },
+      ],
+    },
+    {
+      key: 'tableArchitecture',
+      label: 'XY Compound Table Style',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'cross-vise-upgrade',
+      options: [
+        { value: 'cross-vise-upgrade', label: 'Bolt-On Cast Cross-Slide Vise / BG-6300 XY Table (Easiest)' },
+        { value: 'diy-sbr16-xy', label: 'DIY Twin SBR16 Linear Rail XY Stage + M12 Leadscrews' },
+        { value: 'angle-skate-xy', label: 'Ultra-Budget Angle-Iron & 608 Skate Bearing XY Table' },
+      ],
+    },
+    {
+      key: 'columnSection',
+      label: 'Vertical Column Structure',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '80x80-rhs-concrete',
+      options: [
+        { value: '80x80-rhs-concrete', label: '80×80×5 mm Steel RHS (Sand / Concrete Filled · Rigid)' },
+        { value: '100x50-pfc-bolt', label: '100×50 Steel PFC Channel + Bolted Gussets (No Welder)' },
+        { value: '2080-alu-extrusion', label: '40×80 / 80×80 V-Slot Aluminum Extrusion (Bolt-Together)' },
+      ],
+    },
+    { key: 'xTravel', label: 'X-Axis Table Travel (Left/Right)', type: 'number', unitKind: 'length', defaultMmOrVal: 200, min: 100, max: 400, step: 10 },
+    { key: 'yTravel', label: 'Y-Axis Table Travel (Front/Back)', type: 'number', unitKind: 'length', defaultMmOrVal: 110, min: 60, max: 220, step: 10 },
+    { key: 'zTravel', label: 'Z-Axis Head Vertical Travel', type: 'number', unitKind: 'length', defaultMmOrVal: 150, min: 70, max: 280, step: 10 },
+    { key: 'maxEndmillDia', label: 'Target Endmill Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 6.0, min: 2.0, max: 12.0, step: 0.5 },
+  ],
+  'tube-beader': [
+    {
+      key: 'pipeAlloy',
+      label: 'Target Tubing Alloy',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'alu-6061',
+      options: [
+        { value: 'alu-6061', label: '6061-T6 / 5052 Aluminum Boost & Coolant Pipe' },
+        { value: 'cunifer-steel', label: 'Mild Steel / CuNiFer Fuel & Brake Hardline' },
+        { value: 'ss-304', label: '304 Stainless Exhaust & Coolant Tube' },
+      ],
+    },
+    {
+      key: 'mountStyle',
+      label: 'Frame Mounting Style',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'vise-grip-tang',
+      options: [
+        { value: 'vise-grip-tang', label: 'Bench Vise Clamp Tang (Portable)' },
+        { value: 'bench-flange', label: 'Bolt-Down Bench Flange Plate (4× M10)' },
+      ],
+    },
+    { key: 'minTubeOdMm', label: 'Minimum Tube OD (Sets Mandrel Dia)', type: 'number', unitKind: 'length', defaultMmOrVal: 15.88, min: 9.5, max: 76.2, step: 0.5 },
+    { key: 'maxTubeOdMm', label: 'Maximum Tube OD (Sets Throat)', type: 'number', unitKind: 'length', defaultMmOrVal: 76.2, min: 12.7, max: 114.3, step: 1.0 },
+    { key: 'wallThickMm', label: 'Tube Wall Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 1.6, min: 0.7, max: 3.2, step: 0.1 },
+    { key: 'beadHeightMm', label: 'Target Bead Crown Height', type: 'number', unitKind: 'length', defaultMmOrVal: 1.8, min: 0.8, max: 3.2, step: 0.1 },
+    { key: 'beadOffsetMm', label: 'Tube-End to Bead Setback', type: 'number', unitKind: 'length', defaultMmOrVal: 10.0, min: 5.0, max: 25.0, step: 0.5 },
+    { key: 'crankHandleLen', label: 'Hand-Crank Radius', type: 'number', unitKind: 'length', defaultMmOrVal: 145, min: 90, max: 240, step: 5 },
+  ],
+  'sheet-punch-crimper': [
+    {
+      key: 'toolMode',
+      label: 'Tool Head Configuration',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'combo-punch-crimper',
+      options: [
+        { value: 'combo-punch-crimper', label: 'Combo Round Hole Punch + Lap Flange Crimper Heads' },
+        { value: 'deep-throat-punch', label: 'Whitney-Style Deep-Throat Hole Punch Only' },
+        { value: 'rotary-flange-crimper', label: 'Dedicated Body-Panel Lap Flange Joggler' },
+      ],
+    },
+    {
+      key: 'sheetAlloy',
+      label: 'Target Sheet Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'mild-steel',
+      options: [
+        { value: 'mild-steel', label: 'Mild Steel (CR4 / 1018 — 400 MPa UTS)' },
+        { value: 'alu-5052', label: '5052-H32 / 6061 Aluminum (240 MPa UTS)' },
+        { value: 'ss-304', label: '304 Stainless Sheet (620 MPa UTS)' },
+      ],
+    },
+    { key: 'maxHoleDiaMm', label: 'Max Round Punch Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 8.5, min: 3.2, max: 19.0, step: 0.5 },
+    { key: 'maxSheetThickMm', label: 'Max Sheet Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 1.6, min: 0.8, max: 3.2, step: 0.1 },
+    { key: 'throatDepthMm', label: 'Throat Reach Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 52, min: 25, max: 115, step: 2 },
+    { key: 'flangeStepWidthMm', label: 'Lap-Flange Joggle Width', type: 'number', unitKind: 'length', defaultMmOrVal: 13.0, min: 8.0, max: 22.0, step: 0.5 },
+    { key: 'leverLengthMm', label: 'Hand-Lever Length', type: 'number', unitKind: 'length', defaultMmOrVal: 250, min: 175, max: 420, step: 5 },
+    { key: 'punchClearancePct', label: 'Die Clearance (% of Sheet t)', type: 'number', unitKind: 'none', defaultMmOrVal: 10, min: 5, max: 18, step: 1 },
+  ],
+  'tube-saddle-protractor': [
+    {
+      key: 'clampStyle',
+      label: 'V-Saddle Tube Clamping Method',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'chain-strap-vise',
+      options: [
+        { value: 'chain-strap-vise', label: 'Quick-Release Nylon/Chain Strap (Steel / Alu / SS)' },
+        { value: 'twin-v-thumbscrew', label: 'Opposed Brass-Tipped Yoke Thumbscrew Clamp' },
+        { value: 'magnetic-v-pod', label: 'Twin N52 Neodymium Magnet V-Pod (Carbon/4130 Steel)' },
+      ],
+    },
+    {
+      key: 'dialType',
+      label: 'Angle Readout & Datum Interface',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'engraved-vernier-inclinometer',
+      options: [
+        { value: 'engraved-vernier-inclinometer', label: '360° Laser Dial + Magnetic Digital Cube Pad' },
+        { value: 'bubble-pendulum-dial', label: '360° Rotating Dial + Gravity Vial Pointer' },
+      ],
+    },
+    { key: 'minTubeOdMm', label: 'Minimum Tube OD', type: 'number', unitKind: 'length', defaultMmOrVal: 22.2, min: 12.7, max: 50.8, step: 0.5 },
+    { key: 'maxTubeOdMm', label: 'Maximum Tube OD', type: 'number', unitKind: 'length', defaultMmOrVal: 63.5, min: 25.4, max: 101.6, step: 1.0 },
+    { key: 'vAngleDeg', label: 'V-Saddle Included Angle (deg)', type: 'number', unitKind: 'angle', defaultMmOrVal: 90, min: 60, max: 120, step: 5 },
+    { key: 'dialRingDiaMm', label: 'Protractor Dial Ring OD', type: 'number', unitKind: 'length', defaultMmOrVal: 96, min: 64, max: 140, step: 4 },
+    { key: 'scribeReachMm', label: 'Centerline Scriber Arm Reach', type: 'number', unitKind: 'length', defaultMmOrVal: 85, min: 40, max: 160, step: 5 },
+    { key: 'clockTargetDeg', label: 'Target Clock / Offset Angle (deg)', type: 'number', unitKind: 'angle', defaultMmOrVal: 45, min: 0, max: 180, step: 1 },
+  ],
 };
 
 export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPreset[]> = {
@@ -1037,6 +1250,116 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       id: 'hacksaw-18-industrial',
       label: '18"×1-1/4" (450×32 mm) Industrial 2HP',
       paramsMm: { bladeStandard: '18x1.25-450x32', driveMethod: 'worm-gear-crank', maxStockDia: 200, strokeLength: 150, motorHp: 2.0, strokesPerMin: 65, bladeTpi: 6 },
+    },
+  ],
+  'mini-lathe': [
+    {
+      id: 'lathe-drill-sbr16',
+      label: '43mm Corded Drill + SBR16 (140×300)',
+      paramsMm: { headstockDrive: 'corded-drill-43mm', bedWayStyle: 'twin-sbr-rails', swingOverBed: 140, betweenCenters: 300, chuckDia: 80, leadscrewPitch: 1.75, spindleRpm: 1100 },
+    },
+    {
+      id: 'lathe-dremel-micro',
+      label: 'Dremel / Rotary Micro-Lathe (80×180)',
+      paramsMm: { headstockDrive: 'rotary-dremel-micro', bedWayStyle: 'ground-shaft-bush', swingOverBed: 80, betweenCenters: 180, chuckDia: 35, leadscrewPitch: 1.25, spindleRpm: 4500 },
+    },
+    {
+      id: 'lathe-skate-budget',
+      label: 'Ultra-Budget Angle & Skate Bearings (130×280)',
+      paramsMm: { headstockDrive: 'corded-drill-43mm', bedWayStyle: 'angle-iron-skate', swingOverBed: 130, betweenCenters: 280, chuckDia: 65, leadscrewPitch: 1.5, spindleRpm: 900 },
+    },
+    {
+      id: 'lathe-dc-metal',
+      label: 'Salvaged DC Motor + K11-80 Metal (180×420)',
+      paramsMm: { headstockDrive: 'treadmill-dc-belt', bedWayStyle: 'twin-sbr-rails', swingOverBed: 180, betweenCenters: 420, chuckDia: 100, leadscrewPitch: 2.0, spindleRpm: 750 },
+    },
+  ],
+  'mini-mill': [
+    {
+      id: 'mill-router-sbr16',
+      label: '65mm Trim Router + SBR16 Alu Mill',
+      paramsMm: { spindleHead: 'palm-router-65mm', tableArchitecture: 'diy-sbr16-xy', columnSection: '80x80-rhs-concrete', xTravel: 200, yTravel: 110, zTravel: 150, maxEndmillDia: 6.0 },
+    },
+    {
+      id: 'mill-drill-bg6300',
+      label: '43mm Drill + Bolt-On Cross-Slide Budget',
+      paramsMm: { spindleHead: 'corded-drill-43mm', tableArchitecture: 'cross-vise-upgrade', columnSection: '100x50-pfc-bolt', xTravel: 180, yTravel: 90, zTravel: 140, maxEndmillDia: 8.0 },
+    },
+    {
+      id: 'mill-dremel-micro',
+      label: 'Dremel Desktop Micro-Mill (Bolt-Together)',
+      paramsMm: { spindleHead: 'dremel-rotary-19mm', tableArchitecture: 'cross-vise-upgrade', columnSection: '2080-alu-extrusion', xTravel: 120, yTravel: 75, zTravel: 90, maxEndmillDia: 3.0 },
+    },
+    {
+      id: 'mill-er11-concrete',
+      label: '500W ER11 Spindle + Concrete RHS Rigid',
+      paramsMm: { spindleHead: 'bldc-er11-500w', tableArchitecture: 'diy-sbr16-xy', columnSection: '80x80-rhs-concrete', xTravel: 240, yTravel: 130, zTravel: 180, maxEndmillDia: 6.0 },
+    },
+  ],
+  'tube-beader': [
+    {
+      id: 'beader-intercooler',
+      label: 'Intercooler & Boost Pipe (5/8"–4" Alu)',
+      paramsMm: { pipeAlloy: 'alu-6061', mountStyle: 'vise-grip-tang', minTubeOdMm: 15.88, maxTubeOdMm: 101.6, wallThickMm: 1.6, beadHeightMm: 2.0, beadOffsetMm: 12.0, crankHandleLen: 150 },
+    },
+    {
+      id: 'beader-coolant',
+      label: 'Coolant & AN-12 Hardline (1/2"–2" Alu)',
+      paramsMm: { pipeAlloy: 'alu-6061', mountStyle: 'vise-grip-tang', minTubeOdMm: 12.7, maxTubeOdMm: 50.8, wallThickMm: 1.6, beadHeightMm: 1.5, beadOffsetMm: 9.0, crankHandleLen: 135 },
+    },
+    {
+      id: 'beader-fuel-brake',
+      label: 'Fuel & Brake Line (3/8"–1" CuNiFer)',
+      paramsMm: { pipeAlloy: 'cunifer-steel', mountStyle: 'vise-grip-tang', minTubeOdMm: 9.5, maxTubeOdMm: 25.4, wallThickMm: 0.9, beadHeightMm: 1.0, beadOffsetMm: 6.5, crankHandleLen: 115 },
+    },
+    {
+      id: 'beader-stainless-pro',
+      label: 'Heavy 304 Stainless (3/4"–3" Bench)',
+      paramsMm: { pipeAlloy: 'ss-304', mountStyle: 'bench-flange', minTubeOdMm: 19.05, maxTubeOdMm: 76.2, wallThickMm: 1.6, beadHeightMm: 1.6, beadOffsetMm: 11.0, crankHandleLen: 185 },
+    },
+  ],
+  'sheet-punch-crimper': [
+    {
+      id: 'punch-bodywork-combo',
+      label: '16ga Panel Punch & Flange Crimper (Combo)',
+      paramsMm: { toolMode: 'combo-punch-crimper', sheetAlloy: 'mild-steel', maxHoleDiaMm: 8.5, maxSheetThickMm: 1.6, throatDepthMm: 52, flangeStepWidthMm: 13.0, leverLengthMm: 250, punchClearancePct: 10 },
+    },
+    {
+      id: 'punch-whitney-heavy',
+      label: 'Whitney No.20 Heavy (1/2" in 1/8" MS)',
+      paramsMm: { toolMode: 'deep-throat-punch', sheetAlloy: 'mild-steel', maxHoleDiaMm: 12.7, maxSheetThickMm: 3.2, throatDepthMm: 65, flangeStepWidthMm: 14.0, leverLengthMm: 380, punchClearancePct: 12 },
+    },
+    {
+      id: 'punch-aviation-cleco',
+      label: 'Aero / Motorsport Rivet & Cleco (Alu)',
+      paramsMm: { toolMode: 'deep-throat-punch', sheetAlloy: 'alu-5052', maxHoleDiaMm: 6.5, maxSheetThickMm: 1.6, throatDepthMm: 85, flangeStepWidthMm: 12.0, leverLengthMm: 210, punchClearancePct: 8 },
+    },
+    {
+      id: 'crimper-patch-joggler',
+      label: 'Patch-Panel Lap Flange Joggler (16ga)',
+      paramsMm: { toolMode: 'rotary-flange-crimper', sheetAlloy: 'mild-steel', maxHoleDiaMm: 6.5, maxSheetThickMm: 1.5, throatDepthMm: 42, flangeStepWidthMm: 15.0, leverLengthMm: 240, punchClearancePct: 10 },
+    },
+  ],
+  'tube-saddle-protractor': [
+    {
+      id: 'protractor-rollcage',
+      label: 'Roll Cage & Chassis (1"–2" 4130 Steel)',
+      paramsMm: { clampStyle: 'magnetic-v-pod', dialType: 'engraved-vernier-inclinometer', minTubeOdMm: 25.4, maxTubeOdMm: 50.8, vAngleDeg: 90, dialRingDiaMm: 98, scribeReachMm: 90, clockTargetDeg: 35 },
+    },
+    {
+      id: 'protractor-exhaust',
+      label: 'Exhaust & Turbo Headers (1.25"–3.5" SS)',
+      paramsMm: { clampStyle: 'chain-strap-vise', dialType: 'engraved-vernier-inclinometer', minTubeOdMm: 31.8, maxTubeOdMm: 88.9, vAngleDeg: 100, dialRingDiaMm: 108, scribeReachMm: 100, clockTargetDeg: 60 },
+    },
+    {
+      id: 'protractor-compact-moto',
+      label: 'Moto / Kart / Buggy (1/2"–1.5" Tube)',
+      paramsMm: { clampStyle: 'twin-v-thumbscrew', dialType: 'bubble-pendulum-dial', minTubeOdMm: 12.7, maxTubeOdMm: 38.1, vAngleDeg: 90, dialRingDiaMm: 76, scribeReachMm: 65, clockTargetDeg: 90 },
+    },
+    {
+      id: 'protractor-wide-fabrication',
+      label: 'Universal Shop Range (3/4"–4" Saddle)',
+      paramsMm: { clampStyle: 'chain-strap-vise', dialType: 'engraved-vernier-inclinometer', minTubeOdMm: 19.05, maxTubeOdMm: 101.6, vAngleDeg: 110, dialRingDiaMm: 116, scribeReachMm: 110, clockTargetDeg: 45 },
     },
   ],
 };
@@ -3182,6 +3505,1210 @@ export function calculateExtendedToolMaking(
       `Pivot H ${fmtL(pivotHeightMm, 0)} (Clear +${fmtL(floorClearanceMm, 0)})`,
       `Ø${fmtL(spindleOD, 1)} DOM · FOS ${pivotFos}×`,
       Number((shellMass * 9.81 / 1000).toFixed(1))
+    );
+  }
+
+  // =========================================================================
+  // 19. DIY BENCHTOP MINI LATHE (DRILL / DREMEL / SALVAGED DC MOTOR)
+  // =========================================================================
+  if (toolId === 'mini-lathe') {
+    const drive = pStr.headstockDrive ?? 'corded-drill-43mm';
+    const ways = pStr.bedWayStyle ?? 'twin-sbr-rails';
+    const swingMm = Math.max(70, pNum.swingOverBed);
+    const centersMm = Math.max(140, pNum.betweenCenters);
+    const chuckDia = Math.max(30, Math.min(swingMm * 0.85, pNum.chuckDia));
+    const leadPitchMm = Math.max(1.0, pNum.leadscrewPitch);
+    const rpm = Math.max(200, pNum.spindleRpm);
+
+    const centerH = Number((swingMm * 0.5).toFixed(1));
+    const swingOverCrossSlide = Number((swingMm * 0.58).toFixed(1));
+    const headstockLen = drive === 'rotary-dremel-micro' ? 115 : drive === 'treadmill-dc-belt' ? 175 : 155;
+    const tailstockLen = drive === 'rotary-dremel-micro' ? 75 : 110;
+    const bedLengthMm = Math.round(centersMm + headstockLen + tailstockLen);
+    const bedWidthMm = Math.round(Math.max(95, swingMm * 0.82));
+    const spindleShaftDia = drive === 'rotary-dremel-micro' ? 12 : drive === 'treadmill-dc-belt' ? 25 : 20;
+    const clampBoreDia = drive === 'rotary-dremel-micro' ? 19.0 : drive === 'corded-drill-43mm' ? 43.0 : 0;
+    const dialGradMm = Number((leadPitchMm / 20).toFixed(3));
+    const refWorkDia = drive === 'rotary-dremel-micro' ? 12 : 25;
+    const surfaceSpeedMMin = Number(((Math.PI * refWorkDia * rpm) / 1000).toFixed(1));
+    const cuttingLoadN = drive === 'rotary-dremel-micro' ? 65 : drive === 'treadmill-dc-belt' ? 320 : 210;
+    const bedI = ways === 'angle-iron-skate' ? 320000 : ways === 'ground-shaft-bush' ? 480000 : 860000;
+    const bedDeflMm = Number(((cuttingLoadN * Math.pow(centersMm, 3)) / (48 * 205000 * bedI)).toFixed(3));
+    const estCostLow = drive === 'rotary-dremel-micro' ? 45 : ways === 'angle-iron-skate' ? 55 : drive === 'treadmill-dc-belt' ? 120 : 85;
+    const estCostHigh = drive === 'rotary-dremel-micro' ? 90 : ways === 'angle-iron-skate' ? 95 : drive === 'treadmill-dc-belt' ? 210 : 150;
+    const massKg = Number(
+      (
+        (drive === 'rotary-dremel-micro' ? 6.5 : 14.5) +
+        (bedLengthMm / 550) * (ways === 'twin-sbr-rails' ? 12 : 7.5) +
+        (chuckDia / 80) * 2.2
+      ).toFixed(1)
+    );
+
+    const driveLabel =
+      drive === 'rotary-dremel-micro'
+        ? 'Dremel / Rotary Tool (Ø19 mm)'
+        : drive === 'treadmill-dc-belt'
+          ? 'Salvaged DC Motor + 3-Step Belt'
+          : '43 mm Corded Drill + Pillow-Block Spindle';
+    const waysLabel =
+      ways === 'angle-iron-skate'
+        ? '40×40 Angle Iron + 608 Skate Bearings'
+        : ways === 'ground-shaft-bush'
+          ? 'Twin Ø20 Chrome Shafts + LM20UU'
+          : 'Twin SBR16 Supported Linear Rails';
+
+    if (drive === 'corded-drill-43mm') {
+      warnings.push(
+        'Do NOT mount the workpiece directly in the power drill chuck for metal turning — couple the drill shaft via a flexible spider/hose coupler to an independent twin-6204 pillow-block spindle so radial cutting loads never destroy the drill bearings.'
+      );
+    } else if (drive === 'rotary-dremel-micro') {
+      warnings.push(
+        'Dremel / rotary tools spin at high RPM with low low-speed torque — use a speed dial or external PWM/SCR controller, keep stock ≤ Ø15 mm (brass, Delrin, hardwood, light aluminum), and take fine ≤ 0.15 mm finishing passes.'
+      );
+    }
+    if (surfaceSpeedMMin > 75 && drive !== 'rotary-dremel-micro') {
+      warnings.push(
+        `Surface speed on Ø${refWorkDia} mm stock is ${surfaceSpeedMMin} m/min (${rpm} RPM) — great for brass, 6061 aluminum & Delrin, but drop below 650 RPM (~50 m/min) or add a 2:1 pulley stage before turning mild steel.`
+      );
+    }
+    if (chuckDia > swingMm * 0.72) {
+      warnings.push(
+        `Chuck OD (Ø${fmtL(chuckDia, 0)}) is large for ${fmtL(swingMm, 0)} swing; verify chuck jaws clear the carriage saddle when fully extended.`
+      );
+    }
+    if (ways === 'angle-iron-skate') {
+      warnings.push(
+        'Preload the 608ZZ skate bearings against the 40×40 angle-iron ways using eccentric M8 bolts/slots and keep depths of cut light (≤ 0.25 mm in aluminum/brass) to avoid chatter.'
+      );
+    }
+
+    const lSummary: ExtendedMachineSummary = {
+      toolId: 'mini-lathe',
+      title: 'DIY Benchtop Mini Lathe (Budget Off-the-Shelf Build)',
+      shortTitle: 'DIY Mini Lathe',
+      subtitle: `${fmtL(swingMm, 0)}×${fmtL(centersMm, 0)} · ${driveLabel} · Est. £${estCostLow}–£${estCostHigh}`,
+      viewportTitle: `DIY Benchtop Mini Lathe (${fmtL(swingMm, 0)} Swing × ${fmtL(centersMm, 0)} Centers)`,
+      viewportSubMeta: `· ${driveLabel} · ${waysLabel} · Chuck Ø${fmtL(chuckDia, 0)}`,
+      exportSummary: `${fmtL(swingMm, 0)}×${fmtL(centersMm, 0)} · ${driveLabel} · Pitch ${fmtL(leadPitchMm, 2)}`,
+      slug: `diy-mini-lathe-${Math.round(swingMm)}x${Math.round(centersMm)}`,
+      diagramTitle: 'DIY BENCHTOP MINI LATHE — COMMON HARDWARE HEADSTOCK, WAYS & COMPOUND CARRIAGE',
+      diagramSubtitle: 'Front Elevation: Coupled Powerhead, Twin-Bearing Spindle, Ways, Carriage & Live Tailstock (left) · End Section: Center Height & Slide Alignment (right)',
+      specCardTitle: 'Spindle Isolation, Surface Speed, Leadscrew Dial & Cost Audit',
+      shopNote:
+        'Pack the hollow 100×50 PFC/RHS bed with dry sharp sand or epoxy-gravel mix before bolting down the rails — tripling bed mass eliminates chatter on light aluminum and brass cuts without needing cast iron.',
+      kpis: [
+        { label: 'Swing × Between Centers', value: `${fmtL(swingMm, 0)} × ${fmtL(centersMm, 0)}`, subtext: `Center H ${fmtL(centerH, 1)} · Cross-slide ${fmtL(swingOverCrossSlide, 0)}`, accent: 'blue' },
+        { label: 'Surface Speed (Ø' + refWorkDia + ' mm)', value: `${surfaceSpeedMMin} m/min`, subtext: `${rpm} RPM · ${surfaceSpeedMMin <= 55 ? 'Steel/Alu/Brass OK' : 'Best for Alu/Brass/Plastic'}`, accent: surfaceSpeedMMin <= 75 ? 'emerald' : 'amber' },
+        { label: 'Handwheel Dial Resolution', value: `${fmtL(dialGradMm, 3)}/div`, subtext: `20-div dial on ${fmtL(leadPitchMm, 2)} pitch rod`, accent: 'slate' },
+        { label: 'Est. Parts Budget & Mass', value: `£${estCostLow}–£${estCostHigh}`, subtext: `~${fmtM(massKg)} · Bed defl ${fmtL(bedDeflMm, 3)}`, accent: 'emerald' },
+      ],
+      specs: [
+        { label: 'Headstock Power Unit', value: driveLabel, highlight: 'blue' },
+        { label: 'Isolated Spindle & Chuck', value: `Ø${fmtL(spindleShaftDia, 0)} Ground Shaft in 2× ${spindleShaftDia >= 20 ? 'UCP204 / 6204' : '6001ZZ'} Bearings + Ø${fmtL(chuckDia, 0)} ${chuckDia <= 40 ? 'ER11/B12' : 'K11 3-Jaw'} Chuck`, highlight: 'emerald' },
+        { label: 'Bed Ways & Carriage', value: `${waysLabel} on ${fmtL(bedLengthMm, 0)} × ${fmtL(bedWidthMm, 0)} Welded/Bolted Steel Channel` },
+        { label: 'Z & X Feed Leadscrews', value: `Standard M10/M12 (${fmtL(leadPitchMm, 2)} pitch) or Tr12×2 Rod + Split Brass/Delrin Anti-Backlash Nut` },
+        { label: 'Toolpost & Bit Size', value: `DIY Bolted QCTP / 4-Way Block for ${drive === 'rotary-dremel-micro' ? '6 mm' : '8–10 mm'} HSS or CCMT06 Inserts` },
+        { label: 'DIY Live Tailstock', value: `M12 Quill + Pressed 608ZZ Bearing + Ground 60° Conical Bolt Center (Shimmed to ${fmtL(centerH, 1)})` },
+      ],
+      metrics: {
+        headstockDrive: drive,
+        bedWayStyle: ways,
+        swingMm,
+        centersMm,
+        centerH,
+        chuckDia,
+        leadPitchMm,
+        rpm,
+        bedLengthMm,
+        bedWidthMm,
+        spindleShaftDia,
+        clampBoreDia,
+        bedDeflMm,
+        massKg,
+      },
+    };
+
+    const lBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Heavy Channel / RHS Lathe Bed + End Feet (Sand/Epoxy-Granite Damped)',
+        qty: 1,
+        material: '100×50×5 mm Steel PFC Channel or 80×40 RHS + 8 mm Base Plate',
+        rawStockSize: `${fmtL(bedLengthMm, 0)} × ${fmtL(bedWidthMm, 0)} Overall`,
+        finishedSize: `Shimmed flat ≤ 0.1 mm along rail lands; bolt-down tabs`,
+        toleranceSpec: 'Rail mounting faces coplanar within 0.1 mm',
+        notes: 'Filling the channel underside with concrete/epoxy-sand deadens vibration dramatically',
+      },
+      {
+        itemNo: 2,
+        partName:
+          ways === 'angle-iron-skate'
+            ? '40×40×5 mm Angle-Iron Ways + 12× 608ZZ Skate Bearings'
+            : ways === 'ground-shaft-bush'
+              ? 'Twin Ø20 mm Hard-Chrome Shafts + 4× SK20 Supports + 4× LM20UU Blocks'
+              : 'Twin SBR16 Supported Linear Rails + 4× SBR16UU Bearing Blocks',
+        qty: 1,
+        material: 'Off-the-Shelf Linear Motion / Hardware Parts',
+        rawStockSize: `2× ${fmtL(bedLengthMm - 80, 0)} Long Ways`,
+        finishedSize: 'Zero-play carriage travel over full length between centers',
+        toleranceSpec: 'Parallel within 0.05 mm over bed length',
+        notes: 'SBR16 rails (~£30/pair) bolt straight down with M5/M6 screws — no scraping needed',
+      },
+      {
+        itemNo: 3,
+        partName:
+          drive === 'rotary-dremel-micro'
+            ? 'Split Ø19 mm Dremel / Rotary Tool Clamp + Aux ER11 Bearing Nose'
+            : drive === 'treadmill-dc-belt'
+              ? 'Salvaged DC Motor + PWM Speed Controller + 3-Step V-Belt Pulleys'
+              : 'Split Ø43 mm Euro-Neck Drill Collar + Flexible Spider Coupling',
+        qty: 1,
+        material: '12 mm Aluminum/Steel Clamp Plate + Cheap Jaw/Hose Coupler',
+        rawStockSize:
+          clampBoreDia > 0
+            ? `110 × 90 × 16 mm Plate (Bore Ø${clampBoreDia.toFixed(1)} mm Split)`
+            : 'Motor Mount Plate + 3-Step Pulleys + A-Section Belt',
+        finishedSize: 'Isolates power tool bearings from axial & radial turning thrust',
+        toleranceSpec: 'Coaxial with spindle tail ±0.2 mm (absorbed by spider coupler)',
+        notes: 'Works with any standard corded drill (Bosch/Makita/DeWalt/generic 43 mm Euro collar)',
+      },
+      {
+        itemNo: 4,
+        partName: `Independent Twin-Bearing Spindle + Ø${fmtL(chuckDia, 0)} Chuck`,
+        qty: 1,
+        material: `2× ${spindleShaftDia >= 20 ? 'UCP204 / 6204-2RS' : '6001-2RS'} Bearings + Ø${spindleShaftDia} Ground Bar + K11/B16 Chuck`,
+        rawStockSize: `Ø${spindleShaftDia} × 165 mm Shaft + Adapter Backplate`,
+        finishedSize: `Center height ${fmtL(centerH, 1)} above bed · Locking collar for thrust preload`,
+        toleranceSpec: 'Spindle nose runout ≤ 0.04 mm (skim backplate in place once running!)',
+        notes: 'Pro trick: face & turn the chuck register spigot USING the lathe itself once the spindle spins',
+      },
+      {
+        itemNo: 5,
+        partName: 'Carriage Saddle, Cross-Slide, Leadscrews & Bolted Toolpost',
+        qty: 1,
+        material: '10 mm Steel/Alu Plates + MGN12/Cross-Slide Vise + M12 Threaded Rod + Brass Nuts',
+        rawStockSize: `Saddle ${fmtL(bedWidthMm + 25, 0)} × 130 × 10 mm + 8–10 mm HSS Tool Holder`,
+        finishedSize: `Cross travel ${fmtL(swingMm * 0.55, 0)} · Z leadscrew pitch ${fmtL(leadPitchMm, 2)}`,
+        toleranceSpec: 'Tool bit tip set dead on spindle center height using thin feeler shims',
+        notes: 'A cheap £25 cross-slide vise top bolted onto the Z-saddle makes an instant zero-machining cross-slide!',
+      },
+      {
+        itemNo: 6,
+        partName: 'DIY Sliding Tailstock with 608ZZ Bearing Live Center',
+        qty: 1,
+        material: '50×50 RHS + M12 Threaded Quill + 2× 608ZZ Bearings + Ground M10 60° Bolt',
+        rawStockSize: `Height ${fmtL(centerH, 1)} · 45 mm Quill Stroke`,
+        finishedSize: 'Cam-lock or T-bolt bed clamp + lateral alignment set screws',
+        toleranceSpec: 'Live center point coaxial with headstock within ±0.1 mm',
+        notes: 'Turn/grind the 60° cone tip while spinning the bolt in the headstock chuck first!',
+      },
+    ];
+
+    const lOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Prepare Bed Channel, Fill with Sand/Epoxy & Bolt Parallel Ways',
+        machine: 'Angle Grinder + Drill Press / Hand Drill',
+        workholding: 'Flat bench or thick MDF/glass reference surface',
+        datumAndTolerance: 'Way parallelism ≤ 0.08 mm over full length',
+        instruction: `Cut the ${fmtL(bedLengthMm, 0)} steel bed channel, mount the ${waysLabel}, and dial-indicate or feeler-gauge both rails dead parallel before locking bolts.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Mount Twin Pillow-Block Spindle & Split Powerhead Clamp',
+        machine: 'Drill Press + Tap Set + Hole Saw',
+        workholding: 'Shim bearing pedestals to match exact center height',
+        datumAndTolerance: `Spindle axis parallel to ways within 0.05 mm over 150 mm`,
+        instruction: `Bolt the two spindle bearing blocks down first, connect the ${driveLabel} through a flexible spider coupler, and test-spin under no load for smooth vibration-free running.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Build Z-Carriage, Bolt Cross-Slide & Skim-True Chuck Backplate',
+        machine: 'This Lathe (Self-Truing!) + Hand Tools',
+        workholding: 'HSS toolbit clamped in toolpost at center height',
+        datumAndTolerance: 'Chuck register runout ≤ 0.03 mm TIR',
+        instruction: 'Install the carriage, leadscrew, and cross-slide, then take a 0.1 mm truing pass across the chuck adapter face using the lathe itself before bolting on the 3-jaw chuck.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Align DIY Live Tailstock & Run Two-Collar Test Bar',
+        machine: 'Assembly Bench + Caliper / Micrometer',
+        workholding: 'Test bar of Ø20 mm aluminum gripped in chuck',
+        datumAndTolerance: 'Taper < 0.05 mm over 100 mm test cut',
+        instruction: 'Take a light skim cut across a protruding aluminum rod, shim the headstock/tailstock until front and rear diameters match, and mark your 20-division handwheel dials.',
+      },
+    ];
+
+    return makeBaseResult(
+      'mini-lathe',
+      lSummary,
+      lBom,
+      lOps,
+      warnings,
+      massKg,
+      STANDARD_STRUCTURAL_HT,
+      `Center H ${fmtL(centerH, 1)} · ${waysLabel}`,
+      `${driveLabel} (${rpm} RPM)`,
+      Number((cuttingLoadN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 20. DIY BENCHTOP MINI MILLING MACHINE (ROUTER / DRILL / DREMEL / ER11)
+  // =========================================================================
+  if (toolId === 'mini-mill') {
+    const spindle = pStr.spindleHead ?? 'palm-router-65mm';
+    const tableArch = pStr.tableArchitecture ?? 'cross-vise-upgrade';
+    const colSec = pStr.columnSection ?? '80x80-rhs-concrete';
+    const xTrav = Math.max(90, pNum.xTravel);
+    const yTrav = Math.max(55, pNum.yTravel);
+    const zTrav = Math.max(65, pNum.zTravel);
+    const cutterDia = Math.max(1.5, pNum.maxEndmillDia);
+
+    const clampDiaMm =
+      spindle === 'palm-router-65mm'
+        ? 65.0
+        : spindle === 'corded-drill-43mm'
+          ? 43.0
+          : spindle === 'dremel-rotary-19mm'
+            ? 19.5
+            : 52.0;
+    const spindleRpmBand =
+      spindle === 'palm-router-65mm'
+        ? '10,000–30,000 RPM'
+        : spindle === 'corded-drill-43mm'
+          ? '400–2,500 RPM'
+          : spindle === 'dremel-rotary-19mm'
+            ? '8,000–32,000 RPM'
+            : '3,000–12,000 RPM';
+    const spindlePowerW =
+      spindle === 'palm-router-65mm'
+        ? 710
+        : spindle === 'corded-drill-43mm'
+          ? 750
+          : spindle === 'dremel-rotary-19mm'
+            ? 175
+            : 500;
+    const spindleLabel =
+      spindle === 'palm-router-65mm'
+        ? '65 mm Trim Router (710 W)'
+        : spindle === 'corded-drill-43mm'
+          ? '43 mm Drill + Aux ER16 Quill'
+          : spindle === 'dremel-rotary-19mm'
+            ? 'Dremel / Rotary Tool (Ø19.5 mm)'
+            : '500 W ER11 Brushless Spindle (Ø52 mm)';
+    const tableLabel =
+      tableArch === 'cross-vise-upgrade'
+        ? 'Bolt-On Cast Cross-Slide / BG-6300 XY Table'
+        : tableArch === 'angle-skate-xy'
+          ? 'Angle-Iron & 608 Skate Bearing XY Stage'
+          : 'Twin SBR16 Supported Rail XY Table';
+    const colLabel =
+      colSec === '100x50-pfc-bolt'
+        ? '100×50 Steel PFC Channel (Bolted Gussets)'
+        : colSec === '2080-alu-extrusion'
+          ? '40×80 V-Slot Aluminum Extrusion'
+          : '80×80×5 mm Steel RHS (Sand/Concrete Filled)';
+
+    const throatReachMm = Math.round(yTrav * 0.55 + 88);
+    const colHeightMm = Math.round(zTrav + 275);
+    const baseWidthMm = Math.round(xTrav + 150);
+    const baseDepthMm = Math.round(throatReachMm + 210);
+    const radialCutN =
+      spindle === 'dremel-rotary-19mm'
+        ? 45
+        : spindle === 'palm-router-65mm'
+          ? Math.round(75 + cutterDia * 14)
+          : Math.round(110 + cutterDia * 20);
+    // Column bending stiffness EI (N·mm²)
+    const colEI =
+      colSec === '2080-alu-extrusion'
+        ? 69000 * 620000
+        : colSec === '100x50-pfc-bolt'
+          ? 205000 * 1450000
+          : 205000 * 1680000 * 1.25; // RHS + concrete/sand core damping
+    const colDeflMm = Number(
+      (((radialCutN * Math.pow(colHeightMm * 0.68, 3)) / (3 * colEI)) +
+        (radialCutN * throatReachMm * Math.pow(colHeightMm * 0.68, 2)) / (2 * colEI)).toFixed(3)
+    );
+    const recDocAluMm =
+      spindle === 'dremel-rotary-19mm'
+        ? 0.25
+        : spindle === 'palm-router-65mm'
+          ? 0.5
+          : spindle === 'bldc-er11-500w'
+            ? 0.8
+            : 1.2;
+    const estCostLow =
+      spindle === 'dremel-rotary-19mm'
+        ? 65
+        : tableArch === 'angle-skate-xy'
+          ? 75
+          : tableArch === 'cross-vise-upgrade'
+            ? 95
+            : 135;
+    const estCostHigh =
+      spindle === 'dremel-rotary-19mm'
+        ? 120
+        : tableArch === 'angle-skate-xy'
+          ? 135
+          : tableArch === 'cross-vise-upgrade'
+            ? 165
+            : 230;
+    const massKg = Number(
+      (
+        (colSec === '2080-alu-extrusion' ? 9.5 : 22.0) +
+        (tableArch === 'cross-vise-upgrade' ? 8.5 : 10.5) +
+        (xTrav / 200) * 4.5
+      ).toFixed(1)
+    );
+
+    if (spindle === 'palm-router-65mm' || spindle === 'dremel-rotary-19mm') {
+      warnings.push(
+        `High-RPM powerhead (${spindleRpmBand}) is ideal for 6061 aluminum (use single-flute O-flute carbide + WD-40 mist & shallow ${recDocAluMm} mm DOC), brass, Delrin & wood — do NOT cut mild steel at >10,000 RPM or endmills will instantly burn.`
+      );
+    }
+    if (spindle === 'corded-drill-43mm') {
+      warnings.push(
+        'Standard Jacobs taper drill chucks can vibrate loose under lateral milling forces! Fit a threaded/drawbar ER16 C20 collet extension supported in a lower twin-6204 auxiliary bearing collar bolted beneath the drill clamp.'
+      );
+    }
+    if (colSec === '2080-alu-extrusion' && cutterDia > 4.0) {
+      warnings.push(
+        `Aluminum extrusion column flexes ${fmtL(colDeflMm, 3)} under Ø${fmtL(cutterDia, 1)} cutting load; add twin 6 mm steel rear gusset plates or switch to sand-filled 80×80 RHS for clean aluminum slotting.`
+      );
+    }
+    if (tableArch === 'cross-vise-upgrade') {
+      warnings.push(
+        'Cheap BG-6300 / cast cross-slide tables ship with loose plastic/steel gibs — replace/lap the gib strip, add brass thrust washers on both leadscrews, and lock the unused axis gib screw during every milling pass.'
+      );
+    }
+
+    const mSummary: ExtendedMachineSummary = {
+      toolId: 'mini-mill',
+      title: 'DIY Benchtop Mini Milling Machine (Common Power-Tool Head)',
+      shortTitle: 'DIY Mini Mill',
+      subtitle: `${fmtL(xTrav, 0)}×${fmtL(yTrav, 0)}×${fmtL(zTrav, 0)} Travel · ${spindleLabel} · Est. £${estCostLow}–£${estCostHigh}`,
+      viewportTitle: `DIY Benchtop Mini Mill (${fmtL(xTrav, 0)}×${fmtL(yTrav, 0)}×${fmtL(zTrav, 0)} · ${spindleLabel})`,
+      viewportSubMeta: `· Clamp Ø${fmtL(clampDiaMm, 1)} · ${colLabel} · Flex ${fmtL(colDeflMm, 3)}`,
+      exportSummary: `${fmtL(xTrav, 0)}×${fmtL(yTrav, 0)}×${fmtL(zTrav, 0)} · ${spindleLabel} · Ø${clampDiaMm} Clamp`,
+      slug: `diy-mini-mill-${Math.round(xTrav)}x${Math.round(yTrav)}x${Math.round(zTrav)}`,
+      diagramTitle: 'DIY BENCHTOP MINI MILL — RIGID COLUMN, Z-LEADSCREW & COMMON POWER-TOOL SPINDLE',
+      diagramSubtitle: 'Side Elevation: Base Plate, Gusseted Column, Z-Rails, Split Spindle Clamp & XY Table (left) · Front Elevation: Tramming Geometry & XY Handwheels (right)',
+      specCardTitle: 'Spindle Speed Window, Column Stiffness, Tramming & Cost Audit',
+      shopNote:
+        'Always tram the column square to the XY table before cutting: chuck a bent 6 mm rod or dial indicator into the spindle, sweep a 120 mm circle across the table, and slip brass/soda-can shims under the column flange until X & Y tilt < 0.05 mm.',
+      kpis: [
+        { label: 'Work Envelope (X × Y × Z)', value: `${fmtL(xTrav, 0)}×${fmtL(yTrav, 0)}×${fmtL(zTrav, 0)}`, subtext: `Throat ${fmtL(throatReachMm, 0)} · Col H ${fmtL(colHeightMm, 0)}`, accent: 'blue' },
+        { label: 'Spindle Clamp & Speed', value: `Ø${clampDiaMm.toFixed(1)} mm`, subtext: `${spindleRpmBand} (${spindlePowerW} W)`, accent: 'emerald' },
+        { label: 'Column Flex & Rec. DOC', value: fmtL(colDeflMm, 3), subtext: `At ${radialCutN} N · Alu DOC ${fmtL(recDocAluMm, 2)} (Ø${fmtL(cutterDia, 1)})`, accent: colDeflMm <= 0.12 ? 'emerald' : 'amber' },
+        { label: 'Est. Parts Budget & Mass', value: `£${estCostLow}–£${estCostHigh}`, subtext: `~${fmtM(massKg)} · ${tableArch === 'cross-vise-upgrade' ? 'Bolt-on XY' : 'DIY rail XY'}`, accent: 'slate' },
+      ],
+      specs: [
+        { label: 'Spindle Powerhead & Collar', value: `${spindleLabel} in Split Ø${clampDiaMm.toFixed(1)} mm Billet/Plate Clamp`, highlight: 'blue' },
+        { label: 'Column & Base Rigidity', value: `${colLabel} (${fmtL(colHeightMm, 0)} Tall) + Twin 10 mm Gussets on ${fmtL(baseWidthMm, 0)}×${fmtL(baseDepthMm, 0)} Base`, highlight: 'emerald' },
+        { label: 'Z-Axis Fine Feed Drive', value: `Twin SBR16 / MGN12 Z-Rails + M12×1.75 or Tr12×2 Leadscrew + 608 Thrust Bearing + Top Handwheel` },
+        { label: 'XY Compound Table', value: `${tableLabel} (${fmtL(xTrav, 0)} X × ${fmtL(yTrav, 0)} Y Travel + Mini Drill Vise)` },
+        { label: 'Best Workpiece Alloys', value: spindle === 'corded-drill-43mm' ? '6061 Aluminum, Brass, Bronze, Plastics & Light Mild Steel Slotting' : '6061/7075 Aluminum (1-Flute Carbide + Mist), Brass, Delrin, Acrylic & Carbon' },
+        { label: 'Zero-Welder Option', value: 'All column brackets, gussets & spindle clamps can be cut with a jigsaw/grinder and M10 bolted' },
+      ],
+      metrics: {
+        spindleHead: spindle,
+        tableArchitecture: tableArch,
+        columnSection: colSec,
+        xTrav,
+        yTrav,
+        zTrav,
+        cutterDia,
+        clampDiaMm,
+        throatReachMm,
+        colHeightMm,
+        baseWidthMm,
+        baseDepthMm,
+        colDeflMm,
+        recDocAluMm,
+        massKg,
+      },
+    };
+
+    const mBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: `Base Plate & ${colLabel} + Twin Rear/Side Gussets`,
+        qty: 1,
+        material:
+          colSec === '2080-alu-extrusion'
+            ? '40×80 Extrusion + 12 mm Base Plate + Corner Brackets'
+            : '12 mm Mild Steel Base Plate + 80×80×5 RHS / 100×50 PFC + 10 mm Gussets',
+        rawStockSize: `Base ${fmtL(baseWidthMm, 0)} × ${fmtL(baseDepthMm, 0)} × 12 mm · Column ${fmtL(colHeightMm, 0)}`,
+        finishedSize: 'Shimmable 4-bolt column flange for X/Y tramming',
+        toleranceSpec: 'Column square to base within ±0.05 mm / 120 mm sweep',
+        notes: 'Pack RHS column with dry sand/epoxy-gravel to kill router/endmill harmonic chatter',
+      },
+      {
+        itemNo: 2,
+        partName: 'Z-Axis Linear Slide, Backing Plate & Fine-Feed Leadscrew',
+        qty: 1,
+        material: '2× SBR16/MGN12 Rails + 4× Blocks + M12/Tr12 Rod + Brass Nut + Handwheel',
+        rawStockSize: `Rails ${fmtL(zTrav + 120, 0)} Long · Z-Carriage Plate 140 × 120 × 10 mm`,
+        finishedSize: `${fmtL(zTrav, 0)} smooth plunge travel with zero quill wobble + side gib lock screw`,
+        toleranceSpec: 'Zero radial play; 20-division top Z-dial',
+        notes: 'Always lock the Z-carriage clamp screw during horizontal X/Y slotting passes',
+      },
+      {
+        itemNo: 3,
+        partName: `Split Ø${clampDiaMm.toFixed(1)} mm Spindle Clamp Bracket + ${spindleLabel}`,
+        qty: 1,
+        material: '16–20 mm Aluminum/Steel Plate (or Commercial Ø65/Ø52/Ø43 Cast Mount)',
+        rawStockSize: `110 × 95 × 20 mm Split Pinch Block (Bore Ø${clampDiaMm.toFixed(1)} mm + M8 Pinch Bolt)`,
+        finishedSize: `Throat reach ${fmtL(throatReachMm, 0)} from column face to cutter center`,
+        toleranceSpec: 'Spindle vertical axis parallel to Z-rails within 0.05 mm',
+        notes:
+          spindle === 'corded-drill-43mm'
+            ? 'Add a second lower Ø42 mm bearing block housing 2× 6204 bearings around an ER16 C20 arbor!'
+            : 'Commercial Ø65 mm (trim router) & Ø52 mm (ER11 spindle) cast clamps cost ~£12 online',
+      },
+      {
+        itemNo: 4,
+        partName: tableLabel,
+        qty: 1,
+        material:
+          tableArch === 'cross-vise-upgrade'
+            ? 'BG-6300 Aluminum/Cast Cross Table or 4" Cast Cross-Slide Vise'
+            : tableArch === 'angle-skate-xy'
+              ? '40×40 Angle Iron + 16× 608ZZ Skate Bearings + M10 Leadscrews'
+              : '4× SBR16 Rails + 8× Blocks + 12 mm T-Slot/Drilled Grid Plate + Tr12 Leadscrews',
+        rawStockSize: `X Travel ${fmtL(xTrav, 0)} · Y Travel ${fmtL(yTrav, 0)}`,
+        finishedSize: 'Tuned brass gibs, axis lock thumbscrews & graduated handwheels',
+        toleranceSpec: 'Table flatness ≤ 0.08 mm · X/Y orthogonality ≤ 0.1°',
+        notes: 'Drill & tap an M6 25 mm grid on a DIY steel/alu table if you do not have T-slots',
+      },
+      {
+        itemNo: 5,
+        partName: 'Low-Profile Drill-Press / Screwless Mini Mill Vise & Clamps',
+        qty: 1,
+        material: '50–75 mm Ground Toolmaker Vise or Bolt-Down Step Clamps',
+        rawStockSize: '63 mm Jaw Width · 50 mm Max Opening',
+        finishedSize: 'Keeps work low to the table for maximum Z clearance',
+        toleranceSpec: 'Fixed jaw indicated parallel to X-travel ≤ 0.03 mm',
+        notes: 'Also compatible with FormMet Tool 21 (T-Slot Clamps & Toe Dogs)',
+      },
+      {
+        itemNo: 6,
+        partName: 'Collets, Single-Flute Carbide Endmills & Mist Bottle',
+        qty: 1,
+        material: '6 mm / 1/4" / 3.175 mm Collets + 1-Flute & 2-Flute Carbide Cutters',
+        rawStockSize: `Ø2, Ø3, Ø4, Ø${cutterDia} mm Stub-Length Endmills`,
+        finishedSize: 'Shortest flute projection possible to maximize stiffness',
+        toleranceSpec: 'Always use climb/conventional light passes with WD-40/alcohol mist on aluminum',
+        notes: 'Single-flute "O-flute" carbide endmills prevent chip welding in aluminum on high-RPM routers!',
+      },
+    ];
+
+    const mOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Fabricate Base Plate, Fill Column & Bolt/Weld Square Gussets',
+        machine: 'Angle Grinder + Drill Press / MIG Welder (Optional)',
+        workholding: 'Engineer square clamped to base plate',
+        datumAndTolerance: 'Column within ±0.3° before final shimming',
+        instruction: `Cut the ${fmtL(baseWidthMm, 0)}×${fmtL(baseDepthMm, 0)} base plate, fill the ${colLabel} with dry sand/concrete if hollow, and mount twin side/rear gussets.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Mount Z-Axis Rails, Carriage Plate & Top Fine-Feed Leadscrew',
+        machine: 'Drill Press + Tap Set',
+        workholding: 'Straightedge along column front face',
+        datumAndTolerance: 'Z-rails parallel ≤ 0.05 mm; zero binding over stroke',
+        instruction: `Bolt the twin Z linear rails straight along the column front, mount the Z-carriage plate, and fit the M12/Tr12 vertical leadscrew with thrust bearing and top handwheel.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: `Fit Split Ø${clampDiaMm.toFixed(1)} mm Spindle Mount & Bolt Down XY Table`,
+        machine: 'Drill Press / Jigsaw + Bench Tools',
+        workholding: 'Center spindle over XY mid-travel point',
+        datumAndTolerance: `Throat reach ${fmtL(throatReachMm, 0)} centered on Y-travel`,
+        instruction: `Mount the ${spindleLabel} into the split Ø${clampDiaMm.toFixed(1)} mm clamp, bolt the ${tableLabel} onto the base, and add brass gib/lock screws to eliminate backlash.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Tram Spindle Square to Table & Cut Calibration Pocket',
+        machine: 'This Mill + Dial Indicator / Bent-Rod Tram Gauge',
+        workholding: 'Scrap 6061 aluminum test block in mini vise',
+        datumAndTolerance: 'Tram error ≤ 0.05 mm over Ø120 mm sweep',
+        instruction: `Sweep the table in X and Y, shim the column base flange until dead square, then run a ${fmtL(recDocAluMm, 2)} DOC test slot in 6061 aluminum with WD-40 mist.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'mini-mill',
+      mSummary,
+      mBom,
+      mOps,
+      warnings,
+      massKg,
+      STANDARD_STRUCTURAL_HT,
+      `Clamp Ø${clampDiaMm.toFixed(1)} mm · ${spindleRpmBand}`,
+      `Flex ${fmtL(colDeflMm, 3)} · DOC ${fmtL(recDocAluMm, 2)}`,
+      Number((radialCutN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17B. HAND-CRANK HARDLINE TUBE BEADER
+  // =========================================================================
+  if (toolId === 'tube-beader') {
+    const pipeAlloy = pStr.pipeAlloy ?? 'alu-6061';
+    const mountStyle = pStr.mountStyle ?? 'vise-grip-tang';
+    const minTubeOd = Math.max(9.5, pNum.minTubeOdMm);
+    const maxTubeOd = Math.max(minTubeOd + 6, pNum.maxTubeOdMm);
+    const wallThick = Math.max(0.7, pNum.wallThickMm);
+    const beadHeight = Math.max(0.8, pNum.beadHeightMm);
+    const beadOffset = Math.max(5.0, pNum.beadOffsetMm);
+    const crankLen = Math.max(90, pNum.crankHandleLen);
+
+    const alloyMeta: Record<string, { label: string; flowMpa: number }> = {
+      'alu-6061': { label: '6061-T6 / 5052 Aluminum', flowMpa: 185 },
+      'cunifer-steel': { label: 'Mild Steel / CuNiFer', flowMpa: 310 },
+      'ss-304': { label: '304 Stainless Steel', flowMpa: 480 },
+    };
+    const alloy = alloyMeta[pipeAlloy] ?? alloyMeta['alu-6061'];
+
+    const minTubeId = Math.max(4.5, Number((minTubeOd - 2 * wallThick).toFixed(2)));
+    const mandrelDia = Number(Math.min(24, Math.max(5.5, minTubeId - beadHeight - 1.5)).toFixed(1));
+    const anvilGrooveDia = Number(Math.min(28, Math.max(mandrelDia + 0.5, minTubeId - 1.1)).toFixed(1));
+    const beadRollDia = Number(Math.max(24, Math.min(44, Math.max(26, maxTubeOd * 0.36))).toFixed(1));
+    const beadGrooveW = Number((beadHeight * 2.4 + 0.8).toFixed(1));
+    const throatClearH = Math.round(maxTubeOd + 18);
+
+    // Contact patch & cold-rolling pinch force
+    const arcLenMm = Math.max(5.5, Math.min(13.5, 2 * Math.sqrt(beadRollDia * 0.5 * beadHeight)));
+    const pinchForceN = Math.round(alloy.flowMpa * wallThick * arcLenMm * 0.72);
+    const gearMod = pinchForceN > 4500 ? 2.0 : 1.5;
+    const gearTeeth = 16;
+    const gearPitchDia = gearMod * gearTeeth;
+    const gearCenterDist = gearPitchDia;
+    const upperShaftDia = Math.max(12, Math.min(18, Math.round(gearPitchDia * 0.5)));
+
+    // Torque & crank rim pull
+    const beadTorqueNm = Number((((pinchForceN * 0.14) * (beadRollDia * 0.5)) / 1000).toFixed(1));
+    const crankPullN = Math.round((beadTorqueNm * 1000) / crankLen);
+
+    // Cantilevered lower mandrel bending stress (4140 QT 650 MPa yield)
+    const cantileverArmMm = beadOffset + 14;
+    const mandrelStressMpa = Math.round((pinchForceN * cantileverArmMm * 32) / (Math.PI * Math.pow(mandrelDia, 3)));
+    const mandrelFos = Number((650 / Math.max(1, mandrelStressMpa)).toFixed(2));
+
+    // Twin laser-cut C-cheek plates deflection
+    const plateT = pinchForceN > 4800 ? 10 : 8;
+    const cheekSpineW = Math.round(Math.max(38, throatClearH * 0.42));
+    const frameClearDeflMm = Number(
+      ((pinchForceN * Math.pow(throatClearH + 35, 3)) / (2 * 3 * 205000 * ((plateT * Math.pow(cheekSpineW, 3)) / 12))).toFixed(3)
+    );
+    const frameH = Math.round(throatClearH + 92);
+    const frameW = Math.round(cheekSpineW + 78);
+    const massKg = Number((2.2 + (frameH * frameW * plateT * 2 * 7.85e-6) + (mountStyle === 'bench-flange' ? 1.4 : 0.6)).toFixed(1));
+
+    if (minTubeId < 6.8) {
+      warnings.push(
+        `Minimum tube ID (${fmtL(minTubeId, 2)}) limits cantilevered mandrel root to Ø${fmtL(mandrelDia, 1)}; take 3–4 gradual half-turn pinch passes or support the tube externally on 3/8" hardlines.`
+      );
+    }
+    if (mandrelFos < 1.8) {
+      warnings.push(
+        `Cantilevered mandrel bending FOS is ${mandrelFos}× under ${pinchForceN} N pinch force; reduce bead setback or switch mandrel bar to heat-treated 4140 / S7 (≥ 42 HRC).`
+      );
+    }
+    if (crankPullN > 220) {
+      warnings.push(
+        `Estimated hand-crank pull (${crankPullN} N) is high for single-pass ${alloy.label} beading; lengthen crank arm to ≥ ${fmtL(Math.ceil((beadTorqueNm * 1000) / 180 / 5) * 5, 0)} or take lighter incremental screw turns.`
+      );
+    }
+
+    const tbSummary: ExtendedMachineSummary = {
+      toolId: 'tube-beader',
+      title: 'Hand-Crank Hardline Tube Beader',
+      shortTitle: 'Hardline Tube Beader',
+      subtitle: `${alloy.label} · Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} · Bead ${fmtL(beadHeight, 1)}`,
+      viewportTitle: `Hardline Tube Beader (${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} Cap)`,
+      viewportSubMeta: `· Mandrel Ø${fmtL(mandrelDia, 1)} · ${beadGrooveW} mm Groove · M${gearMod} 16T/16T Gears · Mandrel FOS ${mandrelFos}×`,
+      exportSummary: `Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} · Mandrel Ø${fmtL(mandrelDia, 1)} · Bead ${fmtL(beadHeight, 1)}`,
+      slug: `tube-beader-${Math.round(minTubeOd)}-${Math.round(maxTubeOd)}mm`,
+      diagramTitle: 'HAND-CRANK HARDLINE TUBE BEADER — CANTILEVER MANDREL & SYNCHRONIZED GEAR DRIVE',
+      diagramSubtitle: 'Front C-Throat View: Lower Grooved Mandrel, Upper Sliding Bead Wheel & Depth Stop Collar (left) · Side View: Mod-1.5/2.0 Gears & Vise Mount (right)',
+      specCardTitle: 'Mandrel Sizing, Cold-Roll Pinch Load & Gear Drive Audit',
+      shopNote:
+        'Deburr and chamfer inside of tubing before sliding over lower mandrel; snug the upper M12 star knob 1/4-turn per full crank revolution so bead forms cleanly without thinning or galling.',
+      kpis: [
+        { label: 'Tube OD Range', value: `${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)}`, subtext: `Wall ${fmtL(wallThick, 2)} · Throat ${fmtL(throatClearH, 0)}`, accent: 'blue' },
+        { label: '4140 Mandrel Dia', value: `Ø${fmtL(mandrelDia, 1)}`, subtext: `Min ID ${fmtL(minTubeId, 1)} · FOS ${mandrelFos}×`, accent: mandrelFos >= 1.8 ? 'emerald' : 'amber' },
+        { label: 'Rolling Pinch Load', value: `${(pinchForceN / 1000).toFixed(2)} kN`, subtext: `Bead ${fmtL(beadHeight, 1)} × ${fmtL(beadGrooveW, 1)} · ${beadTorqueNm} Nm`, accent: 'slate' },
+        { label: 'Crank Rim Pull', value: `${crankPullN} N`, subtext: `Arm ${fmtL(crankLen, 0)} · M${gearMod} ${gearTeeth}T:${gearTeeth}T`, accent: crankPullN <= 220 ? 'emerald' : 'amber' },
+      ],
+      specs: [
+        { label: 'Lower Cantilevered Mandrel & Sleeve', value: `4140 QT Ø${fmtL(mandrelDia, 1)} Shaft + Ø${fmtL(anvilGrooveDia, 1)} Grooved Anvil (${fmtL(beadGrooveW, 1)} W × ${fmtL(beadHeight, 1)} D)`, highlight: 'blue' },
+        { label: 'Upper Convex Bead Wheel', value: `O1/4140 Hardened Wheel Ø${fmtL(beadRollDia, 1)} × R${(beadGrooveW * 0.48).toFixed(1)} mm Crown on Bronze-Bushed Slide` },
+        { label: 'Synchronized Gear & Crank Drive', value: `${gearTeeth}T / ${gearTeeth}T Spur Gears (Mod ${gearMod}, C-C ${fmtL(gearCenterDist, 1)}) + ${fmtL(crankLen, 0)} Crank`, highlight: 'emerald' },
+        { label: 'Adjustable Tube-End Depth Stop', value: `Clamp-On Brass Collar (Setback ${fmtL(beadOffset, 1)} · Range 5–25 mm)` },
+        { label: 'Twin C-Frame Cheek Plates', value: `2× ${plateT} mm Mild/4140 Laser Plates · Throat Flex ${fmtL(frameClearDeflMm, 3)}` },
+        { label: 'Workholding Mount', value: mountStyle === 'bench-flange' ? `4× M10 Bolted Bench Flange Plate (${fmtL(frameW + 40, 0)} Footprint)` : `Heavy 16 mm Bench-Vise Clamp Tang (Fits 4"–6" Vise Jaws)` },
+      ],
+      metrics: {
+        pipeAlloy,
+        mountStyle,
+        minTubeOd,
+        maxTubeOd,
+        wallThick,
+        beadHeight,
+        beadOffset,
+        crankLen,
+        mandrelDia,
+        anvilGrooveDia,
+        beadRollDia,
+        beadGrooveW,
+        throatClearH,
+        plateT,
+        gearMod,
+        gearTeeth,
+        gearCenterDist,
+        upperShaftDia,
+        pinchForceN,
+        crankPullN,
+        mandrelFos,
+        frameW,
+        frameH,
+      },
+    };
+
+    const tbBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Twin Laser-Cut C-Throat Cheek Plates & Spine Spacers',
+        qty: 2,
+        material: `${plateT} mm A36 / S275 Steel Plate + 20 mm Spacer Blocks`,
+        rawStockSize: `2× ${fmtL(frameW, 0)} × ${fmtL(frameH, 0)} × ${plateT} mm`,
+        finishedSize: `Open throat ${fmtL(throatClearH, 0)} H · Twin bronze-bushed gear bores`,
+        toleranceSpec: 'Slide pocket parallel ≤ 0.08 mm; gear centers ±0.1 mm',
+        notes: 'Bolt or stitch-weld 20 mm rear spine spacers so upper sliding block can be shimmed for zero play',
+      },
+      {
+        itemNo: 2,
+        partName: 'Cantilevered Lower 4140 Mandrel Shaft & Grooved Anvil Sleeve',
+        qty: 1,
+        material: '4140 Pre-Hard (28–32 HRC) + Optional Heat-Treated Grooved Sleeves',
+        rawStockSize: `Ø${fmtL(Math.max(25, anvilGrooveDia + 4), 0)} × ${fmtL(145, 0)} Bar`,
+        finishedSize: `Ø${fmtL(mandrelDia, 1)} mandrel nose w/ ${fmtL(beadGrooveW, 1)} × ${fmtL(beadHeight, 1)} annular groove`,
+        toleranceSpec: 'Mandrel runout ≤ 0.03 mm TIR; polished radius transitions',
+        notes: 'Turn smooth lead-in chamfer and radiused groove shoulders so inside of pipe does not gall',
+      },
+      {
+        itemNo: 3,
+        partName: 'Sliding Upper Yoke Block, M12 Clamp Screw & Convex Bead Roller',
+        qty: 1,
+        material: 'O1 / 4140 Hardened Convex Wheel + Brass/Steel Slide Block + M12 Star Knob',
+        rawStockSize: `Ø${fmtL(beadRollDia + 4, 0)} × ${fmtL(24, 0)} Disc + 45×40×20 Slide`,
+        finishedSize: `Ø${fmtL(beadRollDia, 1)} convex wheel centered over lower groove on Ø${upperShaftDia} mm pin`,
+        toleranceSpec: 'Wheel-to-groove axial alignment ±0.15 mm',
+        notes: 'Machine needle-roller or Oilite bronze bore in convex wheel for smooth rotation under pinch load',
+      },
+      {
+        itemNo: 4,
+        partName: `Synchronized ${gearTeeth}T:${gearTeeth}T Spur Gear Pair & Hand-Crank Handle`,
+        qty: 1,
+        material: `Mod-${gearMod} C45 Steel Spur Gears + ${fmtL(crankLen, 0)} Laser Crank + Revolving Grip`,
+        rawStockSize: `2× Ø${fmtL(gearPitchDia + 6, 0)} × 14 mm Gears + 10 mm Arm`,
+        finishedSize: `Center-to-center ${fmtL(gearCenterDist, 1)} keyed to upper/lower drive shafts`,
+        toleranceSpec: 'Backlash 0.12–0.20 mm across full upper slide travel',
+        notes: 'Driving both upper bead wheel and lower mandrel prevents tube slip on polished stainless & aluminum',
+      },
+      {
+        itemNo: 5,
+        partName: mountStyle === 'bench-flange' ? 'Bolt-Down Bench Flange & Adjustable Tube Depth Stop' : 'Bench-Vise Clamp Tang & Adjustable Tube Depth Stop',
+        qty: 1,
+        material: '16 mm Steel Tang / 10 mm Baseplate + Brass Knurled Depth Collar',
+        rawStockSize: mountStyle === 'bench-flange' ? `140 × 120 × 10 mm Flange` : `110 × 55 × 16 mm Vise Tang`,
+        finishedSize: `Locks bead setback at ${fmtL(beadOffset, 1)} (5–25 mm adjustable)`,
+        toleranceSpec: 'Collar face square to mandrel axis ≤ 0.1 mm',
+        notes: 'Brass depth collar prevents marring square-cut pipe ends during bead forming',
+      },
+    ];
+
+    const tbOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Laser/Plasma Cut Cheek Plates, Vise Tang & Crank Arm',
+        machine: 'CNC Laser/Plasma + Drill/Mill',
+        workholding: 'Stack-clamped cheek pair',
+        datumAndTolerance: `Gear & slide bores ±0.10 mm; throat ${fmtL(throatClearH, 0)}`,
+        instruction: 'Clamp both cheek plates together and ream the lower mandrel bushing bore and upper gear clearance slot in one setup.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Turn Lower Cantilevered Mandrel & Stepped Grooved Anvil',
+        machine: 'Center Lathe',
+        workholding: 'Collet / between centers',
+        datumAndTolerance: `Mandrel Ø${fmtL(mandrelDia, 1)} · Groove ${fmtL(beadGrooveW, 1)} × ${fmtL(beadHeight, 1)}`,
+        instruction: 'Turn the cantilevered nose diameter, plunge and polish the radiused bead groove, and cut the rear keyway for the drive spur gear.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Turn Convex Upper Bead Wheel & Fit Bronze-Bushed Slide Block',
+        machine: 'Lathe + Mill',
+        workholding: '3-jaw chuck + mill vise',
+        datumAndTolerance: `Upper wheel Ø${fmtL(beadRollDia, 1)} · Crown R${(beadGrooveW * 0.48).toFixed(1)} mm`,
+        instruction: 'Form-turn the convex bead profile to mate smoothly inside the lower groove with room for double wall thickness, harden to 56 HRC, and temper.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Assemble Synchronized Gears, Depth Stop & Test-Bead Sample Pipe',
+        machine: 'Assembly Bench / Vise',
+        workholding: 'Clamp tang in 5" bench vise',
+        datumAndTolerance: `Bead crown ${fmtL(beadHeight, 1)} @ ${fmtL(beadOffset, 1)} setback`,
+        instruction: `Slide test ${alloy.label} tube over mandrel against depth collar, snug upper M12 knob incrementally, and verify smooth 360° annular bead.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'tube-beader',
+      tbSummary,
+      tbBom,
+      tbOps,
+      warnings,
+      massKg,
+      TOOL_STEEL_DIE_HT,
+      `Mandrel Ø${fmtL(mandrelDia, 1)} · Groove ${fmtL(beadGrooveW, 1)}`,
+      `M${gearMod} ${gearTeeth}T:${gearTeeth}T · FOS ${mandrelFos}×`,
+      Number((pinchForceN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17C. HAND-LEVER SHEET PUNCH & FLANGE CRIMPER (ROPER WHITNEY STYLE)
+  // =========================================================================
+  if (toolId === 'sheet-punch-crimper') {
+    const toolMode = pStr.toolMode ?? 'combo-punch-crimper';
+    const sheetAlloy = pStr.sheetAlloy ?? 'mild-steel';
+    const maxHoleDia = Math.max(3.2, pNum.maxHoleDiaMm);
+    const maxThick = Math.max(0.8, pNum.maxSheetThickMm);
+    const throat = Math.max(25, pNum.throatDepthMm);
+    const flangeStepW = Math.max(8, pNum.flangeStepWidthMm);
+    const leverLen = Math.max(175, pNum.leverLengthMm);
+    const clrPct = Math.max(5, Math.min(20, pNum.punchClearancePct));
+
+    const sheetSpecs: Record<string, { label: string; shearMpa: number; yieldMpa: number }> = {
+      'mild-steel': { label: 'Mild Steel (CR4 / 1018)', shearMpa: 310, yieldMpa: 250 },
+      'alu-5052': { label: '5052-H32 / 6061 Aluminum', shearMpa: 175, yieldMpa: 195 },
+      'ss-304': { label: '304 Stainless Sheet', shearMpa: 465, yieldMpa: 310 },
+    };
+    const mat = sheetSpecs[sheetAlloy] ?? sheetSpecs['mild-steel'];
+
+    // Punching & flange crimping kinematics
+    const dieBoreMm = Number((maxHoleDia + (maxThick * clrPct) / 100).toFixed(3));
+    const radialClrMm = Number((((dieBoreMm - maxHoleDia) * 0.5)).toFixed(3));
+    const punchForceN = Math.round(Math.PI * maxHoleDia * maxThick * mat.shearMpa * 1.1);
+
+    const crimpJawWidth = 22; // standard stepped joggle bite width per squeeze
+    const joggleOffsetMm = Number((maxThick * 1.05).toFixed(2));
+    const crimpForceN = Math.round((2 * crimpJawWidth * maxThick * maxThick * mat.yieldMpa) / Math.max(4, flangeStepW * 0.45) + 520);
+    const peakRamForceN = toolMode === 'rotary-flange-crimper' ? crimpForceN : Math.max(punchForceN, crimpForceN);
+
+    // Compound eccentric / cam toggle mechanical advantage
+    const camEccentricMm = 6.2; // 12.4 mm full punch/crimp stroke across ~110 deg handle swing
+    const mechAdv = Number(Math.max(11, Math.min(32, (leverLen / camEccentricMm) * 0.42)).toFixed(1));
+    const gripForceN = Math.round(peakRamForceN / mechAdv);
+
+    // Twin laser-cut C-frame cheek plates + pivot pin double-shear audit
+    const cPlateT = peakRamForceN > 14000 ? 14 : peakRamForceN > 8500 ? 10 : 8;
+    const spineDepth = Math.round(Math.max(38, throat * 0.68));
+    const throatGapH = 26;
+    const pivotPinDia = peakRamForceN > 13000 ? 12 : 10;
+    const pinArea = (Math.PI * pivotPinDia * pivotPinDia) / 4;
+    const pinShearMpa = Math.round(peakRamForceN / (2 * pinArea));
+    const pinFos = Number((415 / Math.max(1, pinShearMpa)).toFixed(2)); // 4140 QT shear yield ~415 MPa
+
+    const cheekInertia = (2 * cPlateT * Math.pow(spineDepth, 3)) / 12;
+    const throatDeflMm = Number(((peakRamForceN * Math.pow(throat + spineDepth * 0.45, 3)) / (3 * 205000 * cheekInertia)).toFixed(3));
+    const bodyL = Math.round(throat + spineDepth + 46);
+    const bodyH = Math.round(throatGapH + 92);
+    const massKg = Number((1.4 + bodyL * bodyH * cPlateT * 2 * 7.85e-6 + (leverLen / 250) * 0.9).toFixed(1));
+
+    if (gripForceN > 280) {
+      warnings.push(
+        `Handle squeeze force (${gripForceN} N) exceeds comfortable single-hand grip (240 N); extend lever length to ≥ ${fmtL(Math.ceil(((peakRamForceN / 220) * camEccentricMm) / 0.42 / 10) * 10, 0)} or mount lower tang in bench vise.`
+      );
+    }
+    if (throatDeflMm > 0.25) {
+      warnings.push(
+        `C-throat opening deflection under ${(peakRamForceN / 1000).toFixed(1)} kN is ${fmtL(throatDeflMm, 3)}; shorten throat depth or step cheek plates to ${cPlateT + 2} mm to prevent punch edge chipping.`
+      );
+    }
+    if (sheetAlloy === 'ss-304' && clrPct < 8) {
+      warnings.push(
+        `Die clearance (${clrPct}%) is tight for 304 Stainless; increase die bore clearance to 12–15% of sheet thickness to prevent galling and slug wedging.`
+      );
+    }
+
+    const modeTag =
+      toolMode === 'rotary-flange-crimper'
+        ? 'Lap Flange Joggler'
+        : toolMode === 'deep-throat-punch'
+          ? 'Whitney Deep-Throat Punch'
+          : 'Combo Punch & Flange Crimper';
+
+    const spSummary: ExtendedMachineSummary = {
+      toolId: 'sheet-punch-crimper',
+      title: 'Hand-Lever Sheet Punch & Flange Crimper (Roper Whitney Style)',
+      shortTitle: 'Sheet Punch & Crimper',
+      subtitle: `${modeTag} · ${mat.label} · Ø${fmtL(maxHoleDia, 1)} in ${fmtL(maxThick, 1)} · Reach ${fmtL(throat, 0)}`,
+      viewportTitle: `${modeTag} (Ø${fmtL(maxHoleDia, 1)} × ${fmtL(maxThick, 1)} · ${fmtL(throat, 0)} Throat)`,
+      viewportSubMeta: `· ${(peakRamForceN / 1000).toFixed(1)} kN Ram · ${mechAdv}:1 Lever (${gripForceN} N Grip) · Pin FOS ${pinFos}×`,
+      exportSummary: `Ø${fmtL(maxHoleDia, 1)} Punch / ${fmtL(flangeStepW, 1)} Joggle · ${fmtL(throat, 0)} Throat`,
+      slug: `sheet-punch-crimper-${Math.round(maxHoleDia)}mm-${Math.round(throat)}reach`,
+      diagramTitle: 'ROPER WHITNEY STYLE HAND-LEVER SHEET PUNCH & LAP-FLANGE CRIMPER',
+      diagramSubtitle: 'Side Elevation: Twin C-Plate Throat, Compound Cam Toggle & Quick-Swap Punch/Crimper Head (left) · Die Clearance & Joggle Step Detail (right)',
+      specCardTitle: 'Shear Tonnage, Die Clearance & Compound Lever Audit',
+      shopNote:
+        'Grind a slight 2° roof-shear angle onto larger round punches (≥ 10 mm) to cut peak hand-squeeze load by 30%, and use the threaded stripper foot to keep thin sheet flat on the upstroke.',
+      kpis: [
+        { label: 'Peak Ram Shear Load', value: `${(peakRamForceN / 1000).toFixed(2)} kN`, subtext: `${(peakRamForceN / 8896).toFixed(2)} US Tons · ${mat.label.split(' ')[0]}`, accent: 'blue' },
+        { label: 'Hand Squeeze Force', value: `${gripForceN} N`, subtext: `${mechAdv}:1 Cam Toggle · ${fmtL(leverLen, 0)} Arm`, accent: gripForceN <= 280 ? 'emerald' : 'amber' },
+        { label: 'Die Bore & Clearance', value: `Ø${fmtL(dieBoreMm, 2)}`, subtext: `${clrPct}% (${fmtL(radialClrMm, 3)}/side) · Joggle ${fmtL(joggleOffsetMm, 2)}`, accent: 'slate' },
+        { label: 'Pin & Throat Stiffness', value: `${pinFos}× Pin FOS`, subtext: `Ø${pivotPinDia} 4140 · Flex ${fmtL(throatDeflMm, 3)}`, accent: throatDeflMm <= 0.25 ? 'emerald' : 'amber' },
+      ],
+      specs: [
+        { label: 'Punch & Die Sizing', value: `Punch Ø${fmtL(maxHoleDia, 2)} / Die Ø${fmtL(dieBoreMm, 3)} (${clrPct}% Clearance · O1/D2 @ 58 HRC)`, highlight: 'blue' },
+        { label: 'Lap-Flange Crimper Head', value: `Stepped Joggle Jaw (${fmtL(flangeStepW, 1)} Reach × ${fmtL(joggleOffsetMm, 2)} Flush Step · ${crimpForceN} N)` },
+        { label: 'Compound Cam-Toggle Linkage', value: `Dual-Lever Eccentric Cam (${(camEccentricMm * 2).toFixed(1)} mm Stroke · ${mechAdv}:1 Mech Advantage)`, highlight: 'emerald' },
+        { label: 'Twin C-Frame Body Plates', value: `2× ${cPlateT} mm Laser Plates · ${fmtL(throat, 0)} Throat Reach × ${fmtL(spineDepth, 0)} Spine` },
+        { label: 'Hardened Pivot & Stripper', value: `Ø${pivotPinDia} mm 4140 Double-Shear Pins + Adjustable Height Sheet Stripper` },
+        { label: 'Base & Grip Option', value: `Hand-Held Ergonomic Grips + Vise-Clamp Heel Tang for Heavy ${fmtL(maxThick, 1)} Plate` },
+      ],
+      metrics: {
+        toolMode,
+        sheetAlloy,
+        maxHoleDia,
+        maxThick,
+        throat,
+        flangeStepW,
+        leverLen,
+        clrPct,
+        dieBoreMm,
+        joggleOffsetMm,
+        punchForceN,
+        crimpForceN,
+        peakRamForceN,
+        mechAdv,
+        gripForceN,
+        cPlateT,
+        spineDepth,
+        pivotPinDia,
+        pinFos,
+        throatDeflMm,
+        bodyL,
+        bodyH,
+      },
+    };
+
+    const spBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Twin Laser-Cut C-Throat Frame Plates & Spine Filler Block',
+        qty: 2,
+        material: `${cPlateT} mm 4140 / Mild Steel Plate + 18 mm Spine Spacer`,
+        rawStockSize: `2× ${fmtL(bodyL, 0)} × ${fmtL(bodyH, 0)} × ${cPlateT} mm`,
+        finishedSize: `Throat ${fmtL(throat, 0)} × ${fmtL(throatGapH, 0)} opening w/ vise-heel tang`,
+        toleranceSpec: 'Ram guide bore & lower die pocket coaxial ≤ 0.05 mm',
+        notes: 'Line-ream ram guide and lower die pocket together with plates bolted on spacer block',
+      },
+      {
+        itemNo: 2,
+        partName: 'Compound Cam-Toggle Upper & Lower Forged/Cut Lever Handles',
+        qty: 1,
+        material: `2× 10 mm Lever Plates + Ø${pivotPinDia} 4140 Eccentric Cam Link + Rubber Grips`,
+        rawStockSize: `${fmtL(leverLen, 0)} Handle Plates + Ø24 4140 Cam`,
+        finishedSize: `${mechAdv}:1 mechanical advantage over 12.4 mm full ram stroke`,
+        toleranceSpec: 'Cam-follower roller & pivot holes reamed H7',
+        notes: 'Offset eccentric cam delivers maximum mechanical force at bottom 3 mm of cut/crimp',
+      },
+      {
+        itemNo: 3,
+        partName: 'Quick-Change O1/D2 Round Punch & Cleared Bottom Die Set',
+        qty: 1,
+        material: 'O1 / D2 Tool Steel (58–60 HRC)',
+        rawStockSize: `Ø${fmtL(Math.max(18, maxHoleDia + 8), 0)} × 65 mm Rod`,
+        finishedSize: `Punch Ø${fmtL(maxHoleDia, 2)} w/ center pip · Die Ø${fmtL(dieBoreMm, 3)} (2° relief taper)`,
+        toleranceSpec: `Die clearance ${clrPct}% (${fmtL(radialClrMm, 3)} radial) + 2° tapered slug drop`,
+        notes: 'Include interchangeable 3.2, 4.8, 6.5, 8.5 & 10 mm punches with matching lower dies',
+      },
+      {
+        itemNo: 4,
+        partName: 'Stepped Lap-Flange Crimping (Joggle) Jaw Pair',
+        qty: 1,
+        material: '4140 / O1 Tool Steel (54–56 HRC)',
+        rawStockSize: `2× 34 × 24 × 22 mm Blocks`,
+        finishedSize: `Stepped ${fmtL(flangeStepW, 1)} lap land × ${fmtL(joggleOffsetMm, 2)} offset step`,
+        toleranceSpec: 'Step transition radius R1.5 mm so mild/alu sheet does not crack',
+        notes: 'Drop-in interchangeable with punch/die set using a single quick-release retainer screw',
+      },
+      {
+        itemNo: 5,
+        partName: 'Threaded Sheet Stripper Foot, Depth Gauge & Return Spring',
+        qty: 1,
+        material: '1018 Steel Stripper + Knurled Brass Depth Stop + Torsion Spring',
+        rawStockSize: `6 mm Stripper Plate + M8 Thumbscrew + Spring`,
+        finishedSize: `Adjustable edge-distance gauge (6–${fmtL(throat, 0)})`,
+        toleranceSpec: 'Punch tip clears stripper slot by 0.4 mm',
+        notes: 'Stripper holds sheet down cleanly while retracting punch and guarantees repeatable hole line-up',
+      },
+    ];
+
+    const spOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Cut Twin C-Frame Plates, Spine Block & Compound Lever Arms',
+        machine: 'CNC Laser/Plasma + Mill',
+        workholding: 'Stack-clamped on dowel pins',
+        datumAndTolerance: `Throat ${fmtL(throat, 0)} · Pin bores Ø${pivotPinDia} H7`,
+        instruction: 'Stack-clamp the C-plates and handle links, drill and ream all Ø10/12 mm pivot bores, and fit the 18 mm spine spacer.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Machine Eccentric Cam Shaft, Ram Plunger & Keyed Retainer',
+        machine: 'Lathe + Mill',
+        workholding: '4-jaw chuck (eccentric offset)',
+        datumAndTolerance: `Eccentric throw ${camEccentricMm.toFixed(1)} mm (12.4 mm stroke)`,
+        instruction: `Turn the hardened 4140 eccentric cam lobe and slotted plunger ram with quick-change cross-pin for swapping punch vs. crimper jaws.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Turn & Heat-Treat O1/D2 Punches, Cleared Dies & Stepped Joggler Jaws',
+        machine: 'Lathe + Surface/Cylindrical Grinder',
+        workholding: 'ER32 collet chuck',
+        datumAndTolerance: `Punch Ø${fmtL(maxHoleDia, 2)} · Die Ø${fmtL(dieBoreMm, 3)} (${clrPct}%)`,
+        instruction: 'Turn center-pip punch tip and 2° slug-drop taper in bottom die, harden in oil, double-temper to 58 HRC, and finish-lap bore.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Assemble Stripper, Edge Gauge & Test-Punch / Joggle Sample Sheet',
+        machine: 'Assembly Bench',
+        workholding: 'Hand-held or vise tang',
+        datumAndTolerance: `Burr-free Ø${fmtL(maxHoleDia, 1)} slug drop · ${fmtL(joggleOffsetMm, 2)} flush lap`,
+        instruction: `Test-punch ${mat.label} coupon and inspect slug shear band; swap in stepped crimper jaws and verify flush panel lap alignment.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'sheet-punch-crimper',
+      spSummary,
+      spBom,
+      spOps,
+      warnings,
+      massKg,
+      TOOL_STEEL_DIE_HT,
+      `Punch Ø${fmtL(maxHoleDia, 2)} / Die Ø${fmtL(dieBoreMm, 3)} (${clrPct}%)`,
+      `${mechAdv}:1 Toggle · Pin FOS ${pinFos}×`,
+      Number((peakRamForceN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17D. TUBE CENTERLINE SADDLE PROTRACTOR & CLOCKING CLAMP
+  // =========================================================================
+  if (toolId === 'tube-saddle-protractor') {
+    const clampStyle = pStr.clampStyle ?? 'chain-strap-vise';
+    const dialType = pStr.dialType ?? 'engraved-vernier-inclinometer';
+    const minTubeOd = Math.max(12.0, pNum.minTubeOdMm);
+    const maxTubeOd = Math.max(minTubeOd + 6, pNum.maxTubeOdMm);
+    const vAngleDeg = Math.max(60, Math.min(120, pNum.vAngleDeg));
+    const dialDia = Math.max(60, pNum.dialRingDiaMm);
+    const scribeReach = Math.max(40, pNum.scribeReachMm);
+    const clockTargetDeg = Math.max(0, Math.min(180, pNum.clockTargetDeg));
+
+    const halfVRad = (vAngleDeg * Math.PI) / 360;
+    const sinHalfV = Math.sin(halfVRad);
+    const cosHalfV = Math.cos(halfVRad);
+
+    // Self-centering V-saddle geometry
+    const minCenterHeightFromApex = Number((minTubeOd / (2 * sinHalfV)).toFixed(2));
+    const maxCenterHeightFromApex = Number((maxTubeOd / (2 * sinHalfV)).toFixed(2));
+    const centerShiftTravelMm = Number((maxCenterHeightFromApex - minCenterHeightFromApex).toFixed(2));
+    const saddleMouthW = Number((maxTubeOd * cosHalfV * 1.18).toFixed(1));
+    const apexReliefSlotW = Number(Math.max(4.0, Math.min(minTubeOd * 0.42, 12.0)).toFixed(1));
+    const minContactWidth = Number((minTubeOd * sinHalfV).toFixed(1));
+
+    // Protractor scale & circumferential wrap-arc lookup
+    const degTickSpacingMm = Number(((Math.PI * dialDia) / 360).toFixed(3));
+    const maxTubeCircMm = Number((Math.PI * maxTubeOd).toFixed(1));
+    const targetWrapArcMaxMm = Number(((maxTubeCircMm * clockTargetDeg) / 360).toFixed(2));
+    const targetWrapArcMinMm = Number((((Math.PI * minTubeOd) * clockTargetDeg) / 360).toFixed(2));
+    const saddleBodyLen = Math.round(Math.max(76, dialDia * 0.85));
+    const saddleBodyW = Math.round(Math.max(saddleMouthW + 22, dialDia * 0.72));
+    const saddlePlateT = 6;
+    const massKg = Number((0.42 + (saddleBodyLen * saddleBodyW * 0.00018) + (dialDia / 96) * 0.25).toFixed(2));
+
+    if (apexReliefSlotW >= minContactWidth * 0.9) {
+      warnings.push(
+        `Apex relief slot (${fmtL(apexReliefSlotW, 1)}) approaches minimum tube tangent span (${fmtL(minContactWidth, 1)}); narrow relief slot to ≤ 4 mm so small Ø${fmtL(minTubeOd, 1)} tube seats firmly on both V flanks.`
+      );
+    }
+    if (degTickSpacingMm < 0.62) {
+      warnings.push(
+        `Degree tick spacing (${degTickSpacingMm} mm/deg) on Ø${fmtL(dialDia, 0)} dial is tight for shop visibility; increase dial OD to ≥ ${fmtL(Math.ceil((0.7 * 360) / Math.PI / 4) * 4, 0)} for crisp 1° graduation.`
+      );
+    }
+    if (clampStyle === 'magnetic-v-pod' && maxTubeOd >= 76) {
+      warnings.push(
+        `Magnetic V-pod works only on carbon/4130 steel; for 304 stainless exhaust or aluminum boost tubes, switch to the Quick-Release Strap Saddle.`
+      );
+    }
+
+    const ptSummary: ExtendedMachineSummary = {
+      toolId: 'tube-saddle-protractor',
+      title: 'Tube Centerline Saddle Protractor & Clocking Clamp',
+      shortTitle: 'Tube Saddle Protractor',
+      subtitle: `${vAngleDeg}° V-Saddle · Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} · Dial Ø${fmtL(dialDia, 0)} (${clockTargetDeg}° Ref)`,
+      viewportTitle: `Tube Saddle Protractor (Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} · ${vAngleDeg}° V)`,
+      viewportSubMeta: `· ΔCenter ${fmtL(centerShiftTravelMm, 1)} · ${degTickSpacingMm} mm/deg Scale · ${clockTargetDeg}° Arc ${fmtL(targetWrapArcMaxMm, 1)}`,
+      exportSummary: `Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} · ${vAngleDeg}° V-Saddle · Ø${fmtL(dialDia, 0)} Dial`,
+      slug: `tube-saddle-protractor-${Math.round(minTubeOd)}-${Math.round(maxTubeOd)}mm`,
+      diagramTitle: 'TUBE CENTERLINE SADDLE PROTRACTOR — SELF-CENTERING V-DATUM & 360° CLOCKING DIAL',
+      diagramSubtitle: 'End Elevation: Self-Centering V-Saddle Apex, Clamp Mechanism & Rotating 360° Protractor (left) · Side View: Sliding Centerline Scriber & Inclinometer Pad (right)',
+      specCardTitle: 'Self-Centering V-Geometry, Graduation & Wrap-Arc Audit',
+      shopNote:
+        'Zero the digital inclinometer cube on the machined top flat of the V-saddle before unclamping from Bend 1, then rotate tube until Bend 2 / Notch B reads exact clocking target angle.',
+      kpis: [
+        { label: 'Self-Center Tube Range', value: `${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)}`, subtext: `${vAngleDeg}° V-Saddle · Mouth ${fmtL(saddleMouthW, 1)}`, accent: 'blue' },
+        { label: '1° Tick Resolution', value: `${degTickSpacingMm} mm/deg`, subtext: `Dial Ø${fmtL(dialDia, 0)} · ±0.5° Vernier`, accent: degTickSpacingMm >= 0.62 ? 'emerald' : 'amber' },
+        { label: `${clockTargetDeg}° Clock Wrap Arc`, value: `${fmtL(targetWrapArcMaxMm, 1)}`, subtext: `@ Ø${fmtL(maxTubeOd, 1)} (${fmtL(targetWrapArcMinMm, 1)} @ min OD)`, accent: 'slate' },
+        { label: 'Centerline Slide Travel', value: `${fmtL(centerShiftTravelMm, 1)}`, subtext: `Scribe Reach ${fmtL(scribeReach, 0)} · ${massKg} kg`, accent: 'emerald' },
+      ],
+      specs: [
+        { label: 'Self-Centering V-Saddle Frame', value: `Twin ${vAngleDeg}° CNC Aluminum/Steel V-Cheeks (${fmtL(saddleMouthW, 1)} Mouth · ${fmtL(apexReliefSlotW, 1)} Apex Slot)`, highlight: 'blue' },
+        { label: '360° Protractor & Pointer', value: `Laser-Etched Ø${fmtL(dialDia, 0)} Aluminum Ring (${degTickSpacingMm} mm/deg) + Zero-Play Vernier Pointer`, highlight: 'emerald' },
+        { label: 'Workpiece Clamping System', value: clampStyle === 'magnetic-v-pod' ? 'Dual 18 kg N52 Neodymium V-Magnets (Non-Marring Carbon/4130)' : clampStyle === 'twin-v-thumbscrew' ? 'Pivoting Yoke Frame + Brass-Tipped M8 Thumbscrew' : 'Quick-Cam Nylon/Roller Strap + Urethane Saddle Pads' },
+        { label: 'Centerline Scriber & Notch Arm', value: `Slotted ${fmtL(scribeReach, 0)} Stainless Rule + Replaceable Carbide Scriber Tip` },
+        { label: 'Datum & Level Interface', value: dialType === 'engraved-vernier-inclinometer' ? 'Machined 65×22 mm Steel Top Flat (Fits Magnetic Digital Cube)' : 'Dual-Axis Rotating Gravity Vial + Knurled Lock Knob' },
+        { label: 'V-Apex Geometry Check', value: `Tube CL Offset ${fmtL(minCenterHeightFromApex, 1)} to ${fmtL(maxCenterHeightFromApex, 1)} from V-Apex (Exact Coaxial Datum)` },
+      ],
+      metrics: {
+        clampStyle,
+        dialType,
+        minTubeOd,
+        maxTubeOd,
+        vAngleDeg,
+        dialDia,
+        scribeReach,
+        clockTargetDeg,
+        saddleMouthW,
+        apexReliefSlotW,
+        centerShiftTravelMm,
+        degTickSpacingMm,
+        targetWrapArcMaxMm,
+        saddleBodyLen,
+        saddleBodyW,
+        saddlePlateT,
+      },
+    };
+
+    const ptBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Twin Self-Centering V-Saddle Cheek Plates & Top Datum Bar',
+        qty: 2,
+        material: `6 mm 6061-T6 Aluminum / Mild Steel Plates + 22×65 mm Steel Top Pad`,
+        rawStockSize: `2× ${fmtL(saddleBodyW, 0)} × ${fmtL(saddleBodyLen * 0.72, 0)} × 6 mm`,
+        finishedSize: `${vAngleDeg}° V-notch (${fmtL(saddleMouthW, 1)} mouth) aligned coaxial to centerline slot`,
+        toleranceSpec: 'V-flanks symmetric to centerline datum slot ≤ 0.05 mm',
+        notes: 'Laser-etch central alignment notch right above the V-apex so you can sight chalk/scribe marks directly',
+      },
+      {
+        itemNo: 2,
+        partName: '360° Rotating Protractor Dial Plate & Knurled Friction Ring',
+        qty: 1,
+        material: '3 mm Anodized Aluminum / Stainless Ring + Brass Lock Thumbscrew',
+        rawStockSize: `Ø${fmtL(dialDia + 6, 0)} × 3 mm Disc`,
+        finishedSize: `Ø${fmtL(dialDia, 0)} graduated 0°–180°–0° & 0°–360° (${degTickSpacingMm} mm/deg)`,
+        toleranceSpec: 'Runout on center pivot boss ≤ 0.05 mm',
+        notes: 'Use rotary laser/etching or print a 1:1 laminated vinyl degree ring bonded to aluminum disc',
+      },
+      {
+        itemNo: 3,
+        partName: 'Adjustable Centerline Scriber Arm & Carbide Tip Holder',
+        qty: 1,
+        material: `15×4 mm Stainless Bar + Hardened Carbide Scribe Pin + M5 Lock Knob`,
+        rawStockSize: `${fmtL(scribeReach + 35, 0)} × 15 × 4 mm Bar`,
+        finishedSize: `Slots over ${fmtL(centerShiftTravelMm + 18, 0)} vertical range to track tube OD centerline`,
+        toleranceSpec: 'Zero side-play in guide slot (glide fit ±0.03 mm)',
+        notes: 'Allows scribing exact 0°, 90°, and 180° axial centerlines directly down the side of any clamped tube',
+      },
+      {
+        itemNo: 4,
+        partName: clampStyle === 'magnetic-v-pod' ? 'Twin N52 Magnet Pockets & Brass Retention Pins' : clampStyle === 'twin-v-thumbscrew' ? 'Swinging U-Yoke & Brass-Tipped M8 Clamp Screw' : 'Cam-Buckle Nylon Strap & Saddle Guide Slots',
+        qty: 1,
+        material: clampStyle === 'magnetic-v-pod' ? '2× Ø20×6 mm N52 Magnets' : 'Steel/Aluminum Yoke + Brass Tip / 25 mm Cam Strap',
+        rawStockSize: clampStyle === 'magnetic-v-pod' ? '2× Ø20 mm Discs' : '300 mm Strap or M8×80 Screw',
+        finishedSize: `Locks securely onto Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)} tube without slip`,
+        toleranceSpec: 'Non-marring contact faces on polished exhaust & chromoly tubing',
+        notes: 'Strap mode grips aluminum, titanium, and 304SS effortlessly; magnet mode snaps onto steel cages instantly',
+      },
+      {
+        itemNo: 5,
+        partName: dialType === 'engraved-vernier-inclinometer' ? 'Machined Ferrous Top Flat (Digital Cube Seat)' : 'Gravity Vial Pointer Needle & Pivot Bearing',
+        qty: 1,
+        material: '1018 Steel Datum Bar (22×65×8 mm) + 608ZZ / Bronze Dial Bearing',
+        rawStockSize: '65 × 22 × 8 mm Precision Flat',
+        finishedSize: 'Parallel to V-bisector within 0.05° across entire OD span',
+        toleranceSpec: 'Machined flat square to V-saddle cheeks ≤ 0.05 mm',
+        notes: 'Provides an instant magnetic dock for standard 50×50 mm digital angle cubes',
+      },
+    ];
+
+    const ptOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Cut Twin V-Saddle Cheek Plates & Sighting Datum Slots',
+        machine: 'CNC Laser / Waterjet / Mill',
+        workholding: 'Pair-clamped blank',
+        datumAndTolerance: `${vAngleDeg}° V-angle ±0.1°; centerline notch ≤ 0.05 mm`,
+        instruction: 'Cut both V-saddle plates together in one clamping so left and right V-flanks are dead-symmetric about the centerline plane.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Machine Steel Top Inclinometer Flat & Dial Pivot Boss',
+        machine: 'Milling Machine + Lathe',
+        workholding: 'Mill vise on parallels',
+        datumAndTolerance: 'Top flat perpendicular to V-bisector ≤ 0.05°',
+        instruction: 'Mill the steel top bar square and bolt/pin it between the V-cheeks while verifying symmetry on a precision ground reference pin.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Engrave 360° Protractor Ring, Fit Vernier & Carbide Scriber Arm',
+        machine: 'Rotary Table / Laser Engraver',
+        workholding: 'Mandrel arbor',
+        datumAndTolerance: `Ø${fmtL(dialDia, 0)} dial · ${degTickSpacingMm} mm/deg ticks`,
+        instruction: 'Engrave 1° and 5°/10° major ticks around the 360° ring, fit the friction lock knob, and lap the sliding centerline scriber arm.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Calibrate Zero Reference on Ground Bar & Test Clocking Transfer',
+        machine: 'Inspection Surface Plate',
+        workholding: 'Ø25 / Ø50 mm test tubes',
+        datumAndTolerance: `Repeatable clocking ≤ ±0.25° across Ø${fmtL(minTubeOd, 1)}–${fmtL(maxTubeOd, 1)}`,
+        instruction: `Clamp onto a ${fmtL(maxTubeOd, 1)} tube, zero dial/digital cube, scribe a 0° axial line, rotate ${clockTargetDeg}°, and verify wrap-arc (${fmtL(targetWrapArcMaxMm, 1)}) with a flexible tape.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'tube-saddle-protractor',
+      ptSummary,
+      ptBom,
+      ptOps,
+      warnings,
+      massKg,
+      STANDARD_STRUCTURAL_HT,
+      `V-${vAngleDeg}° · ΔCL ${fmtL(centerShiftTravelMm, 1)}`,
+      `Dial Ø${fmtL(dialDia, 0)} (${degTickSpacingMm} mm/deg)`,
+      0.5
     );
   }
 

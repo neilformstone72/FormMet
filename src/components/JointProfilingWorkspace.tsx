@@ -1856,6 +1856,15 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   </button>
                   <button
                     type="button"
+                    onClick={() => exportJointCAD(input, result, unit, '2d', 'ai')}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    title="Export 1:1 layered Adobe Illustrator (.ai) cope template"
+                  >
+                    <FileCode2 className="w-3 h-3 text-orange-600" />
+                    2D .AI
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => exportJointCAD(input, result, unit, '3d', 'dxf')}
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >

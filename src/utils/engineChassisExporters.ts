@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -12,6 +11,7 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { UnitSystem } from '../types/engineering';
@@ -61,19 +61,12 @@ export function exportBellhousingAdapterDXF(input: BellhousingAdapterInput, unit
   const sc = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * sc).toFixed(4));
 
-  const outlineLayer = new Layer('PLATE_OUTLINE');
-  outlineLayer.color = new Color(7);
-  const engineLayer = new Layer('ENGINE_BOLT_HOLES');
-  engineLayer.color = new Color(5);
-  const gearboxLayer = new Layer('GEARBOX_BOLT_HOLES');
-  gearboxLayer.color = new Color(1);
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(3);
-
-  doc.layers?.add(outlineLayer);
-  doc.layers?.add(engineLayer);
-  doc.layers?.add(gearboxLayer);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const outlineLayer = cam.geometry;
+  const engineLayer = cam.geometry;
+  const gearboxLayer = cam.geometry;
+  const centerLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const addCircle = (cxMm: number, cyMm: number, rMm: number, layer: Layer, segs = 48) => {
     const poly = new LwPolyline();
@@ -103,12 +96,12 @@ export function exportBellhousingAdapterDXF(input: BellhousingAdapterInput, unit
     new XYZ(s(-res.outerPlateRadiusMm - 15), 0, 0),
     new XYZ(s(res.outerPlateRadiusMm + 15), 0, 0)
   );
-  hLine.layer = textLayer;
+  hLine.layer = centerLayer;
   const vLine = new Line(
     new XYZ(0, s(-res.outerPlateRadiusMm - 15), 0),
     new XYZ(0, s(res.outerPlateRadiusMm + 15), 0)
   );
-  vLine.layer = textLayer;
+  vLine.layer = centerLayer;
   doc.entities?.add(hLine);
   doc.entities?.add(vLine);
 

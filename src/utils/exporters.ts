@@ -89,6 +89,7 @@ export type {
 } from './suspensionPartsList';
 export {
   buildToolMakingBlueprintSVGString,
+  exportToolMakingAI,
   exportToolMakingBlueprintSVG,
   exportToolMakingCSV,
   exportToolMakingDXF,

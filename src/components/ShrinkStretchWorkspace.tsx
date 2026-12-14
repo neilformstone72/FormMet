@@ -1062,6 +1062,15 @@ export const ShrinkStretchWorkspace: React.FC<ShrinkStretchWorkspaceProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => exportShrinkStretchCAD(input, result, unit, '2d', 'ai')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                2D .AI
+              </button>
+              <button
+                type="button"
                 onClick={() => exportShrinkStretchCAD(input, result, unit, '3d', 'dxf')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
               >

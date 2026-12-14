@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   BookOpen,
   Car,
   Check,
@@ -9,9 +10,11 @@ import {
   Info,
   Save,
   Search,
+  X,
 } from 'lucide-react';
 import { WorkspaceTab } from '../types/engineering';
 import { PWAInstallButton } from './PWAInstallButton';
+import { QUICK_SEARCH_ITEMS, QuickSearchTarget } from './QuickSearchModal';
 
 interface HeaderProps {
   activeTab: WorkspaceTab;
@@ -30,6 +33,7 @@ interface HeaderProps {
   activeCarName: string;
   onOpenCarProfile: () => void;
   onOpenQuickSearch: () => void;
+  onSelectQuickSearchTarget: (target: QuickSearchTarget) => void;
 }
 
 interface NavGroupItem {
@@ -44,6 +48,8 @@ interface NavGroup {
   directTab?: WorkspaceTab;
   items: NavGroupItem[];
 }
+
+type SearchScopeFilter = 'all' | 'workspaces' | 'tool-making' | 'refs';
 
 const NAV_GROUPS: NavGroup[] = [
   {
@@ -112,18 +118,55 @@ export const Header: React.FC<HeaderProps> = ({
   activeCarName,
   onOpenCarProfile,
   onOpenQuickSearch,
+  onSelectQuickSearchTarget,
 }) => {
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchScope, setSearchScope] = useState<SearchScopeFilter>('all');
+  const [selectedIdx, setSelectedIdx] = useState(0);
+
   const navRef = useRef<HTMLElement | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const searchResults = useMemo(() => {
+    const scoped = QUICK_SEARCH_ITEMS.filter((item) => {
+      if (searchScope === 'workspaces') return item.category === 'Workspace';
+      if (searchScope === 'tool-making') return Boolean(item.toolMakingToolId);
+      if (searchScope === 'refs') return Boolean(item.refToolId);
+      return true;
+    });
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return scoped.slice(0, 14);
+    const terms = q.split(/\s+/);
+    return scoped
+      .filter((item) => {
+        const hay = `${item.title} ${item.category} ${item.keywords}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .slice(0, 20);
+  }, [searchQuery, searchScope]);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [searchQuery, searchScope]);
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
-      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (navRef.current && !navRef.current.contains(target)) {
         setOpenGroupId(null);
+      }
+      if (searchBoxRef.current && !searchBoxRef.current.contains(target)) {
+        setSearchOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenGroupId(null);
+      if (e.key === 'Escape') {
+        setOpenGroupId(null);
+        setSearchOpen(false);
+      }
     };
     document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -133,9 +176,33 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
+  const pickSearchTarget = (target: QuickSearchTarget) => {
+    onSelectQuickSearchTarget(target);
+    setSearchOpen(false);
+    setSearchQuery('');
+    searchInputRef.current?.blur();
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSearchOpen(true);
+      setSelectedIdx((i) => Math.min(Math.max(0, searchResults.length - 1), i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' && searchResults[selectedIdx]) {
+      e.preventDefault();
+      pickSearchTarget(searchResults[selectedIdx]);
+    } else if (e.key === 'Escape') {
+      setSearchOpen(false);
+      searchInputRef.current?.blur();
+    }
+  };
+
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2.5 sm:gap-3">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
         {/* Zone 1: Brand wordmark + Active Car & Project Switchers */}
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -151,7 +218,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenCarProfile}
             title={`Active Car Profile: ${activeCarName} — Edit specs or sync to all calculators`}
-            className="inline-flex items-center gap-1.5 max-w-[155px] px-2.5 py-1 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100/90 border border-blue-200 rounded-md transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 max-w-[140px] px-2 py-1 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100/90 border border-blue-200 rounded-md transition-colors cursor-pointer shrink-0"
           >
             <Car className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="truncate">{activeCarName}</span>
@@ -165,7 +232,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? `Open project (${linkedFileName}) — Switch, save as, or open local file`
                 : 'Switch, manage, or open local .formmet.json project files'
             }
-            className="hidden lg:inline-flex items-center gap-1.5 max-w-[165px] px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
+            className="hidden 2xl:inline-flex items-center gap-1.5 max-w-[155px] px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
           >
             <FolderOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span className="truncate">{linkedFileName || activeProjectName}</span>
@@ -181,7 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
         <nav
           ref={navRef}
           aria-label="Primary Workspace Navigation"
-          className="flex items-center gap-1 sm:gap-2 xl:gap-4"
+          className="flex items-center gap-1 sm:gap-2 xl:gap-3"
         >
           {NAV_GROUPS.map((group) => {
             const activeChild = group.items.find((it) => it.id === activeTab);
@@ -232,7 +299,9 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <span>
                     {group.label}
-                    {activeChild ? ` · ${activeChild.label}` : ''}
+                    {activeChild && (
+                      <span className="hidden 2xl:inline"> · {activeChild.label}</span>
+                    )}
                   </span>
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform ${
@@ -286,17 +355,142 @@ export const Header: React.FC<HeaderProps> = ({
           })}
         </nav>
 
-        {/* Zone 3: Quick Search + Save / Save As + New + Samples + Export */}
+        {/* Zone 3: Always-visible Quick Search Box + Save / Save As / Export + New + Samples */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenQuickSearch}
-            title="Quick jump to any workspace, tool or calculator (Ctrl+K)"
-            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span className="hidden xl:inline text-[11px] font-mono text-slate-500">Ctrl+K</span>
-          </button>
+          {/* Inline Quick Search Input + Live Dropdown Popup */}
+          <div ref={searchBoxRef} className="relative">
+            <div className="flex items-center bg-slate-100 hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/30 focus-within:border-blue-500 border border-slate-300 rounded-md px-2 py-1 transition-colors w-36 sm:w-48 lg:w-56 xl:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-500 shrink-0 mr-1.5" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onFocus={() => {
+                  setOpenGroupId(null);
+                  setSearchOpen(true);
+                }}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchOpen(true);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                placeholder="Jump to tool, ref…"
+                aria-label="Quick search any workspace, tool, or calculator"
+                className="w-full min-w-0 bg-transparent text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                  className="text-slate-400 hover:text-slate-700 ml-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenQuickSearch}
+                  title="Open full Quick Search popup (Ctrl+K)"
+                  className="hidden sm:inline-block ml-1 px-1 py-0.5 text-[10px] font-mono text-slate-500 bg-white border border-slate-200 rounded hover:text-blue-700 hover:border-blue-300 cursor-pointer shrink-0"
+                >
+                  Ctrl+K
+                </button>
+              )}
+            </div>
+
+            {searchOpen && (
+              <div
+                role="listbox"
+                aria-label="Quick navigation results"
+                className="absolute right-0 top-full mt-1.5 w-[360px] sm:w-[440px] max-w-[92vw] bg-white border border-slate-200 rounded-lg shadow-2xl overflow-hidden z-50"
+              >
+                {/* Scope Filter Bar */}
+                <div className="px-2.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'workspaces', label: 'Screens' },
+                        { id: 'tool-making', label: 'Tool Making' },
+                        { id: 'refs', label: 'References' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSearchScope(f.id)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                          searchScope === f.id
+                            ? 'bg-blue-600 text-white'
+                            : 'text-slate-600 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      onOpenQuickSearch();
+                    }}
+                    className="text-[11px] font-medium text-blue-600 hover:text-blue-800 whitespace-nowrap cursor-pointer"
+                  >
+                    Expand popup
+                  </button>
+                </div>
+
+                {/* Matching Results */}
+                <div className="max-h-[340px] overflow-y-auto divide-y divide-slate-100">
+                  {searchResults.length === 0 ? (
+                    <div className="p-5 text-center text-xs text-slate-500">
+                      No matching screen, tool, or reference for &ldquo;{searchQuery}&rdquo;.
+                    </div>
+                  ) : (
+                    searchResults.map((item, idx) => {
+                      const active = idx === selectedIdx;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onMouseEnter={() => setSelectedIdx(idx)}
+                          onClick={() => pickSearchTarget(item)}
+                          className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-blue-50 text-blue-900'
+                              : 'bg-white text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold truncate">{item.title}</div>
+                            <div className="text-[11px] text-slate-500 truncate">{item.category}</div>
+                          </div>
+                          <ArrowRight
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              active ? 'text-blue-600' : 'text-slate-300'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10.5px] text-slate-500">
+                  <span>↑↓ Navigate · Enter Jump · Esc Close</span>
+                  <span className="font-mono">{QUICK_SEARCH_ITEMS.length} destinations</span>
+                </div>
+              </div>
+            )}
+          </div>
+
           <PWAInstallButton />
           <button
             type="button"
@@ -306,7 +500,7 @@ export const Header: React.FC<HeaderProps> = ({
                 ? `Save project & write to ${linkedFileName} (Ctrl+S)`
                 : 'Save current model state (Ctrl+S)'
             }
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               justSaved
                 ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
                 : 'bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border-slate-300'
@@ -320,7 +514,7 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <>
                 <Save className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="hidden xl:inline">Save</span>
+                <span className="hidden 2xl:inline">Save</span>
               </>
             )}
           </button>
@@ -328,9 +522,16 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onSaveAsFile}
             title="Save project as a local .formmet.json file (Save As dialog)"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden lg:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Save As…</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenExport}
+            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+          >
+            Export
           </button>
           <button
             type="button"
@@ -344,7 +545,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenEscortSamples}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            title="Build Guides & Motorsport Samples"
+            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
           >
             <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="hidden 2xl:inline">Samples</span>
@@ -356,13 +558,6 @@ export const Header: React.FC<HeaderProps> = ({
             className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
           >
             <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenExport}
-            className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            Export
           </button>
         </div>
       </div>

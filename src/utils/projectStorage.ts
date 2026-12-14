@@ -17,9 +17,86 @@ import {
   WorkspaceTab,
 } from '../types/engineering';
 import { TransmissionWorkspaceInput } from './transmissionMath';
+import type { CarProfile } from './carProfileStorage';
 
 export const PROJECTS_STORAGE_KEY = 'formmet.projects.v1';
 export const ACTIVE_PROJECT_ID_KEY = 'formmet.activeProjectId.v1';
+export const ENGINEERING_REFS_STORAGE_KEY = 'formmet.engineeringRefs.v4';
+export const WIRING_LOOM_STORAGE_KEY = 'formmet.wiringLoom.v1';
+export const CONSERVATIVE_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
+
+export interface LocalStorageUsageSummary {
+  usedBytes: number;
+  quotaBytes: number;
+  pct: number;
+  nearLimit: boolean;
+  projectLibraryBytes: number;
+}
+
+export interface StorageWriteResult {
+  ok: boolean;
+  error?: string;
+  quotaExceeded?: boolean;
+  nearLimit?: boolean;
+}
+
+export function getLocalStorageUsageSummary(): LocalStorageUsageSummary {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {
+      usedBytes: 0,
+      quotaBytes: CONSERVATIVE_STORAGE_QUOTA_BYTES,
+      pct: 0,
+      nearLimit: false,
+      projectLibraryBytes: 0,
+    };
+  }
+  try {
+    let usedBytes = 0;
+    let projectLibraryBytes = 0;
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      const val = window.localStorage.getItem(key) ?? '';
+      const entryBytes = (key.length + val.length) * 2;
+      usedBytes += entryBytes;
+      if (key === PROJECTS_STORAGE_KEY) {
+        projectLibraryBytes = entryBytes;
+      }
+    }
+    const pct = Math.min(100, Math.round((usedBytes / CONSERVATIVE_STORAGE_QUOTA_BYTES) * 100));
+    return {
+      usedBytes,
+      quotaBytes: CONSERVATIVE_STORAGE_QUOTA_BYTES,
+      pct,
+      nearLimit: pct >= 80,
+      projectLibraryBytes,
+    };
+  } catch {
+    return {
+      usedBytes: 0,
+      quotaBytes: CONSERVATIVE_STORAGE_QUOTA_BYTES,
+      pct: 0,
+      nearLimit: false,
+      projectLibraryBytes: 0,
+    };
+  }
+}
+
+function isQuotaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: number };
+  return (
+    e.name === 'QuotaExceededError' ||
+    e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    e.code === 22 ||
+    e.code === 1014
+  );
+}
+
+function notifyStorageStatus(detail: { level: 'warning' | 'error'; message: string }) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('formmet:storage-warning', { detail }));
+}
 
 export interface SavedProjectRecord {
   id: string;
@@ -44,6 +121,68 @@ export interface SavedProjectRecord {
   jointInput: JointProfileInput;
   cageInput: CageAssemblyInput;
   carProfileId?: string;
+  /** Embedded Car Profile so local .formmet.json files transfer cleanly to any PC */
+  carProfile?: CarProfile;
+  /** Full snapshot of all Engineering References & Custom Workshop calculators */
+  engineeringRefsSnapshot?: Record<string, unknown>;
+  /** Full snapshot of the Whole-Car Loom & PDM Load Planner */
+  wiringLoomSnapshot?: Record<string, unknown>;
+}
+
+export function readEngineeringRefsSnapshot(): Record<string, unknown> | undefined {
+  try {
+    const raw = window.localStorage.getItem(ENGINEERING_REFS_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeEngineeringRefsSnapshot(snapshot?: Record<string, unknown>): StorageWriteResult {
+  if (!snapshot || typeof snapshot !== 'object') return { ok: true };
+  try {
+    window.localStorage.setItem(ENGINEERING_REFS_STORAGE_KEY, JSON.stringify(snapshot));
+    window.dispatchEvent(new CustomEvent('formmet:refs-updated'));
+    const usage = getLocalStorageUsageSummary();
+    return { ok: true, nearLimit: usage.nearLimit };
+  } catch (err) {
+    const quotaExceeded = isQuotaError(err);
+    const message = quotaExceeded
+      ? 'Browser storage is full while saving Engineering References. Export your project as a .formmet.json file so changes are not lost.'
+      : 'Unable to save Engineering References to browser storage.';
+    notifyStorageStatus({ level: 'error', message });
+    return { ok: false, error: message, quotaExceeded };
+  }
+}
+
+export function readWiringLoomSnapshot(): Record<string, unknown> | undefined {
+  try {
+    const raw = window.localStorage.getItem(WIRING_LOOM_STORAGE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeWiringLoomSnapshot(snapshot?: Record<string, unknown>): StorageWriteResult {
+  if (!snapshot || typeof snapshot !== 'object') return { ok: true };
+  try {
+    window.localStorage.setItem(WIRING_LOOM_STORAGE_KEY, JSON.stringify(snapshot));
+    window.dispatchEvent(new CustomEvent('formmet:loom-updated'));
+    const usage = getLocalStorageUsageSummary();
+    return { ok: true, nearLimit: usage.nearLimit };
+  } catch (err) {
+    const quotaExceeded = isQuotaError(err);
+    const message = quotaExceeded
+      ? 'Browser storage is full while saving the Wiring Loom snapshot. Export your project to a .formmet.json file.'
+      : 'Unable to save Wiring Loom snapshot to browser storage.';
+    notifyStorageStatus({ level: 'error', message });
+    return { ok: false, error: message, quotaExceeded };
+  }
 }
 
 export interface ProjectFileEnvelope {
@@ -81,11 +220,24 @@ export function loadProjectLibrary(): SavedProjectRecord[] {
   }
 }
 
-export function saveProjectLibrary(projects: SavedProjectRecord[]): void {
+export function saveProjectLibrary(projects: SavedProjectRecord[]): StorageWriteResult {
   try {
     window.localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
-  } catch {
-    // Ignore storage quota or private mode errors
+    const usage = getLocalStorageUsageSummary();
+    if (usage.nearLimit) {
+      notifyStorageStatus({
+        level: 'warning',
+        message: `Browser project storage is ${usage.pct}% full. Export older builds to .formmet.json files to prevent save loss.`,
+      });
+    }
+    return { ok: true, nearLimit: usage.nearLimit };
+  } catch (err) {
+    const quotaExceeded = isQuotaError(err);
+    const message = quotaExceeded
+      ? 'Browser localStorage quota exceeded — multi-project library changes could not be persisted locally. Use "Save As File" (.formmet.json) or delete unused projects.'
+      : 'Unable to write project library to browser storage.';
+    notifyStorageStatus({ level: 'error', message });
+    return { ok: false, error: message, quotaExceeded };
   }
 }
 
@@ -101,7 +253,7 @@ export function saveActiveProjectId(id: string): void {
   try {
     window.localStorage.setItem(ACTIVE_PROJECT_ID_KEY, id);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage quota errors for tiny active-id pointer
   }
 }
 
@@ -514,6 +666,18 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       jointInput: candidate.jointInput,
       cageInput: candidate.cageInput,
       carProfileId: typeof candidate.carProfileId === 'string' ? candidate.carProfileId : undefined,
+      carProfile:
+        candidate.carProfile && typeof candidate.carProfile === 'object'
+          ? candidate.carProfile
+          : undefined,
+      engineeringRefsSnapshot:
+        candidate.engineeringRefsSnapshot && typeof candidate.engineeringRefsSnapshot === 'object'
+          ? candidate.engineeringRefsSnapshot
+          : undefined,
+      wiringLoomSnapshot:
+        candidate.wiringLoomSnapshot && typeof candidate.wiringLoomSnapshot === 'object'
+          ? candidate.wiringLoomSnapshot
+          : undefined,
     };
   } catch {
     return null;

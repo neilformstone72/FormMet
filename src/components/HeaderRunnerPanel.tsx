@@ -17,20 +17,27 @@ import { fmtMass } from '../utils/raceRallyRefMath';
 import {
   calculateHeaderRunners,
   createHeaderRunnerPreset,
-  exportHeaderRunnerCSV,
-  exportHeaderRunnerPDF,
   HeaderAlloyId,
   HeaderPresetId,
   HeaderRunnerConfig,
-  loadHeaderRunnerConfig,
   RunnerSegment,
   RunnerSegmentType,
-  saveHeaderRunnerConfig,
 } from '../utils/headerRunnerMath';
+import {
+  exportHeaderRunnerCSV,
+  exportHeaderRunnerPDF,
+  loadHeaderRunnerConfig,
+  saveHeaderRunnerConfig,
+} from '../utils/headerRunnerExporters';
 import {
   pushQuoteItemsToEstimator,
   pushTubeCutsToStockOptimizer,
 } from '../utils/workshopBridge';
+import {
+  generateHeaderFlangeCadQueryScript,
+  generateHeaderFlangeOpenScadScript,
+} from '../utils/hardwareCadScriptExporter';
+import { downloadCadScriptArtifact } from '../utils/hardwareCadDownloads';
 
 interface HeaderRunnerPanelProps {
   unit: UnitSystem;
@@ -490,6 +497,66 @@ export const HeaderRunnerPanel: React.FC<HeaderRunnerPanelProps> = ({ unit }) =>
               >
                 <Printer className="w-3.5 h-3.5" />
                 Build Sheet PDF
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCadScriptArtifact(
+                    generateHeaderFlangeCadQueryScript({
+                      engineLabel: config.presetName,
+                      materialGrade:
+                        config.alloy === '304-stainless'
+                          ? 'EN 1.4301 (304SS)'
+                          : config.alloy === '321-stainless'
+                            ? 'EN 1.4541 (321SS)'
+                            : config.alloy === 'inconel-625'
+                              ? 'Inconel 625'
+                              : 'EN 10025-2 S275JR',
+                      portCount: config.runners.length,
+                      portPitchMm: 92,
+                      primaryTubeOdMm: config.tubeOdMm,
+                      flangeThicknessMm: 10,
+                      flangeHeightMm: Math.max(62, config.tubeOdMm + 24),
+                      studOffsetXMm: Math.max(28, config.tubeOdMm * 0.65),
+                      studOffsetYMm: 20,
+                      studHoleDiaMm: 9.0,
+                    })
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer"
+              >
+                Flange CadQuery .py
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCadScriptArtifact(
+                    generateHeaderFlangeOpenScadScript({
+                      engineLabel: config.presetName,
+                      materialGrade:
+                        config.alloy === '304-stainless'
+                          ? 'EN 1.4301 (304SS)'
+                          : config.alloy === '321-stainless'
+                            ? 'EN 1.4541 (321SS)'
+                            : config.alloy === 'inconel-625'
+                              ? 'Inconel 625'
+                              : 'EN 10025-2 S275JR',
+                      portCount: config.runners.length,
+                      portPitchMm: 92,
+                      primaryTubeOdMm: config.tubeOdMm,
+                      flangeThicknessMm: 10,
+                      flangeHeightMm: Math.max(62, config.tubeOdMm + 24),
+                      studOffsetXMm: Math.max(28, config.tubeOdMm * 0.65),
+                      studOffsetYMm: 20,
+                      studHoleDiaMm: 9.0,
+                    })
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+              >
+                Flange OpenSCAD
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">

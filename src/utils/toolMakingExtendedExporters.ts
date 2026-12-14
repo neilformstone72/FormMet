@@ -247,6 +247,74 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <circle cx="264" cy="216" r="20" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.7"/>
         <text x="44" y="324" font-family="monospace" font-size="10" fill="#1e293b">Blade ${esc(String(m.nomPinMm ?? 350))}×${esc(String(m.bladeWidthMm ?? 25.4))} mm · Cap Ø${esc(String(m.maxStockDia ?? 135))} mm · ${esc(String(m.strokesPerMin ?? 75))} SPM</text>`;
 
+    case 'mini-lathe':
+      return `
+        <rect x="34" y="254" width="332" height="22" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="40" y="246" width="318" height="8" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+        <rect x="36" y="160" width="54" height="38" rx="5" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.5"/>
+        <rect x="92" y="166" width="14" height="80" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="122" y="166" width="14" height="80" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="148" y="156" width="24" height="46" fill="#475569" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="172" y="170" width="96" height="18" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.6"/>
+        <rect x="196" y="226" width="58" height="20" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="214" y="192" width="22" height="34" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <rect x="292" y="164" width="48" height="82" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <polygon points="268,179 292,172 292,186" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <line x1="30" y1="179" x2="366" y2="179" stroke="#dc2626" stroke-dasharray="5,3"/>
+        <text x="36" y="324" font-family="monospace" font-size="10" fill="#1e293b">Mini Lathe ${esc(String(m.swingMm ?? 140))}×${esc(String(m.centersMm ?? 300))} mm · Chuck Ø${esc(String(m.chuckDia ?? 80))} mm · ${esc(String(m.rpm ?? 1100))} RPM</text>`;
+
+    case 'mini-mill':
+      return `
+        <rect x="52" y="264" width="290" height="18" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="78" y="76" width="46" height="188" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.7"/>
+        <polygon points="124,264 176,264 124,196" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="124" y="122" width="24" height="70" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="148" y="136" width="66" height="16" fill="#f59e0b" stroke="#92400e" stroke-width="1.5"/>
+        <rect x="174" y="102" width="42" height="86" rx="5" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.6"/>
+        <line x1="195" y1="188" x2="195" y2="226" stroke="#dc2626" stroke-width="4"/>
+        <rect x="146" y="244" width="174" height="20" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="134" y="228" width="198" height="16" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="170" y="214" width="52" height="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.4"/>
+        <text x="52" y="324" font-family="monospace" font-size="10" fill="#1e293b">Mini Mill ${esc(String(m.xTrav ?? 200))}×${esc(String(m.yTrav ?? 110))}×${esc(String(m.zTrav ?? 150))} mm · Collar Ø${esc(String(m.clampDiaMm ?? 65))} mm · Throat ${esc(String(m.throatReachMm ?? 148))} mm</text>`;
+
+    case 'tube-beader':
+      return `
+        <rect x="118" y="264" width="76" height="28" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M 96 106 L 238 106 L 238 144 L 146 144 L 146 226 L 238 226 L 238 264 L 96 264 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.7"/>
+        <rect x="200" y="72" width="16" height="34" fill="#94a3b8" stroke="#0f172a" stroke-width="1.4"/>
+        <rect x="184" y="58" width="48" height="14" rx="4" fill="#1e293b"/>
+        <rect x="190" y="138" width="38" height="32" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.4"/>
+        <circle cx="252" cy="154" r="20" fill="#f59e0b" stroke="#92400e" stroke-width="1.6"/>
+        <rect x="132" y="182" width="174" height="20" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/>
+        <rect x="218" y="176" width="14" height="34" fill="#b45309" stroke="#78350f" stroke-width="1.3"/>
+        <path d="M 206 170 L 336 170 L 336 222 L 206 222" fill="none" stroke="#dc2626" stroke-width="3"/>
+        <line x1="88" y1="192" x2="54" y2="122" stroke="#1e293b" stroke-width="5.5" stroke-linecap="round"/>
+        <circle cx="96" cy="192" r="22" fill="#64748b" stroke="#0f172a" stroke-width="1.4"/>
+        <text x="52" y="324" font-family="monospace" font-size="10" fill="#1e293b">Tube OD ${esc(String(m.minTubeOd ?? 15.9))}–${esc(String(m.maxTubeOd ?? 76.2))} mm · Mandrel Ø${esc(String(m.mandrelDia ?? 10.9))} · Bead ${esc(String(m.beadHeight ?? 1.8))} mm</text>`;
+
+    case 'sheet-punch-crimper':
+      return `
+        <path d="M 74 114 L 224 114 L 224 156 L 138 156 L 138 206 L 224 206 L 224 252 L 74 252 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.7"/>
+        <line x1="164" y1="252" x2="348" y2="252" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+        <line x1="176" y1="126" x2="346" y2="96" stroke="#dc2626" stroke-width="8" stroke-linecap="round"/>
+        <rect x="192" y="138" width="22" height="36" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.5"/>
+        <rect x="196" y="174" width="14" height="18" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <rect x="188" y="206" width="30" height="20" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <line x1="156" y1="194" x2="296" y2="194" stroke="#0284c7" stroke-width="3.5"/>
+        <circle cx="176" cy="126" r="7" fill="#f59e0b" stroke="#0f172a" stroke-width="1.4"/>
+        <text x="54" y="324" font-family="monospace" font-size="10" fill="#1e293b">Punch Ø${esc(String(m.maxHoleDia ?? 8.5))} / Die Ø${esc(String(m.dieBoreMm ?? 8.66))} · Reach ${esc(String(m.throat ?? 52))} mm · ${esc(String(m.mechAdv ?? 17))}:1 Lever</text>`;
+
+    case 'tube-saddle-protractor':
+      return `
+        <polygon points="94,116 254,116 254,236 218,236 174,192 130,236 94,236" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.7"/>
+        <rect x="122" y="96" width="104" height="20" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
+        <circle cx="174" cy="212" r="36" fill="#93c5fd" fill-opacity="0.7" stroke="#1d4ed8" stroke-width="2"/>
+        <circle cx="294" cy="182" r="56" fill="#f8fafc" stroke="#1d4ed8" stroke-width="2"/>
+        <circle cx="294" cy="182" r="38" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.3"/>
+        <line x1="294" y1="126" x2="294" y2="238" stroke="#dc2626" stroke-dasharray="4,3"/>
+        <line x1="294" y1="182" x2="334" y2="142" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
+        <text x="54" y="324" font-family="monospace" font-size="10" fill="#1e293b">${esc(String(m.vAngleDeg ?? 90))} deg V-Saddle · Ø${esc(String(m.minTubeOd ?? 22.2))}–${esc(String(m.maxTubeOd ?? 63.5))} mm · Dial Ø${esc(String(m.dialDia ?? 96))} mm</text>`;
+
     case 'lathe-ball-turner':
     default:
       return `
@@ -314,7 +382,8 @@ export function appendExtendedDXFEntities(
   outlineLayer: Layer,
   boreLayer: Layer,
   textLayer: Layer,
-  addPoly: (pts: Array<[number, number]>, layer: Layer) => void
+  addPoly: (pts: Array<[number, number]>, layer: Layer) => void,
+  centerLayer?: Layer
 ) {
   const fromMm = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * fromMm).toFixed(4));
@@ -513,7 +582,7 @@ export function appendExtendedDXFEntities(
       );
       // Centerline
       const cl = new Line(new XYZ(0, -s(10), 0), new XYZ(0, oy + s(38), 0));
-      cl.layer = boreLayer;
+      cl.layer = centerLayer ?? boreLayer;
       doc.entities?.add(cl);
       addText(-halfOD, -s(18), `FORMMET DIMPLE DIE SECTION (HOLE ${holeDia.toFixed(1)} mm | FLARE ${flareOD.toFixed(1)} mm)`, 6);
       break;
@@ -845,6 +914,246 @@ export function appendExtendedDXFEntities(
         -s(24),
         `FORMMET POWER HACKSAW TRUNNION, SWIVEL VISE & UK/US BLADE CHUCK (${Math.round(nomPinMm)} mm SPAN | PIN Ø${pinDia})`,
         10
+      );
+      break;
+    }
+
+    case 'mini-lathe': {
+      const centerH = num(m, 'centerH', 70);
+      const bedW = num(m, 'bedWidthMm', 115);
+      const clampDia = num(m, 'clampBoreDia', 43) || 43;
+      const shaftDia = num(m, 'spindleShaftDia', 20);
+      const clampW = Math.max(90, bedW);
+      const clampH = Math.max(95, centerH + clampDia * 0.5 + 22);
+      // 1) Split Powerhead Collar Plate (Drill 43mm / Dremel 19mm)
+      addRect(0, 0, s(clampW), s(clampH), outlineLayer);
+      addCircleAt(s(clampW * 0.5), s(centerH), s(clampDia * 0.5), boreLayer, 40);
+      // Split pinch slot at top
+      addRect(s(clampW * 0.5 - 1.5), s(centerH + clampDia * 0.5), s(3), s(clampH - (centerH + clampDia * 0.5)), boreLayer);
+      // Base mount holes
+      addCircleAt(s(16), s(14), s(4.5), boreLayer, 16);
+      addCircleAt(s(clampW - 16), s(14), s(4.5), boreLayer, 16);
+
+      // 2) Twin Spindle Bearing Bulkhead Plate (Qty 2)
+      const bx = s(clampW + 30);
+      const brgBore = shaftDia >= 20 ? 47 : 28; // 6204 OD 47mm or 6001 OD 28mm
+      addRect(bx, 0, s(clampW), s(clampH), outlineLayer);
+      addCircleAt(bx + s(clampW * 0.5), s(centerH), s(brgBore * 0.5), boreLayer, 40);
+      addCircleAt(bx + s(16), s(14), s(4.5), boreLayer, 16);
+      addCircleAt(bx + s(clampW - 16), s(14), s(4.5), boreLayer, 16);
+
+      // 3) Carriage Saddle Plate
+      const sx = bx + s(clampW + 30);
+      const sadW = bedW + 25;
+      const sadL = 130;
+      addRect(sx, 0, s(sadL), s(sadW), outlineLayer);
+      for (const px of [18, sadL - 18]) {
+        for (const py of [16, sadW - 16]) {
+          addCircleAt(sx + s(px), s(py), s(3.2), boreLayer, 16);
+        }
+      }
+      addText(
+        0,
+        -s(22),
+        `FORMMET DIY MINI LATHE — SPLIT Ø${clampDia.toFixed(1)} CLAMP, BEARING BULKHEAD (Ø${brgBore} BRG) & CARRIAGE SADDLE (CENTER H ${centerH} mm)`,
+        8
+      );
+      break;
+    }
+
+    case 'mini-mill': {
+      const clampDia = num(m, 'clampDiaMm', 65);
+      const throat = num(m, 'throatReachMm', 148);
+      const clampW = Math.max(96, clampDia + 38);
+      const clampDepth = Math.max(95, throat * 0.72);
+      // 1) Split Spindle Clamp Bracket Plate (Ø65 Router / Ø43 Drill / Ø52 ER11 / Ø19.5 Dremel)
+      addRect(0, 0, s(clampW), s(clampDepth), outlineLayer);
+      addCircleAt(s(clampW * 0.5), s(clampDepth - clampDia * 0.5 - 16), s(clampDia * 0.5), boreLayer, 44);
+      // Front pinch split slot
+      addRect(s(clampW * 0.5 - 1.5), s(clampDepth - 16), s(3), s(16), boreLayer);
+      // Rear Z-carriage bolt holes
+      addCircleAt(s(18), s(14), s(4.5), boreLayer, 16);
+      addCircleAt(s(clampW - 18), s(14), s(4.5), boreLayer, 16);
+
+      // 2) Z-Carriage Backing Plate (140x120 mm)
+      const zx = s(clampW + 30);
+      addRect(zx, 0, s(140), s(120), outlineLayer);
+      for (const px of [20, 120]) {
+        for (const py of [20, 100]) {
+          addCircleAt(zx + s(px), s(py), s(3.5), boreLayer, 16);
+        }
+      }
+      addCircleAt(zx + s(70), s(60), s(11), boreLayer, 24); // Z leadscrew nut clearance
+
+      // 3) Column Side Stiffening Gusset Plate (140x180 mm, Qty 2)
+      const gx = zx + s(170);
+      addPoly([[gx, 0], [gx + s(140), 0], [gx, s(180)]], outlineLayer);
+      addText(
+        0,
+        -s(22),
+        `FORMMET DIY MINI MILL — SPLIT Ø${clampDia.toFixed(1)} SPINDLE CLAMP, Z-CARRIAGE PLATE & COLUMN GUSSETS (THROAT ${throat} mm)`,
+        8
+      );
+      break;
+    }
+
+    case 'tube-beader': {
+      const throatH = num(m, 'throatClearH', 94);
+      const frameW = num(m, 'frameW', 118);
+      const frameH = num(m, 'frameH', 186);
+      const crankLen = num(m, 'crankLen', 145);
+      const mandrelDia = num(m, 'mandrelDia', 11);
+      const gearPitchDia = num(m, 'gearMod', 1.5) * num(m, 'gearTeeth', 16);
+      const jawTopY = 44 + throatH;
+      // 1) Twin C-Throat Cheek Plate (Qty 2)
+      addPoly(
+        [
+          [0, 0],
+          [s(frameW), 0],
+          [s(frameW), s(44)],
+          [s(44), s(44)],
+          [s(44), s(jawTopY)],
+          [s(frameW), s(jawTopY)],
+          [s(frameW), s(frameH)],
+          [0, s(frameH)],
+        ],
+        outlineLayer
+      );
+      // Mandrel shaft bore + upper slide pocket
+      addCircleAt(s(frameW - 22), s(36), s(Math.max(5, mandrelDia * 0.5)), boreLayer, 28);
+      addRect(s(frameW - 34), s(jawTopY + 8), s(24), s(32), boreLayer);
+      if (centerLayer) {
+        const cl = new Line(new XYZ(s(frameW - 22), s(10), 0), new XYZ(s(frameW - 22), s(frameH - 8), 0));
+        cl.layer = centerLayer;
+        doc.entities?.add(cl);
+      }
+
+      // 2) Hand-Crank Lever Arm
+      const cx = s(frameW + 28);
+      addRect(cx, 0, s(crankLen + 26), s(28), outlineLayer);
+      addCircleAt(cx + s(16), s(14), s(6.5), boreLayer, 20);
+      addCircleAt(cx + s(16 + crankLen), s(14), s(5), boreLayer, 20);
+
+      // 3) Vise Tang / Bench Baseplate
+      const bx = cx;
+      addRect(bx, s(48), s(110), s(55), outlineLayer);
+      addCircleAt(bx + s(20), s(27.5 + 48), s(5.2), boreLayer, 16);
+      addCircleAt(bx + s(90), s(27.5 + 48), s(5.2), boreLayer, 16);
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET HARDLINE TUBE BEADER — C-CHEEK PLATE ×2 (THROAT ${Math.round(throatH)} mm), CRANK (${Math.round(crankLen)} mm) & MOUNT TANG | GEARS M${m.gearMod ?? 1.5} PCD Ø${gearPitchDia}`,
+        8
+      );
+      break;
+    }
+
+    case 'sheet-punch-crimper': {
+      const throat = num(m, 'throat', 52);
+      const bodyL = num(m, 'bodyL', 136);
+      const bodyH = num(m, 'bodyH', 118);
+      const leverLen = num(m, 'leverLen', 250);
+      const pinDia = num(m, 'pivotPinDia', 10);
+      const dieBore = num(m, 'dieBoreMm', 8.66);
+      const gapLowY = 38;
+      const gapHighY = 66;
+      const throatBackX = bodyL - throat;
+      // 1) Roper-Whitney Style Twin C-Frame Body Plate (Qty 2)
+      addPoly(
+        [
+          [0, 0],
+          [s(bodyL), 0],
+          [s(bodyL), s(gapLowY)],
+          [s(throatBackX), s(gapLowY)],
+          [s(throatBackX), s(gapHighY)],
+          [s(bodyL), s(gapHighY)],
+          [s(bodyL), s(bodyH)],
+          [0, s(bodyH)],
+        ],
+        outlineLayer
+      );
+      // Ram bore + cam pivot holes
+      addCircleAt(s(bodyL - 18), s(bodyH - 22), s(pinDia * 0.5), boreLayer, 20);
+      addCircleAt(s(bodyL - 44), s(bodyH - 36), s(pinDia * 0.5), boreLayer, 20);
+      addCircleAt(s(bodyL - 18), s(19), s(dieBore * 0.5), boreLayer, 24);
+
+      // 2) Compound Hand Lever Blank
+      const lx = s(bodyL + 28);
+      addPoly(
+        [
+          [lx, 0],
+          [lx + s(leverLen), s(6)],
+          [lx + s(leverLen), s(28)],
+          [lx, s(36)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(lx + s(18), s(18), s(pinDia * 0.5), boreLayer, 20);
+      addCircleAt(lx + s(44), s(18), s(pinDia * 0.5), boreLayer, 20);
+
+      // 3) Stepped Joggle Jaw Blank (34x24 mm)
+      addRect(lx, s(56), s(34), s(24), outlineLayer);
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET ROPER-WHITNEY SHEET PUNCH & FLANGE CRIMPER — C-CHEEK ×2 (REACH ${Math.round(throat)} mm), LEVER (${Math.round(leverLen)} mm) & DIE Ø${dieBore.toFixed(2)}`,
+        8
+      );
+      break;
+    }
+
+    case 'tube-saddle-protractor': {
+      const bodyW = num(m, 'saddleBodyW', 84);
+      const bodyH = num(m, 'saddleBodyLen', 82);
+      const mouthW = num(m, 'saddleMouthW', 53);
+      const vAng = num(m, 'vAngleDeg', 90);
+      const halfV = (vAng * Math.PI) / 360;
+      const vDepth = (mouthW * 0.5) / Math.tan(halfV);
+      const dialDia = num(m, 'dialDia', 96);
+      const scribeReach = num(m, 'scribeReach', 85);
+
+      // 1) Self-Centering V-Saddle Cheek Plate (Qty 2)
+      const cx = bodyW * 0.5;
+      addPoly(
+        [
+          [0, 0],
+          [s(cx - mouthW * 0.5), 0],
+          [s(cx - 2), s(vDepth)],
+          [s(cx + 2), s(vDepth)],
+          [s(cx + mouthW * 0.5), 0],
+          [s(bodyW), 0],
+          [s(bodyW), s(bodyH)],
+          [0, s(bodyH)],
+        ],
+        outlineLayer
+      );
+      // Centerline sighting slot + dial pivot bore
+      addCircleAt(s(cx), s(bodyH - 20), s(5), boreLayer, 20);
+      addRect(s(cx - 2), s(vDepth + 6), s(4), s(18), boreLayer);
+      if (centerLayer) {
+        const cl = new Line(new XYZ(s(cx), 0, 0), new XYZ(s(cx), s(bodyH), 0));
+        cl.layer = centerLayer;
+        doc.entities?.add(cl);
+      }
+
+      // 2) 360° Protractor Dial Ring Blank
+      const dx = s(bodyW + 30 + dialDia * 0.5);
+      const dy = s(dialDia * 0.5);
+      addCircleAt(dx, dy, s(dialDia * 0.5), outlineLayer, 64);
+      addCircleAt(dx, dy, s(5), boreLayer, 20);
+
+      // 3) Sliding Centerline Scriber Arm
+      const sx = dx + s(dialDia * 0.5 + 26);
+      addRect(sx, 0, s(scribeReach + 35), s(15), outlineLayer);
+      addRect(sx + s(12), s(5), s(scribeReach * 0.65), s(5), boreLayer);
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET TUBE CENTERLINE SADDLE PROTRACTOR — ${vAng} DEG V-CHEEK ×2, Ø${Math.round(dialDia)} mm 360° DIAL & SCRIBER ARM`,
+        8
       );
       break;
     }

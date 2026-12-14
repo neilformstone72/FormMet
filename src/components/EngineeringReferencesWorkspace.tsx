@@ -1,10 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUp,
   BookOpen,
   Box,
   Calculator,
   Car,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Disc,
   Droplets,
@@ -142,10 +145,12 @@ import {
   calculateCornerWeightSetup,
   createDefaultBumpSteerInput,
   createDefaultSetupForCar,
+} from '../utils/tracksideSetupMath';
+import {
   exportScrutineeringSignOffPDF,
   exportTracksideSetupSheetPDF,
   loadScrutineeringPack,
-} from '../utils/tracksideSetupMath';
+} from '../utils/tracksideSetupExporters';
 import {
   createDefaultCustomWorkshopState,
   CustomWorkshopState,
@@ -190,6 +195,21 @@ import {
   HingeSwingClearancePanel,
   SteeringColumnUJointPanel,
 } from './ChassisHardwarePanels';
+import {
+  calculateShopAlignment,
+  calculateTurboSizing,
+  COATING_ALLOWANCE_DATABASE,
+  createDefaultShopAlignmentInput,
+  createDefaultTurboSizingInput,
+  ShopAlignmentInput,
+  TurboSizingInput,
+  WorkshopProToolId,
+} from '../utils/workshopProToolsMath';
+import {
+  IvaCoatingsGuidePanel,
+  ShopAlignmentStringBoxPanel,
+  TurboForcedInductionPanel,
+} from './WorkshopProToolsPanels';
 
 interface EngineeringReferencesWorkspaceProps {
   unit: UnitSystem;
@@ -213,7 +233,8 @@ type CombinedRefToolId =
   | WorkshopFabToolId
   | TracksideToolId
   | CustomWorkshopToolId
-  | EngineChassisToolId;
+  | EngineChassisToolId
+  | WorkshopProToolId;
 
 const HANDBOOK_IDS: EngineeringRefToolId[] = [
   'limits-fits',
@@ -308,6 +329,16 @@ function isEngineChassisTool(id: CombinedRefToolId): id is EngineChassisToolId {
   return (ENGINE_CHASSIS_IDS as string[]).includes(id);
 }
 
+const WORKSHOP_PRO_IDS: WorkshopProToolId[] = [
+  'shop-alignment-stringbox',
+  'turbo-forced-induction',
+  'iva-coatings-guide',
+];
+
+function isWorkshopProTool(id: CombinedRefToolId): id is WorkshopProToolId {
+  return (WORKSHOP_PRO_IDS as string[]).includes(id);
+}
+
 const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 
 interface CombinedRefWorkspaceState {
@@ -319,6 +350,10 @@ interface CombinedRefWorkspaceState {
   workshopFab: WorkshopFabState;
   customWorkshop: CustomWorkshopState;
   engineChassis: EngineChassisToolsState;
+  workshopPro: {
+    alignment: ShopAlignmentInput;
+    turbo: TurboSizingInput;
+  };
 }
 
 function createDefaultCombinedState(): CombinedRefWorkspaceState {
@@ -331,6 +366,10 @@ function createDefaultCombinedState(): CombinedRefWorkspaceState {
     workshopFab: createDefaultWorkshopFabState(),
     customWorkshop: createDefaultCustomWorkshopState(),
     engineChassis: createDefaultEngineChassisToolsState(),
+    workshopPro: {
+      alignment: createDefaultShopAlignmentInput(),
+      turbo: createDefaultTurboSizingInput(),
+    },
   };
 }
 
@@ -340,8 +379,16 @@ function loadSavedCombinedState(): CombinedRefWorkspaceState {
     const raw = window.localStorage.getItem(REF_STORAGE_KEY);
     if (!raw) return def;
     const parsed = JSON.parse(raw);
+    const rawActive = parsed.activeTool ?? def.activeTool;
+    const normalizedActive: CombinedRefToolId =
+      rawActive === 'wishbone-jig' ||
+      rawActive === 'square-to-round' ||
+      rawActive === 'chassis-gusset' ||
+      rawActive === 'sheet-nesting'
+        ? 'stock-cut-optimizer'
+        : rawActive;
     return {
-      activeTool: parsed.activeTool ?? def.activeTool,
+      activeTool: normalizedActive,
       handbook: {
         activeTool: parsed.handbook?.activeTool ?? def.handbook.activeTool,
         limits: { ...def.handbook.limits, ...(parsed.handbook?.limits ?? {}) },
@@ -430,6 +477,10 @@ function loadSavedCombinedState(): CombinedRefWorkspaceState {
         exhaustHelmholtz: { ...def.engineChassis.exhaustHelmholtz, ...(parsed.engineChassis?.exhaustHelmholtz ?? {}) },
         steeringColumnUJoint: { ...def.engineChassis.steeringColumnUJoint, ...(parsed.engineChassis?.steeringColumnUJoint ?? {}) },
         hingeSwingClearance: { ...def.engineChassis.hingeSwingClearance, ...(parsed.engineChassis?.hingeSwingClearance ?? {}) },
+      },
+      workshopPro: {
+        alignment: { ...def.workshopPro.alignment, ...(parsed.workshopPro?.alignment ?? {}) },
+        turbo: { ...def.workshopPro.turbo, ...(parsed.workshopPro?.turbo ?? {}) },
       },
     };
   } catch {
@@ -646,34 +697,6 @@ const WORKSHOP_FAB_CATALOG: CatalogCardItem[] = [
     icon: <Scissors className="w-4 h-4" />,
   },
   {
-    id: 'wishbone-jig',
-    code: 'Ref 27 · Suspension Fab',
-    title: 'Wishbone / A-Arm & 4-Link Jig Designer',
-    summary: 'Auto-deducts weld bungs, jam nuts & rod ends for exact tube cut lengths, jig-pin X/Y coords & 1:1 DXF/PDF.',
-    icon: <Wrench className="w-4 h-4" />,
-  },
-  {
-    id: 'square-to-round',
-    code: 'Ref 28 · Sheet Metal',
-    title: 'Square-to-Round Transition Flat Pattern',
-    summary: 'Exact 3D triangulation for intercooler/radiator shrouds, ducts & plenums with half-shell DXF & 1:1 PDF.',
-    icon: <Box className="w-4 h-4" />,
-  },
-  {
-    id: 'chassis-gusset',
-    code: 'Ref 29 · Cage & Chassis',
-    title: 'Chassis Gusset & Dimple-Die Designer',
-    summary: '45°–135° corner gussets with weld relief notch, auto-spaced dimple-die holes, 90° flange & CNC DXF/PDF.',
-    icon: <Triangle className="w-4 h-4" />,
-  },
-  {
-    id: 'sheet-nesting',
-    code: 'Ref 31 · Sheet Nesting',
-    title: 'Multi-Part 2D Sheet Nesting DXF',
-    summary: 'Pack gussets, brackets & shrouds onto standard sheets with 90° rotation, kerf & combined CNC DXF.',
-    icon: <Layers className="w-4 h-4" />,
-  },
-  {
     id: 'job-quote-estimator',
     code: 'Ref 30 · Shop Admin',
     title: 'Material Order & Job Quote Estimator',
@@ -844,6 +867,30 @@ const CHASSIS_HARDWARE_CATALOG: CatalogCardItem[] = [
   },
 ];
 
+const WORKSHOP_PRO_CATALOG: CatalogCardItem[] = [
+  {
+    id: 'shop-alignment-stringbox',
+    code: 'Ref 53 · Alignment Bench',
+    title: 'Shop Alignment, String-Box & Caster Sweep',
+    summary: 'Rim-edge toe (mm/in ↔ °), tie-rod turns, ±20° caster sweep, string-box track offsets, Ackermann & camber shims.',
+    icon: <Compass className="w-4 h-4" />,
+  },
+  {
+    id: 'turbo-forced-induction',
+    code: 'Ref 54 · Forced Induction',
+    title: 'Turbocharger Sizing, Charge-Pipe & Oil Plumbing',
+    summary: 'Airflow (lb/min), pressure ratio, frame/A/R match, charge-pipe air velocity, wastegate & oil restrictor/drain specs.',
+    icon: <Flame className="w-4 h-4" />,
+  },
+  {
+    id: 'iva-coatings-guide',
+    code: 'Ref 55 · Compliance & Finish',
+    title: 'UK IVA / MOT, Coatings & Metal-Finishing Guide',
+    summary: 'Interactive UK IVA checklist, anodize/powder-coat/zinc machining fit allowances & bare-metal bodywork/PWHT handbook.',
+    icon: <ShieldCheck className="w-4 h-4" />,
+  },
+];
+
 export const EngineeringReferencesWorkspace: React.FC<
   EngineeringReferencesWorkspaceProps
 > = ({
@@ -860,6 +907,30 @@ export const EngineeringReferencesWorkspace: React.FC<
   const [state, setState] = useState<CombinedRefWorkspaceState>(loadSavedCombinedState);
   const [brakeTransferBanner, setBrakeTransferBanner] = useState<string | null>(null);
   const [carSyncBanner, setCarSyncBanner] = useState<string | null>(null);
+  const [refQuery, setRefQuery] = useState('');
+  const [showDirectory, setShowDirectory] = useState(true);
+  const [scrollSeq, setScrollSeq] = useState(0);
+  const activeWorkspaceRef = useRef<HTMLDivElement>(null);
+  const directoryTopRef = useRef<HTMLDivElement>(null);
+
+  const scrollToActiveWorkspace = () => {
+    setScrollSeq((n) => n + 1);
+  };
+
+  useEffect(() => {
+    if (scrollSeq === 0) return;
+    const id = window.requestAnimationFrame(() => {
+      activeWorkspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [scrollSeq]);
+
+  const selectRefTool = (id: CombinedRefToolId, shouldScroll = true) => {
+    setState((prev) => ({ ...prev, activeTool: id }));
+    if (shouldScroll) {
+      scrollToActiveWorkspace();
+    }
+  };
 
   useEffect(() => {
     try {
@@ -884,16 +955,13 @@ export const EngineeringReferencesWorkspace: React.FC<
         ...prev,
         activeTool: requestedRefTool.toolId as CombinedRefToolId,
       }));
+      scrollToActiveWorkspace();
     }
   }, [requestedRefTool]);
 
   useEffect(() => {
     const handleBridgeRefresh = () => {
-      const fresh = loadSavedCombinedState();
-      setState((prev) => ({
-        ...prev,
-        workshopFab: fresh.workshopFab,
-      }));
+      setState(loadSavedCombinedState());
     };
     window.addEventListener('formmet:refs-updated', handleBridgeRefresh);
     return () => window.removeEventListener('formmet:refs-updated', handleBridgeRefresh);
@@ -959,6 +1027,62 @@ export const EngineeringReferencesWorkspace: React.FC<
       exportCustomWorkshopCSV(state.activeTool, state.customWorkshop, unit);
     } else if (isEngineChassisTool(state.activeTool)) {
       exportEngineChassisCSV(state.activeTool, state.engineChassis, unit);
+    } else if (isWorkshopProTool(state.activeTool)) {
+      const downloadCsv = (filename: string, content: string) => {
+        const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+      if (state.activeTool === 'shop-alignment-stringbox') {
+        const r = calculateShopAlignment(state.workshopPro.alignment);
+        downloadCsv(
+          'formmetal-shop-alignment.csv',
+          [
+            'Metric,Value',
+            `Total_Toe_Deg,${r.totalToeDeg}`,
+            `Total_Toe_mm,${r.totalToeMm}`,
+            `TieRod_Turns_Per_Side,${r.tieRodTurnsPerSide}`,
+            `Caster_Deg,${r.casterAngleDeg}`,
+            `Front_Hub_To_String_mm,${r.frontHubStringClearanceMm}`,
+            `Rear_Hub_To_String_mm,${r.rearHubStringClearanceMm}`,
+            `Ackermann_Pct,${r.ackermannPct}`,
+            `Camber_Shim_mm,${r.camberShimThicknessMm}`,
+          ].join('\n')
+        );
+      } else if (state.activeTool === 'turbo-forced-induction') {
+        const r = calculateTurboSizing(state.workshopPro.turbo);
+        downloadCsv(
+          'formmetal-turbo-sizing.csv',
+          [
+            'Metric,Value',
+            `Est_Crank_HP,${r.estimatedCrankHp}`,
+            `Total_Airflow_lb_min,${r.totalAirflowLbMin}`,
+            `Pressure_Ratio,${r.pressureRatio}`,
+            `Compressor_Exit_C,${r.compressorOutletTempC}`,
+            `Post_Intercooler_C,${r.postIntercoolerTempC}`,
+            `Recommended_Class,"${r.recommendedFrameClass}"`,
+            `Charge_Pipe_Velocity_ms,${r.chargeAirVelocityMs}`,
+            `Recommended_Pipe_OD_mm,${r.recommendedChargePipeOdMm}`,
+            `Wastegate_mm,${r.wastegateDiaMm}`,
+          ].join('\n')
+        );
+      } else {
+        downloadCsv(
+          'formmetal-coatings-allowances.csv',
+          [
+            'Process,Build_Min_um,Build_Max_um,Bore_Shrink_mm,Bake_Temp',
+            ...COATING_ALLOWANCE_DATABASE.map(
+              (c) => `"${c.process}",${c.thicknessPerFaceUm[0]},${c.thicknessPerFaceUm[1]},${c.boreShrinkMm},"${c.bakeTempC}"`
+            ),
+          ].join('\n')
+        );
+      }
     } else {
       exportRaceRallyTableCSV(state.activeTool, state.raceRally, unit);
     }
@@ -986,6 +1110,8 @@ export const EngineeringReferencesWorkspace: React.FC<
       exportCustomWorkshopShopCardPDF(state.activeTool, state.customWorkshop, unit);
     } else if (isEngineChassisTool(state.activeTool)) {
       exportEngineChassisShopCardPDF(state.activeTool, state.engineChassis, unit);
+    } else if (isWorkshopProTool(state.activeTool)) {
+      window.print();
     } else {
       exportRaceRallyShopCardPDF(state.activeTool, state.raceRally, unit);
     }
@@ -1099,13 +1225,29 @@ export const EngineeringReferencesWorkspace: React.FC<
     );
   };
 
+  const allCatalogItems: CatalogCardItem[] = [
+    ...HANDBOOK_CATALOG,
+    ...RACE_RALLY_CATALOG,
+    ...MOTORSPORT_EXTENDED_CATALOG,
+    ...MOTORSPORT_EXTENDED2_CATALOG,
+    ...WILWOOD_BRAKE_CATALOG,
+    ...WORKSHOP_FAB_CATALOG,
+    ...TRACKSIDE_CATALOG,
+    ...CUSTOM_SWAP_CATALOG,
+    ...CUSTOM_BODY_SHOP_CATALOG,
+    ...ENGINE_BUILDING_CATALOG,
+    ...CHASSIS_HARDWARE_CATALOG,
+    ...WORKSHOP_PRO_CATALOG,
+  ];
+  const activeCatalogMeta = allCatalogItems.find((item) => item.id === state.activeTool);
+
   const renderCard = (item: CatalogCardItem) => {
     const active = state.activeTool === item.id;
     return (
       <button
         key={item.id}
         type="button"
-        onClick={() => setState({ ...state, activeTool: item.id })}
+        onClick={() => selectRefTool(item.id, true)}
         className={`text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
           active
             ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
@@ -1129,7 +1271,7 @@ export const EngineeringReferencesWorkspace: React.FC<
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={directoryTopRef} className="space-y-5">
       {/* Header & Categorized Reference Selector */}
       <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1142,7 +1284,7 @@ export const EngineeringReferencesWorkspace: React.FC<
                 Engineering References and Calculators
               </h1>
               <p className="text-xs text-slate-500">
-                Machinery&apos;s Handbook standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), plus Workshop Nesting, Jigs, Transitions, Gussets &amp; Quoting (Refs 26–30).
+                Machinery&apos;s Handbook standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), Trackside &amp; Engine Swaps (Refs 26–52), plus Alignment Bench, Turbo Sizing &amp; UK IVA / Coatings Handbook (Refs 53–55).
               </p>
             </div>
           </div>
@@ -1243,117 +1385,141 @@ export const EngineeringReferencesWorkspace: React.FC<
           </div>
         )}
 
-        {/* Group 1: Machinery's Handbook */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Machinery&apos;s Handbook Standards
+        {/* Quick Reference Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:max-w-lg">
+            <input
+              type="text"
+              value={refQuery}
+              onChange={(e) => {
+                setRefQuery(e.target.value);
+                if (!showDirectory) setShowDirectory(true);
+              }}
+              placeholder="Filter references… e.g. turbo, alignment, string box, IVA, coatings, brake bells, cam, quotes"
+              className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="button"
+              onClick={() => setShowDirectory((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md whitespace-nowrap cursor-pointer"
+            >
+              {showDirectory ? (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  Hide Directory
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  All Refs ({allCatalogItems.length})
+                </>
+              )}
+            </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {HANDBOOK_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 2: Race & Rally Car Source Book */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Race &amp; Rally Car Source Book — Motorsport Engineering
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {RACE_RALLY_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 3: Race & Rally Car Source Book — Fabrication, Drivetrain & Aerodynamics */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Fabrication, Drivetrain &amp; Aerodynamics
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {MOTORSPORT_EXTENDED_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 4: Advanced Fabrication, Oiling & Chassis Dynamics (Refs 17–21, 25) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Advanced Fabrication, Oiling &amp; Chassis Dynamics
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {MOTORSPORT_EXTENDED2_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 5: Custom Motorsport Brake Systems (AP Racing, Brembo, Alcon, Wilwood — Refs 22–24) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Custom Motorsport Brake Systems (AP Racing · Brembo · Alcon · Wilwood)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {WILWOOD_BRAKE_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 6: Workshop Fabrication, Nesting & Job Quoting (Refs 26–30) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Workshop Fabrication, Nesting, Transitions &amp; Job Quoting (Refs 26–30)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-            {WORKSHOP_FAB_CATALOG.map(renderCard)}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-slate-500">Jump to new:</span>
+            {WORKSHOP_PRO_CATALOG.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setRefQuery('');
+                  selectRefTool(item.id, true);
+                }}
+                className={`px-2 py-1 text-xs font-medium rounded border transition-colors cursor-pointer ${
+                  state.activeTool === item.id
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:border-blue-300'
+                }`}
+              >
+                {item.id === 'shop-alignment-stringbox'
+                  ? 'Ref 53 · Alignment'
+                  : item.id === 'turbo-forced-induction'
+                    ? 'Ref 54 · Turbo Sizing'
+                    : 'Ref 55 · UK IVA & Coatings'}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Group 7: Trackside Setup, Bump Steer & Scrutineering (Refs 32–34) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Trackside Setup, Bump Steer Solver &amp; Pre-Event Scrutineering (Refs 32–34)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {TRACKSIDE_CATALOG.map(renderCard)}
-          </div>
-        </div>
+        {showDirectory && (() => {
+          const q = refQuery.trim().toLowerCase();
+          const filterItems = (items: CatalogCardItem[]) =>
+            !q
+              ? items
+              : items.filter(
+                  (it) =>
+                    it.title.toLowerCase().includes(q) ||
+                    it.code.toLowerCase().includes(q) ||
+                    it.summary.toLowerCase().includes(q) ||
+                    it.id.toLowerCase().includes(q)
+                );
 
-        {/* Group 8: Engine Swap, Drivetrain, Cooling & Induction (Refs 35–38) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Engine Swap, Driveline, Cooling &amp; Controls (Refs 35–38)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {CUSTOM_SWAP_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 9: Coachbuilding, Fuel Cells, Clearance, Plumbing & Thermal Cutting (Refs 39–43) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Coachbuilding, Alloy Tanks, Clearance, Hardlines &amp; Thermal Cutting (Refs 39–43)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-            {CUSTOM_BODY_SHOP_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 10: Engine Building & Custom Swap Mechanicals (Refs 44–48) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Engine Building &amp; Custom Swap Mechanicals (Refs 44–48)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-            {ENGINE_BUILDING_CATALOG.map(renderCard)}
-          </div>
-        </div>
-
-        {/* Group 11: Custom Steering, Exhaust & Body Hardware (Refs 49–52) */}
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-            Custom Steering, Exhaust &amp; Body Hardware (Refs 49–52)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {CHASSIS_HARDWARE_CATALOG.map(renderCard)}
-          </div>
-        </div>
+          const groups: Array<{ title: string; cols: string; items: CatalogCardItem[] }> = [
+            { title: "Machinery's Handbook Standards", cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(HANDBOOK_CATALOG) },
+            { title: 'Race & Rally Car Source Book — Motorsport Engineering', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(RACE_RALLY_CATALOG) },
+            { title: 'Fabrication, Drivetrain & Aerodynamics', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(MOTORSPORT_EXTENDED_CATALOG) },
+            { title: 'Advanced Fabrication, Oiling & Chassis Dynamics', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3', items: filterItems(MOTORSPORT_EXTENDED2_CATALOG) },
+            { title: 'Custom Motorsport Brake Systems (AP Racing · Brembo · Alcon · Wilwood)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(WILWOOD_BRAKE_CATALOG) },
+            { title: '1D Tube Stock Cut-List & Job Quoting (Refs 26 & 30)', cols: 'grid-cols-1 sm:grid-cols-2', items: filterItems(WORKSHOP_FAB_CATALOG) },
+            { title: 'Trackside Setup, Bump Steer Solver & Pre-Event Scrutineering (Refs 32–34)', cols: 'grid-cols-1 sm:grid-cols-3', items: filterItems(TRACKSIDE_CATALOG) },
+            { title: 'Engine Swap, Driveline, Cooling & Controls (Refs 35–38)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(CUSTOM_SWAP_CATALOG) },
+            { title: 'Coachbuilding, Alloy Tanks, Clearance, Hardlines & Thermal Cutting (Refs 39–43)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5', items: filterItems(CUSTOM_BODY_SHOP_CATALOG) },
+            { title: 'Engine Building & Custom Swap Mechanicals (Refs 44–48)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5', items: filterItems(ENGINE_BUILDING_CATALOG) },
+            { title: 'Custom Steering, Exhaust & Body Hardware (Refs 49–52)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(CHASSIS_HARDWARE_CATALOG) },
+            { title: 'Shop Alignment Bench, Forced Induction & UK IVA / Coatings Handbook (Refs 53–55)', cols: 'grid-cols-1 sm:grid-cols-3', items: filterItems(WORKSHOP_PRO_CATALOG) },
+          ];
+          const nonEmpty = groups.filter((g) => g.items.length > 0);
+          if (nonEmpty.length === 0) {
+            return (
+              <div className="text-xs text-slate-500 py-4 text-center">
+                No reference calculators match &quot;{refQuery}&quot;.
+              </div>
+            );
+          }
+          return nonEmpty.map((g) => (
+            <div key={g.title} className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {g.title}
+              </div>
+              <div className={`grid ${g.cols} gap-2`}>
+                {g.items.map(renderCard)}
+              </div>
+            </div>
+          ));
+        })()}
       </div>
 
+      {/* Active Calculator Anchor & Context Bar */}
+      <div ref={activeWorkspaceRef} className="scroll-mt-4 space-y-4">
+        {activeCatalogMeta && (
+          <div className="bg-slate-900 text-white rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-blue-400 shrink-0">{activeCatalogMeta.icon}</span>
+              <div className="min-w-0">
+                <span className="text-[11px] font-mono font-semibold uppercase tracking-wide text-blue-300 mr-2">
+                  {activeCatalogMeta.code}
+                </span>
+                <span className="text-sm font-semibold text-white">
+                  {activeCatalogMeta.title}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setShowDirectory(true);
+                window.requestAnimationFrame(() => {
+                  directoryTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer shrink-0"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+              Directory
+            </button>
+          </div>
+        )}
 
       {/* Active Calculator Workspace */}
       {state.activeTool === 'limits-fits' && (
@@ -1860,6 +2026,26 @@ export const EngineeringReferencesWorkspace: React.FC<
           }
         />
       )}
+      {state.activeTool === 'shop-alignment-stringbox' && (
+        <ShopAlignmentStringBoxPanel
+          unit={unit}
+          input={state.workshopPro.alignment}
+          onChange={(alignment) =>
+            setState({ ...state, workshopPro: { ...state.workshopPro, alignment } })
+          }
+        />
+      )}
+      {state.activeTool === 'turbo-forced-induction' && (
+        <TurboForcedInductionPanel
+          unit={unit}
+          input={state.workshopPro.turbo}
+          onChange={(turbo) =>
+            setState({ ...state, workshopPro: { ...state.workshopPro, turbo } })
+          }
+        />
+      )}
+      {state.activeTool === 'iva-coatings-guide' && <IvaCoatingsGuidePanel />}
+      </div>
     </div>
   );
 };

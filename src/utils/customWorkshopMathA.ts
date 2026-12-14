@@ -6,6 +6,8 @@
 // Ref 38: Pedal Box & Hydraulic Clutch Sizing
 // ============================================================================
 
+import type { EngineeringAssumptionRow } from '../types/engineering';
+
 export type CustomWorkshopToolIdA =
   | 'propshaft-driveline-swap'
   | 'cooling-intercooler-sizing'
@@ -431,6 +433,9 @@ export interface CoolingSizingInput {
   dutyCycle: CoolingDutyCycle;
   boostBar: number; // Gauge boost pressure (bar); ignored if NA
   ambientTempC: number;
+  ambientPressureKpa?: number; // ISO 2533 default 101.325 kPa
+  compressorEfficiencyPct?: number; // SAE J1723 default 72% turbo / 64% SC
+  coolantDeltaTK?: number; // SAE J1393 default 7.5 K
   radCoreWidthMm: number;
   radCoreHeightMm: number;
   radCoreThickMm: number;
@@ -442,9 +447,12 @@ export interface CoolingSizingInput {
   icCoreType: IntercoolerCoreType;
   oilCoolerWidthMm: number;
   oilCoolerRows: number;
+  verifiedParameters?: boolean;
 }
 
 export interface CoolingSizingResult {
+  engineShaftKw: number;
+  ambientPressureKpa: number;
   coolantHeatRejectKw: number;
   coolantHeatRejectBtuHr: number;
   oilHeatRejectKw: number;
@@ -452,6 +460,7 @@ export interface CoolingSizingResult {
   radRequiredAreaCm2: number;
   radCapacityMarginPct: number;
   recommendedPumpLpm: number;
+  recommendedFanM3S: number;
   recommendedFanCfm: number;
   fanMarginPct: number;
   radHeaderInletMm: number;
@@ -467,6 +476,7 @@ export interface CoolingSizingResult {
   oilRequiredRows: number;
   recommendedOilAnSize: string;
   oilMarginPct: number;
+  parameterAssumptions: EngineeringAssumptionRow[];
   warnings: string[];
   recommendations: string[];
 }
@@ -476,8 +486,11 @@ export function createDefaultCoolingSizingInput(): CoolingSizingInput {
     targetHp: 380,
     inductionType: 'turbo-gas',
     dutyCycle: 'track-day',
-    boostBar: 1.25,
-    ambientTempC: 28,
+    boostBar: 1.0,
+    ambientTempC: 25,
+    ambientPressureKpa: 101.325,
+    compressorEfficiencyPct: 72,
+    coolantDeltaTK: 7.5,
     radCoreWidthMm: 620,
     radCoreHeightMm: 380,
     radCoreThickMm: 52,
@@ -489,12 +502,18 @@ export function createDefaultCoolingSizingInput(): CoolingSizingInput {
     icCoreType: 'bar-plate',
     oilCoolerWidthMm: 330,
     oilCoolerRows: 19,
+    verifiedParameters: false,
   };
 }
 
 export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizingResult {
   const hp = Math.max(40, input.targetHp);
-  const engineKw = hp * 0.7457;
+  const engineKw = hp * 0.745699872;
+  const ambientPressureKpa = Math.max(60, Math.min(115, input.ambientPressureKpa ?? 101.325));
+  const coolantDeltaTK = Math.max(4.0, Math.min(15.0, input.coolantDeltaTK ?? 7.5));
+  const defaultCompEffPct = input.inductionType === 'supercharged-gas' ? 64 : 72;
+  const compEffPct = Math.max(50, Math.min(86, input.compressorEfficiencyPct ?? defaultCompEffPct));
+  const compEff = compEffPct / 100;
 
   // Heat rejection fraction of shaft power into coolant & oil
   const coolantRejectRatio: Record<InductionFuelType, number> = {
@@ -516,35 +535,39 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
     'rally-drift': 1.28, // High power at lower forward airflow speed
   };
 
-  const ambientFactor = 1 + Math.max(-0.15, (input.ambientTempC - 25) * 0.015);
+  // Ambient temperature + air-density altitude derate (ISO 2533)
+  const tAmbK = input.ambientTempC + 273.15;
+  const densityRatio = (ambientPressureKpa / 101.325) * (298.15 / tAmbK);
+  const altitudeDerate = 1 / Math.max(0.7, Math.min(1.15, densityRatio));
+  const ambientFactor =
+    (1 + Math.max(-0.15, (input.ambientTempC - 25) * 0.015)) * Math.sqrt(altitudeDerate);
   const coolantHeatRejectKw = engineKw * coolantRejectRatio[input.inductionType] * dutyMult[input.dutyCycle] * ambientFactor;
   const coolantHeatRejectBtuHr = coolantHeatRejectKw * 3412.14;
   const oilHeatRejectKw = engineKw * oilRejectRatio[input.inductionType] * dutyMult[input.dutyCycle] * ambientFactor;
 
   // Radiator core heat transfer capability (W/cm² frontal area scaled by thickness & rows)
   const radFrontalAreaCm2 = (input.radCoreWidthMm * input.radCoreHeightMm) / 100;
-  // Thickness efficiency: thicker core has diminishing airside delta-T returns
   const thickFactor = Math.min(1.42, 0.72 + (input.radCoreThickMm / 50) * 0.34);
   const rowFactor = input.radRows === 1 ? 0.92 : input.radRows === 2 ? 1.08 : 1.15;
   const specificFluxKwPerCm2 = 0.088 * thickFactor * rowFactor;
   const radRequiredAreaCm2 = coolantHeatRejectKw / specificFluxKwPerCm2;
   const radCapacityMarginPct = ((radFrontalAreaCm2 - radRequiredAreaCm2) / Math.max(1, radRequiredAreaCm2)) * 100;
 
-  // Coolant flow rate for ΔT ≈ 7.5°C across radiator (cp = 3.8 kJ/kg·K for 70/30 water/glycol)
-  const recommendedPumpLpm = (coolantHeatRejectKw / (3.8 * 7.5)) * 60;
+  // Coolant flow rate for target ΔT across radiator (cp = 3.80 kJ/kg·K for 70/30 water/glycol, ASTM D3306)
+  const recommendedPumpLpm = (coolantHeatRejectKw / (3.8 * coolantDeltaTK)) * 60;
 
-  // Electric fan CFM requirement (higher for rally/drift low-speed full-throttle operation)
+  // Electric fan volumetric airflow requirement (SI m³/s + CFM display)
   const fanCfmBase = coolantHeatRejectKw * (input.dutyCycle === 'rally-drift' ? 11.5 : 8.5);
   const recommendedFanCfm = Math.round(fanCfmBase / 50) * 50;
+  const recommendedFanM3S = Number((recommendedFanCfm * 0.0004719474).toFixed(3));
   const fanMarginPct = ((input.fanCfm - recommendedFanCfm) / Math.max(1, recommendedFanCfm)) * 100;
 
   const radHeaderInletMm = hp < 200 ? 32 : hp < 400 ? 38 : 45;
 
-  // Intercooler sizing (for boosted builds)
+  // Intercooler sizing (strict SI ambient pressure bar = ambientPressureKpa / 100)
   const isBoosted = input.inductionType !== 'na-gas';
-  const pressureRatio = isBoosted ? (1.013 + Math.max(0.1, input.boostBar)) / 1.013 : 1;
-  const tAmbK = input.ambientTempC + 273.15;
-  const compEff = input.inductionType === 'supercharged-gas' ? 0.64 : 0.72;
+  const pAmbBar = ambientPressureKpa / 100;
+  const pressureRatio = isBoosted ? (pAmbBar + Math.max(0.1, input.boostBar)) / pAmbBar : 1;
   const gamma = 1.4;
   const compOutK =
     tAmbK * (1 + (Math.pow(pressureRatio, (gamma - 1) / gamma) - 1) / compEff);
@@ -552,7 +575,6 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
 
   const icCoreVolumeL =
     (input.icCoreWidthMm * input.icCoreHeightMm * input.icCoreThickMm) / 1e6;
-  // Rule of thumb: ~28–34 HP per litre of air-to-air bar-and-plate core; water-to-air ~2.2× denser
   const hpPerLiterCore =
     input.icCoreType === 'water-to-air' ? 68 : input.icCoreType === 'bar-plate' ? 30 : 25;
   const icRequiredVolumeL = isBoosted ? (hp / hpPerLiterCore) * dutyMult[input.dutyCycle] : 0;
@@ -577,7 +599,6 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
   // Oil cooler sizing (Setrab / Mocal matrix ~ 7.6 mm pitch per row)
   const oilCoreHeightMm = input.oilCoolerRows * 7.6 + 14;
   const oilCoolerAreaCm2 = (input.oilCoolerWidthMm * oilCoreHeightMm) / 100;
-  // Typical finned aluminum plate oil cooler rejects ~0.065 kW per cm² in ducted airflow
   const requiredOilAreaCm2 = oilHeatRejectKw / 0.062;
   const oilRequiredRows = Math.max(
     7,
@@ -586,9 +607,24 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
   const oilMarginPct = ((oilCoolerAreaCm2 - requiredOilAreaCm2) / Math.max(1, requiredOilAreaCm2)) * 100;
   const recommendedOilAnSize = hp < 220 ? 'AN-8' : hp < 500 ? 'AN-10' : 'AN-12';
 
+  const statusTag: 'verified' | 'assumed' = input.verifiedParameters ? 'verified' : 'assumed';
+  const parameterAssumptions: EngineeringAssumptionRow[] = [
+    { parameter: 'Engine Shaft Power', symbol: 'P_shaft', value: `${engineKw.toFixed(1)} (${hp} hp)`, siUnit: 'kW', standard: 'ISO 1585 / SAE J1349', source: 'verified' },
+    { parameter: 'Ambient Barometric Pressure', symbol: 'P_amb', value: ambientPressureKpa.toFixed(3), siUnit: 'kPa', standard: 'ISO 2533 (ISA)', source: statusTag },
+    { parameter: 'Ambient Air Temperature', symbol: 'T_amb', value: `${tAmbK.toFixed(2)} (${input.ambientTempC} °C)`, siUnit: 'K', standard: 'ISO 2533', source: statusTag },
+    { parameter: 'Coolant Specific Heat (70/30)', symbol: 'c_p,cool', value: '3.80', siUnit: 'kJ/(kg·K)', standard: 'ASTM D3306 / SAE J1034', source: 'constant' },
+    { parameter: 'Radiator Target ΔT', symbol: 'ΔT_rad', value: coolantDeltaTK.toFixed(1), siUnit: 'K', standard: 'SAE J1393', source: statusTag },
+    { parameter: 'Compressor Adiabatic Efficiency', symbol: 'η_c', value: isBoosted ? `${compEff.toFixed(2)} (${compEffPct}%)` : 'N/A', siUnit: '—', standard: 'SAE J1723', source: statusTag },
+  ];
+
   const warnings: string[] = [];
   const recommendations: string[] = [];
 
+  if (!input.verifiedParameters) {
+    warnings.push(
+      `Using ISA default ambient pressure (${ambientPressureKpa.toFixed(1)} kPa) and ${coolantDeltaTK.toFixed(1)} K radiator ΔT — verify for high-altitude or tropical track duty.`
+    );
+  }
   if (radCapacityMarginPct < 0) {
     warnings.push(
       `Radiator frontal area is ${Math.abs(radCapacityMarginPct).toFixed(0)}% undersized for ${input.dutyCycle} duty at ${input.ambientTempC}°C ambient.`
@@ -596,7 +632,7 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
   }
   if (fanMarginPct < -10) {
     warnings.push(
-      `Electric fan airflow (${input.fanCfm} CFM) is below ${recommendedFanCfm} CFM target — fit a sealed full-core aluminum shroud with high-static-pressure SPAL/Maradyne fans.`
+      `Electric fan airflow (${input.fanCfm} CFM) is below ${recommendedFanCfm} CFM (${recommendedFanM3S} m³/s) target — fit a sealed full-core aluminum shroud with high-static-pressure SPAL/Maradyne fans.`
     );
   }
   if (isBoosted && icMarginPct < 0) {
@@ -628,6 +664,8 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
   }
 
   return {
+    engineShaftKw: Number(engineKw.toFixed(1)),
+    ambientPressureKpa,
     coolantHeatRejectKw,
     coolantHeatRejectBtuHr,
     oilHeatRejectKw,
@@ -635,6 +673,7 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
     radRequiredAreaCm2,
     radCapacityMarginPct,
     recommendedPumpLpm,
+    recommendedFanM3S,
     recommendedFanCfm,
     fanMarginPct,
     radHeaderInletMm,
@@ -650,6 +689,7 @@ export function calculateCoolingSizing(input: CoolingSizingInput): CoolingSizing
     oilRequiredRows,
     recommendedOilAnSize,
     oilMarginPct,
+    parameterAssumptions,
     warnings,
     recommendations,
   };

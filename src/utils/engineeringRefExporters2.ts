@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -12,6 +11,7 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
 import { UnitSystem } from '../types/engineering';
 import { fmtLen } from './engineeringRefMath';
 import { fmtMass, fmtSpeed } from './raceRallyRefMath';
@@ -69,17 +69,10 @@ export function exportPieCutDXF(input: PieCutInput, result: PieCutResult, unit: 
     doc.header.lastSavedBy = 'FormMetal Exhaust Pie-Cut Generator';
   }
 
-  const cutLayer = new Layer('CUT_CONTOUR');
-  cutLayer.color = new Color(3); // Cyan
-  doc.layers?.add(cutLayer);
-
-  const centerLayer = new Layer('CENTERLINE');
-  centerLayer.color = new Color(1); // Red
-  doc.layers?.add(centerLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const centerLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -155,17 +148,10 @@ export function exportMergeCollectorDXF(input: PieCutInput, result: PieCutResult
     doc.header.lastSavedBy = 'FormMetal Exhaust Merge Collector Generator';
   }
 
-  const cutLayer = new Layer('CUT_CONTOUR');
-  cutLayer.color = new Color(3); // Cyan
-  doc.layers?.add(cutLayer);
-
-  const refLayer = new Layer('REFERENCE_LINES');
-  refLayer.color = new Color(1); // Red
-  doc.layers?.add(refLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const refLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -222,17 +208,10 @@ export function exportCornerNotchPanDXF(input: CornerNotchInput, result: CornerN
     doc.header.lastSavedBy = 'FormMetal Corner Notch Pan Blank';
   }
 
-  const cutLayer = new Layer('CUT_CONTOUR');
-  cutLayer.color = new Color(3);
-  doc.layers?.add(cutLayer);
-
-  const bendLayer = new Layer('BEND_LINES');
-  bendLayer.color = new Color(1); // Red dashed
-  doc.layers?.add(bendLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const bendLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -283,17 +262,10 @@ export function exportSurgeTankDXF(input: SurgeTankInput, result: SurgeTankResul
     doc.header.lastSavedBy = 'FormMetal Surge Tank Sizer';
   }
 
-  const cutLayer = new Layer('CUT_CONTOUR');
-  cutLayer.color = new Color(3);
-  doc.layers?.add(cutLayer);
-
-  const portLayer = new Layer('PORT_CUTS');
-  portLayer.color = new Color(1);
-  doc.layers?.add(portLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const portLayer = cam.geometry;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -358,21 +330,11 @@ export function exportBrakeBellAndBracketDXF(input: BrakeBellInput, result: Brak
     doc.header.lastSavedBy = 'FormMetal Wilwood Brake Bell & Bracket Designer';
   }
 
-  const bellLayer = new Layer('BRAKE_BELL_FACE');
-  bellLayer.color = new Color(3); // Cyan
-  doc.layers?.add(bellLayer);
-
-  const holesLayer = new Layer('BOLT_HOLES');
-  holesLayer.color = new Color(1); // Red
-  doc.layers?.add(holesLayer);
-
-  const bracketLayer = new Layer('CALIPER_BRACKET');
-  bracketLayer.color = new Color(2); // Yellow
-  doc.layers?.add(bracketLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const bellLayer = cam.geometry;
+  const holesLayer = cam.geometry;
+  const bracketLayer = cam.geometry;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -483,21 +445,11 @@ export function exportFloatingBobbinDXF(
     doc.header.lastSavedBy = 'FormMetal Floating Rotor Bobbin Specifier';
   }
 
-  const slotLayer = new Layer('ROTOR_SLOT');
-  slotLayer.color = new Color(4); // Cyan
-  doc.layers?.add(slotLayer);
-
-  const bellLayer = new Layer('BELL_HOLE');
-  bellLayer.color = new Color(3); // Green
-  doc.layers?.add(bellLayer);
-
-  const sectionLayer = new Layer('BOBBIN_SECTION');
-  sectionLayer.color = new Color(6); // Magenta
-  doc.layers?.add(sectionLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const slotLayer = cam.geometry;
+  const bellLayer = cam.geometry;
+  const sectionLayer = cam.dimensions;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -640,21 +592,11 @@ export function exportRadialCaliperAdapterDXF(
     doc.header.lastSavedBy = 'FormMetal Radial Caliper Adapter Designer';
   }
 
-  const contourLayer = new Layer('BRACKET_CONTOUR');
-  contourLayer.color = new Color(4); // Cyan
-  doc.layers?.add(contourLayer);
-
-  const holesLayer = new Layer('MOUNTING_HOLES');
-  holesLayer.color = new Color(3); // Green
-  doc.layers?.add(holesLayer);
-
-  const pocketLayer = new Layer('LIGHTENING_POCKET');
-  pocketLayer.color = new Color(2); // Yellow
-  doc.layers?.add(pocketLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const contourLayer = cam.geometry;
+  const holesLayer = cam.geometry;
+  const pocketLayer = cam.geometry;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -1059,21 +1001,11 @@ export function exportDrySumpTankDXF(
     doc.header.lastSavedBy = 'FormMetal Dry-Sump Oil Tank & Catch Can Designer';
   }
 
-  const cutLayer = new Layer('CUT_OUTLINE');
-  cutLayer.color = new Color(4); // Cyan
-  doc.layers?.add(cutLayer);
-
-  const portLayer = new Layer('PORT_CUTOUTS');
-  portLayer.color = new Color(3); // Green
-  doc.layers?.add(portLayer);
-
-  const etchLayer = new Layer('BAFFLE_LAYOUT_LINES');
-  etchLayer.color = new Color(2); // Yellow
-  doc.layers?.add(etchLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const portLayer = cam.geometry;
+  const etchLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));

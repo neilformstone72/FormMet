@@ -30,6 +30,11 @@ import {
   exportWishboneShopTicketPDF,
 } from '../utils/workshopFabExporters';
 import {
+  generateWishboneJigCadQueryScript,
+  generateWishboneJigOpenScadScript,
+} from '../utils/hardwareCadScriptExporter';
+import { downloadCadScriptArtifact } from '../utils/hardwareCadDownloads';
+import {
   pushQuoteItemsToEstimator,
   pushTubeCutsToStockOptimizer,
 } from '../utils/workshopBridge';
@@ -1107,6 +1112,48 @@ export const WishboneJigPanel: React.FC<WishboneJigPanelProps> = ({
               >
                 <Printer className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 Cut Ticket PDF
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCadScriptArtifact(
+                    generateWishboneJigCadQueryScript({
+                      jigName: input.mode,
+                      materialGrade: 'EN 10025-2 S275JR',
+                      boardThicknessMm: 10.0,
+                      innerPivotSpanMm: input.innerPivotSpreadMm,
+                      armReachMm: input.armReachLengthMm,
+                      ballJointOffsetXMm: input.apexOffsetMm,
+                      pivotBoltDiaMm: input.boltDiaMm,
+                      outerPinDiaMm: input.boltDiaMm,
+                    })
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer"
+              >
+                CadQuery .py
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCadScriptArtifact(
+                    generateWishboneJigOpenScadScript({
+                      jigName: input.mode,
+                      materialGrade: 'EN 10025-2 S275JR',
+                      boardThicknessMm: 10.0,
+                      innerPivotSpanMm: input.innerPivotSpreadMm,
+                      armReachMm: input.armReachLengthMm,
+                      ballJointOffsetXMm: input.apexOffsetMm,
+                      pivotBoltDiaMm: input.boltDiaMm,
+                      outerPinDiaMm: input.boltDiaMm,
+                    })
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+              >
+                OpenSCAD .scad
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">

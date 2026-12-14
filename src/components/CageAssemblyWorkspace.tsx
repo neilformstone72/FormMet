@@ -112,6 +112,8 @@ import {
 import { convertMassFromKg, formatMass, massUnitLabel } from '../utils/units';
 import { Cage3DViewport } from './Cage3DViewport';
 import { DesignDrawingsView } from './DesignDrawingsView';
+import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
+import { EngineeringAssumptionRow } from '../types/engineering';
 import { pushQuoteItemsToEstimator } from '../utils/workshopBridge';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
@@ -178,6 +180,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     loadTubeToolingProfiles()
   );
   const [cageQuoteSent, setCageQuoteSent] = useState(false);
+  const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   // Add-member inline composer
   const [showAddMember, setShowAddMember] = useState(false);
@@ -2998,6 +3001,15 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => exportCageCAD(input, result, unit, '2d', 'ai')}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export 1:1 layered Adobe Illustrator (.ai) 3-view drawing"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
+                2D .AI
+              </button>
+              <button
+                type="button"
                 onClick={() => exportCageCAD(input, result, unit, '3d', 'dxf')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
               >
@@ -4314,6 +4326,54 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               onSendToTubeBender={onSendToTubeBender}
             />
           )}
+
+          <EngineeringAssumptionTable
+            title={`SI Roll Cage & Chassis Homologation Audit (${input.ruleStandard.toUpperCase()})`}
+            rows={[
+              {
+                parameter: 'Primary Main-Hoop Tube OD',
+                symbol: 'OD_1',
+                value: (unit === 'in' ? input.primarySpec.outerDiameter * 25.4 : input.primarySpec.outerDiameter).toFixed(1),
+                siUnit: 'mm',
+                standard: input.ruleStandard.toUpperCase(),
+                source: 'verified',
+              },
+              {
+                parameter: 'Primary Wall Thickness',
+                symbol: 't_1',
+                value: (unit === 'in' ? input.primarySpec.wallThickness * 25.4 : input.primarySpec.wallThickness).toFixed(2),
+                siUnit: 'mm',
+                standard: 'FIA Art.253 / MSUK Blue Book',
+                source: 'verified',
+              },
+              {
+                parameter: 'Secondary Brace Tube OD',
+                symbol: 'OD_2',
+                value: (unit === 'in' ? input.secondarySpec.outerDiameter * 25.4 : input.secondarySpec.outerDiameter).toFixed(1),
+                siUnit: 'mm',
+                standard: input.ruleStandard.toUpperCase(),
+                source: 'verified',
+              },
+              {
+                parameter: 'Saw Kerf Allowance',
+                symbol: 'k_saw',
+                value: (unit === 'in' ? input.sawKerf * 25.4 : input.sawKerf).toFixed(2),
+                siUnit: 'mm',
+                standard: 'Shop Band Saw / Cold Saw',
+                source: 'assumed',
+              },
+              {
+                parameter: 'Total Cage Tube Mass',
+                symbol: 'M_cage',
+                value: result.totalWeightKg.toFixed(1),
+                siUnit: 'kg',
+                standard: '7850 kg/m³ Steel Density',
+                source: 'constant',
+              },
+            ] satisfies EngineeringAssumptionRow[]}
+            verified={assumptionsVerified}
+            onToggleVerified={setAssumptionsVerified}
+          />
         </section>
       </div>
     </div>

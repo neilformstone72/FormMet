@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -12,6 +11,7 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
 import { UnitSystem } from '../types/engineering';
 import {
   calculateLimitsFits,
@@ -72,11 +72,11 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportConeWrapperDXF(
+export function buildConeWrapperDXFString(
   input: ConeInput,
   result: ConeResult,
   unit: UnitSystem
-) {
+): string {
   const doc = new CadDocument(ACadVersion.AC1015, true);
   if (doc.header) {
     doc.header.insUnits = unit === 'in' ? UnitsType.Inches : UnitsType.Millimeters;
@@ -84,17 +84,10 @@ export function exportConeWrapperDXF(
     doc.header.lastSavedBy = 'FormMet Flat Pattern Cone Wrapper';
   }
 
-  const cutLayer = new Layer('CONE_CUT_CONTOUR');
-  cutLayer.color = new Color(3); // Green / Cyan
-  doc.layers?.add(cutLayer);
-
-  const constrLayer = new Layer('CONSTRUCTION_APEX');
-  constrLayer.color = new Color(1); // Red
-  doc.layers?.add(constrLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(7); // White
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const constrLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
@@ -184,9 +177,17 @@ export function exportConeWrapperDXF(
     doc,
     false
   );
+  return chunks.join('');
+}
+
+export function exportConeWrapperDXF(
+  input: ConeInput,
+  result: ConeResult,
+  unit: UnitSystem
+) {
   triggerDownload(
     `formmet-cone-${Math.round(result.bigDiaMm)}x${Math.round(result.smallDiaMm)}mm.dxf`,
-    chunks.join(''),
+    buildConeWrapperDXFString(input, result, unit),
     'application/dxf;charset=utf-8'
   );
 }
@@ -204,17 +205,10 @@ export function exportPcdPatternDXF(
     doc.header.lastSavedBy = 'FormMet Engineering References';
   }
 
-  const holeLayer = new Layer('BOLT_HOLES');
-  holeLayer.color = new Color(7);
-  doc.layers?.add(holeLayer);
-
-  const pcdLayer = new Layer('PCD_CONSTRUCTION');
-  pcdLayer.color = new Color(1);
-  doc.layers?.add(pcdLayer);
-
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(3);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const holeLayer = cam.geometry;
+  const pcdLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));

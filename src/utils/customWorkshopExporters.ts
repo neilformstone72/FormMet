@@ -1,7 +1,6 @@
 import {
   ACadVersion,
   CadDocument,
-  Color,
   DxfWriter,
   Layer,
   Line,
@@ -9,6 +8,7 @@ import {
   UnitsType,
   XYZ,
 } from '@node-projects/acad-ts';
+import { createStandardCamDxfLayers } from './dxfLayers';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { UnitSystem } from '../types/engineering';
@@ -61,19 +61,11 @@ export function exportLouvreLayoutDXF(input: LouvreLayoutInput, unit: UnitSystem
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
 
-  const outlineLayer = new Layer('PANEL_ZONE');
-  outlineLayer.color = new Color(7);
-  const punchLayer = new Layer('LOUVRE_PUNCH_OUTLINE');
-  punchLayer.color = new Color(1);
-  const centerLayer = new Layer('PUNCH_CENTERS');
-  centerLayer.color = new Color(5);
-  const textLayer = new Layer('ANNOTATIONS');
-  textLayer.color = new Color(3);
-
-  doc.layers?.add(outlineLayer);
-  doc.layers?.add(punchLayer);
-  doc.layers?.add(centerLayer);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const outlineLayer = cam.dimensions;
+  const punchLayer = cam.geometry;
+  const centerLayer = cam.centerlines;
+  const textLayer = cam.text;
 
   const addLine = (x1: number, y1: number, x2: number, y2: number, layer: Layer) => {
     const l = new Line(new XYZ(s(x1), s(y1), 0), new XYZ(s(x2), s(y2), 0));
@@ -143,12 +135,9 @@ export function exportFuelTankPanelsDXF(input: CustomFuelTankInput, unit: UnitSy
   const scale = unit === 'in' ? 1 / 25.4 : 1;
   const s = (mm: number) => Number((mm * scale).toFixed(4));
 
-  const cutLayer = new Layer('CUT_OUTLINE');
-  cutLayer.color = new Color(7);
-  const textLayer = new Layer('LABELS');
-  textLayer.color = new Color(3);
-  doc.layers?.add(cutLayer);
-  doc.layers?.add(textLayer);
+  const cam = createStandardCamDxfLayers(doc);
+  const cutLayer = cam.geometry;
+  const textLayer = cam.text;
 
   const addRect = (x: number, y: number, w: number, h: number) => {
     const pts: Array<[number, number, number, number]> = [

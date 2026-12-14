@@ -31,6 +31,7 @@ import {
 } from '../utils/carProfileStorage';
 import { SavedProjectRecord } from '../utils/projectStorage';
 import { exportCarProfileSpecPDF } from '../utils/carProfilePdf';
+import { exportOneClickCarBuildPack } from '../utils/carBuildPackExporter';
 import { FiringOrderType } from '../utils/raceRallyExtendedMath2';
 
 interface CarProfileModalProps {
@@ -1028,6 +1029,20 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
             >
               <Archive className="w-3.5 h-3.5 text-emerald-600" />
               Car Pack Backup
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                exportOneClickCarBuildPack(
+                  draft,
+                  projects.filter((p) => p.carProfileId === draft.id)
+                )
+              }
+              title="Download One-Click Car Build Dossier (Print HTML/PDF) + Complete Bundle JSON with embedded CadQuery & OpenSCAD hardware scripts"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" />
+              One-Click Build Pack
             </button>
           </div>
 
