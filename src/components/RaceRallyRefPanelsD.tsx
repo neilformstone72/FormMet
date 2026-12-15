@@ -767,7 +767,12 @@ export const PieCutsMergesPanel: React.FC<{
                 </label>
                 <select
                   value={input.material}
-                  onChange={(e) => onChange({ ...input, material: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      material: e.target.value as typeof input.material,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded-md bg-white"
                 >
                   <option value="stainless-304">Stainless 304/321</option>
@@ -1087,7 +1092,12 @@ export const CornerNotchesPanel: React.FC<{
                 </label>
                 <select
                   value={input.notchStyle}
-                  onChange={(e) => onChange({ ...input, notchStyle: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      notchStyle: e.target.value as typeof input.notchStyle,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded-md bg-white"
                 >
                   <option value="miter-45">45° Miter Corner</option>
@@ -1532,7 +1542,12 @@ export const DamperDynoPanel: React.FC<{
               </label>
               <select
                 value={input.pistonCurveType}
-                onChange={(e) => onChange({ ...input, pistonCurveType: e.target.value as any })}
+                onChange={(e) =>
+                  onChange({
+                    ...input,
+                    pistonCurveType: e.target.value as typeof input.pistonCurveType,
+                  })
+                }
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
               >
                 <option value="digressive">Digressive (Standard Race Shim Stack)</option>
@@ -1668,7 +1683,12 @@ export const SurgeTanksPanel: React.FC<{
               </label>
               <select
                 value={input.tankType}
-                onChange={(e) => onChange({ ...input, tankType: e.target.value as any })}
+                onChange={(e) =>
+                  onChange({
+                    ...input,
+                    tankType: e.target.value as typeof input.tankType,
+                  })
+                }
                 className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
               >
                 <option value="cylindrical-swirl">Cylindrical Swirl Pot (Centrifugal)</option>
@@ -1735,7 +1755,12 @@ export const SurgeTanksPanel: React.FC<{
                 </label>
                 <select
                   value={input.fuelType}
-                  onChange={(e) => onChange({ ...input, fuelType: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      fuelType: e.target.value as typeof input.fuelType,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
                   <option value="gasoline">Gasoline / Pump 98</option>

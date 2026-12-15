@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUp,
@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { UnitSystem } from '../types/engineering';
+import { safeStorageSetJson } from '../utils/safeStorage';
 import {
   createDefaultEngineeringRefState,
   EngineeringRefState,
@@ -67,46 +68,82 @@ import {
   exportRaceRallyShopCardPDF,
   exportRefShopCardPDF,
 } from '../utils/refShopCardPdf';
-import {
-  LimitsFitsPanel,
-  ThreadsThreeWirePanel,
-} from './EngineeringRefPanelsA';
-import {
-  MillingTurningPanel,
-  PcdTapersPanel,
-} from './EngineeringRefPanelsB';
-import {
-  BrakeBiasPanel,
-  GearboxRatiosPanel,
-  RideArbCornersPanel,
-  SteeringRoseJointsPanel,
-} from './RaceRallyRefPanelsA';
-import {
-  AnFuelExhaustPanel,
-  CgHeightPanel,
-  FiaHarnessCagePanel,
-  TubeStiffnessPanel,
-} from './RaceRallyRefPanelsB';
-import {
-  AeroBalancePanel,
-  ConeTransitionPanel,
-  ShaftsSplinesPanel,
-  WheelOffsetScrubPanel,
-} from './RaceRallyRefPanelsC';
-import {
-  BrakeThermalPanel,
-  CornerNotchesPanel,
-  DamperDynoPanel,
-  PieCutsMergesPanel,
-  SurgeTanksPanel,
-} from './RaceRallyRefPanelsD';
-import {
-  BrakeBiasTransferPayload,
-  WilwoodBrakeBellsPanel,
-} from './WilwoodBrakeBellsPanel';
-import { FloatingBobbinsPanel } from './FloatingBobbinsPanel';
-import { RadialCaliperAdapterPanel } from './RadialCaliperAdapterPanel';
-import { DrySumpTankPanel } from './DrySumpTankPanel';
+const LimitsFitsPanel = lazy(() =>
+  import('./EngineeringRefPanelsA').then((m) => ({ default: m.LimitsFitsPanel }))
+);
+const ThreadsThreeWirePanel = lazy(() =>
+  import('./EngineeringRefPanelsA').then((m) => ({ default: m.ThreadsThreeWirePanel }))
+);
+const MillingTurningPanel = lazy(() =>
+  import('./EngineeringRefPanelsB').then((m) => ({ default: m.MillingTurningPanel }))
+);
+const PcdTapersPanel = lazy(() =>
+  import('./EngineeringRefPanelsB').then((m) => ({ default: m.PcdTapersPanel }))
+);
+const BrakeBiasPanel = lazy(() =>
+  import('./RaceRallyRefPanelsA').then((m) => ({ default: m.BrakeBiasPanel }))
+);
+const GearboxRatiosPanel = lazy(() =>
+  import('./RaceRallyRefPanelsA').then((m) => ({ default: m.GearboxRatiosPanel }))
+);
+const RideArbCornersPanel = lazy(() =>
+  import('./RaceRallyRefPanelsA').then((m) => ({ default: m.RideArbCornersPanel }))
+);
+const SteeringRoseJointsPanel = lazy(() =>
+  import('./RaceRallyRefPanelsA').then((m) => ({ default: m.SteeringRoseJointsPanel }))
+);
+const AnFuelExhaustPanel = lazy(() =>
+  import('./RaceRallyRefPanelsB').then((m) => ({ default: m.AnFuelExhaustPanel }))
+);
+const CgHeightPanel = lazy(() =>
+  import('./RaceRallyRefPanelsB').then((m) => ({ default: m.CgHeightPanel }))
+);
+const FiaHarnessCagePanel = lazy(() =>
+  import('./RaceRallyRefPanelsB').then((m) => ({ default: m.FiaHarnessCagePanel }))
+);
+const TubeStiffnessPanel = lazy(() =>
+  import('./RaceRallyRefPanelsB').then((m) => ({ default: m.TubeStiffnessPanel }))
+);
+const AeroBalancePanel = lazy(() =>
+  import('./RaceRallyRefPanelsC').then((m) => ({ default: m.AeroBalancePanel }))
+);
+const ConeTransitionPanel = lazy(() =>
+  import('./RaceRallyRefPanelsC').then((m) => ({ default: m.ConeTransitionPanel }))
+);
+const ShaftsSplinesPanel = lazy(() =>
+  import('./RaceRallyRefPanelsC').then((m) => ({ default: m.ShaftsSplinesPanel }))
+);
+const WheelOffsetScrubPanel = lazy(() =>
+  import('./RaceRallyRefPanelsC').then((m) => ({ default: m.WheelOffsetScrubPanel }))
+);
+const BrakeThermalPanel = lazy(() =>
+  import('./RaceRallyRefPanelsD').then((m) => ({ default: m.BrakeThermalPanel }))
+);
+const CornerNotchesPanel = lazy(() =>
+  import('./RaceRallyRefPanelsD').then((m) => ({ default: m.CornerNotchesPanel }))
+);
+const DamperDynoPanel = lazy(() =>
+  import('./RaceRallyRefPanelsD').then((m) => ({ default: m.DamperDynoPanel }))
+);
+const PieCutsMergesPanel = lazy(() =>
+  import('./RaceRallyRefPanelsD').then((m) => ({ default: m.PieCutsMergesPanel }))
+);
+const SurgeTanksPanel = lazy(() =>
+  import('./RaceRallyRefPanelsD').then((m) => ({ default: m.SurgeTanksPanel }))
+);
+import type { BrakeBiasTransferPayload } from './WilwoodBrakeBellsPanel';
+const WilwoodBrakeBellsPanel = lazy(() =>
+  import('./WilwoodBrakeBellsPanel').then((m) => ({ default: m.WilwoodBrakeBellsPanel }))
+);
+const FloatingBobbinsPanel = lazy(() =>
+  import('./FloatingBobbinsPanel').then((m) => ({ default: m.FloatingBobbinsPanel }))
+);
+const RadialCaliperAdapterPanel = lazy(() =>
+  import('./RadialCaliperAdapterPanel').then((m) => ({ default: m.RadialCaliperAdapterPanel }))
+);
+const DrySumpTankPanel = lazy(() =>
+  import('./DrySumpTankPanel').then((m) => ({ default: m.DrySumpTankPanel }))
+);
 import {
   SuggestedBrakeCombination,
   VehiclePlatformPreset,
@@ -120,22 +157,34 @@ import {
   exportWorkshopFabCSV,
   exportWorkshopFabShopCardPDF,
 } from '../utils/workshopFabExporters';
-import {
-  StockCutOptimizerPanel,
-  WishboneJigPanel,
-} from './WorkshopFabPanelsA';
-import {
-  ChassisGussetPanel,
-  JobQuoteEstimatorPanel,
-  SquareToRoundPanel,
-} from './WorkshopFabPanelsB';
-import { SheetNestingPanel } from './SheetNestingPanel';
-import {
-  BumpSteerShimPanel,
-  ScrutineeringSignOffPanel,
-  ScrutineeringTorqueBridge,
-  TracksideCornerWeightPanel,
-} from './TracksideSetupPanel';
+const StockCutOptimizerPanel = lazy(() =>
+  import('./WorkshopFabPanelsA').then((m) => ({ default: m.StockCutOptimizerPanel }))
+);
+const WishboneJigPanel = lazy(() =>
+  import('./WorkshopFabPanelsA').then((m) => ({ default: m.WishboneJigPanel }))
+);
+const ChassisGussetPanel = lazy(() =>
+  import('./WorkshopFabPanelsB').then((m) => ({ default: m.ChassisGussetPanel }))
+);
+const JobQuoteEstimatorPanel = lazy(() =>
+  import('./WorkshopFabPanelsB').then((m) => ({ default: m.JobQuoteEstimatorPanel }))
+);
+const SquareToRoundPanel = lazy(() =>
+  import('./WorkshopFabPanelsB').then((m) => ({ default: m.SquareToRoundPanel }))
+);
+const SheetNestingPanel = lazy(() =>
+  import('./SheetNestingPanel').then((m) => ({ default: m.SheetNestingPanel }))
+);
+import type { ScrutineeringTorqueBridge } from './TracksideSetupPanel';
+const BumpSteerShimPanel = lazy(() =>
+  import('./TracksideSetupPanel').then((m) => ({ default: m.BumpSteerShimPanel }))
+);
+const ScrutineeringSignOffPanel = lazy(() =>
+  import('./TracksideSetupPanel').then((m) => ({ default: m.ScrutineeringSignOffPanel }))
+);
+const TracksideCornerWeightPanel = lazy(() =>
+  import('./TracksideSetupPanel').then((m) => ({ default: m.TracksideCornerWeightPanel }))
+);
 import {
   applyCarProfileToEngineeringRefs,
   CarProfile,
@@ -160,19 +209,33 @@ import {
   exportCustomWorkshopCSV,
   exportCustomWorkshopShopCardPDF,
 } from '../utils/customWorkshopExporters';
-import {
-  CoolingSizingPanel,
-  IntakePlenumPanel,
-  PedalBoxClutchPanel,
-  PropshaftSwapPanel,
-} from './CustomWorkshopPanelsA';
-import {
-  CustomFuelTankPanel,
-  HardlineFlarePanel,
-  LouvreLayoutPanel,
-  PlasmaOxyCuttingPanel,
-  WheelTubSweeperPanel,
-} from './CustomWorkshopPanelsB';
+const CoolingSizingPanel = lazy(() =>
+  import('./CustomWorkshopPanelsA').then((m) => ({ default: m.CoolingSizingPanel }))
+);
+const IntakePlenumPanel = lazy(() =>
+  import('./CustomWorkshopPanelsA').then((m) => ({ default: m.IntakePlenumPanel }))
+);
+const PedalBoxClutchPanel = lazy(() =>
+  import('./CustomWorkshopPanelsA').then((m) => ({ default: m.PedalBoxClutchPanel }))
+);
+const PropshaftSwapPanel = lazy(() =>
+  import('./CustomWorkshopPanelsA').then((m) => ({ default: m.PropshaftSwapPanel }))
+);
+const CustomFuelTankPanel = lazy(() =>
+  import('./CustomWorkshopPanelsB').then((m) => ({ default: m.CustomFuelTankPanel }))
+);
+const HardlineFlarePanel = lazy(() =>
+  import('./CustomWorkshopPanelsB').then((m) => ({ default: m.HardlineFlarePanel }))
+);
+const LouvreLayoutPanel = lazy(() =>
+  import('./CustomWorkshopPanelsB').then((m) => ({ default: m.LouvreLayoutPanel }))
+);
+const PlasmaOxyCuttingPanel = lazy(() =>
+  import('./CustomWorkshopPanelsB').then((m) => ({ default: m.PlasmaOxyCuttingPanel }))
+);
+const WheelTubSweeperPanel = lazy(() =>
+  import('./CustomWorkshopPanelsB').then((m) => ({ default: m.WheelTubSweeperPanel }))
+);
 import {
   createDefaultEngineChassisToolsState,
   EngineChassisToolId,
@@ -182,19 +245,33 @@ import {
   exportEngineChassisCSV,
   exportEngineChassisShopCardPDF,
 } from '../utils/engineChassisExporters';
-import {
-  BellhousingAdapterPanel,
-  CamValveShimPanel,
-  CompressionQuenchPanel,
-  InjectorFuelPumpPanel,
-  PulleyBeltDrivePanel,
-} from './EngineSwapPanels';
-import {
-  CoiloverShockMountPanel,
-  ExhaustHelmholtzPanel,
-  HingeSwingClearancePanel,
-  SteeringColumnUJointPanel,
-} from './ChassisHardwarePanels';
+const BellhousingAdapterPanel = lazy(() =>
+  import('./EngineSwapPanels').then((m) => ({ default: m.BellhousingAdapterPanel }))
+);
+const CamValveShimPanel = lazy(() =>
+  import('./EngineSwapPanels').then((m) => ({ default: m.CamValveShimPanel }))
+);
+const CompressionQuenchPanel = lazy(() =>
+  import('./EngineSwapPanels').then((m) => ({ default: m.CompressionQuenchPanel }))
+);
+const InjectorFuelPumpPanel = lazy(() =>
+  import('./EngineSwapPanels').then((m) => ({ default: m.InjectorFuelPumpPanel }))
+);
+const PulleyBeltDrivePanel = lazy(() =>
+  import('./EngineSwapPanels').then((m) => ({ default: m.PulleyBeltDrivePanel }))
+);
+const CoiloverShockMountPanel = lazy(() =>
+  import('./ChassisHardwarePanels').then((m) => ({ default: m.CoiloverShockMountPanel }))
+);
+const ExhaustHelmholtzPanel = lazy(() =>
+  import('./ChassisHardwarePanels').then((m) => ({ default: m.ExhaustHelmholtzPanel }))
+);
+const HingeSwingClearancePanel = lazy(() =>
+  import('./ChassisHardwarePanels').then((m) => ({ default: m.HingeSwingClearancePanel }))
+);
+const SteeringColumnUJointPanel = lazy(() =>
+  import('./ChassisHardwarePanels').then((m) => ({ default: m.SteeringColumnUJointPanel }))
+);
 import {
   calculateShopAlignment,
   calculateTurboSizing,
@@ -205,11 +282,15 @@ import {
   TurboSizingInput,
   WorkshopProToolId,
 } from '../utils/workshopProToolsMath';
-import {
-  IvaCoatingsGuidePanel,
-  ShopAlignmentStringBoxPanel,
-  TurboForcedInductionPanel,
-} from './WorkshopProToolsPanels';
+const IvaCoatingsGuidePanel = lazy(() =>
+  import('./WorkshopProToolsPanels').then((m) => ({ default: m.IvaCoatingsGuidePanel }))
+);
+const ShopAlignmentStringBoxPanel = lazy(() =>
+  import('./WorkshopProToolsPanels').then((m) => ({ default: m.ShopAlignmentStringBoxPanel }))
+);
+const TurboForcedInductionPanel = lazy(() =>
+  import('./WorkshopProToolsPanels').then((m) => ({ default: m.TurboForcedInductionPanel }))
+);
 
 interface EngineeringReferencesWorkspaceProps {
   unit: UnitSystem;
@@ -933,11 +1014,7 @@ export const EngineeringReferencesWorkspace: React.FC<
   };
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(REF_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeStorageSetJson(REF_STORAGE_KEY, state, 'engineering references');
   }, [state]);
 
   useEffect(() => {
@@ -1522,6 +1599,13 @@ export const EngineeringReferencesWorkspace: React.FC<
         )}
 
       {/* Active Calculator Workspace */}
+      <Suspense
+        fallback={
+          <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs font-medium text-slate-500">
+            Loading calculator module…
+          </div>
+        }
+      >
       {state.activeTool === 'limits-fits' && (
         <LimitsFitsPanel
           unit={unit}
@@ -2045,6 +2129,7 @@ export const EngineeringReferencesWorkspace: React.FC<
         />
       )}
       {state.activeTool === 'iva-coatings-guide' && <IvaCoatingsGuidePanel />}
+      </Suspense>
       </div>
     </div>
   );

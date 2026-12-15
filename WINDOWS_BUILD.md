@@ -1,6 +1,6 @@
 # Building the FormMet Offline Windows Desktop App & Installer
 
-FormMet can be packaged as a standalone, **100% offline** Electron desktop application for Windows x64 (`FormMet.exe`) with an interactive NSIS Setup Wizard (`FormMet-Setup-1.0.0-x64.exe`) and a single-file portable executable (`FormMet-Portable-1.0.0-x64.exe`). All calculation engines, bundled IBM Plex fonts, DXF/SVG/CSV exporters, and local workspace persistence run completely locally with zero internet access required once built.
+FormMet can be packaged as a standalone, **100% offline** Electron desktop application for Windows x64 (`FormMet.exe`) with an interactive NSIS Setup Wizard (`FormMet-Setup-1.1.0-x64.exe`) and a single-file portable executable (`FormMet-Portable-1.1.0-x64.exe`). All calculation engines, bundled IBM Plex fonts, DXF/SVG/CSV exporters, and local workspace persistence run completely locally with zero internet access required once built.
 
 ## Requirements on Your Windows PC
 
@@ -23,8 +23,8 @@ npm install --no-save electron@^45.3.2 electron-builder@^26.18.0
 npm run dist:win
 ```
 Output executables in `release\`:
-- `release\FormMet-Setup-1.0.0-x64.exe` — All-in-one Windows Setup Wizard
-- `release\FormMet-Portable-1.0.0-x64.exe` — Single-file standalone portable executable
+- `release\FormMet-Setup-1.1.0-x64.exe` — All-in-one Windows Setup Wizard
+- `release\FormMet-Portable-1.1.0-x64.exe` — Single-file standalone portable executable
 - `release\win-unpacked\FormMet.exe` — Unpacked desktop application folder
 
 ## Troubleshooting

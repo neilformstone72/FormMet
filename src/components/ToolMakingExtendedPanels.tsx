@@ -1342,6 +1342,197 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
         );
       }
 
+      case 'connector-pin-tool': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              WIRE PREP &amp; CRIMPERS — 4-INDENT SOLID + OPEN-BARREL F-CRIMP
+            </text>
+            {/* 1) 4-Indent / 8-Impression Solid Contact Ratchet Crimper (Top Left) */}
+            <path d="M 38 56 L 146 72 L 146 86 L 38 102" fill="none" stroke="#dc2626" strokeWidth={6} strokeLinecap="round" />
+            <circle cx={158} cy={79} r={20} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={158} cy={79} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            {/* 4 radial indenter pins */}
+            <line x1={158} y1={63} x2={158} y2={71} stroke="#0f172a" strokeWidth={2.5} />
+            <line x1={158} y1={87} x2={158} y2={95} stroke="#0f172a" strokeWidth={2.5} />
+            <line x1={142} y1={79} x2={150} y2={79} stroke="#0f172a" strokeWidth={2.5} />
+            <line x1={166} y1={79} x2={174} y2={79} stroke="#0f172a" strokeWidth={2.5} />
+            <text x={274} y={76} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#1e293b">
+              4-Indent Turret #{metrics.turretPos}
+            </text>
+            <text x={274} y={90} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#dc2626">
+              Closure Ø{fmtL(Number(metrics.indentClosureMm), 2)} · {metrics.crimperMechAdv}:1
+            </text>
+
+            {/* 2) Open-Barrel F-Crimp & Silicone Seal Crimper (Middle Left) */}
+            <path d="M 38 122 L 144 138 L 144 152 L 38 168" fill="none" stroke="#2563eb" strokeWidth={6} strokeLinecap="round" />
+            <rect x={144} y={128} width={38} height={34} rx={4} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={152} y={139} width={24} height={12} fill="#e2e8f0" stroke="#1e3a8a" strokeWidth={1.2} />
+            <text x={274} y={142} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#1e293b">
+              F-Crimp Cond {fmtL(Number(metrics.fCrimpCondH), 2)}×{fmtL(Number(metrics.fCrimpCondW), 2)}
+            </text>
+            <text x={274} y={156} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#1d4ed8">
+              Seal Wing {fmtL(Number(metrics.fCrimpInsuH), 2)}×{fmtL(Number(metrics.fCrimpInsuW), 2)}
+            </text>
+
+            {/* 3) Stepped Wire Stripper & Axial Length Stop (Lower Left) */}
+            <path d="M 42 188 L 146 202 L 146 214 L 42 228" fill="none" stroke="#16a34a" strokeWidth={5.5} strokeLinecap="round" />
+            <polygon points="146,196 184,202 184,214 146,220" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <line x1={184} y1={208} x2={208} y2={208} stroke="#f59e0b" strokeWidth={2.5} />
+            <rect x={202} y={200} width={6} height={16} fill="#92400e" />
+            <text x={286} y={205} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#1e293b">
+              Notch Ø{fmtL(Number(metrics.stripBladeBoreMm), 2)} (No-Nick)
+            </text>
+            <text x={286} y={219} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#15803d">
+              Stop {fmtL(Number(metrics.stripLenDeutschMm), 1)} / {fmtL(Number(metrics.stripLenSupersealMm), 1)}
+            </text>
+
+            <text x={24} y={272} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              4-Indent {metrics.indentJawForceN} N ({metrics.handGripForceN} N hand) · Pull ≥ {metrics.pullMinN} N
+            </text>
+            <text x={24} y={292} fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Crimper Lever {fmtL(Number(metrics.crimperLeverLen), 0)} · Plug Pin Ø{fmtL(Number(metrics.cavityPlugPinDia), 1)}
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SEAL, BENCH VICE &amp; PIN EXTRACTION TOOLING
+            </text>
+            {/* Red Deutsch Driver: Split Sleeve (Left) + 90 deg Wedge Hook (Right) */}
+            <rect x={442} y={54} width={118} height={18} rx={4} fill="#dc2626" stroke="#7f1d1d" strokeWidth={1.5} />
+            <rect x={406} y={59} width={36} height={8} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.3} />
+            <path d="M 560 63 L 598 63 L 598 75" fill="none" stroke="#1e293b" strokeWidth={3} strokeLinecap="round" />
+            <text x={676} y={66} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#1e293b">
+              DT Hook + Split Sleeve
+            </text>
+
+            {/* Blue Superseal Driver: Seal Pusher (Left) + Twin-Lance JPT Fork (Right) */}
+            <rect x={442} y={88} width={118} height={18} rx={4} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.5} />
+            <rect x={408} y={92} width={34} height={10} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <line x1={560} y1={92} x2={600} y2={92} stroke="#1e293b" strokeWidth={2.2} />
+            <line x1={560} y1={102} x2={600} y2={102} stroke="#1e293b" strokeWidth={2.2} />
+            <text x={676} y={100} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#1d4ed8">
+              SS Fork + {fmtL(Number(metrics.pusherSlotW), 1)} Pusher
+            </text>
+
+            {/* Housing Cavity Unlocking Cross-section + Delrin Bench Block */}
+            <rect x={428} y={124} width={284} height={74} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={428} y={150} width={284} height={24} fill="#f8fafc" stroke="#64748b" strokeWidth={1.2} />
+            <rect x={512} y={156} width={76} height={11} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <line x1={588} y1={161} x2={728} y2={161} stroke="#dc2626" strokeWidth={4.5} />
+            <polygon points="498,150 554,150 554,158 524,158" fill="#475569" stroke="#0f172a" strokeWidth={1.1} />
+            <rect x={408} y={151} width={126} height={5} fill="#2563eb" stroke="#1e3a8a" strokeWidth={1.1} />
+
+            {/* Delrin Bench Block + Go/No-Go Bar */}
+            <rect x={436} y={204} width={268} height={24} rx={3} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={456} y={210} width={38} height={12} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.2} />
+            <rect x={512} y={210} width={38} height={12} fill="#fed7aa" stroke="#ea580c" strokeWidth={1.2} />
+            <rect x={568} y={210} width={44} height={12} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.2} />
+            <circle cx={652} cy={216} r={7} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.2} />
+
+            <text x={570} y={248} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              1) Strip &amp; Crimp (4-Indent / F-Crimp) · 2) Seat w/ Pusher
+            </text>
+            <text x={570} y={265} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              3) Pop Wedge or Slide Sleeve/Blade · 4) Pull Out Rear
+            </text>
+            <text x={570} y={288} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Sleeve Ø{fmtL(Number(metrics.sleeveIdMm), 2)}/Ø{fmtL(Number(metrics.sleeveOdMm), 2)} · Blade {fmtL(Number(metrics.bladeW), 1)}×{fmtL(Number(metrics.bladeT), 2)} · FOS {metrics.bladeBuckleFos}×
+            </text>
+          </>
+        );
+      }
+
+      case 'cardboard-cad-template': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              CARDBOARD CAD — SQUARE BLANK TO OCTAGON SNIP
+            </text>
+            {/* Outer Square Cardboard Blank (Dashed) + 4 Corner Triangles */}
+            <rect x={68} y={56} width={196} height={196} fill="#f3dfc1" fillOpacity={0.55} stroke="#92400e" strokeWidth={1.4} strokeDasharray="5,3" />
+            {/* Trimmed Octagon Body */}
+            <polygon
+              points="126,56 206,56 264,114 264,194 206,252 126,252 68,194 68,114"
+              fill="#d4a373"
+              stroke="#78350f"
+              strokeWidth={2}
+            />
+            {/* Sharpie Cut Lines & Flying Corner Triangle */}
+            <line x1={206} y1={56} x2={264} y2={114} stroke="#dc2626" strokeWidth={2.5} strokeDasharray="4,3" />
+            <polygon points="222,48 274,48 274,100" fill="#e5c79e" stroke="#92400e" strokeWidth={1.3} strokeDasharray="3,2" />
+            {/* Center Crosshair & "(c) BOM" Sharpie Stamp */}
+            <text
+              x={166}
+              y={160}
+              textAnchor="middle"
+              fontSize={22}
+              fontWeight={800}
+              fontFamily="monospace"
+              fill="#1e293b"
+              transform="rotate(-5 166 154)"
+            >
+              (c) BOM
+            </text>
+            {/* Pair of Open Workshop Scissors Snipping Top-Right Corner (Crossed-X at Pivot) */}
+            <g transform="translate(268, 118) rotate(-135)">
+              {/* Lower blade (+X, -Y) crossing to upper thumb handle (-X, +Y) */}
+              <g transform="rotate(-14)">
+                <polygon points="-8,0 60,-2 56,-11 -8,-6" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.3} />
+                <line x1="-6" y1="2" x2="-46" y2="11" stroke="#dc2626" strokeWidth={4.2} strokeLinecap="round" />
+                <circle cx={-56} cy={13} r={10} fill="none" stroke="#dc2626" strokeWidth={3.5} />
+              </g>
+              {/* Upper blade (+X, +Y) crossing to lower finger handle (-X, -Y) */}
+              <g transform="rotate(14)">
+                <polygon points="-8,0 60,2 56,11 -8,6" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.3} />
+                <line x1="-6" y1="-2" x2="-44" y2="-12" stroke="#dc2626" strokeWidth={4.2} strokeLinecap="round" />
+                <ellipse cx={-57} cy={-14} rx={12.5} ry={9} fill="none" stroke="#dc2626" strokeWidth={3.5} />
+              </g>
+              {/* Brass pivot screw */}
+              <circle cx={0} cy={0} r={3.6} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            </g>
+            <text x={24} y={282} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Flat {fmtL(Number(metrics.flatMm), 0)} · Side {fmtL(Number(metrics.sideLenMm), 1)} · 45° Trim {fmtL(Number(metrics.cornerCutLegMm), 1)}
+            </text>
+            <text x={24} y={300} fontSize={10} fontFamily="monospace" fill="#92400e">
+              Scissors {fmtL(Number(metrics.scissorLen), 0)} · Sharpie Tol ±{fmtL(Number(metrics.jitter), 1)}
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              CORRUGATED FLUTE SECTION &amp; TAPE FIXTURING
+            </text>
+            {/* Corrugated Cardboard Edge Cross-Section */}
+            <rect x={436} y={96} width={268} height={7} fill="#d4a373" stroke="#78350f" strokeWidth={1.3} />
+            <polyline
+              points="436,123 456,103 476,123 496,103 516,123 536,103 556,123 576,103 596,123 616,103 636,123 656,103 676,123 696,103 704,113"
+              fill="none"
+              stroke="#b45309"
+              strokeWidth={2.2}
+            />
+            <rect x={436} y={123} width={268} height={7} fill="#d4a373" stroke="#78350f" strokeWidth={1.3} />
+            {/* Masking Tape Strip */}
+            <rect x={516} y={84} width={108} height={16} fill="#fef3c7" fillOpacity={0.9} stroke="#d97706" strokeWidth={1.3} />
+            <text x={570} y={95} textAnchor="middle" fontSize={8.5} fontFamily="monospace" fill="#92400e">
+              MASKING TAPE DATUM
+            </text>
+
+            {/* Open Scissor Blades Shearing Edge */}
+            <line x1={470} y1={172} x2={650} y2={198} stroke="#64748b" strokeWidth={5} strokeLinecap="round" />
+            <line x1={470} y1={212} x2={650} y2={186} stroke="#475569" strokeWidth={5} strokeLinecap="round" />
+            <circle cx={560} cy={192} r={4.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+
+            <text x={570} y={248} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              1) Flatten Box · 2) Trace Octagon w/ Sharpie
+            </text>
+            <text x={570} y={266} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              3) Snip 4 Corners w/ Scissors · 4) Tape &amp; Squint
+            </text>
+            <text x={570} y={288} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Kraft {fmtL(Number(metrics.boardThick), 1)} · Area {metrics.octagonAreaCm2} cm² · {metrics.scissorForceN} N Pinch
+            </text>
+          </>
+        );
+      }
+
       default:
         // lathe-ball-turner
         return (

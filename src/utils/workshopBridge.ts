@@ -10,6 +10,7 @@ import {
   QuoteLineItem,
   StockCutOptimizerInput,
 } from './workshopFabMath';
+import { safeStorageGetJson, safeStorageSetJson } from './safeStorage';
 
 export const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 export const SHEET_NEST_STORAGE_KEY = 'formmet.sheetNest.v1';
@@ -106,22 +107,14 @@ export function createDefaultSheetNestConfig(): SheetNestConfig {
 }
 
 function readRefsRaw(): Record<string, unknown> {
-  try {
-    const raw = window.localStorage.getItem(REF_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
+  const parsed = safeStorageGetJson<Record<string, unknown>>(REF_STORAGE_KEY);
+  return parsed && typeof parsed === 'object' ? parsed : {};
 }
 
 function writeRefsRaw(next: Record<string, unknown>) {
-  try {
-    window.localStorage.setItem(REF_STORAGE_KEY, JSON.stringify(next));
+  const res = safeStorageSetJson(REF_STORAGE_KEY, next, 'engineering references');
+  if (res.ok && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('formmet:refs-updated'));
-  } catch {
-    // Ignore quota errors
   }
 }
 
@@ -236,11 +229,9 @@ export function loadSheetNestConfig(): SheetNestConfig {
 }
 
 export function saveSheetNestConfig(cfg: SheetNestConfig): void {
-  try {
-    window.localStorage.setItem(SHEET_NEST_STORAGE_KEY, JSON.stringify(cfg));
+  const res = safeStorageSetJson(SHEET_NEST_STORAGE_KEY, cfg, 'sheet nesting queue');
+  if (res.ok && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('formmet:sheet-nest-updated'));
-  } catch {
-    // Ignore quota errors
   }
 }
 

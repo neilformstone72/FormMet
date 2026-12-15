@@ -266,6 +266,24 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
       'Self-centering V-saddle wrap clamp with 360° engraved dial, digital cube datum flat & sliding centerline scriber for roll cages & multi-bend headers.',
     status: 'active',
   },
+  {
+    id: 'connector-pin-tool',
+    name: 'Deutsch & Superseal Complete Crimp, Strip & Pin Service Kit',
+    shortName: 'Deutsch / Superseal Kit',
+    category: 'Motorsport Wiring & Terminal Tooling',
+    summary:
+      'Complete harness tooling kit: 4-indent solid contact crimper (IWD/AF8), open-barrel F-crimp + seal jaw tool, stepped wire stripper, DT wedge hooks, HD/AS split sleeves (Sz 20–8), Superseal 1.5/2.8 twin-lance forks, seal/plug pusher & Delrin bench vice.',
+    status: 'active',
+  },
+  {
+    id: 'cardboard-cad-template',
+    name: 'CAD Template Maker',
+    shortName: 'CAD Template Maker',
+    category: 'CAD Layout & Fabrication Templates',
+    summary:
+      'Rapid geometric layout & polygon template generator for custom brackets, gussets, and firewall mockups.',
+    status: 'active',
+  },
 ];
 
 export const CARTRIDGE_C_FRAME_TOOL_DEF: ExtendedToolCatalogDef = {
@@ -949,6 +967,99 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'scribeReachMm', label: 'Centerline Scriber Arm Reach', type: 'number', unitKind: 'length', defaultMmOrVal: 85, min: 40, max: 160, step: 5 },
     { key: 'clockTargetDeg', label: 'Target Clock / Offset Angle (deg)', type: 'number', unitKind: 'angle', defaultMmOrVal: 45, min: 0, max: 180, step: 1 },
   ],
+  'connector-pin-tool': [
+    {
+      key: 'connectorFamily',
+      label: 'Connector Series Coverage',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'combo-deutsch-superseal',
+      options: [
+        { value: 'combo-deutsch-superseal', label: 'Complete Kit: Deutsch (DT/DTM/DTP/HD) + TE Superseal 1.5/2.8' },
+        { value: 'deutsch-dt-dtm-dtp', label: 'Deutsch Rectangular (DT / DTM / DTP) Solid + Stamped Kit' },
+        { value: 'deutsch-hd-autosport', label: 'Deutsch Cylindrical (HD10 / HDP20 / HD30 / AS) Heavy Kit' },
+        { value: 'te-superseal-jpt', label: 'TE AMP Superseal 1.5 / 2.8, JPT & Weather Pack Seal Kit' },
+      ],
+    },
+    {
+      key: 'contactGauge',
+      label: 'Primary Contact & Cavity Gauge',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'sz20-sz16-sz12',
+      options: [
+        { value: 'sz20-sz16-sz12', label: 'Master Multi-Size (Sz 20 / Sz 16 / Sz 12 + SS 1.5/2.8)' },
+        { value: 'sz20-dtm', label: 'Deutsch Size 20 (DTM) & Superseal 1.5 (22–18 AWG)' },
+        { value: 'sz16-dt', label: 'Deutsch Size 16 (DT Standard · 20–14 AWG)' },
+        { value: 'sz12-dtp', label: 'Deutsch Size 12 (DTP Power · 14–12 AWG)' },
+        { value: 'sz8-hd', label: 'Deutsch Size 8 (HD High-Current · 10–8 AWG)' },
+      ],
+    },
+    {
+      key: 'wireAwg',
+      label: 'Target Conductor Wire Gauge',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '16-awg',
+      options: [
+        { value: '22-awg', label: '22 AWG (0.35 mm² · Signal / Sensor)' },
+        { value: '20-awg', label: '20 AWG (0.50 mm² · DTM / Superseal 1.5)' },
+        { value: '18-awg', label: '18 AWG (0.75–0.85 mm² · Standard EFI)' },
+        { value: '16-awg', label: '16 AWG (1.25–1.50 mm² · DT / SS 1.5–2.8)' },
+        { value: '14-awg', label: '14 AWG (2.0–2.5 mm² · DT / DTP Relay)' },
+        { value: '12-awg', label: '12 AWG (3.5–4.0 mm² · DTP / Fan Power)' },
+        { value: '8-awg', label: '8 AWG (8.5–10.0 mm² · HD High-Current)' },
+      ],
+    },
+    {
+      key: 'handleStyle',
+      label: 'Kit Architecture & Bench Fixture',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'bench-fixture-combo',
+      options: [
+        { value: 'bench-fixture-combo', label: 'Master Bench Kit (4-Indent + F-Crimp, Stripper, Drivers & Delrin Vice)' },
+        { value: 'double-end-knurled', label: 'Portable Field Kit (Crimpers, Stripper, Drivers & Go/No-Go Plate)' },
+      ],
+    },
+    { key: 'crimperLeverLenMm', label: 'Ratcheting Crimper Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 195, min: 155, max: 270, step: 5 },
+    { key: 'bladeReachMm', label: 'Working Tip / Sleeve Reach', type: 'number', unitKind: 'length', defaultMmOrVal: 22.0, min: 14.0, max: 38.0, step: 1.0 },
+    { key: 'tipClearanceMm', label: 'Radial Sleeve / Blade Fit Clearance', type: 'number', unitKind: 'length', defaultMmOrVal: 0.15, min: 0.05, max: 0.35, step: 0.02 },
+    { key: 'handleDiaMm', label: 'Driver Knurled Handle OD', type: 'number', unitKind: 'length', defaultMmOrVal: 12.5, min: 8.0, max: 19.0, step: 0.5 },
+    { key: 'handleLengthMm', label: 'Driver Body Length', type: 'number', unitKind: 'length', defaultMmOrVal: 115, min: 80, max: 160, step: 5 },
+    { key: 'benchCavityCount', label: 'Bench Block Connector Pockets', type: 'number', unitKind: 'none', defaultMmOrVal: 4, min: 2, max: 8, step: 1 },
+  ],
+  'cardboard-cad-template': [
+    {
+      key: 'boxSource',
+      label: 'Certified Aerospace Cardboard Grade',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'amazon-prime-bflute',
+      options: [
+        { value: 'amazon-prime-bflute', label: 'Amazon Prime Box (B-Flute Kraft · High-Rigidity)' },
+        { value: 'pizza-box-eflute', label: 'Friday Pizza Box (E-Flute · Pre-Lubed Pepperoni)' },
+        { value: 'cereal-box-chipboard', label: 'Cereal Box Chipboard (Thin Shim & Gasket Stock)' },
+        { value: 'fridge-doublewall', label: 'Refrigerator Box (Double-Wall Widebody Grade)' },
+      ],
+    },
+    {
+      key: 'scissorType',
+      label: 'Precision CNC Cutting Instrument',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'kitchen-shears',
+      options: [
+        { value: 'kitchen-shears', label: 'Borrowed Kitchen Scissors (Don\'t Tell Partner)' },
+        { value: 'orange-craft-scissors', label: 'Orange-Handled Desk Scissors (Mildly Blunt)' },
+        { value: 'tin-snips', label: 'Heavy Offset Aviation Snips (Overkill)' },
+      ],
+    },
+    { key: 'octagonFlatMm', label: 'Octagon Flat-to-Flat Width', type: 'number', unitKind: 'length', defaultMmOrVal: 200, min: 80, max: 450, step: 10 },
+    { key: 'cardboardThickMm', label: 'Corrugated Board Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 3.5, min: 0.6, max: 8.0, step: 0.5 },
+    { key: 'scissorBladeLenMm', label: 'Scissor Blade Length', type: 'number', unitKind: 'length', defaultMmOrVal: 95, min: 55, max: 145, step: 5 },
+    { key: 'sharpieJitterMm', label: 'Coffee-Hand Sharpie Tolerance (±)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.5, min: 0.5, max: 6.0, step: 0.5 },
+  ],
 };
 
 export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPreset[]> = {
@@ -1360,6 +1471,50 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       id: 'protractor-wide-fabrication',
       label: 'Universal Shop Range (3/4"–4" Saddle)',
       paramsMm: { clampStyle: 'chain-strap-vise', dialType: 'engraved-vernier-inclinometer', minTubeOdMm: 19.05, maxTubeOdMm: 101.6, vAngleDeg: 110, dialRingDiaMm: 116, scribeReachMm: 110, clockTargetDeg: 45 },
+    },
+  ],
+  'connector-pin-tool': [
+    {
+      id: 'conn-motorsport-master',
+      label: 'Master Harness Kit (4-Indent + F-Crimp + Strip + Depin)',
+      paramsMm: { connectorFamily: 'combo-deutsch-superseal', contactGauge: 'sz20-sz16-sz12', wireAwg: '16-awg', handleStyle: 'bench-fixture-combo', crimperLeverLenMm: 195, bladeReachMm: 22.0, tipClearanceMm: 0.15, handleDiaMm: 12.5, handleLengthMm: 115, benchCavityCount: 4 },
+    },
+    {
+      id: 'conn-deutsch-dt-bench',
+      label: 'Deutsch DT/DTM Solid 4-Indent + Wedge Vice Kit',
+      paramsMm: { connectorFamily: 'deutsch-dt-dtm-dtp', contactGauge: 'sz16-dt', wireAwg: '16-awg', handleStyle: 'bench-fixture-combo', crimperLeverLenMm: 200, bladeReachMm: 20.0, tipClearanceMm: 0.14, handleDiaMm: 13.0, handleLengthMm: 120, benchCavityCount: 6 },
+    },
+    {
+      id: 'conn-hd-autosport',
+      label: 'Deutsch HD / HDP20 / AS Heavy Crimp & Sleeves',
+      paramsMm: { connectorFamily: 'deutsch-hd-autosport', contactGauge: 'sz12-dtp', wireAwg: '12-awg', handleStyle: 'double-end-knurled', crimperLeverLenMm: 235, bladeReachMm: 26.0, tipClearanceMm: 0.16, handleDiaMm: 14.0, handleLengthMm: 125, benchCavityCount: 3 },
+    },
+    {
+      id: 'conn-superseal-efi',
+      label: 'TE Superseal 1.5/2.8 Open-Barrel F-Crimp & EFI Kit',
+      paramsMm: { connectorFamily: 'te-superseal-jpt', contactGauge: 'sz20-dtm', wireAwg: '18-awg', handleStyle: 'bench-fixture-combo', crimperLeverLenMm: 185, bladeReachMm: 19.0, tipClearanceMm: 0.12, handleDiaMm: 11.5, handleLengthMm: 110, benchCavityCount: 4 },
+    },
+  ],
+  'cardboard-cad-template': [
+    {
+      id: 'cardboard-prime-octagon',
+      label: 'Amazon Prime Box Octagon (200 mm · Kitchen Shears)',
+      paramsMm: { boxSource: 'amazon-prime-bflute', scissorType: 'kitchen-shears', octagonFlatMm: 200, cardboardThickMm: 3.5, scissorBladeLenMm: 95, sharpieJitterMm: 2.5 },
+    },
+    {
+      id: 'cardboard-pizza-gusset',
+      label: 'Friday Pizza Box Octagon (160 mm · E-Flute)',
+      paramsMm: { boxSource: 'pizza-box-eflute', scissorType: 'orange-craft-scissors', octagonFlatMm: 160, cardboardThickMm: 2.0, scissorBladeLenMm: 85, sharpieJitterMm: 3.0 },
+    },
+    {
+      id: 'cardboard-cereal-shim',
+      label: 'Cereal Box Gasket Template (110 mm · Desk Scissors)',
+      paramsMm: { boxSource: 'cereal-box-chipboard', scissorType: 'orange-craft-scissors', octagonFlatMm: 110, cardboardThickMm: 0.8, scissorBladeLenMm: 75, sharpieJitterMm: 1.5 },
+    },
+    {
+      id: 'cardboard-fridge-widebody',
+      label: 'Fridge Box Widebody Template (380 mm · Heavy Snips)',
+      paramsMm: { boxSource: 'fridge-doublewall', scissorType: 'tin-snips', octagonFlatMm: 380, cardboardThickMm: 7.0, scissorBladeLenMm: 120, sharpieJitterMm: 4.0 },
     },
   ],
 };
@@ -4709,6 +4864,521 @@ export function calculateExtendedToolMaking(
       `V-${vAngleDeg}° · ΔCL ${fmtL(centerShiftTravelMm, 1)}`,
       `Dial Ø${fmtL(dialDia, 0)} (${degTickSpacingMm} mm/deg)`,
       0.5
+    );
+  }
+
+  // =========================================================================
+  // 17E. DEUTSCH & TE SUPERSEAL COMPLETE CRIMP, STRIP & PIN SERVICE KIT
+  // =========================================================================
+  if (toolId === 'connector-pin-tool') {
+    const family = pStr.connectorFamily ?? 'combo-deutsch-superseal';
+    const gauge = pStr.contactGauge ?? 'sz20-sz16-sz12';
+    const wireAwg = pStr.wireAwg ?? '16-awg';
+    const handleStyle = pStr.handleStyle ?? 'bench-fixture-combo';
+    const crimperLeverLen = Math.max(155, Math.min(270, pNum.crimperLeverLenMm || 195));
+    const bladeReach = Math.max(14.0, pNum.bladeReachMm);
+    const tipClr = Math.max(0.05, Math.min(0.35, pNum.tipClearanceMm));
+    const handleDia = Math.max(8.0, pNum.handleDiaMm);
+    const handleLen = Math.max(80, pNum.handleLengthMm);
+    const cavityCount = Math.max(2, Math.min(8, Math.round(pNum.benchCavityCount)));
+
+    const gaugeSpecs: Record<
+      string,
+      { label: string; pinDia: number; barrelDia: number; barrelId: number; wall: number; bladeW: number; bladeT: number; wireMax: number; stripDeutsch: number; stripSuperseal: number; plugPinDia: number }
+    > = {
+      'sz20-dtm': { label: 'Size 20 (DTM) / SS 1.5', pinDia: 1.02, barrelDia: 1.95, barrelId: 1.18, wall: 0.28, bladeW: 1.5, bladeT: 0.50, wireMax: 2.3, stripDeutsch: 4.5, stripSuperseal: 4.0, plugPinDia: 2.0 },
+      'sz16-dt': { label: 'Size 16 (DT Std)', pinDia: 1.59, barrelDia: 2.60, barrelId: 1.72, wall: 0.36, bladeW: 2.0, bladeT: 0.65, wireMax: 3.3, stripDeutsch: 5.5, stripSuperseal: 4.0, plugPinDia: 2.6 },
+      'sz12-dtp': { label: 'Size 12 (DTP Power)', pinDia: 2.39, barrelDia: 3.55, barrelId: 2.52, wall: 0.44, bladeW: 2.5, bladeT: 0.75, wireMax: 4.5, stripDeutsch: 6.4, stripSuperseal: 4.8, plugPinDia: 3.6 },
+      'sz8-hd': { label: 'Size 8 (HD High-Current)', pinDia: 3.61, barrelDia: 5.15, barrelId: 4.05, wall: 0.55, bladeW: 3.2, bladeT: 0.90, wireMax: 6.2, stripDeutsch: 9.5, stripSuperseal: 5.5, plugPinDia: 5.0 },
+      'sz20-sz16-sz12': { label: 'Multi-Size (Sz 20/16/12 + SS 1.5/2.8)', pinDia: 1.59, barrelDia: 2.60, barrelId: 1.72, wall: 0.36, bladeW: 2.0, bladeT: 0.65, wireMax: 3.4, stripDeutsch: 5.5, stripSuperseal: 4.0, plugPinDia: 2.6 },
+    };
+    const gs = gaugeSpecs[gauge] ?? gaugeSpecs['sz20-sz16-sz12'];
+
+    const wireSpecs: Record<
+      string,
+      { label: string; csaMm2: number; bareDia: number; insulDia: number; sealOd: number; fCrimpCondH: number; fCrimpCondW: number; fCrimpInsuH: number; fCrimpInsuW: number; pullMinN: number; turretPos: number }
+    > = {
+      '22-awg': { label: '22 AWG (0.35 mm²)', csaMm2: 0.35, bareDia: 0.76, insulDia: 1.45, sealOd: 2.15, fCrimpCondH: 1.05, fCrimpCondW: 1.60, fCrimpInsuH: 2.10, fCrimpInsuW: 2.45, pullMinN: 53, turretPos: 2 },
+      '20-awg': { label: '20 AWG (0.50 mm²)', csaMm2: 0.50, bareDia: 0.94, insulDia: 1.70, sealOd: 2.35, fCrimpCondH: 1.15, fCrimpCondW: 1.75, fCrimpInsuH: 2.25, fCrimpInsuW: 2.65, pullMinN: 85, turretPos: 3 },
+      '18-awg': { label: '18 AWG (0.85 mm²)', csaMm2: 0.85, bareDia: 1.18, insulDia: 2.10, sealOd: 2.65, fCrimpCondH: 1.32, fCrimpCondW: 2.05, fCrimpInsuH: 2.55, fCrimpInsuW: 2.95, pullMinN: 135, turretPos: 4 },
+      '16-awg': { label: '16 AWG (1.25–1.5 mm²)', csaMm2: 1.35, bareDia: 1.48, insulDia: 2.45, sealOd: 2.95, fCrimpCondH: 1.48, fCrimpCondW: 2.25, fCrimpInsuH: 2.85, fCrimpInsuW: 3.30, pullMinN: 220, turretPos: 5 },
+      '14-awg': { label: '14 AWG (2.0–2.5 mm²)', csaMm2: 2.10, bareDia: 1.84, insulDia: 2.95, sealOd: 3.35, fCrimpCondH: 1.72, fCrimpCondW: 2.55, fCrimpInsuH: 3.20, fCrimpInsuW: 3.65, pullMinN: 310, turretPos: 6 },
+      '12-awg': { label: '12 AWG (3.5–4.0 mm²)', csaMm2: 3.50, bareDia: 2.35, insulDia: 3.65, sealOd: 4.10, fCrimpCondH: 2.15, fCrimpCondW: 3.10, fCrimpInsuH: 3.85, fCrimpInsuW: 4.25, pullMinN: 445, turretPos: 7 },
+      '8-awg': { label: '8 AWG (8.5–10.0 mm²)', csaMm2: 8.50, bareDia: 3.70, insulDia: 5.50, sealOd: 5.90, fCrimpCondH: 3.25, fCrimpCondW: 4.60, fCrimpInsuH: 5.30, fCrimpInsuW: 5.80, pullMinN: 710, turretPos: 8 },
+    };
+    const ws = wireSpecs[wireAwg] ?? wireSpecs['16-awg'];
+
+    // 1) Wire stripper nick-free notch & axial strip lengths
+    const stripBladeBoreMm = Number((ws.bareDia + 0.08).toFixed(2));
+    const stripLenDeutschMm = gs.stripDeutsch;
+    const stripLenSupersealMm = gs.stripSuperseal;
+
+    // 2) 4-Indent / 8-Impression solid-barrel crimper (IWD / AF8 style)
+    const indentClosureMm = Number(Math.max(ws.bareDia * 1.15, gs.barrelDia * 0.68).toFixed(2));
+    const indentDepthMm = Number(((gs.barrelDia - indentClosureMm) * 0.5).toFixed(2));
+    const crimperMechAdv = Number(((crimperLeverLen / 22.0) * 1.65).toFixed(1)); // compound toggle cam
+    const indentJawForceN = Math.round(gs.barrelDia * 540 + ws.csaMm2 * 190);
+    const handGripForceN = Math.round(indentJawForceN / crimperMechAdv);
+
+    // 3) Open-barrel F-crimp + silicone wire-seal progressive die (IWC-1424A/B style)
+    const fCrimpCondH = ws.fCrimpCondH;
+    const fCrimpCondW = ws.fCrimpCondW;
+    const fCrimpInsuH = ws.fCrimpInsuH;
+    const fCrimpInsuW = ws.fCrimpInsuW;
+    const fCrimpGoTolMm = 0.05;
+
+    // 4) Extraction sleeves, DT wedge hooks, Superseal forks & wire-seal / plug pusher
+    const sleeveIdMm = Number((gs.barrelDia + tipClr).toFixed(2));
+    const sleeveOdMm = Number((sleeveIdMm + 2 * gs.wall).toFixed(2));
+    const supersealProbeW = 1.05;
+    const supersealProbeT = 0.48;
+    const jptForkOuterW = 3.85;
+    const jptForkSlotW = 1.65;
+    const wedgeHookTipW = Number((gs.bladeW * 0.9).toFixed(2));
+    const pusherSlotW = Number((Math.max(gs.wireMax, ws.insulDia) + 0.35).toFixed(2));
+    const cavityPlugPinDia = gs.plugPinDia;
+
+    // 5) Spring-steel blade buckling & hook strength
+    const bladeI = (gs.bladeW * Math.pow(gs.bladeT, 3)) / 12;
+    const bladeEulerN = Math.round((2.04 * Math.PI * Math.PI * 205000 * bladeI) / Math.pow(bladeReach, 2));
+    const bladeBuckleFos = Number((bladeEulerN / 30).toFixed(2));
+    const wedgeHookMaxN = Math.round((1250 * ((gs.bladeW * Math.pow(gs.bladeT, 2)) / 6)) / Math.max(8, bladeReach * 0.55));
+
+    const hasBenchBlock = handleStyle === 'bench-fixture-combo';
+    const blockL = hasBenchBlock ? Math.round(cavityCount * 34 + 54) : 145;
+    const blockW = hasBenchBlock ? 58 : 42;
+    const blockH = hasBenchBlock ? 26 : 5;
+    // Complete kit mass: 2 ratcheting crimpers + stripper + 2 drivers + blades/sleeves + Delrin block
+    const massKg = Number(
+      (
+        0.58 +
+        (crimperLeverLen / 195) * 0.24 +
+        handleDia * handleDia * handleLen * 2.1e-6 +
+        (hasBenchBlock ? blockL * blockW * blockH * 1.42e-6 : 0.08)
+      ).toFixed(2)
+    );
+
+    if (ws.bareDia > gs.barrelId * 0.96) {
+      warnings.push(
+        `Wire ${ws.label} bare OD (Ø${fmtL(ws.bareDia, 2)}) approaches or exceeds ${gs.label} contact barrel ID (Ø${fmtL(gs.barrelId, 2)}); step up to next contact size.`
+      );
+    }
+    if (handGripForceN > 190) {
+      warnings.push(
+        `4-Indent jaw closure (${indentJawForceN} N) requires ${handGripForceN} N grip on ${fmtL(crimperLeverLen, 0)} handle; lengthen handles to ≥ ${fmtL(230, 0)} for effortless single-hand ratcheting.`
+      );
+    }
+    if (bladeReach > 28 && bladeBuckleFos < 1.5) {
+      warnings.push(
+        `Blade reach (${fmtL(bladeReach, 1)}) lowers Euler buckling FOS to ${bladeBuckleFos}× on ${fmtL(gs.bladeT, 2)} spring blade; trim reach to ≤ ${fmtL(24, 0)} or harden 1095/O1 to 52 HRC.`
+      );
+    }
+    if (tipClr < 0.08) {
+      warnings.push(
+        `Sleeve radial clearance (${fmtL(tipClr, 2)}) is very tight and may bind inside silicone cavity seals; open clearance to 0.12–0.18 mm.`
+      );
+    }
+    if (tipClr > 0.28) {
+      warnings.push(
+        `Excessive clearance (${fmtL(tipClr, 2)}) increases sleeve OD to Ø${fmtL(sleeveOdMm, 2)} and may fail to depress Deutsch internal retention tines cleanly.`
+      );
+    }
+
+    const famLabel =
+      family === 'deutsch-dt-dtm-dtp'
+        ? 'Deutsch DT/DTM/DTP'
+        : family === 'deutsch-hd-autosport'
+          ? 'Deutsch HD/Autosport'
+          : family === 'te-superseal-jpt'
+            ? 'TE Superseal 1.5/2.8'
+            : 'Deutsch + TE Superseal Master';
+
+    const cpSummary: ExtendedMachineSummary = {
+      toolId: 'connector-pin-tool',
+      title: 'Deutsch & Superseal Complete Crimp, Strip & Pin Service Kit',
+      shortTitle: 'Deutsch / Superseal Kit',
+      subtitle: `${famLabel} · ${gs.label} · ${ws.label} · 4-Indent Ø${fmtL(indentClosureMm, 2)} · F-Crimp ${fmtL(fCrimpCondH, 2)}×${fmtL(fCrimpCondW, 2)}`,
+      viewportTitle: `${famLabel} Complete Harness Kit (4-Indent + F-Crimp + Strip + Depin)`,
+      viewportSubMeta: `· Strip ${fmtL(stripLenDeutschMm, 1)}/${fmtL(stripLenSupersealMm, 1)} · 4-Indent Ø${fmtL(indentClosureMm, 2)} · Sleeve Ø${fmtL(sleeveIdMm, 2)}/${fmtL(sleeveOdMm, 2)}`,
+      exportSummary: `${famLabel} · 4-Indent Ø${fmtL(indentClosureMm, 2)} · F-Crimp ${fmtL(fCrimpCondH, 2)} · Sleeve Ø${fmtL(sleeveOdMm, 2)}`,
+      slug: `deutsch-superseal-master-kit-${gauge}-${wireAwg}`,
+      diagramTitle: 'DEUTSCH & TE SUPERSEAL COMPLETE HARNESS TOOLING — CRIMP, STRIP, SEAL & EXTRACT',
+      diagramSubtitle: '4-Indent Solid Crimper, Progressive Open-Barrel F-Crimper & Stepped Wire Stripper (left) · Red/Blue Depin Drivers, Split Sleeves & Delrin Bench Block (right)',
+      specCardTitle: 'Wire Prep, 4-Indent & F-Crimp Compression, Pull-Test & Release Sleeve Audit',
+      shopNote:
+        'Strip nick-free to exact inspection-hole depth, verify 4-indent or F-crimp height on the go/no-go plate & pull-test to target N before pinning; always push the wire forward before releasing locking fingers.',
+      kpis: [
+        { label: '4-Indent Solid Crimper', value: `Ø${fmtL(indentClosureMm, 2)}`, subtext: `Turret #${ws.turretPos} · ${indentJawForceN} N (${handGripForceN} N hand)`, accent: 'blue' },
+        { label: 'Open-Barrel F-Crimper', value: `${fmtL(fCrimpCondH, 2)}×${fmtL(fCrimpCondW, 2)}`, subtext: `Seal Wing ${fmtL(fCrimpInsuH, 2)}×${fmtL(fCrimpInsuW, 2)} · Pull ≥${ws.pullMinN} N`, accent: 'emerald' },
+        { label: 'Stripper & Seal Pusher', value: `${fmtL(stripLenDeutschMm, 1)} / ${fmtL(stripLenSupersealMm, 1)}`, subtext: `Notch Ø${fmtL(stripBladeBoreMm, 2)} · Pusher ${fmtL(pusherSlotW, 1)}`, accent: 'slate' },
+        { label: 'Deutsch / SS Extraction', value: `Ø${fmtL(sleeveIdMm, 2)} / Ø${fmtL(sleeveOdMm, 2)}`, subtext: `Blade ${fmtL(gs.bladeW, 1)}×${fmtL(gs.bladeT, 2)} · FOS ${bladeBuckleFos}×`, accent: bladeBuckleFos >= 1.5 ? 'emerald' : 'amber' },
+      ],
+      specs: [
+        { label: '4-Indent / 8-Impression Solid Crimper', value: `4× Radial O1/D2 Indenters (58–62 HRC): Closure Ø${fmtL(indentClosureMm, 2)} (${fmtL(indentDepthMm, 2)} depth) · ${crimperMechAdv}:1 Toggle`, highlight: 'blue' },
+        { label: 'Open-Barrel F-Crimp & Seal Jaw', value: `Wire-EDM Progressive B-Crimp ${fmtL(fCrimpCondH, 2)}×${fmtL(fCrimpCondW, 2)} + Silicone Seal Wing ${fmtL(fCrimpInsuH, 2)}×${fmtL(fCrimpInsuW, 2)} (±${fmtL(fCrimpGoTolMm, 2)})`, highlight: 'emerald' },
+        { label: 'Stepped Wire Stripper & Gauge', value: `Nick-Free Ø${fmtL(stripBladeBoreMm, 2)} V-Blade + Axial Stop: ${fmtL(stripLenDeutschMm, 1)} (Deutsch) / ${fmtL(stripLenSupersealMm, 1)} (Superseal)` },
+        { label: 'DT Wedge Hook & TE Superseal Tips', value: `90° Hook (${fmtL(wedgeHookTipW, 1)}) + DT Finger (${fmtL(gs.bladeW, 1)}×${fmtL(gs.bladeT, 2)}) + SS1.5 (${supersealProbeW}×${supersealProbeT}) + JPT Fork (${jptForkOuterW})` },
+        { label: 'HD/AS Split Sleeves & Seal/Plug Pusher', value: `17-7PH Sleeves ID Ø${fmtL(sleeveIdMm, 2)}/OD Ø${fmtL(sleeveOdMm, 2)} · ${fmtL(pusherSlotW, 1)} Seal Pusher + Ø${fmtL(cavityPlugPinDia, 1)} Cavity Plug Pin` },
+        { label: 'Bench Holding Vice & Go/No-Go Block', value: hasBenchBlock ? `${blockL}×${blockW}×${blockH} mm Delrin Vice (${cavityCount} Pockets + Crimp Go/No-Go Slots + ${ws.pullMinN} N Pull Loop)` : `Go/No-Go Gauge Plate (${blockL}×${blockW} mm) + Pull-Test Lug (${ws.pullMinN} N)` },
+      ],
+      metrics: {
+        family,
+        gauge,
+        wireAwg,
+        handleStyle,
+        crimperLeverLen,
+        crimperMechAdv,
+        indentClosureMm,
+        indentDepthMm,
+        indentJawForceN,
+        handGripForceN,
+        turretPos: ws.turretPos,
+        fCrimpCondH,
+        fCrimpCondW,
+        fCrimpInsuH,
+        fCrimpInsuW,
+        pullMinN: ws.pullMinN,
+        stripBladeBoreMm,
+        stripLenDeutschMm,
+        stripLenSupersealMm,
+        cavityPlugPinDia,
+        bladeReach,
+        tipClr,
+        handleDia,
+        handleLen,
+        cavityCount,
+        sleeveIdMm,
+        sleeveOdMm,
+        bladeW: gs.bladeW,
+        bladeT: gs.bladeT,
+        pusherSlotW,
+        bladeBuckleFos,
+        wedgeHookMaxN,
+        blockL,
+        blockW,
+        blockH,
+      },
+    };
+
+    const cpBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: '4-Indent / 8-Impression Solid Contact Ratchet Crimper (IWD/AF8)',
+        qty: 1,
+        material: '4140 Laser Frame + D2/O1 Indenter Pins (60 HRC) + 8-Pos Brass Turret',
+        rawStockSize: `2× ${Math.round(crimperLeverLen + 25)}×38×4 mm Plate + 4× Ø6 D2`,
+        finishedSize: `Ø${fmtL(indentClosureMm, 2)} min closure · ${crimperMechAdv}:1 toggle · ${fmtL(crimperLeverLen, 0)} handles`,
+        toleranceSpec: '4-way radial concentricity ±0.025 mm; 8-step depth turret',
+        notes: `Crimps solid Deutsch Sz 20/16/12/8 pins & sockets (${ws.pullMinN} N tensile pull spec)`,
+      },
+      {
+        itemNo: 2,
+        partName: 'Open-Barrel F-Crimp & Silicone Wire-Seal Ratchet Crimper (IWC-1424)',
+        qty: 1,
+        material: '1045 Handle Frame + Wire-EDM Cr12MoV / D2 Progressive Jaw Pair',
+        rawStockSize: `2× ${Math.round(crimperLeverLen + 15)}×35×3.5 mm + 38×26×8 mm D2 Jaw`,
+        finishedSize: `Cond B-Crimp ${fmtL(fCrimpCondH, 2)}×${fmtL(fCrimpCondW, 2)} + Seal O-Crimp ${fmtL(fCrimpInsuH, 2)}×${fmtL(fCrimpInsuW, 2)}`,
+        toleranceSpec: `Wire-EDM jaw cavities ±${fmtL(fCrimpGoTolMm, 2)}; dual-step 2.8/3.2 mm anvil`,
+        notes: 'Simultaneously rolls copper strands and folds Superseal/stamped silicone seal wings',
+      },
+      {
+        itemNo: 3,
+        partName: 'Precision Nick-Free Wire Stripper & Adjustable Axial Strip-Stop',
+        qty: 1,
+        material: '1095 / O1 Ground V-Notch Blades (56 HRC) + 6061 Sliding Stop Bar',
+        rawStockSize: `2× 165×22×3 mm Ground Flat + Ø5×55 mm Stop Rod`,
+        finishedSize: `Ø${fmtL(stripBladeBoreMm, 2)} primary V-notch (22–8 AWG range) + ${fmtL(stripLenDeutschMm, 1)}/${fmtL(stripLenSupersealMm, 1)} stop`,
+        toleranceSpec: 'Zero-gap precision ground blade overlap (no copper strand nicking)',
+        notes: 'Ensures exact exposed conductor length so rear silicone seals grip clean jacket',
+      },
+      {
+        itemNo: 4,
+        partName: 'Red & Blue Anodized Double-End Drivers + Seal & Cavity-Plug Pusher',
+        qty: 2,
+        material: '6061-T6 Hex Bar + Brass ER8/Grub Collets + Brass Cavity Plug Pin',
+        rawStockSize: `2× Ø${fmtL(handleDia + 2, 0)} × ${fmtL(handleLen, 0)} Hex/Round`,
+        finishedSize: `Ø${fmtL(handleDia, 1)} × ${fmtL(handleLen, 0)} · ${fmtL(pusherSlotW, 1)} seal pusher + Ø${fmtL(cavityPlugPinDia, 1)} plug pin`,
+        toleranceSpec: 'Tip collet bore Ø4.00 H7 concentric ≤ 0.03 mm',
+        notes: 'Red = Deutsch DT/HD driver; Blue = Superseal driver + slotted rear seal seater',
+      },
+      {
+        itemNo: 5,
+        partName: 'Spring-Steel DT Wedge Hook, Locking-Finger Blades & Superseal Forks',
+        qty: 4,
+        material: '1095 / O1 Spring-Tempered Tool Steel (50–52 HRC)',
+        rawStockSize: `4× 35×6×1.0 mm Feeler / Spring Stock`,
+        finishedSize: `90° Hook (${fmtL(wedgeHookTipW, 1)}), DT (${fmtL(gs.bladeW, 1)}×${fmtL(gs.bladeT, 2)}), SS1.5 (${supersealProbeW}×${supersealProbeT}), JPT Fork (${jptForkOuterW})`,
+        toleranceSpec: `Reach ${fmtL(bladeReach, 1)}; radius edges R0.15 mm to protect housing plastic`,
+        notes: 'Covers DT/DTM/DTP wedge extraction, finger release & Superseal 1.5/2.8 twin-lance barbs',
+      },
+      {
+        itemNo: 6,
+        partName: 'Deutsch HD10/HDP20/Autosport Concentric Split Extraction Sleeves',
+        qty: 4,
+        material: '17-7PH Stainless Hypodermic Tube / Spring Sleeve',
+        rawStockSize: `Sz 20 (Ø2.55), Sz 16 (Ø${fmtL(sleeveOdMm, 2)}), Sz 12 (Ø4.52), Sz 8 (Ø6.44) × 45 mm`,
+        finishedSize: `Primary ID Ø${fmtL(sleeveIdMm, 2)} / OD Ø${fmtL(sleeveOdMm, 2)} · 120° wire-exit side slot`,
+        toleranceSpec: `ID/OD concentric ±0.03 mm; micro-chamfered leading lip`,
+        notes: 'Slit longitudinally with 0.5 mm diamond disc and polish inner edge burr-free',
+      },
+      {
+        itemNo: 7,
+        partName: hasBenchBlock ? `Delrin ${cavityCount}-Pocket Bench Vice + Go/No-Go Crimp & Pull Gauge` : 'Laser-Cut Go/No-Go Crimp Height, Strip & Sleeve Gauge Plate',
+        qty: 1,
+        material: hasBenchBlock ? 'Black Acetal (Delrin) + 3 mm Steel Go/No-Go Gauge Insert' : '3 mm Hardened Stainless / Brushed Aluminum Plate',
+        rawStockSize: hasBenchBlock ? `${blockL} × ${blockW} × ${blockH} mm Delrin + Gauge Strip` : `${blockL} × ${blockW} × 3 mm Plate`,
+        finishedSize: `${cavityCount} connector pockets + ${fmtL(fCrimpCondH, 2)} Go/No-Go slot + ${ws.pullMinN} N pull loop`,
+        toleranceSpec: `Gauge slots ±0.03 mm; housing cradle slip-fit +0.25 mm`,
+        notes: 'Holds housings upright for pinning while verifying crimp height, strip length & pull strength',
+      },
+    ];
+
+    const cpOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Cut 4-Indent & F-Crimp Ratchet Frames, Wire-EDM Progressive Jaws & Turret',
+        machine: 'Wire EDM / CNC Mill + Surface Grinder',
+        workholding: 'Precision fixture plate & magnetic chuck',
+        datumAndTolerance: `4-indent closure Ø${fmtL(indentClosureMm, 2)}; F-crimp ${fmtL(fCrimpCondH, 2)}×${fmtL(fCrimpCondW, 2)} (±0.03 mm)`,
+        instruction: 'Wire-EDM progressive B/O-crimp cavities in Cr12MoV/D2 jaws, grind 4 radial D2 indenters, heat-treat to 60 HRC, and assemble ratchet toggles.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Grind Nick-Free Stepped Wire Stripper Jaws & Calibrate Axial Length Stop',
+        machine: 'Surface Grinder + Lathe',
+        workholding: 'Sine vise & collet chuck',
+        datumAndTolerance: `Blade overlap ≤ 0.02 mm; stop ${fmtL(stripLenDeutschMm, 1)} / ${fmtL(stripLenSupersealMm, 1)}`,
+        instruction: 'Form-grind stepped V-notches (Ø0.75–3.80 mm), spring-temper to 56 HRC, and fit adjustable strip-stop collar.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Turn Knurled Red/Blue Driver Bodies, Seal Pusher & Grind Spring Extraction Tips',
+        machine: 'Center Lathe + Surface Grinder',
+        workholding: 'ER32 collet chuck & magnetic fixture',
+        datumAndTolerance: `Collet Ø4.00 H7; pusher ${fmtL(pusherSlotW, 1)}; blade ${fmtL(gs.bladeW, 1)}×${fmtL(gs.bladeT, 2)}`,
+        instruction: 'Turn knurled hex grips, slotted rear seal pusher & Ø' + fmtL(cavityPlugPinDia, 1) + ' plug pin; grind & blue-temper DT hooks and Superseal forks.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Ream & Slit Concentric 17-7PH Extraction Sleeves (Sz 20 / 16 / 12 / 8)',
+        machine: 'Lathe + Dremel Slitting Jig',
+        workholding: 'Pin chuck / V-block',
+        datumAndTolerance: `Primary sleeve ID Ø${fmtL(sleeveIdMm, 2)} / OD Ø${fmtL(sleeveOdMm, 2)} (±0.03 mm)`,
+        instruction: 'Ream stainless sleeves to exact ID/OD, slit 120° wire-pass slot, and polish leading chamfer burr-free.',
+      },
+      {
+        opNumber: 'OP 50',
+        operation: hasBenchBlock ? 'CNC Pocket Delrin Vice Block, Mill Go/No-Go Crimp Slots & Pull-Test' : 'Engrave Go/No-Go Crimp & Strip Gauge Plate and Pull-Test Contacts',
+        machine: 'CNC Mill + Force Gauge',
+        workholding: 'Toe-clamped Delrin / stainless blank',
+        datumAndTolerance: `Crimp Go/No-Go ±0.03 mm; tensile pull ≥ ${ws.pullMinN} N`,
+        instruction: 'Machine connector pockets & crimp-height gauge slots, then verify strip, 4-indent/F-crimp pull force, seal seating, and clean pin extraction.',
+      },
+    ];
+
+    return makeBaseResult(
+      'connector-pin-tool',
+      cpSummary,
+      cpBom,
+      cpOps,
+      warnings,
+      massKg,
+      TOOL_STEEL_DIE_HT,
+      `4-Indent Ø${fmtL(indentClosureMm, 2)} · F-Crimp ${fmtL(fCrimpCondH, 2)} · Sleeve Ø${fmtL(sleeveIdMm, 2)}/${fmtL(sleeveOdMm, 2)}`,
+      `Strip ${fmtL(stripLenDeutschMm, 1)}/${fmtL(stripLenSupersealMm, 1)} · Pull ≥${ws.pullMinN} N · Buckle FOS ${bladeBuckleFos}×`,
+      0.03
+    );
+  }
+
+  // =========================================================================
+  // 17F. CARDBOARD CAD TEMPLATE MAKER ("JOKE" OCTAGON & SCISSORS)
+  // =========================================================================
+  if (toolId === 'cardboard-cad-template') {
+    const boxSource = pStr.boxSource ?? 'amazon-prime-bflute';
+    const scissorType = pStr.scissorType ?? 'kitchen-shears';
+    const flatMm = Math.max(80, Math.min(450, pNum.octagonFlatMm || 200));
+    const boardThick = Math.max(0.5, Math.min(8.0, pNum.cardboardThickMm || 3.5));
+    const scissorLen = Math.max(55, Math.min(145, pNum.scissorBladeLenMm || 95));
+    const jitter = Math.max(0.5, Math.min(6.0, pNum.sharpieJitterMm || 2.5));
+
+    // Exact regular octagon math inside a flatMm x flatMm square blank
+    const sideLenMm = Number((flatMm * (Math.SQRT2 - 1)).toFixed(1));
+    const cornerCutLegMm = Number(((flatMm - sideLenMm) * 0.5).toFixed(1));
+    const acrossCornersMm = Number((flatMm / Math.cos(Math.PI / 8)).toFixed(1));
+    const octagonAreaCm2 = Number(((2 * (1 + Math.SQRT2) * sideLenMm * sideLenMm) / 100).toFixed(1));
+    const snipsPerCorner = Math.max(1, Math.ceil(sideLenMm / (scissorLen * 0.65)));
+    const scissorForceN = Math.round(10 + boardThick * 7.5);
+    const cardboardMassG = Math.round((octagonAreaCm2 / 10000) * (boardThick * 210));
+    const massKg = Number((0.12 + cardboardMassG / 1000).toFixed(2));
+
+    const boxLabel =
+      boxSource === 'pizza-box-eflute'
+        ? 'Pizza Box E-Flute'
+        : boxSource === 'cereal-box-chipboard'
+          ? 'Cereal Box Chipboard'
+          : boxSource === 'fridge-doublewall'
+            ? 'Fridge Double-Wall'
+            : 'Amazon Prime B-Flute';
+    const scissorLabel =
+      scissorType === 'orange-craft-scissors'
+        ? 'Orange Desk Scissors'
+        : scissorType === 'tin-snips'
+          ? 'Offset Aviation Snips'
+          : 'Kitchen Shears';
+
+    if (boardThick > 4.5 && scissorType === 'orange-craft-scissors') {
+      warnings.push(
+        `Corrugated thickness (${fmtL(boardThick, 1)}) may fold the hinge screw on desk scissors; upgrade to kitchen shears or tin snips.`
+      );
+    }
+    if (jitter > 3.5) {
+      warnings.push(
+        `Sharpie jitter ±${fmtL(jitter, 1)} detected — switch to decaf before transferring octagon lines onto 3 mm steel plate.`
+      );
+    }
+
+    const cbSummary: ExtendedMachineSummary = {
+      toolId: 'cardboard-cad-template',
+      title: 'CAD Template Maker',
+      shortTitle: 'CAD Template Maker',
+      subtitle: `${boxLabel} · ${fmtL(flatMm, 0)} Octagon (Side ${fmtL(sideLenMm, 1)}) · ${scissorLabel} · Tol ±${fmtL(jitter, 1)}`,
+      viewportTitle: `Cardboard Assisted Design (${fmtL(flatMm, 0)} Octagon + ${scissorLabel})`,
+      viewportSubMeta: `· ${fmtL(boardThick, 1)} Kraft · Corner Cut ${fmtL(cornerCutLegMm, 1)}×45° · ±${fmtL(jitter, 1)} Sharpie Tol`,
+      exportSummary: `${boxLabel} · ${fmtL(flatMm, 0)} Octagon · Side ${fmtL(sideLenMm, 1)}`,
+      slug: `cardboard-cad-octagon-${Math.round(flatMm)}`,
+      diagramTitle: 'CARDBOARD ASSISTED DESIGN (CAD) — OCTAGON SHEARING & SHARPIE WITNESS LAYOUT',
+      diagramSubtitle: 'Square Cardboard Blank, 4× 45° Corner Snips & Scissor Path (left) · Corrugated Flute Cross-Section & Engineering Rigor (right)',
+      specCardTitle: 'Cardboard Octagon Geometry, Scissor Shear & Coffee-Jitter Audit',
+      shopNote:
+        'Measure zero times, cut four corners off a square box with borrowed kitchen scissors, hold it up to the chassis, squint approvingly, and declare it "mint."',
+      kpis: [
+        { label: 'Octagon Flat-to-Flat', value: `${fmtL(flatMm, 0)}`, subtext: `Side ${fmtL(sideLenMm, 1)} · Corner Ø${fmtL(acrossCornersMm, 1)}`, accent: 'blue' },
+        { label: '4× 45° Corner Trim', value: `${fmtL(cornerCutLegMm, 1)} leg`, subtext: `${snipsPerCorner} scissor snip(s)/corner · ${octagonAreaCm2} cm²`, accent: 'emerald' },
+        { label: 'Scissor Shear Force', value: `${scissorForceN} N`, subtext: `${fmtL(scissorLen, 0)} blades · ${fmtL(boardThick, 1)} flute`, accent: 'slate' },
+        { label: 'Sharpie Tolerance', value: `±${fmtL(jitter, 1)}`, subtext: `${boxLabel} (~${cardboardMassG} g)`, accent: jitter <= 3.5 ? 'emerald' : 'amber' },
+      ],
+      specs: [
+        { label: 'Certified CAD Substrate', value: `${boxLabel} (${fmtL(flatMm, 0)}×${fmtL(flatMm, 0)}×${fmtL(boardThick, 1)} blank)`, highlight: 'blue' },
+        { label: 'Precision Octagon Math', value: `Flat ${fmtL(flatMm, 0)} · Edge ${fmtL(sideLenMm, 1)} · 45° Triangle Leg ${fmtL(cornerCutLegMm, 1)}`, highlight: 'emerald' },
+        { label: 'Cutting Tool Kinematics', value: `${scissorLabel} (${fmtL(scissorLen, 0)} stainless blades · ${scissorForceN} N thumb pinch)` },
+        { label: 'Surface Finish & Coating', value: 'Matte Kraft Brown w/ Optional Packing-Tape Lamination & Pizza Grease' },
+        { label: 'Transfer & Fixturing', value: 'Black Chisel-Tip Sharpie + 2 Strips Masking Tape ("Eyeball Certified")' },
+        { label: 'Design Revision Control', value: 'Write "(c) BOM — FINAL_V3" in Sharpie directly on cardboard face' },
+      ],
+      metrics: {
+        boxSource,
+        scissorType,
+        flatMm,
+        sideLenMm,
+        cornerCutLegMm,
+        acrossCornersMm,
+        boardThick,
+        scissorLen,
+        jitter,
+        octagonAreaCm2,
+        scissorForceN,
+      },
+    };
+
+    const cbBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: `Flattened ${boxLabel} Square Blank`,
+        qty: 1,
+        material: 'Recycled Kraft Corrugated Fiberboard (0.04 HRC)',
+        rawStockSize: `${Math.round(flatMm + 25)} × ${Math.round(flatMm + 25)} × ${fmtL(boardThick, 1)} Box Flap`,
+        finishedSize: `Regular ${fmtL(flatMm, 0)} Octagon (${fmtL(sideLenMm, 1)} per side)`,
+        toleranceSpec: `±${fmtL(jitter, 1)} Sharpie line width`,
+        notes: 'Avoid folding creases unless intentionally modeling a bend brake flange',
+      },
+      {
+        itemNo: 2,
+        partName: scissorLabel,
+        qty: 1,
+        material: '420 Stainless Blades + Orange/Red Molded Plastic Loops',
+        rawStockSize: `${Math.round(scissorLen * 2.1)} mm Overall Length`,
+        finishedSize: `${fmtL(scissorLen, 0)} bevelled blades w/ M4 center pivot screw`,
+        toleranceSpec: 'Zero blade splay on corrugated corners',
+        notes: 'Quietly return to kitchen drawer and wipe off masking tape residue before dinner',
+      },
+      {
+        itemNo: 3,
+        partName: 'Chisel-Tip Permanent Marker (Sharpie)',
+        qty: 1,
+        material: 'Black Alcohol Ink + Plastic Barrel',
+        rawStockSize: '138 × Ø12 mm',
+        finishedSize: '2.0 mm Witness Line Layout Stylus',
+        toleranceSpec: 'Cap left off max 4 minutes',
+        notes: 'Used to trace octagon corners and write torque specs directly on the template',
+      },
+      {
+        itemNo: 4,
+        partName: '24 mm Masking Tape Test-Fit Straps',
+        qty: 2,
+        material: 'Crepe Paper Pressure-Sensitive Adhesive',
+        rawStockSize: '2× 120 × 24 mm Strips',
+        finishedSize: 'Temporary 6-DOF Magnetic-Free Fixture',
+        toleranceSpec: 'Holds template to firewall long enough for a photo',
+        notes: 'Replace with CLECOs once transferred to actual aluminum or mild steel',
+      },
+      {
+        itemNo: 5,
+        partName: '45° Triangular Corner Offcuts (Scrap)',
+        qty: 4,
+        material: 'Snipped Corrugated Cardboard',
+        rawStockSize: `4× ${fmtL(cornerCutLegMm, 1)} × ${fmtL(cornerCutLegMm, 1)} Right Triangles`,
+        finishedSize: 'Workshop floor confetti / coffee coasters',
+        toleranceSpec: 'Sweep under workbench',
+        notes: 'Keep 1 triangle as an instant 45° gusset angle gauge',
+      },
+    ];
+
+    const cbOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Deconstruct Delivery Box & Cut Square Rough Blank',
+        machine: 'Box Knife / Teeth',
+        workholding: 'Garage floor + knee',
+        datumAndTolerance: `${fmtL(flatMm, 0)}×${fmtL(flatMm, 0)} square (±"close enough")`,
+        instruction: `Flatten the ${boxLabel} and rough-trim a ${fmtL(flatMm, 0)} square panel free of heavy shipping labels.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Scribe Regular Octagon Corner Chamfer Lines',
+        machine: 'Sharpie + Steel Rule (or Cereal Box Edge)',
+        workholding: 'Coffee mug paperweight',
+        datumAndTolerance: `Corner leg ${fmtL(cornerCutLegMm, 1)} at 45° (±${fmtL(jitter, 1)})`,
+        instruction: `Mark ${fmtL(cornerCutLegMm, 1)} inward from all 4 corners along each edge and connect the diagonal lines.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Shear 4 Corners into Octagon Using Scissors',
+        machine: scissorLabel,
+        workholding: 'Left hand grip',
+        datumAndTolerance: `Edge ${fmtL(sideLenMm, 1)}; ${snipsPerCorner} smooth scissor stroke(s) per corner`,
+        instruction: 'Open scissors wide, align blade heel on the Sharpie line, and snip all 4 corners cleanly into an 8-sided octagon.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Tape Template to Project, Squint & Approve',
+        machine: 'Human Mk.1 Eyeball',
+        workholding: '2× Masking tape strips',
+        datumAndTolerance: 'Looks mint from 2 meters away',
+        instruction: 'Test-fit the cardboard octagon in position; trim 1 mm off any tight edge with scissors before cutting real steel.',
+      },
+    ];
+
+    return makeBaseResult(
+      'cardboard-cad-template',
+      cbSummary,
+      cbBom,
+      cbOps,
+      warnings,
+      massKg,
+      STANDARD_STRUCTURAL_HT,
+      `${fmtL(flatMm, 0)} Octagon · Side ${fmtL(sideLenMm, 1)} · Corner ${fmtL(cornerCutLegMm, 1)}`,
+      `${scissorLabel} · ${scissorForceN} N Shear · ±${fmtL(jitter, 1)} Tol`,
+      jitter
     );
   }
 

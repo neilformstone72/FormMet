@@ -5,6 +5,7 @@ import { ExtendedRaceRallyState } from './raceRallyExtendedMath';
 import { Extended2State, FiringOrderType } from './raceRallyExtendedMath2';
 import { TransmissionWorkspaceInput } from './transmissionMath';
 import { SavedProjectRecord } from './projectStorage';
+import { safeStorageSet, safeStorageSetJson } from './safeStorage';
 
 export const CAR_PROFILES_STORAGE_KEY = 'formmet.carProfiles.v1';
 export const ACTIVE_CAR_PROFILE_ID_KEY = 'formmet.activeCarProfileId.v1';
@@ -75,6 +76,10 @@ export interface CarProfile {
   // Linked Workshop Projects & Quote Summary
   linkedProjectIds?: string[];
   lastQuoteSummary?: CarQuoteSummary;
+
+  // Optional zero-API Concept Photo Studio render for Build Packet PDF cover
+  conceptPhotoDataUrl?: string;
+  conceptPhotoCaption?: string;
 }
 
 export interface CarProfilePreset {
@@ -423,11 +428,7 @@ export function loadCarProfileLibrary(): CarProfile[] {
 }
 
 export function saveCarProfileLibrary(profiles: CarProfile[]): void {
-  try {
-    window.localStorage.setItem(CAR_PROFILES_STORAGE_KEY, JSON.stringify(profiles));
-  } catch {
-    // Ignore storage quota errors
-  }
+  safeStorageSetJson(CAR_PROFILES_STORAGE_KEY, profiles, 'car profiles');
 }
 
 export function loadActiveCarProfileId(): string | null {
@@ -439,11 +440,7 @@ export function loadActiveCarProfileId(): string | null {
 }
 
 export function saveActiveCarProfileId(id: string): void {
-  try {
-    window.localStorage.setItem(ACTIVE_CAR_PROFILE_ID_KEY, id);
-  } catch {
-    // Ignore storage quota errors
-  }
+  safeStorageSet(ACTIVE_CAR_PROFILE_ID_KEY, id, 'active car profile selection');
 }
 
 export function bootstrapCarProfilesState(): {

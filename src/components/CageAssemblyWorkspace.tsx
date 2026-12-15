@@ -115,6 +115,16 @@ import { DesignDrawingsView } from './DesignDrawingsView';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import { EngineeringAssumptionRow } from '../types/engineering';
 import { pushQuoteItemsToEstimator } from '../utils/workshopBridge';
+import { WorkspaceErrorBoundary } from './WorkspaceErrorBoundary';
+import {
+  clearChecklistScope,
+  countCheckedInScope,
+  loadShopChecklists,
+  makeChecklistKey,
+  saveShopChecklists,
+  ShopChecklistMap,
+} from '../utils/shopChecklistStorage';
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 const WORKBOOK_CHECKS_KEY = 'formmet.cageWorkbookChecks.v1';
@@ -130,14 +140,8 @@ function loadTubeToolingProfiles(): TubeToolingProfile[] {
 }
 
 function loadCheckedSteps(): Record<string, boolean> {
-  try {
-    const raw = window.localStorage.getItem(WORKBOOK_CHECKS_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
+  const parsed = safeStorageGetJson<Record<string, boolean>>(WORKBOOK_CHECKS_KEY);
+  return parsed && typeof parsed === 'object' ? parsed : {};
 }
 
 interface CageAssemblyWorkspaceProps {
@@ -176,11 +180,31 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>(() =>
     loadCheckedSteps()
   );
+  const [cutChecklists, setCutChecklists] = useState<ShopChecklistMap>(() =>
+    loadShopChecklists()
+  );
   const [toolingProfiles, setToolingProfiles] = useState<TubeToolingProfile[]>(() =>
     loadTubeToolingProfiles()
   );
   const [cageQuoteSent, setCageQuoteSent] = useState(false);
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
+
+  const cutScope = `cage-cutlist:${input.templateId}`;
+  const toggleCutMember = (memberId: string) => {
+    const key = makeChecklistKey(cutScope, memberId);
+    setCutChecklists((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      saveShopChecklists(next);
+      return next;
+    });
+  };
+  const clearCutListChecks = () => {
+    setCutChecklists((prev) => {
+      const next = clearChecklistScope(prev, cutScope);
+      saveShopChecklists(next);
+      return next;
+    });
+  };
 
   // Add-member inline composer
   const [showAddMember, setShowAddMember] = useState(false);
@@ -191,19 +215,27 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   const [newStepNum, setNewStepNum] = useState(4);
   const [newUsePrimary, setNewUsePrimary] = useState(false);
 
-  // Sync tooling profiles from localStorage whenever tab is mounted or focused
+  // Sync tooling & checklists from localStorage when tab is focused or a project loads
   useEffect(() => {
-    const sync = () => setToolingProfiles(loadTubeToolingProfiles());
-    window.addEventListener('focus', sync);
-    return () => window.removeEventListener('focus', sync);
+    const syncTooling = () => setToolingProfiles(loadTubeToolingProfiles());
+    const syncChecklists = () => setCutChecklists(loadShopChecklists());
+    const syncWorkbook = () => setCheckedSteps(loadCheckedSteps());
+    window.addEventListener('focus', syncTooling);
+    window.addEventListener('formmet:checklists-updated', syncChecklists);
+    window.addEventListener('formmet:cage-checks-updated', syncWorkbook);
+    return () => {
+      window.removeEventListener('focus', syncTooling);
+      window.removeEventListener('formmet:checklists-updated', syncChecklists);
+      window.removeEventListener('formmet:cage-checks-updated', syncWorkbook);
+    };
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(WORKBOOK_CHECKS_KEY, JSON.stringify(checkedSteps));
-    } catch {
-      // ignore
-    }
+    safeStorageSetJson(
+      WORKBOOK_CHECKS_KEY,
+      checkedSteps,
+      'cage workbook checklists'
+    );
   }, [checkedSteps]);
 
   const dec = unit === 'in' ? 3 : 2;
@@ -3019,10 +3051,36 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => exportCageCAD(input, result, unit, '3d', 'dwg')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                 3D DWG
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void import('../utils/stepIgesExporter').then((m) =>
+                    m.exportCageStepIges(input, result, unit, 'step')
+                  );
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export native ISO 10303-21 STEP AP214 multi-body 3D tube assembly (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void import('../utils/stepIgesExporter').then((m) =>
+                    m.exportCageStepIges(input, result, unit, 'iges')
+                  );
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 hover:text-cyan-950 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export native IGES 5.3 3D NURBS multi-level tube assembly (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
               </button>
               <button
                 type="button"
@@ -3166,44 +3224,50 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 </div>
               </div>
 
-              <Cage3DViewport
-                result={result}
-                nodes={input.nodes}
-                unit={unit}
-                templateId={input.templateId}
-                selectedMemberId={selectedMemberId}
-                onSelectMember={(id) => {
-                  setSelectedMemberId(id);
-                  setSelectedWeldJointId(null);
-                }}
-                onSelectWeldJoint={setSelectedWeldJointId}
-                activeStep={activeStep}
-                kitSpec={input.kitSpec}
-                dimensions={input.dimensions}
-                escortRearSpring={input.escortRearSpring}
-                onEscortRearSpringChange={handleEscortRearSpringChange}
-                escortRearLinkage={input.escortRearLinkage}
-                onEscortRearLinkageChange={handleEscortLinkageChange}
-                escortFrontLocate={input.escortFrontLocate}
-                escortEnginePreset={input.escortEnginePreset}
-                onEscortEngineChange={handleEscortEngineChange}
-                escortGearboxOption={input.escortGearboxOption}
-                onEscortGearboxChange={handleEscortGearboxChange}
-                escortPedalBox={input.escortPedalBox}
-                onEscortPedalBoxChange={handleEscortPedalBoxChange}
-                escortBrakeSystem={input.escortBrakeSystem}
-                onEscortBrakeSystemChange={handleEscortBrakeSystemChange}
-                escortExhaustRoute={input.escortExhaustRoute}
-                onEscortExhaustRouteChange={handleEscortExhaustRouteChange}
-                escortExhaustMuffler={input.escortExhaustMuffler}
-                onEscortExhaustMufflerChange={handleEscortExhaustMufflerChange}
-                escortExhaustPlacement={input.escortExhaustPlacement}
-                escortPropshaftSpec={input.escortPropshaftSpec}
-                onEscortPropshaftSpecChange={handleEscortPropshaftSpecChange}
-                escortDrivelineAngle={input.escortDrivelineAngle}
-                onApplySuggestedSolution={handleApplySuggestedSolution}
-                onApplyAllSuggestedSolutions={handleApplyAllSuggestedSolutions}
-              />
+              <WorkspaceErrorBoundary
+                resetKey={input.templateId}
+                title="3D Rollcage Preview Error"
+                onResetWorkspace={onReset}
+              >
+                <Cage3DViewport
+                  result={result}
+                  nodes={input.nodes}
+                  unit={unit}
+                  templateId={input.templateId}
+                  selectedMemberId={selectedMemberId}
+                  onSelectMember={(id) => {
+                    setSelectedMemberId(id);
+                    setSelectedWeldJointId(null);
+                  }}
+                  onSelectWeldJoint={setSelectedWeldJointId}
+                  activeStep={activeStep}
+                  kitSpec={input.kitSpec}
+                  dimensions={input.dimensions}
+                  escortRearSpring={input.escortRearSpring}
+                  onEscortRearSpringChange={handleEscortRearSpringChange}
+                  escortRearLinkage={input.escortRearLinkage}
+                  onEscortRearLinkageChange={handleEscortLinkageChange}
+                  escortFrontLocate={input.escortFrontLocate}
+                  escortEnginePreset={input.escortEnginePreset}
+                  onEscortEngineChange={handleEscortEngineChange}
+                  escortGearboxOption={input.escortGearboxOption}
+                  onEscortGearboxChange={handleEscortGearboxChange}
+                  escortPedalBox={input.escortPedalBox}
+                  onEscortPedalBoxChange={handleEscortPedalBoxChange}
+                  escortBrakeSystem={input.escortBrakeSystem}
+                  onEscortBrakeSystemChange={handleEscortBrakeSystemChange}
+                  escortExhaustRoute={input.escortExhaustRoute}
+                  onEscortExhaustRouteChange={handleEscortExhaustRouteChange}
+                  escortExhaustMuffler={input.escortExhaustMuffler}
+                  onEscortExhaustMufflerChange={handleEscortExhaustMufflerChange}
+                  escortExhaustPlacement={input.escortExhaustPlacement}
+                  escortPropshaftSpec={input.escortPropshaftSpec}
+                  onEscortPropshaftSpecChange={handleEscortPropshaftSpecChange}
+                  escortDrivelineAngle={input.escortDrivelineAngle}
+                  onApplySuggestedSolution={handleApplySuggestedSolution}
+                  onApplyAllSuggestedSolutions={handleApplyAllSuggestedSolutions}
+                />
+              </WorkspaceErrorBoundary>
 
               {/* Selected Member Engineering Card */}
               {selectedMember && (
@@ -3750,137 +3814,186 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </div>
 
               {/* Complete Master Cut List Table */}
-              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Complete Chassis Member Schedule
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => exportCageCutListCSV(input, result, unit)}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                    Export CSV
-                  </button>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                      <tr>
-                        <th className="px-3 py-2.5 font-semibold">Step</th>
-                        <th className="px-3 py-2.5 font-semibold">Code</th>
-                        <th className="px-3 py-2.5 font-semibold">Member</th>
-                        <th className="px-3 py-2.5 font-semibold text-right">
-                          Cut ({unit})
-                        </th>
-                        <th className="px-3 py-2.5 font-semibold text-right">
-                          Mass ({massUnitLabel(unit)})
-                        </th>
-                        <th className="px-3 py-2.5 font-semibold">Stick</th>
-                        <th className="px-3 py-2.5 font-semibold">Bends (Springback)</th>
-                        <th className="px-3 py-2.5 font-semibold">Cope A / B / Twist</th>
-                        <th className="px-3 py-2.5 font-semibold text-right no-print">
-                          Send To
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {result.members.map((m) => (
-                        <tr
-                          key={m.spec.id}
-                          onClick={() => setSelectedMemberId(m.spec.id)}
-                          className={`cursor-pointer ${
-                            selectedMember?.spec.id === m.spec.id
-                              ? 'bg-amber-50/70'
-                              : 'hover:bg-slate-50'
-                          }`}
-                        >
-                          <td className="px-3 py-2 font-mono tabular-nums text-slate-600">
-                            {String(m.spec.stepOrder).padStart(2, '0')}
-                          </td>
-                          <td className="px-3 py-2 font-mono font-bold text-slate-900">
-                            {m.spec.code}
-                          </td>
-                          <td className="px-3 py-2">
-                            <div className="font-medium text-slate-900">
-                              {m.spec.name}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {m.spec.outerDiameter.toFixed(2)}×
-                              {m.spec.wallThickness.toFixed(2)} {unit}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 font-mono font-semibold text-right tabular-nums">
-                            {m.cutLength.toFixed(2)}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-right tabular-nums text-slate-700">
-                            {convertMassFromKg(m.weightKg, unit).toFixed(2)}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-slate-700">
-                            {m.assignedStickId ?? '-'}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
-                            {m.bends.length > 0
-                              ? m.bends
-                                  .map(
-                                    (b, i) =>
-                                      `B${i + 1} ${b.bendAngleDeg.toFixed(0)}°→${b.overbendAngleDeg.toFixed(1)}°`
-                                  )
-                                  .join(', ')
-                              : '—'}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
-                            {m.startCope
-                              ? `${m.startCope.targetMemberCode} ${m.startCope.intersectionAngleDeg.toFixed(0)}°`
-                              : m.startPlateMiter
-                                ? `Pl ${m.startPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.startPlateMiter.cutAllowance.toFixed(1)})`
-                                : 'Sq'}{' '}
-                            /{' '}
-                            {m.endCope
-                              ? `${m.endCope.targetMemberCode} ${m.endCope.intersectionAngleDeg.toFixed(0)}°`
-                              : m.endPlateMiter
-                                ? `Pl ${m.endPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.endPlateMiter.cutAllowance.toFixed(1)})`
-                                : 'Sq'}
-                            {(m.startCope || m.startPlateMiter) &&
-                              (m.endCope || m.endPlateMiter) &&
-                              m.spec.kind === 'straight' &&
-                              ` · ${m.endBRotationDeg.toFixed(0)}°`}
-                          </td>
-                          <td className="px-3 py-2 text-right whitespace-nowrap no-print">
-                            <div className="inline-flex gap-1">
-                              {m.tubeInput && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onSendToTubeBender(m.tubeInput!);
-                                  }}
-                                  className="px-2 py-0.5 text-[11px] text-blue-700 bg-blue-50 hover:bg-blue-100 rounded cursor-pointer"
+              {(() => {
+                const cutDoneCount = countCheckedInScope(
+                  cutChecklists,
+                  cutScope,
+                  result.members.map((m) => m.spec.id)
+                );
+                return (
+                  <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <h2 className="text-sm font-semibold text-slate-900">
+                          Complete Chassis Member Schedule
+                        </h2>
+                        <span className="text-xs font-mono tabular-nums text-slate-600">
+                          {cutDoneCount} / {result.members.length} Cut
+                        </span>
+                        {cutDoneCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={clearCutListChecks}
+                            className="text-xs text-slate-500 hover:text-slate-900 font-medium cursor-pointer no-print"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => exportCageCutListCSV(input, result, unit)}
+                        className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                        Export CSV
+                      </button>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                          <tr>
+                            <th className="px-3 py-2.5 font-semibold text-center w-10 no-print">
+                              Cut
+                            </th>
+                            <th className="px-3 py-2.5 font-semibold">Step</th>
+                            <th className="px-3 py-2.5 font-semibold">Code</th>
+                            <th className="px-3 py-2.5 font-semibold">Member</th>
+                            <th className="px-3 py-2.5 font-semibold text-right">
+                              Cut ({unit})
+                            </th>
+                            <th className="px-3 py-2.5 font-semibold text-right">
+                              Mass ({massUnitLabel(unit)})
+                            </th>
+                            <th className="px-3 py-2.5 font-semibold">Stick</th>
+                            <th className="px-3 py-2.5 font-semibold">Bends (Springback)</th>
+                            <th className="px-3 py-2.5 font-semibold">Cope A / B / Twist</th>
+                            <th className="px-3 py-2.5 font-semibold text-right no-print">
+                              Send To
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {result.members.map((m) => {
+                            const isCut = Boolean(
+                              cutChecklists[makeChecklistKey(cutScope, m.spec.id)]
+                            );
+                            return (
+                              <tr
+                                key={m.spec.id}
+                                onClick={() => setSelectedMemberId(m.spec.id)}
+                                className={`cursor-pointer ${
+                                  selectedMember?.spec.id === m.spec.id
+                                    ? 'bg-amber-50/70'
+                                    : isCut
+                                      ? 'bg-emerald-50/40'
+                                      : 'hover:bg-slate-50'
+                                }`}
+                              >
+                                <td
+                                  className="px-3 py-2 text-center no-print"
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  Tube
-                                </button>
-                              )}
-                              {m.dualJointInput && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onSendToJointNotcher(m.dualJointInput!);
-                                  }}
-                                  className="px-2 py-0.5 text-[11px] text-slate-700 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
-                                >
-                                  Notch
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={isCut}
+                                    onChange={() => toggleCutMember(m.spec.id)}
+                                    className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 cursor-pointer"
+                                    aria-label={`Mark ${m.spec.code} ${m.spec.name} cut`}
+                                  />
+                                </td>
+                                <td className="px-3 py-2 font-mono tabular-nums text-slate-600">
+                                  {String(m.spec.stepOrder).padStart(2, '0')}
+                                </td>
+                                <td className="px-3 py-2 font-mono font-bold text-slate-900">
+                                  {m.spec.code}
+                                </td>
+                                <td className="px-3 py-2">
+                                  <div
+                                    className={`font-medium ${
+                                      isCut ? 'text-slate-500 line-through' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {m.spec.name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 font-mono">
+                                    {m.spec.outerDiameter.toFixed(2)}×
+                                    {m.spec.wallThickness.toFixed(2)} {unit}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2 font-mono font-semibold text-right tabular-nums">
+                                  {m.cutLength.toFixed(2)}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-right tabular-nums text-slate-700">
+                                  {convertMassFromKg(m.weightKg, unit).toFixed(2)}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-slate-700">
+                                  {m.assignedStickId ?? '-'}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
+                                  {m.bends.length > 0
+                                    ? m.bends
+                                        .map(
+                                          (b, i) =>
+                                            `B${i + 1} ${b.bendAngleDeg.toFixed(0)}°→${b.overbendAngleDeg.toFixed(1)}°`
+                                        )
+                                        .join(', ')
+                                    : '—'}
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px] tabular-nums">
+                                  {m.startCope
+                                    ? `${m.startCope.targetMemberCode} ${m.startCope.intersectionAngleDeg.toFixed(0)}°`
+                                    : m.startPlateMiter
+                                      ? `Pl ${m.startPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.startPlateMiter.cutAllowance.toFixed(1)})`
+                                      : 'Sq'}{' '}
+                                  /{' '}
+                                  {m.endCope
+                                    ? `${m.endCope.targetMemberCode} ${m.endCope.intersectionAngleDeg.toFixed(0)}°`
+                                    : m.endPlateMiter
+                                      ? `Pl ${m.endPlateMiter.miterAngleDeg.toFixed(0)}° (+${m.endPlateMiter.cutAllowance.toFixed(1)})`
+                                      : 'Sq'}
+                                  {(m.startCope || m.startPlateMiter) &&
+                                    (m.endCope || m.endPlateMiter) &&
+                                    m.spec.kind === 'straight' &&
+                                    ` · ${m.endBRotationDeg.toFixed(0)}°`}
+                                </td>
+                                <td className="px-3 py-2 text-right whitespace-nowrap no-print">
+                                  <div className="inline-flex gap-1">
+                                    {m.tubeInput && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onSendToTubeBender(m.tubeInput!);
+                                        }}
+                                        className="px-2 py-0.5 text-[11px] text-blue-700 bg-blue-50 hover:bg-blue-100 rounded cursor-pointer"
+                                      >
+                                        Tube
+                                      </button>
+                                    )}
+                                    {m.dualJointInput && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onSendToJointNotcher(m.dualJointInput!);
+                                        }}
+                                        className="px-2 py-0.5 text-[11px] text-slate-700 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer"
+                                      >
+                                        Notch
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

@@ -302,7 +302,12 @@ export const FloatingBobbinsPanel: React.FC<{
                 <label className="block text-[10px] font-medium text-slate-500">Float Mechanism</label>
                 <select
                   value={input.floatType}
-                  onChange={(e) => onChange({ ...input, floatType: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      floatType: e.target.value as typeof input.floatType,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
                   <option value="anti-rattle-spring">Spring Preload (Road/Track)</option>
@@ -314,7 +319,12 @@ export const FloatingBobbinsPanel: React.FC<{
                 <label className="block text-[10px] font-medium text-slate-500">Bell Billet Alloy</label>
                 <select
                   value={input.bellMaterial}
-                  onChange={(e) => onChange({ ...input, bellMaterial: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      bellMaterial: e.target.value as typeof input.bellMaterial,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
                   <option value="alu-7075-t6">Billet 7075-T6 (Yield 505 MPa)</option>

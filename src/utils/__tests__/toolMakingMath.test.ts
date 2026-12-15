@@ -1,21 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateToolMaking,
+  convertToolMakingInputUnits,
   createDefaultToolMakingInput,
   ENGLISH_WHEEL_ALL_OPTIONS,
   ENGLISH_WHEEL_BODYWORK_OPTIONS,
+  selectToolMakingTool,
   TOOL_MAKING_CATALOG,
 } from '../toolMakingMath';
 import {
   EXTENDED_TOOL_PRESETS,
   getDefaultExtendedParams,
+  isExtendedToolId,
 } from '../toolMakingExtendedMath';
 import { buildExtendedBlueprintSVGString } from '../toolMakingExtendedExporters';
 import { buildToolMakingAIBytes, buildToolMakingDXFString } from '../toolMakingExporters';
+import {
+  clearChecklistScope,
+  countCheckedInScope,
+  makeChecklistKey,
+} from '../shopChecklistStorage';
 
 describe('toolMakingMath & catalog architecture', () => {
   it('places Cartridge C-Frame as Tool 01 followed by drop-in dies and grouped families', () => {
-    expect(TOOL_MAKING_CATALOG.length).toBe(34);
+    expect(TOOL_MAKING_CATALOG.length).toBe(36);
     expect(TOOL_MAKING_CATALOG[0].id).toBe('cartridge-c-frame');
     expect(TOOL_MAKING_CATALOG[1].id).toBe('shrinker-stretcher-jaws');
     expect(TOOL_MAKING_CATALOG[2].id).toBe('joggling-dies');
@@ -272,5 +280,91 @@ describe('toolMakingMath & catalog architecture', () => {
     expect(Number(res.extendedSummary!.metrics.targetWrapArcMaxMm)).toBeGreaterThan(10);
     expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
     expect(buildToolMakingDXFString(input, res, 'mm')).toContain('TUBE CENTERLINE SADDLE PROTRACTOR');
+  });
+
+  it('sizes complete Deutsch & Superseal Crimp, Strip & Pin Service Kit with 4-indent, F-crimp, sleeves & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['connector-pin-tool'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'connector-pin-tool' as const,
+      extParams: getDefaultExtendedParams('connector-pin-tool', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(7);
+    expect(res.machiningOps.length).toBe(5);
+    expect(Number(res.extendedSummary!.metrics.indentClosureMm)).toBeGreaterThan(1.0);
+    expect(Number(res.extendedSummary!.metrics.fCrimpCondH)).toBeGreaterThan(0.8);
+    expect(Number(res.extendedSummary!.metrics.pullMinN)).toBeGreaterThanOrEqual(50);
+    expect(Number(res.extendedSummary!.metrics.sleeveOdMm)).toBeGreaterThan(Number(res.extendedSummary!.metrics.sleeveIdMm));
+    expect(Number(res.extendedSummary!.metrics.bladeBuckleFos)).toBeGreaterThan(1.0);
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('DEUTSCH & SUPERSEAL MASTER KIT');
+    const aiText = new TextDecoder().decode(buildToolMakingAIBytes(input, res, 'mm'));
+    expect(aiText).toContain('%PDF-1.6');
+    expect(aiText).toContain('0_GEOMETRY');
+  });
+
+  it('sizes Cardboard CAD Template Maker (octagon cardboard + scissors) with valid BOM & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['cardboard-cad-template'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'cardboard-cad-template' as const,
+      extParams: getDefaultExtendedParams('cardboard-cad-template', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(5);
+    expect(res.machiningOps.length).toBe(4);
+    expect(Number(res.extendedSummary!.metrics.sideLenMm)).toBeCloseTo(200 * (Math.SQRT2 - 1), 1);
+    expect(res.extendedSummary!.diagramTitle).toContain('CARDBOARD ASSISTED DESIGN');
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('CAD TEMPLATE MAKER');
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('(c) BOM');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('CARDBOARD CAD TEMPLATE');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('(c) BOM');
+  });
+
+  it('computes every tool in TOOL_MAKING_CATALOG cleanly with valid BOM and Ops in both mm and in', () => {
+    for (const unit of ['mm', 'in'] as const) {
+      const base = createDefaultToolMakingInput(unit);
+      for (const tool of TOOL_MAKING_CATALOG) {
+        const input = selectToolMakingTool(base, tool.id, unit);
+        const res = calculateToolMaking(input, unit);
+        expect(res.bom.length, `${tool.id} (${unit}) BOM`).toBeGreaterThan(0);
+        expect(res.machiningOps.length, `${tool.id} (${unit}) Ops`).toBeGreaterThan(0);
+        expect(Number.isFinite(res.totalFinishedMassKg), `${tool.id} (${unit}) mass`).toBe(true);
+        expect(res.totalFinishedMassKg, `${tool.id} (${unit}) mass >= 0`).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  it('preserves and unit-converts per-tool extParams across tool switches', () => {
+    const start = selectToolMakingTool(createDefaultToolMakingInput('mm'), 'connector-pin-tool', 'mm');
+    const edited = {
+      ...start,
+      extParams: {
+        ...start.extParams,
+        bladeReachMm: 32,
+      },
+    };
+    const switched = selectToolMakingTool(edited, 'cardboard-cad-template', 'mm');
+    expect(switched.toolId).toBe('cardboard-cad-template');
+    expect(switched.extParamsByToolId?.['connector-pin-tool']?.bladeReachMm).toBe(32);
+
+    const converted = convertToolMakingInputUnits(switched, 'in');
+    const back = selectToolMakingTool(converted, 'connector-pin-tool', 'in');
+    expect(isExtendedToolId(back.toolId)).toBe(true);
+    expect(Number(back.extParams?.bladeReachMm)).toBeCloseTo(32 / 25.4, 2);
+  });
+
+  it('tracks and clears scoped shop checklist progress cleanly', () => {
+    const k1 = makeChecklistKey('tm-bom:mini-lathe', 1);
+    const k2 = makeChecklistKey('tm-bom:mini-lathe', 2);
+    const kOther = makeChecklistKey('cage-cutlist:fia-6pt', 'MH');
+    const map = { [k1]: true, [k2]: false, [kOther]: true };
+    expect(countCheckedInScope(map, 'tm-bom:mini-lathe', [1, 2, 3])).toBe(1);
+    const cleared = clearChecklistScope(map, 'tm-bom:mini-lathe');
+    expect(countCheckedInScope(cleared, 'tm-bom:mini-lathe', [1, 2])).toBe(0);
+    expect(cleared[kOther]).toBe(true);
   });
 });

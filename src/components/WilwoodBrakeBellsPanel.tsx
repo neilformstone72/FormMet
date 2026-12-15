@@ -566,7 +566,12 @@ export const WilwoodBrakeBellsPanel: React.FC<{
               <label className="block text-[10px] font-medium text-slate-500">Bell Alloy</label>
               <select
                 value={input.bellMaterial}
-                onChange={(e) => onChange({ ...input, bellMaterial: e.target.value as any })}
+                onChange={(e) =>
+                  onChange({
+                    ...input,
+                    bellMaterial: e.target.value as typeof input.bellMaterial,
+                  })
+                }
                 className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
               >
                 <option value="alu-6061-t6">Billet 6061-T6 (Standard)</option>

@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Download,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
+  Layers,
   RotateCcw,
 } from 'lucide-react';
 import { MATERIAL_DATABASE } from '../data/materials';
@@ -18,11 +21,9 @@ import {
 } from '../types/engineering';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import {
-  exportRollingCAD,
-  exportRollingCSV,
-  exportRollingFlatSVG,
-  exportRollingTemplatePDF,
-} from '../utils/exporters';
+  pushFlatPartToSheetNest,
+  pushQuoteItemsToEstimator,
+} from '../utils/workshopBridge';
 import {
   convertMassFromKg,
   convertModulusFromGPa,
@@ -39,6 +40,8 @@ interface PlateRollingWorkspaceProps {
   onChange: (next: PlateRollInput) => void;
   result: PlateRollResult;
   onReset: () => void;
+  onOpenSheetNesting?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type RollViewMode = 'split' | 'formed' | 'flat';
@@ -50,10 +53,13 @@ export const PlateRollingWorkspace: React.FC<PlateRollingWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenSheetNesting,
+  onOpenJobQuote,
 }) => {
   const [viewMode, setViewMode] = useState<RollViewMode>('split');
   const [showNeutralAxis, setShowNeutralAxis] = useState(true);
   const [showRollerGeometry, setShowRollerGeometry] = useState(true);
+  const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'nest' | 'quote'>('idle');
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   const selectedMat = useMemo(
@@ -1048,8 +1054,12 @@ export const PlateRollingWorkspace: React.FC<PlateRollingWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => exportRollingTemplatePDF(input, result, unit, '1to1')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingTemplatePDF }) =>
+                    exportRollingTemplatePDF(input, result, unit, '1to1')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md cursor-pointer whitespace-nowrap"
                 title="Download exact 1:1 actual-size PDF template (auto-tiled across sheets if larger than A4/Letter)"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -1057,8 +1067,12 @@ export const PlateRollingWorkspace: React.FC<PlateRollingWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingTemplatePDF(input, result, unit, 'fit-page')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingTemplatePDF }) =>
+                    exportRollingTemplatePDF(input, result, unit, 'fit-page')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
                 title="Download single-page PDF scaled proportionally to fit A4 / US Letter paper"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -1066,32 +1080,48 @@ export const PlateRollingWorkspace: React.FC<PlateRollingWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingFlatSVG(input, result, unit)}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingFlatSVG }) =>
+                    exportRollingFlatSVG(input, result, unit)
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-blue-600" />
                 1:1 SVG
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCAD(input, result, unit, '2d', 'dxf')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCAD }) =>
+                    exportRollingCAD(input, result, unit, '2d', 'dxf')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-blue-600" />
                 2D DXF
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCAD(input, result, unit, '2d', 'dwg')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCAD }) =>
+                    exportRollingCAD(input, result, unit, '2d', 'dwg')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-indigo-600" />
                 2D DWG
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCAD(input, result, unit, '2d', 'ai')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCAD }) =>
+                    exportRollingCAD(input, result, unit, '2d', 'ai')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
                 title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-orange-600" />
@@ -1099,28 +1129,153 @@ export const PlateRollingWorkspace: React.FC<PlateRollingWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCAD(input, result, unit, '3d', 'dxf')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCAD }) =>
+                    exportRollingCAD(input, result, unit, '3d', 'dxf')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-600" />
                 3D DXF
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCAD(input, result, unit, '3d', 'dwg')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCAD }) =>
+                    exportRollingCAD(input, result, unit, '3d', 'dwg')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                 3D DWG
               </button>
               <button
                 type="button"
-                onClick={() => exportRollingCSV(input, result, unit)}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                onClick={() =>
+                  void import('../utils/stepIgesExporter').then(({ exportRollingStepIges }) =>
+                    exportRollingStepIges(input, result, unit, 'step')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export ISO 10303-21 STEP AP214 3D rolled shell solid (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void import('../utils/stepIgesExporter').then(({ exportRollingStepIges }) =>
+                    exportRollingStepIges(input, result, unit, 'iges')
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export IGES 5.3 3D exact NURBS rolled shell (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void import('../utils/exporters').then(({ exportRollingCSV }) =>
+                    exportRollingCSV(input, result, unit)
+                  )
+                }
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                 Setup CSV
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  const wMm = result.blankWidth * mmScale;
+                  const hMm = result.blankHeight * mmScale;
+                  const conePts =
+                    input.profileType === 'cone' && result.coneLayout
+                      ? input.includePrebendTrim && result.coneLayout.trimPts
+                        ? result.coneLayout.trimPts
+                        : result.coneLayout.flatPts
+                      : null;
+                  const outerOutline = conePts
+                    ? conePts.map((p) => ({ x: p.x * mmScale, y: p.y * mmScale }))
+                    : [
+                        { x: 0, y: 0 },
+                        { x: wMm, y: 0 },
+                        { x: wMm, y: hMm },
+                        { x: 0, y: hMm },
+                      ];
+                  pushFlatPartToSheetNest({
+                    sourceTool: 'Plate Rolling',
+                    name:
+                      input.profileType === 'cone'
+                        ? `Rolled Cone (${Math.round(result.majorOD * mmScale)}→${Math.round(result.minorOD * mmScale)}mm)`
+                        : `Rolled Shell Ø${Math.round(result.majorOD * mmScale)}×${Math.round(input.length * mmScale)}mm`,
+                    qty: 1,
+                    widthMm: wMm,
+                    heightMm: hMm,
+                    thicknessMm: input.thickness * mmScale,
+                    materialLabel: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId}`,
+                    outerOutline,
+                    holes: [],
+                    bendLines: [],
+                  });
+                  setBridgeFlash('nest');
+                  setTimeout(() => setBridgeFlash('idle'), 2200);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Add rolled flat blank or cone frustum layout to the Multi-Part 2D Sheet Nesting queue"
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                {bridgeFlash === 'nest' ? 'Added to Nest!' : 'Add to Sheet Nest'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  pushQuoteItemsToEstimator([
+                    {
+                      category: 'sheet-plate',
+                      description: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId} Rolled ${input.profileType === 'cone' ? 'Cone' : 'Shell'} (Blank ${Math.round(result.blankWidth * mmScale)}×${Math.round(result.blankHeight * mmScale)}mm)`,
+                      qty: 1,
+                      unitLabel: 'pc',
+                      unitCost: Math.max(15, Math.round(result.partMassKg * 16 + 10)),
+                      unitWeightKg: Number(result.partMassKg.toFixed(3)),
+                    },
+                  ]);
+                  setBridgeFlash('quote');
+                  setTimeout(() => setBridgeFlash('idle'), 2200);
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Add rolled blank item to Ref 30 Job Quote BOM"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                {bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}
+              </button>
+              {bridgeFlash === 'nest' && onOpenSheetNesting && (
+                <button
+                  type="button"
+                  onClick={onOpenSheetNesting}
+                  className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Open Nest
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {bridgeFlash === 'quote' && onOpenJobQuote && (
+                <button
+                  type="button"
+                  onClick={onOpenJobQuote}
+                  className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-emerald-700 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Open Quote
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 

@@ -19,6 +19,7 @@ import {
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import { Suspension3DViewport } from './Suspension3DViewport';
 import { UnitSystem } from '../types/engineering';
+import { safeStorageSetJson } from '../utils/safeStorage';
 
 export const FRONT_KINEMATICS_STORAGE_KEY = 'formmet.frontKinematics.v1';
 
@@ -60,11 +61,11 @@ export const FrontKinematicsPanel: React.FC<FrontKinematicsPanelProps> = ({
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(FRONT_KINEMATICS_STORAGE_KEY, JSON.stringify(input));
-    } catch {
-      // Ignore quota errors
-    }
+    safeStorageSetJson(
+      FRONT_KINEMATICS_STORAGE_KEY,
+      input,
+      'front kinematics model'
+    );
   }, [input]);
 
   const result = useMemo(() => calculateFrontKinematics(input), [input]);

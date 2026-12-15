@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileCode2,
   FileSpreadsheet,
@@ -12,6 +14,8 @@ import {
   Printer,
   RotateCcw,
   Scissors,
+  Search,
+  Star,
   Wrench,
 } from 'lucide-react';
 import {
@@ -52,6 +56,7 @@ import {
   getRecommendedDinKeywayForBore,
   getTSlotStandardPresetDims,
   JAW_MATERIAL_SPECS,
+  selectToolMakingTool,
   TOOL_MAKING_CATALOG,
   TSLOT_TABLE_STANDARDS,
   TSLOT_WORKPIECE_SPECS,
@@ -94,6 +99,81 @@ import {
 } from './ToolMakingExtendedPanels';
 import { ToolMakingBlueprintView } from './ToolMakingBlueprints';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
+import { WorkspaceErrorBoundary } from './WorkspaceErrorBoundary';
+import {
+  clearChecklistScope,
+  countCheckedInScope,
+  loadShopChecklists,
+  makeChecklistKey,
+  saveShopChecklists,
+  ShopChecklistMap,
+} from '../utils/shopChecklistStorage';
+
+type ToolCatalogBucket =
+  | 'all'
+  | 'pinned'
+  | 'dies-forming'
+  | 'tube-exhaust'
+  | 'machining-cutting'
+  | 'jigs-stands'
+  | 'wiring-templates';
+
+const TOOL_BUCKET_LABELS: { id: ToolCatalogBucket; label: string }[] = [
+  { id: 'all', label: 'All Tools' },
+  { id: 'pinned', label: 'Pinned' },
+  { id: 'dies-forming', label: 'Dies & Forming' },
+  { id: 'tube-exhaust', label: 'Tube & Rollers' },
+  { id: 'machining-cutting', label: 'Shop Machines & Cut' },
+  { id: 'jigs-stands', label: 'Tables, Jigs & Stands' },
+  { id: 'wiring-templates', label: 'Wiring & Templates' },
+];
+
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
+
+const TOOL_PIN_STORAGE_KEY = 'formmet.toolMakingPins.v1';
+
+function loadPinnedToolIds(): ToolMakingToolId[] {
+  const parsed = safeStorageGetJson<ToolMakingToolId[]>(TOOL_PIN_STORAGE_KEY);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function getToolCategoryBucket(id: ToolMakingToolId): Exclude<ToolCatalogBucket, 'all' | 'pinned'> {
+  switch (id) {
+    case 'cartridge-c-frame':
+    case 'shrinker-stretcher-jaws':
+    case 'joggling-dies':
+    case 'bead-forming-dies':
+    case 'sheet-metal-folder':
+    case 'press-brake-kit':
+    case 'slip-roll':
+    case 'bead-roller-frame':
+    case 'english-wheel':
+    case 'planishing-hammer':
+    case 'louvre-press-frame':
+    case 'dimple-die-set':
+    case 'sheet-punch-crimper':
+      return 'dies-forming';
+    case 'ring-roller':
+    case 'universal-compact-bender':
+    case 'rotary-draw-bender':
+    case 'tube-beader':
+    case 'tube-saddle-protractor':
+    case 'tube-notcher':
+    case 'axle-narrowing-jig':
+      return 'tube-exhaust';
+    case 'fixture-welding-table':
+    case 'chassis-datum-table':
+    case 'weld-positioner':
+    case 'vehicle-rotisserie':
+    case 'engine-run-stand':
+      return 'jigs-stands';
+    case 'connector-pin-tool':
+    case 'cardboard-cad-template':
+      return 'wiring-templates';
+    default:
+      return 'machining-cutting';
+  }
+}
 
 interface ToolMakingWorkspaceProps {
   unit: UnitSystem;
@@ -129,6 +209,72 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
     kind: 'cut' | 'nest' | 'quote';
     text: string;
   } | null>(null);
+  const [catalogBucket, setCatalogBucket] = useState<ToolCatalogBucket>('all');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCollapsed, setCatalogCollapsed] = useState(false);
+  const [pinnedToolIds, setPinnedToolIds] = useState<ToolMakingToolId[]>(() => loadPinnedToolIds());
+  const [checklists, setChecklists] = useState<ShopChecklistMap>(() => loadShopChecklists());
+
+  useEffect(() => {
+    const syncChecklists = () => setChecklists(loadShopChecklists());
+    const syncPins = () => setPinnedToolIds(loadPinnedToolIds());
+    window.addEventListener('formmet:checklists-updated', syncChecklists);
+    window.addEventListener('formmet:tool-pins-updated', syncPins);
+    return () => {
+      window.removeEventListener('formmet:checklists-updated', syncChecklists);
+      window.removeEventListener('formmet:tool-pins-updated', syncPins);
+    };
+  }, []);
+
+  const togglePinnedTool = (id: ToolMakingToolId) => {
+    setPinnedToolIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      safeStorageSetJson(TOOL_PIN_STORAGE_KEY, next, 'pinned workshop tools');
+      return next;
+    });
+  };
+
+  const toggleChecklistItem = (scope: string, itemId: string | number) => {
+    const key = makeChecklistKey(scope, itemId);
+    setChecklists((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      saveShopChecklists(next);
+      return next;
+    });
+  };
+
+  const clearChecklist = (scope: string) => {
+    setChecklists((prev) => {
+      const next = clearChecklistScope(prev, scope);
+      saveShopChecklists(next);
+      return next;
+    });
+  };
+
+  const handleSelectTool = (nextId: ToolMakingToolId) => {
+    onChange(selectToolMakingTool(input, nextId, unit));
+  };
+
+  const normalizedQuery = catalogSearch.trim().toLowerCase();
+  const filteredCatalog = TOOL_MAKING_CATALOG.map((tool, index) => ({
+    tool,
+    index,
+    bucket: getToolCategoryBucket(tool.id),
+    pinned: pinnedToolIds.includes(tool.id),
+  })).filter(({ tool, bucket, pinned }) => {
+    if (catalogBucket === 'pinned' && !pinned) return false;
+    if (catalogBucket !== 'all' && catalogBucket !== 'pinned' && bucket !== catalogBucket) {
+      return false;
+    }
+    if (!normalizedQuery) return true;
+    return (
+      tool.name.toLowerCase().includes(normalizedQuery) ||
+      tool.shortName.toLowerCase().includes(normalizedQuery) ||
+      tool.category.toLowerCase().includes(normalizedQuery) ||
+      tool.summary.toLowerCase().includes(normalizedQuery)
+    );
+  });
+  const activeToolEntry = TOOL_MAKING_CATALOG.find((t) => t.id === input.toolId);
 
   const dec = unit === 'in' ? 3 : 2;
   const smallDec = unit === 'in' ? 3 : 1;
@@ -481,53 +627,169 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
               <RotateCcw className="w-3.5 h-3.5" />
               Reset
             </button>
+            <button
+              type="button"
+              onClick={() => setCatalogCollapsed((v) => !v)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              title={catalogCollapsed ? 'Expand tool catalog cards' : 'Collapse tool catalog to compact bar'}
+            >
+              {catalogCollapsed ? (
+                <>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  Catalog ({TOOL_MAKING_CATALOG.length})
+                </>
+              ) : (
+                <>
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  Collapse
+                </>
+              )}
+            </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {TOOL_MAKING_CATALOG.map((tool, index) => {
-            const active = input.toolId === tool.id;
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                onClick={() => {
-                  const nextId = tool.id as ToolMakingToolId;
-                  if (isExtendedToolId(nextId)) {
-                    onChange({
-                      ...input,
-                      toolId: nextId,
-                      extParams: getDefaultExtendedParams(nextId, unit),
-                    });
-                  } else {
-                    onChange({ ...input, toolId: nextId });
-                  }
-                }}
-                className={`text-left p-3 rounded-md border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
-                    : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100/80'
-                }`}
+        {catalogCollapsed ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide shrink-0">
+                Active Tool:
+              </span>
+              <select
+                value={input.toolId}
+                onChange={(e) => handleSelectTool(e.target.value as ToolMakingToolId)}
+                className="max-w-md w-full px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-300 rounded-md"
+                aria-label="Active Shop Tool"
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span
-                    className={`text-xs font-bold uppercase tracking-wide ${
-                      active ? 'text-blue-700' : 'text-slate-500'
-                    }`}
+                {TOOL_MAKING_CATALOG.map((t, idx) => (
+                  <option key={t.id} value={t.id}>
+                    {String(idx + 1).padStart(2, '0')} · {t.name} ({t.category})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="text-xs text-slate-500">
+              {activeToolEntry?.summary}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-200">
+              <div className="flex flex-wrap items-center gap-1">
+                {TOOL_BUCKET_LABELS.map((b) => {
+                  const active = catalogBucket === b.id;
+                  const label =
+                    b.id === 'pinned'
+                      ? `${b.label} (${pinnedToolIds.length})`
+                      : b.label;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => setCatalogBucket(b.id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  placeholder="Filter 36 tools (e.g. bender, wheel, pin)..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                {catalogSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCatalogSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+                    aria-label="Clear tool filter"
                   >
-                    Tool {String(index + 1).padStart(2, '0')} · {tool.category}
-                  </span>
-                </div>
-                <div className="text-sm font-semibold text-slate-900">
-                  {tool.name}
-                </div>
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2">
-                  {tool.summary}
-                </p>
-              </button>
-            );
-          })}
-        </div>
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredCatalog.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-md">
+                No tools match the current filter.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatalogBucket('all');
+                    setCatalogSearch('');
+                  }}
+                  className="text-blue-600 font-semibold hover:underline cursor-pointer"
+                >
+                  Show all {TOOL_MAKING_CATALOG.length} tools
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
+                {filteredCatalog.map(({ tool, index, pinned }) => {
+                  const active = input.toolId === tool.id;
+                  return (
+                    <div
+                      key={tool.id}
+                      className={`relative rounded-md border transition-colors ${
+                        active
+                          ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
+                          : 'bg-slate-50/60 border-slate-200 hover:bg-slate-100/80'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTool(tool.id as ToolMakingToolId)}
+                        className="w-full text-left p-3 pr-9 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span
+                            className={`text-xs font-bold uppercase tracking-wide ${
+                              active ? 'text-blue-700' : 'text-slate-500'
+                            }`}
+                          >
+                            Tool {String(index + 1).padStart(2, '0')} · {tool.category}
+                          </span>
+                        </div>
+                        <div className="text-sm font-semibold text-slate-900">
+                          {tool.name}
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1 line-clamp-2">
+                          {tool.summary}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePinnedTool(tool.id);
+                        }}
+                        className={`absolute top-2.5 right-2.5 p-1 rounded cursor-pointer transition-colors ${
+                          pinned
+                            ? 'text-amber-500 hover:text-amber-600'
+                            : 'text-slate-300 hover:text-slate-600'
+                        }`}
+                        title={pinned ? 'Unpin tool' : 'Pin tool to favorites'}
+                        aria-label={pinned ? `Unpin ${tool.name}` : `Pin ${tool.name}`}
+                      >
+                        <Star className={`w-3.5 h-3.5 ${pinned ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Main Two-Column Engineering Workspace */}
@@ -3125,7 +3387,13 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
 
           {/* 3D Interactive CAD Assembly */}
           {(viewMode === 'split' || viewMode === '3d') && (
-            <Jaw3DViewport input={input} result={result} unit={unit} />
+            <WorkspaceErrorBoundary
+              resetKey={input.toolId}
+              title="3D Tool Preview Error"
+              onResetWorkspace={onReset}
+            >
+              <Jaw3DViewport input={input} result={result} unit={unit} />
+            </WorkspaceErrorBoundary>
           )}
 
           {/* 2D Orthographic Shop Blueprint */}
@@ -3784,6 +4052,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                   <table className="w-full text-xs text-left">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                       <tr>
+                        <th className="py-2 px-3 font-semibold w-10 text-center">Done</th>
                         <th className="py-2 px-3 font-semibold">#</th>
                         <th className="py-2 px-3 font-semibold">Part / Component</th>
                         <th className="py-2 px-3 font-semibold text-right">Qty</th>
@@ -3796,12 +4065,34 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                     <tbody className="divide-y divide-slate-200">
                       {result.bom.map((row) => {
                         const dualEquiv = formatDualStockEquivalent(row, unit);
+                        const bomScope = `tm-bom:${input.toolId}`;
+                        const isChecked = Boolean(
+                          checklists[makeChecklistKey(bomScope, row.itemNo)]
+                        );
                         return (
-                          <tr key={row.itemNo} className="hover:bg-slate-50">
+                          <tr
+                            key={row.itemNo}
+                            className={isChecked ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}
+                          >
+                            <td className="py-2.5 px-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleChecklistItem(bomScope, row.itemNo)}
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 cursor-pointer"
+                                aria-label={`Mark BOM item ${row.partName} cut/ready`}
+                              />
+                            </td>
                             <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500">
                               {row.itemNo}
                             </td>
-                            <td className="py-2.5 px-3 font-medium text-slate-900">{row.partName}</td>
+                            <td
+                              className={`py-2.5 px-3 font-medium ${
+                                isChecked ? 'text-slate-500 line-through' : 'text-slate-900'
+                              }`}
+                            >
+                              {row.partName}
+                            </td>
                             <td className="py-2.5 px-3 font-mono tabular-nums text-right font-semibold">
                               {row.qty}
                             </td>
@@ -3827,39 +4118,114 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                     </tbody>
                   </table>
                 </div>
+                {(() => {
+                  const bomScope = `tm-bom:${input.toolId}`;
+                  const doneCount = countCheckedInScope(
+                    checklists,
+                    bomScope,
+                    result.bom.map((r) => r.itemNo)
+                  );
+                  return (
+                    <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                      <span className="font-mono tabular-nums">
+                        Shop BOM Progress: {doneCount} / {result.bom.length} items ready
+                      </span>
+                      {doneCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => clearChecklist(bomScope)}
+                          className="text-slate-600 hover:text-slate-900 font-medium cursor-pointer"
+                        >
+                          Clear checks
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}
 
           {/* Step-by-Step Machining Operations Plan */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Machining Operation Sequence (OP 10 – OP {result.machiningOps.length * 10})
-              </h3>
-              <span className="text-xs text-slate-500">Manual Mill / CNC Setup Sheet</span>
-            </div>
-            <div className="divide-y divide-slate-200">
-              {result.machiningOps.map((op) => (
-                <div key={op.opNumber} className="p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2 text-xs">
-                  <div className="md:col-span-3">
-                    <span className="font-mono font-bold text-blue-700 mr-2">{op.opNumber}</span>
-                    <span className="font-semibold text-slate-900">{op.operation}</span>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{op.machine}</div>
-                  </div>
-                  <div className="md:col-span-3 text-slate-600">
-                    <div className="font-medium text-slate-700">{op.workholding}</div>
-                    <div className="font-mono text-[11px] text-slate-500 mt-0.5">
-                      {op.datumAndTolerance}
-                    </div>
-                  </div>
-                  <div className="md:col-span-6 text-slate-700 leading-relaxed">
-                    {op.instruction}
+          {(() => {
+            const opsScope = `tm-ops:${input.toolId}`;
+            const opsDoneCount = countCheckedInScope(
+              checklists,
+              opsScope,
+              result.machiningOps.map((op) => op.opNumber)
+            );
+            return (
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Machining Operation Sequence (OP 10 – OP {result.machiningOps.length * 10})
+                  </h3>
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span className="font-mono tabular-nums">
+                      {opsDoneCount} / {result.machiningOps.length} ops done
+                    </span>
+                    {opsDoneCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => clearChecklist(opsScope)}
+                        className="text-slate-600 hover:text-slate-900 font-medium cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <span>Manual Mill / CNC Setup Sheet</span>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className="divide-y divide-slate-200">
+                  {result.machiningOps.map((op) => {
+                    const isChecked = Boolean(
+                      checklists[makeChecklistKey(opsScope, op.opNumber)]
+                    );
+                    return (
+                      <div
+                        key={op.opNumber}
+                        className={`p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2 text-xs ${
+                          isChecked ? 'bg-emerald-50/40' : ''
+                        }`}
+                      >
+                        <div className="md:col-span-3 flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleChecklistItem(opsScope, op.opNumber)}
+                            className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 cursor-pointer shrink-0"
+                            aria-label={`Mark ${op.opNumber} complete`}
+                          />
+                          <div>
+                            <span className="font-mono font-bold text-blue-700 mr-2">
+                              {op.opNumber}
+                            </span>
+                            <span
+                              className={`font-semibold ${
+                                isChecked ? 'text-slate-500 line-through' : 'text-slate-900'
+                              }`}
+                            >
+                              {op.operation}
+                            </span>
+                            <div className="text-[11px] text-slate-500 mt-0.5">{op.machine}</div>
+                          </div>
+                        </div>
+                        <div className="md:col-span-3 text-slate-600">
+                          <div className="font-medium text-slate-700">{op.workholding}</div>
+                          <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                            {op.datumAndTolerance}
+                          </div>
+                        </div>
+                        <div className="md:col-span-6 text-slate-700 leading-relaxed">
+                          {op.instruction}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </section>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   ScrutineeringPackState,
   SetupSessionRecord,
 } from './tracksideSetupMath';
+import { safeStorageSetJson } from './safeStorage';
 
 const SETUP_STORE_KEY = 'formmet.tracksideSetupLogs.v1';
 const SCRUTINEERING_STORAGE_KEY = 'formmet.scrutineeringPack.v1';
@@ -32,7 +33,7 @@ export function saveSetupLogRecord(rec: SetupSessionRecord): void {
     const raw = window.localStorage.getItem(SETUP_STORE_KEY);
     const parsed: SetupSessionRecord[] = raw ? JSON.parse(raw) : [];
     const next = [rec, ...(Array.isArray(parsed) ? parsed : [])].slice(0, 60);
-    window.localStorage.setItem(SETUP_STORE_KEY, JSON.stringify(next));
+    safeStorageSetJson(SETUP_STORE_KEY, next, 'trackside setup logs');
   } catch {
     // Ignore storage errors
   }
@@ -43,7 +44,7 @@ export function deleteSetupLogRecord(recId: string): void {
     const raw = window.localStorage.getItem(SETUP_STORE_KEY);
     const parsed: SetupSessionRecord[] = raw ? JSON.parse(raw) : [];
     const next = (Array.isArray(parsed) ? parsed : []).filter((r) => r.id !== recId);
-    window.localStorage.setItem(SETUP_STORE_KEY, JSON.stringify(next));
+    safeStorageSetJson(SETUP_STORE_KEY, next, 'trackside setup logs');
   } catch {
     // Ignore
   }
@@ -233,7 +234,7 @@ export function saveScrutineeringPack(pack: ScrutineeringPackState): void {
     const raw = window.localStorage.getItem(SCRUTINEERING_STORAGE_KEY);
     const map: Record<string, ScrutineeringPackState> = raw ? JSON.parse(raw) : {};
     map[pack.carId] = pack;
-    window.localStorage.setItem(SCRUTINEERING_STORAGE_KEY, JSON.stringify(map));
+    safeStorageSetJson(SCRUTINEERING_STORAGE_KEY, map, 'scrutineering sign-off pack');
   } catch {
     // Ignore storage errors
   }

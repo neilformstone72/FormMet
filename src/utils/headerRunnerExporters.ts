@@ -7,6 +7,7 @@ import {
   HeaderRunnerConfig,
   HeaderRunnerResult,
 } from './headerRunnerMath';
+import { safeStorageSetJson } from './safeStorage';
 
 export const HEADER_RUNNER_STORAGE_KEY = 'formmet.headerRunner.v1';
 
@@ -26,11 +27,7 @@ export function loadHeaderRunnerConfig(): HeaderRunnerConfig {
 }
 
 export function saveHeaderRunnerConfig(cfg: HeaderRunnerConfig): void {
-  try {
-    window.localStorage.setItem(HEADER_RUNNER_STORAGE_KEY, JSON.stringify(cfg));
-  } catch {
-    // Ignore storage quota errors
-  }
+  safeStorageSetJson(HEADER_RUNNER_STORAGE_KEY, cfg, 'header runner configuration');
 }
 
 export function exportHeaderRunnerCSV(

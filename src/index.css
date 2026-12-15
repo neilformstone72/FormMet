@@ -22,18 +22,41 @@
 }
 
 @media print {
+  @page {
+    size: auto;
+    margin: 10mm 12mm;
+  }
+
   header,
-  .no-print {
+  footer,
+  .no-print,
+  .print-traveler-hide {
     display: none !important;
   }
+
+  html,
   body {
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    font-size: 11px !important;
   }
+
   .print-full {
     width: 100% !important;
     max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
     border: none !important;
     box-shadow: none !important;
+  }
+
+  table,
+  tr,
+  svg,
+  canvas {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

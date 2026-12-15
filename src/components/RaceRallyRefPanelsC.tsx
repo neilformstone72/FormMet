@@ -1580,7 +1580,12 @@ export const AeroBalancePanel: React.FC<{
               <label className="block text-[10px] font-medium text-slate-500">Profile Camber</label>
               <select
                 value={input.wingCamber}
-                onChange={(e) => onChange({ ...input, wingCamber: e.target.value as any })}
+                onChange={(e) =>
+                  onChange({
+                    ...input,
+                    wingCamber: e.target.value as typeof input.wingCamber,
+                  })
+                }
                 className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
               >
                 <option value="low-drag-reflex">Low Drag (Reflex/Spoon)</option>

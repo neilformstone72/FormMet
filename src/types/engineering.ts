@@ -1435,7 +1435,9 @@ export type ExtendedToolMakingId =
   | 'mini-mill'
   | 'tube-beader'
   | 'sheet-punch-crimper'
-  | 'tube-saddle-protractor';
+  | 'tube-saddle-protractor'
+  | 'connector-pin-tool'
+  | 'cardboard-cad-template';
 
 export type ToolMakingToolId =
   | 'shrinker-stretcher-jaws'
@@ -1632,6 +1634,8 @@ export interface ToolMakingInput {
   notcherClampStyle?: TubeNotcherClampStyle;
   // Extended Metalworking Machines & Tooling parameter store (active unit for length/mass params)
   extParams?: Record<string, number | string>;
+  // Preserved per-tool extended parameter cache across tool switches
+  extParamsByToolId?: Partial<Record<ToolMakingToolId, Record<string, number | string>>>;
 }
 
 export interface HeatTreatSpec {

@@ -14,11 +14,11 @@ interface ArtifactMeta {
 }
 
 const ALLOWED_WINDOWS_ARTIFACTS: Record<string, ArtifactMeta> = {
-  'FormMet-Portable-1.0.0-x64.exe': {
+  'FormMet-Portable-1.1.0-x64.exe': {
     label: 'Standalone Portable (.exe)',
     description: 'Single-file offline Windows executable — no installation needed',
   },
-  'FormMet-Setup-1.0.0-x64.exe': {
+  'FormMet-Setup-1.1.0-x64.exe': {
     label: 'Windows Setup Installer (.exe)',
     description: 'Guided setup wizard with Desktop & Start Menu shortcuts',
   },
@@ -66,7 +66,7 @@ async function ensurePortableExeBuilt(): Promise<void> {
   buildState.error = null;
 
   try {
-    const portableFilename = 'FormMet-Portable-1.0.0-x64.exe';
+    const portableFilename = 'FormMet-Portable-1.1.0-x64.exe';
     const portablePath = path.join(RELEASE_DIR, portableFilename);
     if (fs.existsSync(portablePath) && fs.statSync(portablePath).size >= MIN_VALID_ARTIFACT_BYTES) {
       buildState.status = 'idle';
@@ -197,7 +197,7 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
 
   app.get('/api/windows-builds', (_req, res) => {
-    const portableFilename = 'FormMet-Portable-1.0.0-x64.exe';
+    const portableFilename = 'FormMet-Portable-1.1.0-x64.exe';
     const portablePath = path.join(RELEASE_DIR, portableFilename);
     let portableSize: number | null = null;
     try {
@@ -219,7 +219,7 @@ async function startServer() {
       },
     ];
 
-    const setupFilename = 'FormMet-Setup-1.0.0-x64.exe';
+    const setupFilename = 'FormMet-Setup-1.1.0-x64.exe';
     try {
       const setupStat = fs.statSync(path.join(RELEASE_DIR, setupFilename));
       if (setupStat.isFile() && setupStat.size >= MIN_VALID_ARTIFACT_BYTES) {

@@ -14,6 +14,9 @@ export interface Extended3DMaterials {
   spring: THREE.MeshStandardMaterial;
   sheet: THREE.MeshStandardMaterial;
   tubeWork: THREE.MeshStandardMaterial;
+  cardboard?: THREE.MeshStandardMaterial;
+  scissorPlastic?: THREE.MeshStandardMaterial;
+  sharpieInk?: THREE.MeshStandardMaterial;
   edgeLine: THREE.LineBasicMaterial;
 }
 
@@ -4571,6 +4574,678 @@ export function buildExtendedTool3DAssembly(
           clampGrp.position.y = -e * 12;
           scriberGrp.position.x = cheekHalfW + 3.2 + e * 10;
           workGroup.position.y = -e * 14;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18D. DEUTSCH & TE SUPERSEAL COMPLETE CRIMP, STRIP & PIN SERVICE KIT
+  // =========================================================================
+  if (toolId === 'connector-pin-tool') {
+    const hasBenchBlock = String(m.handleStyle ?? 'bench-fixture-combo') === 'bench-fixture-combo';
+    const cavityCount = Math.max(2, Math.min(6, Math.round(Number(m.cavityCount ?? 4))));
+    const reach = Math.max(16, Math.min(34, Number(m.bladeReach ?? 22) * 0.95));
+    const handleDia = Math.max(8.5, Math.min(14, Number(m.handleDia ?? 12.5) * 0.68));
+    const handleLen = Math.max(46, Math.min(72, Number(m.handleLen ?? 115) * 0.54));
+    const crimperScale = Math.max(0.85, Math.min(1.25, Number(m.crimperLeverLen ?? 195) / 195));
+
+    const blockGrp = new THREE.Group();
+    const connectorGrp = new THREE.Group();
+    const wedgeLockGrp = new THREE.Group();
+    const indentCrimperGrp = new THREE.Group();
+    const fCrimperGrp = new THREE.Group();
+    const stripperGrp = new THREE.Group();
+    const deutschDriverGrp = new THREE.Group();
+    const supersealDriverGrp = new THREE.Group();
+    root.add(
+      blockGrp,
+      connectorGrp,
+      wedgeLockGrp,
+      indentCrimperGrp,
+      fCrimperGrp,
+      stripperGrp,
+      deutschDriverGrp,
+      supersealDriverGrp
+    );
+
+    // 1) Delrin Bench Assembly Vice Block + Go/No-Go Crimp/Strip Gauge Strip
+    const blockL = hasBenchBlock ? cavityCount * 22 + 32 : 96;
+    const blockBase = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(blockL, hasBenchBlock ? 15 : 4.5, hasBenchBlock ? 40 : 28)),
+      mats.lowerDie
+    );
+    blockBase.position.set(0, hasBenchBlock ? -14 : -18, 0);
+    addEdges(blockBase);
+    blockGrp.add(blockBase);
+
+    const gaugeStrip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(blockL * 0.78, 2.2, 7.5)),
+      mats.pin
+    );
+    gaugeStrip.position.set(0, hasBenchBlock ? -5.8 : -15.0, hasBenchBlock ? 14 : 9);
+    addEdges(gaugeStrip);
+    blockGrp.add(gaugeStrip);
+
+    if (hasBenchBlock) {
+      for (let i = 0; i < cavityCount; i++) {
+        const px = -blockL * 0.5 + 22 + i * 22;
+        const pocketTrim = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(15, 2.2, 18)),
+          mats.housing
+        );
+        pocketTrim.position.set(px, -6.4, -4);
+        addEdges(pocketTrim);
+        blockGrp.add(pocketTrim);
+      }
+    }
+
+    // 2) Target Deutsch DT / Superseal Connector Housing + Orange Wedge Lock + Contact Pin
+    const connX = -blockL * 0.22;
+    const connY = hasBenchBlock ? 2.0 : -4.0;
+    const connHousing = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(19, 22, 16)),
+      mats.housing
+    );
+    connHousing.position.set(connX, connY, -4);
+    addEdges(connHousing);
+    const rearSeal = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(16, 4.5, 13.5)),
+      mats.accent
+    );
+    rearSeal.position.set(connX, connY - 11.5, -4);
+    connectorGrp.add(connHousing, rearSeal);
+
+    const wedgeLock = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(13.5, 7.5, 11)),
+      mats.accent
+    );
+    wedgeLock.position.set(connX, connY + 11.2, -4);
+    addEdges(wedgeLock);
+    wedgeLockGrp.add(wedgeLock);
+
+    const pinBarrel = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.5, 1.5, 14, 14)),
+      mats.accent
+    );
+    pinBarrel.position.set(connX + 3, connY + 2, -4);
+    const wireLead = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 24, 12)),
+      mats.jaw
+    );
+    wireLead.position.set(connX + 3, connY - 17, -4);
+    workGroup.add(pinBarrel, wireLead);
+
+    // 3) 4-Indent / 8-Impression Solid Contact Ratchet Crimper (IWD / AF8 Style)
+    const indentHead = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(13, 13, 11, 24)),
+      mats.housing
+    );
+    indentHead.rotation.x = Math.PI * 0.5;
+    addEdges(indentHead);
+    const turretDial = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(6.5, 6.5, 13.5, 8)),
+      mats.accent
+    );
+    turretDial.rotation.x = Math.PI * 0.5;
+    addEdges(turretDial);
+    const indenters: THREE.Mesh[] = [];
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2;
+      const pin = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(1.2, 1.2, 7.5, 10)),
+        mats.pin
+      );
+      pin.rotation.z = ang;
+      pin.position.set(Math.cos(ang) * 7.2, Math.sin(ang) * 7.2, 0);
+      indenters.push(pin);
+      indentCrimperGrp.add(pin);
+    }
+    const iUpperHandle = new THREE.Group();
+    const iLowerHandle = new THREE.Group();
+    const iUpperBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(66 * crimperScale, 7.5, 6.5)),
+      mats.accent
+    );
+    iUpperBar.position.set(-34 * crimperScale, 5.5, 0);
+    addEdges(iUpperBar);
+    iUpperHandle.add(iUpperBar);
+    const iLowerBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(66 * crimperScale, 7.5, 6.5)),
+      mats.accent
+    );
+    iLowerBar.position.set(-34 * crimperScale, -5.5, 0);
+    addEdges(iLowerBar);
+    iLowerHandle.add(iLowerBar);
+    indentCrimperGrp.add(indentHead, turretDial, iUpperHandle, iLowerHandle);
+
+    // 4) Open-Barrel F-Crimp & Silicone Wire-Seal Ratchet Crimper (IWC-1424 Style)
+    const fHeadFrame = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(26, 22, 9)),
+      mats.housing
+    );
+    addEdges(fHeadFrame);
+    const fUpperJaw = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(16, 7.5, 7.5)),
+      mats.pin
+    );
+    fUpperJaw.position.set(4, 4.5, 0);
+    const fLowerJaw = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(16, 7.5, 7.5)),
+      mats.pin
+    );
+    fLowerJaw.position.set(4, -4.5, 0);
+    const fUpperHandle = new THREE.Group();
+    const fLowerHandle = new THREE.Group();
+    const fUpperBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(64 * crimperScale, 7, 6)),
+      mats.jaw
+    );
+    fUpperBar.position.set(-36 * crimperScale, 5, 0);
+    addEdges(fUpperBar);
+    fUpperHandle.add(fUpperBar);
+    const fLowerBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(64 * crimperScale, 7, 6)),
+      mats.jaw
+    );
+    fLowerBar.position.set(-36 * crimperScale, -5, 0);
+    addEdges(fLowerBar);
+    fLowerHandle.add(fLowerBar);
+    fCrimperGrp.add(fHeadFrame, fUpperJaw, fLowerJaw, fUpperHandle, fLowerHandle);
+
+    // 5) Stepped Precision Wire Stripper + Adjustable Axial Strip-Stop Collar
+    const stUpperJaw = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(22, 7.5, 4.5)),
+      mats.pin
+    );
+    stUpperJaw.position.set(10, 4, 0);
+    const stLowerJaw = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(22, 7.5, 4.5)),
+      mats.pin
+    );
+    stLowerJaw.position.set(10, -4, 0);
+    const stopRod = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.9, 0.9, 18, 10)),
+      mats.accent
+    );
+    stopRod.rotation.z = Math.PI * 0.5;
+    stopRod.position.set(22, 0, 3.2);
+    const stHandleA = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(52, 6, 5)),
+      mats.housing
+    );
+    stHandleA.position.set(-28, 6, 0);
+    const stHandleB = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(52, 6, 5)),
+      mats.housing
+    );
+    stHandleB.position.set(-28, -6, 0);
+    stripperGrp.add(stUpperJaw, stLowerJaw, stopRod, stHandleA, stHandleB);
+
+    // 6) Red Deutsch Double-End Knurled Hex Driver (Split Sleeve + 90 deg Wedge Hook)
+    const hexBody = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(handleDia * 0.55, handleDia * 0.55, handleLen, 6)),
+      mats.accent
+    );
+    hexBody.rotation.z = Math.PI * 0.5;
+    addEdges(hexBody);
+    const frontCollet = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(handleDia * 0.38, handleDia * 0.52, 7.5, 16)),
+      mats.jaw
+    );
+    frontCollet.rotation.z = Math.PI * 0.5;
+    frontCollet.position.x = -handleLen * 0.5 - 3.6;
+    const rearCollet = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(handleDia * 0.52, handleDia * 0.38, 7.5, 16)),
+      mats.jaw
+    );
+    rearCollet.rotation.z = Math.PI * 0.5;
+    rearCollet.position.x = handleLen * 0.5 + 3.6;
+
+    const hookShaft = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(reach, 1.4, 2.2)),
+      mats.pin
+    );
+    hookShaft.position.x = -handleLen * 0.5 - 7.0 - reach * 0.5;
+    const hookTip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.8, 5.2, 2.2)),
+      mats.pin
+    );
+    hookTip.position.set(-handleLen * 0.5 - 7.0 - reach, -2.0, 0);
+
+    const splitSleeve = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.85, 1.85, reach, 18, 1, true, 0.35, Math.PI * 1.75)),
+      mats.pin
+    );
+    splitSleeve.rotation.z = Math.PI * 0.5;
+    splitSleeve.position.x = handleLen * 0.5 + 7.0 + reach * 0.5;
+    deutschDriverGrp.add(hexBody, frontCollet, rearCollet, hookShaft, hookTip, splitSleeve);
+
+    // 7) Blue Superseal 1.5/2.8 Driver (Twin-Lance Fork + Slotted Wire-Seal & Plug Pusher)
+    const ssBody = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(handleDia * 0.52, handleDia * 0.52, handleLen * 0.92, 6)),
+      mats.jaw
+    );
+    ssBody.rotation.z = Math.PI * 0.5;
+    addEdges(ssBody);
+    const forkBase = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(6, 1.4, 4.4)),
+      mats.pin
+    );
+    forkBase.position.x = -handleLen * 0.46 - 3;
+    for (const tz of [-1.4, 1.4]) {
+      const tine = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(reach * 0.85, 0.9, 1.2)),
+        mats.pin
+      );
+      tine.position.set(-handleLen * 0.46 - 6 - reach * 0.42, 0, tz);
+      supersealDriverGrp.add(tine);
+    }
+    const pusherNose = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.6, 2.2, 13, 16, 1, false, 0.4, Math.PI * 1.75)),
+      mats.accent
+    );
+    pusherNose.rotation.z = Math.PI * 0.5;
+    pusherNose.position.x = handleLen * 0.46 + 6.5;
+    supersealDriverGrp.add(ssBody, forkBase, pusherNose);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(155, crimperScale * 145),
+      handle: {
+        toolId: 'connector-pin-tool',
+        apply: (s, e) => {
+          // Stage 1 (s=0..0.35): Stripper & both Crimpers (4-indent + F-crimp) squeeze
+          // Stage 2 (s=0.35..0.65): Deutsch driver slides in & lifts orange wedge lock
+          // Stage 3 (s=0.65..1.0): Superseal/extraction driver engages & pin pulls out rear
+          const pCrimp = Math.min(1, s / 0.35);
+          const pWedge = s <= 0.35 ? 0 : Math.min(1, (s - 0.35) / 0.30);
+          const pPull = s <= 0.65 ? 0 : (s - 0.65) / 0.35;
+
+          const squeezeAng = 0.24 * (1 - pCrimp);
+          iUpperHandle.rotation.z = -squeezeAng;
+          iLowerHandle.rotation.z = squeezeAng;
+          for (let k = 0; k < 4; k++) {
+            const ang = (k * Math.PI) / 2;
+            const rad = 7.4 - pCrimp * 2.1;
+            indenters[k].position.set(Math.cos(ang) * rad, Math.sin(ang) * rad, 0);
+          }
+          indentCrimperGrp.position.set(-34 - e * 22, 18 + e * 24, 38 + e * 22);
+
+          fUpperHandle.rotation.z = -squeezeAng;
+          fLowerHandle.rotation.z = squeezeAng;
+          fUpperJaw.position.y = 4.6 - pCrimp * 1.6;
+          fLowerJaw.position.y = -4.6 + pCrimp * 1.6;
+          fCrimperGrp.position.set(42 + e * 24, 18 + e * 24, 38 + e * 22);
+
+          stripperGrp.position.set(46 + e * 24, -6 + e * 12, -34 - e * 22);
+          stUpperJaw.position.y = 4.2 - pCrimp * 1.4;
+          stLowerJaw.position.y = -4.2 + pCrimp * 1.4;
+
+          deutschDriverGrp.position.set(
+            connX + handleLen * 0.5 + 16 - pWedge * 10 + e * 14,
+            connY + 13 + pWedge * 5 + e * 16,
+            14 + e * 10
+          );
+          deutschDriverGrp.rotation.z = -0.18 + pWedge * 0.18;
+
+          wedgeLockGrp.position.y = pWedge * 11 + e * 14;
+          workGroup.position.y = -pPull * 18 - e * 10;
+
+          supersealDriverGrp.position.set(
+            connX + handleLen * 0.45 + 18 - pPull * 8 - e * 12,
+            connY + 4 + e * 10,
+            -22 - e * 16
+          );
+          blockGrp.position.y = -e * 12;
+          connectorGrp.position.y = e * 6;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18E. CARDBOARD CAD TEMPLATE MAKER ("CAD" OCTAGON & SCISSORS)
+  // =========================================================================
+  if (toolId === 'cardboard-cad-template') {
+    const flatMm = Number(m.flatMm ?? 200);
+    const boardThick = Number(m.boardThick ?? 3.5);
+    const scissorLen = Number(m.scissorLen ?? 95);
+
+    const boardSize = Math.max(58, Math.min(96, flatMm * 0.36));
+    const half = boardSize * 0.5;
+    const leg = boardSize * (1 - (Math.SQRT2 - 1)) * 0.5;
+    const boardT = Math.max(2.0, Math.min(5.5, boardThick * 1.1));
+    const bladeScale = Math.max(0.75, Math.min(1.25, scissorLen / 95));
+
+    const cardboardMat = mats.cardboard ?? mats.accent;
+    const inkMat = mats.sharpieInk ?? mats.pin;
+    const bladeSteelMat = mats.jaw;
+    const handlePlasticMat = mats.scissorPlastic ?? mats.accent;
+
+    const octagonGrp = new THREE.Group();
+    const scissorsCarryGrp = new THREE.Group();
+    const scissorsPitchGrp = new THREE.Group();
+    const bladeAGrp = new THREE.Group();
+    const bladeBGrp = new THREE.Group();
+    root.add(octagonGrp, scissorsCarryGrp);
+    scissorsCarryGrp.add(scissorsPitchGrp);
+    scissorsPitchGrp.add(bladeAGrp, bladeBGrp);
+
+    // 1) Central Regular Octagon Cardboard Core (Matte Kraft Brown)
+    const octShape = new THREE.Shape();
+    const octPts: Array<[number, number]> = [
+      [-half + leg, -half],
+      [half - leg, -half],
+      [half, -half + leg],
+      [half, half - leg],
+      [half - leg, half],
+      [-half + leg, half],
+      [-half, half - leg],
+      [-half, -half + leg],
+    ];
+    octShape.moveTo(octPts[0][0], octPts[0][1]);
+    for (let i = 1; i < octPts.length; i++) {
+      octShape.lineTo(octPts[i][0], octPts[i][1]);
+    }
+    octShape.closePath();
+
+    const octGeo = trackGeo(
+      new THREE.ExtrudeGeometry(octShape, { depth: boardT, bevelEnabled: false })
+    );
+    octGeo.rotateX(-Math.PI * 0.5);
+    octGeo.translate(0, -boardT * 0.5, 0);
+    const octMesh = new THREE.Mesh(octGeo, cardboardMat);
+    addEdges(octMesh, 20);
+    octagonGrp.add(octMesh);
+
+    // Sharpie "(c) BOM" lettering across the top cardboard face
+    const sharpieGrp = new THREE.Group();
+    sharpieGrp.position.y = boardT * 0.5 + 0.25;
+    sharpieGrp.rotation.y = 0.07;
+    const inkW = 1.3;
+    const inkH = 0.45;
+    const addStroke = (x1: number, z1: number, x2: number, z2: number, w = inkW) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz) + w * 0.45;
+      const seg = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(len, inkH, w)),
+        inkMat
+      );
+      seg.position.set((x1 + x2) * 0.5, 0, (z1 + z2) * 0.5);
+      seg.rotation.y = -Math.atan2(dz, dx);
+      sharpieGrp.add(seg);
+    };
+    // "("
+    addStroke(-17.0, -4.6, -19.2, -1.8, 1.05);
+    addStroke(-19.2, -1.8, -19.2, 1.8, 1.05);
+    addStroke(-19.2, 1.8, -17.0, 4.6, 1.05);
+    // "c"
+    addStroke(-12.2, -2.5, -14.8, -2.5, 1.05);
+    addStroke(-14.8, -2.5, -15.3, 0, 1.05);
+    addStroke(-15.3, 0, -14.8, 2.5, 1.05);
+    addStroke(-14.8, 2.5, -12.2, 2.5, 1.05);
+    // ")"
+    addStroke(-11.0, -4.6, -8.8, -1.8, 1.05);
+    addStroke(-8.8, -1.8, -8.8, 1.8, 1.05);
+    addStroke(-8.8, 1.8, -11.0, 4.6, 1.05);
+    // "B"
+    addStroke(-3.5, -4.6, -3.5, 4.6);
+    addStroke(-3.5, -4.6, 1.0, -4.6);
+    addStroke(1.0, -4.6, 1.9, -2.3);
+    addStroke(1.9, -2.3, 1.0, 0);
+    addStroke(-3.5, 0, 1.0, 0);
+    addStroke(1.0, 0, 2.2, 2.3);
+    addStroke(2.2, 2.3, 1.0, 4.6);
+    addStroke(-3.5, 4.6, 1.0, 4.6);
+    // "O"
+    const oRing = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(4.0, 0.75, 8, 20)),
+      inkMat
+    );
+    oRing.rotation.x = Math.PI * 0.5;
+    oRing.scale.set(0.85, 1.12, 0.45);
+    oRing.position.set(8.2, 0, 0);
+    sharpieGrp.add(oRing);
+    // "M"
+    addStroke(13.8, 4.6, 13.8, -4.6);
+    addStroke(13.8, -4.6, 17.6, 1.4);
+    addStroke(17.6, 1.4, 21.4, -4.6);
+    addStroke(21.4, -4.6, 21.4, 4.6);
+    octagonGrp.add(sharpieGrp);
+
+    // 2) 4 Triangular Corner Offcuts (Same cardboard material + Sharpie cut lines)
+    // Note: in Three.js Shape.rotateX(-PI/2), shape (x, y) maps to world (x, -y) in (X, Z)!
+    const corners: Array<{
+      grp: THREE.Group;
+      verts: Array<[number, number]>; // in world (X, Z)
+      cutStart: [number, number];
+      cutEnd: [number, number];
+      cutYaw: number;
+      flyDir: [number, number];
+    }> = [
+      {
+        // Corner 0: Front-Right (+X, +Z) — faces camera directly at s=0
+        grp: new THREE.Group(),
+        verts: [
+          [half - leg, half],
+          [half, half],
+          [half, half - leg],
+        ],
+        cutStart: [half - leg, half],
+        cutEnd: [half, half - leg],
+        cutYaw: Math.PI * 0.25, // dir = (+0.707, -0.707)
+        flyDir: [1, 1],
+      },
+      {
+        // Corner 1: Back-Right (+X, -Z)
+        grp: new THREE.Group(),
+        verts: [
+          [half, -half + leg],
+          [half, -half],
+          [half - leg, -half],
+        ],
+        cutStart: [half, -half + leg],
+        cutEnd: [half - leg, -half],
+        cutYaw: Math.PI * 0.75, // dir = (-0.707, -0.707)
+        flyDir: [1, -1],
+      },
+      {
+        // Corner 2: Back-Left (-X, -Z)
+        grp: new THREE.Group(),
+        verts: [
+          [-half + leg, -half],
+          [-half, -half],
+          [-half, -half + leg],
+        ],
+        cutStart: [-half + leg, -half],
+        cutEnd: [-half, -half + leg],
+        cutYaw: -Math.PI * 0.75, // dir = (-0.707, +0.707)
+        flyDir: [-1, -1],
+      },
+      {
+        // Corner 3: Front-Left (-X, +Z)
+        grp: new THREE.Group(),
+        verts: [
+          [-half, half - leg],
+          [-half, half],
+          [-half + leg, half],
+        ],
+        cutStart: [-half, half - leg],
+        cutEnd: [-half + leg, half],
+        cutYaw: -Math.PI * 0.25, // dir = (+0.707, +0.707)
+        flyDir: [-1, 1],
+      },
+    ];
+
+    for (const c of corners) {
+      // Convert world (X, Z) back to Shape (X, -Z) before rotateX(-PI/2)
+      const triShape = new THREE.Shape();
+      triShape.moveTo(c.verts[0][0], -c.verts[0][1]);
+      triShape.lineTo(c.verts[1][0], -c.verts[1][1]);
+      triShape.lineTo(c.verts[2][0], -c.verts[2][1]);
+      triShape.closePath();
+      const triGeo = trackGeo(
+        new THREE.ExtrudeGeometry(triShape, { depth: boardT, bevelEnabled: false })
+      );
+      triGeo.rotateX(-Math.PI * 0.5);
+      triGeo.translate(0, -boardT * 0.5, 0);
+      const triMesh = new THREE.Mesh(triGeo, cardboardMat);
+      addEdges(triMesh, 20);
+      c.grp.add(triMesh);
+
+      // Sharpie cut line drawn right on the cardboard seam edge
+      const seamLen = Math.hypot(
+        c.cutEnd[0] - c.cutStart[0],
+        c.cutEnd[1] - c.cutStart[1]
+      );
+      const sharpieCut = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(seamLen * 0.96, 0.35, 0.9)),
+        inkMat
+      );
+      sharpieCut.position.set(
+        (c.cutStart[0] + c.cutEnd[0]) * 0.5,
+        boardT * 0.5 + 0.18,
+        (c.cutStart[1] + c.cutEnd[1]) * 0.5
+      );
+      sharpieCut.rotation.y = c.cutYaw;
+      octagonGrp.add(sharpieCut);
+
+      workGroup.add(c.grp);
+    }
+
+    // 3) Articulated Workshop Scissors in Vertical Cutting Plane (XY, blades -> +X)
+    const pivotScrew = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.9, 1.9, 3.8, 16)),
+      mats.accent
+    );
+    pivotScrew.rotation.x = Math.PI * 0.5;
+    scissorsPitchGrp.add(pivotScrew);
+
+    const buildScissorHalf = (target: THREE.Group, isUpperBlade: boolean) => {
+      const bLen = 28 * bladeScale;
+      const hLen = 23 * bladeScale;
+      const zOff = isUpperBlade ? 0.72 : -0.72;
+
+      // Tapered stainless blade in XY plane pointing +X
+      const bladeShape = new THREE.Shape();
+      if (isUpperBlade) {
+        // Upper cutting blade: cutting edge along y = 0, spine rises to y = +4.8 at pivot
+        bladeShape.moveTo(-4.5, 0);
+        bladeShape.lineTo(bLen, 0.15);
+        bladeShape.lineTo(bLen + 2.2, 1.15);
+        bladeShape.lineTo(-4.5, 4.8);
+      } else {
+        // Lower cutting blade: cutting edge along y = 0, spine below (y = -4.8)
+        bladeShape.moveTo(-4.5, 0);
+        bladeShape.lineTo(bLen, -0.15);
+        bladeShape.lineTo(bLen + 2.2, -1.15);
+        bladeShape.lineTo(-4.5, -4.8);
+      }
+      bladeShape.closePath();
+
+      const bGeo = trackGeo(
+        new THREE.ExtrudeGeometry(bladeShape, { depth: 1.2, bevelEnabled: false })
+      );
+      bGeo.translate(0, 0, isUpperBlade ? 0.12 : -1.32);
+      const bMesh = new THREE.Mesh(bGeo, bladeSteelMat);
+      addEdges(bMesh, 25);
+
+      // True crossed-X scissor geometry:
+      // Upper blade crosses through pivot to the LOWER finger loop (-Y),
+      // Lower blade crosses through pivot to the UPPER thumb loop (+Y).
+      const tang = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(hLen, 2.8, 2.2)),
+        handlePlasticMat
+      );
+      const yShift = isUpperBlade ? -4.4 : 4.2;
+      tang.position.set(-hLen * 0.5 - 2.5, yShift, zOff);
+      tang.rotation.z = isUpperBlade ? 0.22 : -0.20;
+      addEdges(tang);
+
+      // Molded finger / thumb loop in the XY plane
+      const loopRadius = isUpperBlade ? 7.2 : 5.8;
+      const loop = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(loopRadius, 1.65, 12, 28)),
+        handlePlasticMat
+      );
+      if (isUpperBlade) {
+        loop.scale.set(1.30, 0.86, 1.0); // elongated lower finger loop
+      }
+      loop.position.set(
+        -hLen - (isUpperBlade ? 9.5 : 7.5),
+        isUpperBlade ? -9.4 : 8.4,
+        zOff
+      );
+      target.add(bMesh, tang, loop);
+    };
+
+    buildScissorHalf(bladeAGrp, true);
+    buildScissorHalf(bladeBGrp, false);
+
+    // Natural tilted cutting posture (~25 deg downward pitch into cut, ~13 deg side cant)
+    scissorsPitchGrp.rotation.z = -0.44;
+    scissorsPitchGrp.rotation.x = 0.22;
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(130, boardSize * 1.55),
+      handle: {
+        toolId: 'cardboard-cad-template',
+        apply: (s, e) => {
+          // Determine which of the 4 corners the scissors are currently snipping
+          const seg = Math.min(3, Math.floor(s * 3.999));
+          const localP = Math.max(0, Math.min(1, s * 4 - seg));
+          const active = corners[seg];
+
+          // Realistic vertical shearing: poised open at s=0 (cos=1), snipping cleanly along the corner
+          const openCycle = Math.abs(Math.cos(localP * Math.PI * 1.5));
+          bladeAGrp.rotation.z = 0.04 + 0.30 * openCycle;
+          bladeBGrp.rotation.z = -0.02 - 0.05 * openCycle;
+
+          // Position pivot just behind the active cut point along the 45-deg cut line
+          // so the handles stay clearly outside the cardboard and above the bench
+          const cutX =
+            active.cutStart[0] + (active.cutEnd[0] - active.cutStart[0]) * localP;
+          const cutZ =
+            active.cutStart[1] + (active.cutEnd[1] - active.cutStart[1]) * localP;
+          const dirX = Math.cos(active.cutYaw);
+          const dirZ = -Math.sin(active.cutYaw);
+          const pivotBack = 15;
+          scissorsCarryGrp.position.set(
+            cutX - dirX * pivotBack,
+            boardT * 0.5 + 6.5 + e * 22,
+            cutZ - dirZ * pivotBack
+          );
+          scissorsCarryGrp.rotation.y = active.cutYaw;
+
+          // Corner offcuts drop and tilt away smoothly as the scissors pass through them
+          for (let i = 0; i < corners.length; i++) {
+            const c = corners[i];
+            const cutDone =
+              s === 0
+                ? 0
+                : i < seg
+                  ? 1
+                  : i === seg
+                    ? Math.max(0, (localP - 0.35) / 0.65)
+                    : 0;
+            c.grp.position.set(
+              c.flyDir[0] * (cutDone * 14 + e * 16),
+              -cutDone * 13 - e * 6,
+              c.flyDir[1] * (cutDone * 14 + e * 16)
+            );
+            c.grp.rotation.set(
+              c.flyDir[1] * cutDone * 0.42,
+              0,
+              -c.flyDir[0] * cutDone * 0.42
+            );
+          }
+
+          octagonGrp.position.y = e * 6;
         },
       },
     };

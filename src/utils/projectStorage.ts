@@ -18,11 +18,15 @@ import {
 } from '../types/engineering';
 import { TransmissionWorkspaceInput } from './transmissionMath';
 import type { CarProfile } from './carProfileStorage';
+import { SHOP_CHECKLIST_STORAGE_KEY } from './shopChecklistStorage';
+import { safeStorageGetJson, safeStorageSet, safeStorageSetJson } from './safeStorage';
 
 export const PROJECTS_STORAGE_KEY = 'formmet.projects.v1';
 export const ACTIVE_PROJECT_ID_KEY = 'formmet.activeProjectId.v1';
 export const ENGINEERING_REFS_STORAGE_KEY = 'formmet.engineeringRefs.v4';
 export const WIRING_LOOM_STORAGE_KEY = 'formmet.wiringLoom.v1';
+export const CAGE_WORKBOOK_CHECKS_KEY = 'formmet.cageWorkbookChecks.v1';
+export const TOOL_PIN_STORAGE_KEY = 'formmet.toolMakingPins.v1';
 export const CONSERVATIVE_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024;
 
 export interface LocalStorageUsageSummary {
@@ -127,6 +131,12 @@ export interface SavedProjectRecord {
   engineeringRefsSnapshot?: Record<string, unknown>;
   /** Full snapshot of the Whole-Car Loom & PDM Load Planner */
   wiringLoomSnapshot?: Record<string, unknown>;
+  /** Checked Tooling & Cage cut-list shop checklist items */
+  shopChecklistsSnapshot?: Record<string, boolean>;
+  /** Checked 3D Cage Assembly workbook step items */
+  cageWorkbookChecksSnapshot?: Record<string, boolean>;
+  /** Pinned tools in Tool Making Workspace */
+  toolMakingPinsSnapshot?: string[];
 }
 
 export function readEngineeringRefsSnapshot(): Record<string, unknown> | undefined {
@@ -184,6 +194,62 @@ export function writeWiringLoomSnapshot(snapshot?: Record<string, unknown>): Sto
     return { ok: false, error: message, quotaExceeded };
   }
 }
+
+export function readShopChecklistsSnapshot(): Record<string, boolean> | undefined {
+  const parsed = safeStorageGetJson<Record<string, boolean>>(SHOP_CHECKLIST_STORAGE_KEY);
+  return parsed && typeof parsed === 'object' ? parsed : undefined;
+}
+
+export function writeShopChecklistsSnapshot(
+  snapshot?: Record<string, boolean>
+): StorageWriteResult {
+  if (!snapshot || typeof snapshot !== 'object') return { ok: true };
+  const res = safeStorageSetJson(
+    SHOP_CHECKLIST_STORAGE_KEY,
+    snapshot,
+    'shop checklists'
+  );
+  if (res.ok && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('formmet:checklists-updated'));
+  }
+  return res;
+}
+
+export function readCageWorkbookChecksSnapshot(): Record<string, boolean> | undefined {
+  const parsed = safeStorageGetJson<Record<string, boolean>>(CAGE_WORKBOOK_CHECKS_KEY);
+  return parsed && typeof parsed === 'object' ? parsed : undefined;
+}
+
+export function writeCageWorkbookChecksSnapshot(
+  snapshot?: Record<string, boolean>
+): StorageWriteResult {
+  if (!snapshot || typeof snapshot !== 'object') return { ok: true };
+  const res = safeStorageSetJson(
+    CAGE_WORKBOOK_CHECKS_KEY,
+    snapshot,
+    'cage workbook checklists'
+  );
+  if (res.ok && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('formmet:cage-checks-updated'));
+  }
+  return res;
+}
+
+export function readToolMakingPinsSnapshot(): string[] | undefined {
+  const parsed = safeStorageGetJson<unknown>(TOOL_PIN_STORAGE_KEY);
+  return Array.isArray(parsed) ? parsed.map((v) => String(v)) : undefined;
+}
+
+export function writeToolMakingPinsSnapshot(snapshot?: string[]): StorageWriteResult {
+  if (!Array.isArray(snapshot)) return { ok: true };
+  const res = safeStorageSetJson(TOOL_PIN_STORAGE_KEY, snapshot, 'pinned workshop tools');
+  if (res.ok && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('formmet:tool-pins-updated'));
+  }
+  return res;
+}
+
+export { safeStorageSet };
 
 export interface ProjectFileEnvelope {
   format: 'formmet-project';
@@ -678,6 +744,18 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
         candidate.wiringLoomSnapshot && typeof candidate.wiringLoomSnapshot === 'object'
           ? candidate.wiringLoomSnapshot
           : undefined,
+      shopChecklistsSnapshot:
+        candidate.shopChecklistsSnapshot && typeof candidate.shopChecklistsSnapshot === 'object'
+          ? (candidate.shopChecklistsSnapshot as Record<string, boolean>)
+          : undefined,
+      cageWorkbookChecksSnapshot:
+        candidate.cageWorkbookChecksSnapshot &&
+        typeof candidate.cageWorkbookChecksSnapshot === 'object'
+          ? (candidate.cageWorkbookChecksSnapshot as Record<string, boolean>)
+          : undefined,
+      toolMakingPinsSnapshot: Array.isArray(candidate.toolMakingPinsSnapshot)
+        ? candidate.toolMakingPinsSnapshot.map((v) => String(v))
+        : undefined,
     };
   } catch {
     return null;

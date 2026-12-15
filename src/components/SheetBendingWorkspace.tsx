@@ -3,9 +3,12 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   BookmarkPlus,
   Download,
   FileCode2,
+  FilePlus2,
+  Layers,
   Maximize2,
   Plus,
   Printer,
@@ -31,11 +34,6 @@ import {
 } from '../types/engineering';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import {
-  exportSheetCAD,
-  exportSheetFlatSVG,
-  exportSheetFlatTemplatePDF,
-} from '../utils/exporters';
-import {
   calibrateKFactorFromCoupon,
   calibrateSpringbackScale,
 } from '../utils/sheetBendMath';
@@ -50,19 +48,19 @@ import {
   stressUnitLabel,
 } from '../utils/units';
 
+import {
+  pushFlatPartToSheetNest,
+  pushQuoteItemsToEstimator,
+} from '../utils/workshopBridge';
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
+
 const SHEET_TOOLING_STORAGE_KEY = 'formmet.sheetTooling.v1';
 
 function loadSavedSheetToolingProfiles(): SheetToolingProfile[] {
-  try {
-    const raw = window.localStorage.getItem(SHEET_TOOLING_STORAGE_KEY);
-    if (!raw) return DEFAULT_SHEET_TOOLING_PROFILES;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed
-      : DEFAULT_SHEET_TOOLING_PROFILES;
-  } catch {
-    return DEFAULT_SHEET_TOOLING_PROFILES;
-  }
+  const parsed = safeStorageGetJson<SheetToolingProfile[]>(SHEET_TOOLING_STORAGE_KEY);
+  return Array.isArray(parsed) && parsed.length > 0
+    ? parsed
+    : DEFAULT_SHEET_TOOLING_PROFILES;
 }
 
 interface SheetBendingWorkspaceProps {
@@ -72,6 +70,8 @@ interface SheetBendingWorkspaceProps {
   onChange: (next: SheetBendInput) => void;
   result: SheetBendResult;
   onReset: () => void;
+  onOpenSheetNesting?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type SheetViewMode = 'split' | 'formed' | 'flat';
@@ -83,6 +83,8 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenSheetNesting,
+  onOpenJobQuote,
 }) => {
   const [viewMode, setViewMode] = useState<SheetViewMode>('split');
   const [showNeutralAxis, setShowNeutralAxis] = useState(true);
@@ -105,17 +107,15 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
     unit === 'in' ? 2.0 : 50
   );
   const [selectedSampleId, setSelectedSampleId] = useState('');
+  const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'nest' | 'quote'>('idle');
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        SHEET_TOOLING_STORAGE_KEY,
-        JSON.stringify(toolingProfiles)
-      );
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeStorageSetJson(
+      SHEET_TOOLING_STORAGE_KEY,
+      toolingProfiles,
+      'sheet tooling profiles'
+    );
   }, [toolingProfiles]);
 
   const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
@@ -1285,7 +1285,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => exportSheetFlatSVG(input, result, unit)}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetFlatSVG }) =>
+                        exportSheetFlatSVG(input, result, unit)
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-3 h-3 text-blue-600" />
@@ -1293,7 +1297,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetFlatTemplatePDF(input, result, unit, '1to1')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetFlatTemplatePDF }) =>
+                        exportSheetFlatTemplatePDF(input, result, unit, '1to1')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                     title="Export exact 1:1 actual-size printable PDF flat blank template"
                   >
@@ -1302,7 +1310,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetFlatTemplatePDF(input, result, unit, 'fit-page')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetFlatTemplatePDF }) =>
+                        exportSheetFlatTemplatePDF(input, result, unit, 'fit-page')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                     title="Export scaled Fit-to-Page single-sheet PDF drawing"
                   >
@@ -1311,7 +1323,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'dxf')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetCAD }) =>
+                        exportSheetCAD(input, result, unit, '2d', 'dxf')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-blue-600" />
@@ -1319,7 +1335,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'dwg')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetCAD }) =>
+                        exportSheetCAD(input, result, unit, '2d', 'dwg')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-indigo-600" />
@@ -1327,7 +1347,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetCAD(input, result, unit, '2d', 'ai')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetCAD }) =>
+                        exportSheetCAD(input, result, unit, '2d', 'ai')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                     title="Export 1:1 layered Adobe Illustrator (.ai) vector pattern"
                   >
@@ -1336,7 +1360,11 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetCAD(input, result, unit, '3d', 'dxf')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetCAD }) =>
+                        exportSheetCAD(input, result, unit, '3d', 'dxf')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-emerald-600" />
@@ -1344,12 +1372,126 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => exportSheetCAD(input, result, unit, '3d', 'dwg')}
+                    onClick={() =>
+                      void import('../utils/exporters').then(({ exportSheetCAD }) =>
+                        exportSheetCAD(input, result, unit, '3d', 'dwg')
+                      )
+                    }
                     className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                   >
                     <FileCode2 className="w-3 h-3 text-emerald-700" />
                     3D DWG
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void import('../utils/stepIgesExporter').then(({ exportSheetStepIges }) =>
+                        exportSheetStepIges(input, result, unit, 'step')
+                      )
+                    }
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Export ISO 10303-21 STEP AP214 3D analytical formed sheet solid (.step)"
+                  >
+                    <FileCode2 className="w-3 h-3 text-teal-700" />
+                    3D STEP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void import('../utils/stepIgesExporter').then(({ exportSheetStepIges }) =>
+                        exportSheetStepIges(input, result, unit, 'iges')
+                      )
+                    }
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-200 rounded hover:bg-cyan-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Export IGES 5.3 3D exact NURBS formed sheet solid (.igs)"
+                  >
+                    <FileCode2 className="w-3 h-3 text-cyan-700" />
+                    3D IGES
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mmScale = unit === 'in' ? 25.4 : 1;
+                      const wMm = result.totalFlatLength * mmScale;
+                      const hMm = input.bendWidth * mmScale;
+                      const bendLines = result.flatSegments
+                        .filter((s) => s.type === 'bend')
+                        .map((s) => {
+                          const cx = ((s.xStart + s.xEnd) * 0.5) * mmScale;
+                          return {
+                            from: { x: cx, y: 0 },
+                            to: { x: cx, y: hMm },
+                          };
+                        });
+                      pushFlatPartToSheetNest({
+                        sourceTool: 'Sheet Bending',
+                        name: `Bent Sheet (${Math.round(wMm)}×${Math.round(hMm)}mm, ${result.bends.length} bends)`,
+                        qty: 1,
+                        widthMm: wMm,
+                        heightMm: hMm,
+                        thicknessMm: input.thickness * mmScale,
+                        materialLabel: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId}`,
+                        outerOutline: [
+                          { x: 0, y: 0 },
+                          { x: wMm, y: 0 },
+                          { x: wMm, y: hMm },
+                          { x: 0, y: hMm },
+                        ],
+                        holes: [],
+                        bendLines,
+                      });
+                      setBridgeFlash('nest');
+                      setTimeout(() => setBridgeFlash('idle'), 2200);
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Add flat sheet blank and bend lines to the Multi-Part 2D Sheet Nesting queue"
+                  >
+                    <Layers className="w-3 h-3 text-blue-600" />
+                    {bridgeFlash === 'nest' ? 'Added to Nest!' : 'Add to Sheet Nest'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mmScale = unit === 'in' ? 25.4 : 1;
+                      pushQuoteItemsToEstimator([
+                        {
+                          category: 'sheet-plate',
+                          description: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId} Formed Sheet (${Math.round(result.totalFlatLength * mmScale)}×${Math.round(input.bendWidth * mmScale)}mm, ${result.bends.length} bends)`,
+                          qty: 1,
+                          unitLabel: 'pc',
+                          unitCost: Math.max(10, Math.round(result.partMassKg * 15 + result.bends.length * 4)),
+                          unitWeightKg: Number(result.partMassKg.toFixed(3)),
+                        },
+                      ]);
+                      setBridgeFlash('quote');
+                      setTimeout(() => setBridgeFlash('idle'), 2200);
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Add formed sheet part to Ref 30 Job Quote BOM"
+                  >
+                    <FilePlus2 className="w-3 h-3 text-emerald-600" />
+                    {bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}
+                  </button>
+                  {bridgeFlash === 'nest' && onOpenSheetNesting && (
+                    <button
+                      type="button"
+                      onClick={onOpenSheetNesting}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open Nest
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {bridgeFlash === 'quote' && onOpenJobQuote && (
+                    <button
+                      type="button"
+                      onClick={onOpenJobQuote}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-emerald-700 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open Quote
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

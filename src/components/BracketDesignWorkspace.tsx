@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   Download,
   FileCode2,
   FilePlus2,
@@ -41,6 +42,8 @@ interface BracketDesignWorkspaceProps {
   onChange: (next: BracketDesignInput) => void;
   result: BracketDesignResult;
   onReset: () => void;
+  onOpenSheetNesting?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type BracketViewMode = 'split' | 'formed' | 'flat';
@@ -52,6 +55,8 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenSheetNesting,
+  onOpenJobQuote,
 }) => {
   const [viewMode, setViewMode] = useState<BracketViewMode>('split');
   const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'nest' | 'quote'>('idle');
@@ -1065,10 +1070,36 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => exportBracketCAD(input, result, unit, '3d', 'dwg')}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                 3D DWG
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void import('../utils/stepIgesExporter').then((m) =>
+                    m.exportBracketStepIges(input, result, unit, 'step')
+                  );
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 hover:text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export native ISO 10303-21 STEP AP214 3D solid B-Rep (.step) with analytical holes and bends"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void import('../utils/stepIgesExporter').then((m) =>
+                    m.exportBracketStepIges(input, result, unit, 'iges')
+                  );
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 hover:text-cyan-950 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                title="Export native IGES 5.3 3D NURBS & trimmed surface CAD (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
               </button>
               <button
                 type="button"
@@ -1195,6 +1226,26 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
                 <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
                 {bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}
               </button>
+              {bridgeFlash === 'nest' && onOpenSheetNesting && (
+                <button
+                  type="button"
+                  onClick={onOpenSheetNesting}
+                  className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                >
+                  Open Nest
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {bridgeFlash === 'quote' && onOpenJobQuote && (
+                <button
+                  type="button"
+                  onClick={onOpenJobQuote}
+                  className="flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  Open Quote
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 

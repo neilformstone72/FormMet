@@ -1,15 +1,43 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { AboutModal } from './components/AboutModal';
-import { EscortSamplesModal } from './components/EscortSamplesModal';
-import { ExportModal } from './components/ExportModal';
 import { Header } from './components/Header';
-import { ProjectsModal, ProjectsModalMode } from './components/ProjectsModal';
-import { SaveFileAsModal } from './components/SaveFileAsModal';
+import type { ProjectsModalMode } from './components/ProjectsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
 import type { MotorsportFabToolId } from './components/MotorsportFabWorkspace';
-import { CarProfileModal } from './components/CarProfileModal';
-import { QuickSearchModal, QuickSearchTarget } from './components/QuickSearchModal';
+import type { QuickSearchTarget } from './data/quickSearchItems';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary';
+
+const AboutModal = lazy(() =>
+  import('./components/AboutModal').then((m) => ({ default: m.AboutModal }))
+);
+const EscortSamplesModal = lazy(() =>
+  import('./components/EscortSamplesModal').then((m) => ({
+    default: m.EscortSamplesModal,
+  }))
+);
+const ExportModal = lazy(() =>
+  import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
+);
+const ProjectsModal = lazy(() =>
+  import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal }))
+);
+const SaveFileAsModal = lazy(() =>
+  import('./components/SaveFileAsModal').then((m) => ({ default: m.SaveFileAsModal }))
+);
+const CarProfileModal = lazy(() =>
+  import('./components/CarProfileModal').then((m) => ({ default: m.CarProfileModal }))
+);
+const QuickSearchModal = lazy(() =>
+  import('./components/QuickSearchModal').then((m) => ({
+    default: m.QuickSearchModal,
+  }))
+);
+const PhotoStudioModal = lazy(() =>
+  import('./components/PhotoStudioModal').then((m) => ({
+    default: m.PhotoStudioModal,
+  }))
+);
+import type { StudioSubjectId } from './utils/photoStudioBuilders';
 
 const CageAssemblyWorkspace = lazy(() =>
   import('./components/CageAssemblyWorkspace').then((m) => ({
@@ -96,7 +124,6 @@ const EngineeringReferencesWorkspace = lazy(() =>
     default: m.EngineeringReferencesWorkspace,
   }))
 );
-import { exportOneClickCarBuildPack } from './utils/carBuildPackExporter';
 import {
   DEFAULT_TOOLING_PROFILES,
   mergeTubeToolingProfiles,
@@ -164,14 +191,21 @@ import {
   loadProjectLibrary,
   openProjectFileDialog,
   parseUploadedProjectFile,
+  readCageWorkbookChecksSnapshot,
   readEngineeringRefsSnapshot,
+  readShopChecklistsSnapshot,
+  readToolMakingPinsSnapshot,
   readWiringLoomSnapshot,
+  safeStorageSet,
   saveActiveProjectId,
   saveProjectAsFileDialog,
   saveProjectLibrary,
   saveProjectToLinkedFile,
   SavedProjectRecord,
+  writeCageWorkbookChecksSnapshot,
   writeEngineeringRefsSnapshot,
+  writeShopChecklistsSnapshot,
+  writeToolMakingPinsSnapshot,
   writeWiringLoomSnapshot,
 } from './utils/projectStorage';
 import { calculateSheetBend } from './utils/sheetBendMath';
@@ -184,11 +218,8 @@ import {
   calculateToolMaking,
   convertToolMakingInputUnits,
   createDefaultToolMakingInput,
+  selectToolMakingTool,
 } from './utils/toolMakingMath';
-import {
-  getDefaultExtendedParams,
-  isExtendedToolId,
-} from './utils/toolMakingExtendedMath';
 import {
   calculateFastenerTorque,
   createDefaultTorqueInput,
@@ -675,6 +706,27 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialActive.activeTab);
   const [unit, setUnit] = useState<UnitSystem>(initialActive.unit);
   const [exportOpen, setExportOpen] = useState(false);
+  const [photoStudioOpen, setPhotoStudioOpen] = useState(false);
+  const [photoStudioSubject, setPhotoStudioSubject] = useState<StudioSubjectId>('car-concept');
+
+  const openPhotoStudioForTab = (explicitSubject?: StudioSubjectId) => {
+    if (explicitSubject) {
+      setPhotoStudioSubject(explicitSubject);
+    } else if (activeTab === 'tube') {
+      setPhotoStudioSubject('tube');
+    } else if (activeTab === 'brackets') {
+      setPhotoStudioSubject('bracket');
+    } else if (activeTab === 'sheet') {
+      setPhotoStudioSubject('sheet');
+    } else if (activeTab === 'rolling') {
+      setPhotoStudioSubject('rolling');
+    } else if (activeTab === 'cage') {
+      setPhotoStudioSubject('car-concept');
+    } else {
+      setPhotoStudioSubject('car-concept');
+    }
+    setPhotoStudioOpen(true);
+  };
   const [escortSamplesOpen, setEscortSamplesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
@@ -692,6 +744,14 @@ export default function App() {
   const [carProfileOpen, setCarProfileOpen] = useState(false);
   const [carSyncVersion, setCarSyncVersion] = useState(0);
   const [carSyncToast, setCarSyncToast] = useState<string | null>(null);
+  const [carSyncBackup, setCarSyncBackup] = useState<{
+    profileName: string;
+    summary: string;
+    suspensionInput: SuspensionAnalysisInput;
+    transmissionInput: TransmissionWorkspaceInput;
+    cageInput: CageAssemblyInput;
+    refsSnapshot: Record<string, unknown> | undefined;
+  } | null>(null);
   const [storageWarning, setStorageWarning] = useState<{ level: 'warning' | 'error'; message: string } | null>(null);
   const carToastTimerRef = useRef<number | null>(null);
 
@@ -769,14 +829,281 @@ export default function App() {
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
   const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
 
+  // Per-workspace Undo / Redo history (Ctrl+Z / Ctrl+Y / Cmd+Shift+Z)
+  const historyRef = useRef<
+    Partial<Record<WorkspaceTab, { past: unknown[]; future: unknown[]; current: unknown }>>
+  >({});
+  const skipHistoryRef = useRef<Partial<Record<WorkspaceTab, boolean>>>({});
+  const [, setHistoryTick] = useState(0);
+  const undoShortcutRef = useRef<() => void>(() => {});
+  const redoShortcutRef = useRef<() => void>(() => {});
+
+  const getTabInputValue = (tab: WorkspaceTab): unknown => {
+    switch (tab) {
+      case 'sheet':
+        return sheetInput;
+      case 'rolling':
+        return rollingInput;
+      case 'shrink-stretch':
+        return shrinkStretchInput;
+      case 'panel-forming':
+        return panelFormingInput;
+      case 'brackets':
+        return bracketInput;
+      case 'tool-making':
+        return toolMakingInput;
+      case 'torque':
+        return torqueInput;
+      case 'welding':
+        return weldingInput;
+      case 'drilling':
+        return drillInput;
+      case 'wiring':
+        return wireInput;
+      case 'suspension':
+        return suspensionInput;
+      case 'transmission':
+        return transmissionInput;
+      case 'tube':
+        return tubeInput;
+      case 'joint':
+        return jointInput;
+      case 'cage':
+        return cageInput;
+      default:
+        return undefined;
+    }
+  };
+
+  const applyTabInputValue = (tab: WorkspaceTab, value: unknown) => {
+    switch (tab) {
+      case 'sheet':
+        setSheetInput(value as SheetBendInput);
+        break;
+      case 'rolling':
+        setRollingInput(value as PlateRollInput);
+        break;
+      case 'shrink-stretch':
+        setShrinkStretchInput(value as ShrinkStretchInput);
+        break;
+      case 'panel-forming':
+        setPanelFormingInput(value as PanelFormingInput);
+        break;
+      case 'brackets':
+        setBracketInput(value as BracketDesignInput);
+        break;
+      case 'tool-making':
+        setToolMakingInput(value as ToolMakingInput);
+        break;
+      case 'torque':
+        setTorqueInput(value as FastenerTorqueInput);
+        break;
+      case 'welding':
+        setWeldingInput(value as WeldingInput);
+        break;
+      case 'drilling':
+        setDrillInput(value as DrillSpeedInput);
+        break;
+      case 'wiring':
+        setWireInput(value as WireSpecInput);
+        break;
+      case 'suspension':
+        setSuspensionInput(value as SuspensionAnalysisInput);
+        break;
+      case 'transmission':
+        setTransmissionInput(value as TransmissionWorkspaceInput);
+        break;
+      case 'tube':
+        setTubeInput(value as TubeBendInput);
+        break;
+      case 'joint':
+        setJointInput(value as JointProfileInput);
+        break;
+      case 'cage':
+        setCageInput(value as CageAssemblyInput);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const currentActiveInputVal = getTabInputValue(activeTab);
+
+  const pendingHistoryRef = useRef<{
+    tab: WorkspaceTab;
+    anchor: unknown;
+    latest: unknown;
+    timer: number;
+  } | null>(null);
+
+  const flushPendingHistory = (onlyTab?: WorkspaceTab) => {
+    const pending = pendingHistoryRef.current;
+    if (!pending) return;
+    if (onlyTab && pending.tab !== onlyTab) return;
+    window.clearTimeout(pending.timer);
+    pendingHistoryRef.current = null;
+    const entry = historyRef.current[pending.tab];
+    if (!entry) return;
+    try {
+      if (JSON.stringify(pending.anchor) === JSON.stringify(pending.latest)) {
+        entry.current = pending.latest;
+        setHistoryTick((v) => v + 1);
+        return;
+      }
+    } catch {
+      // Fall through and record snapshot if stringify fails
+    }
+    entry.past = [...entry.past.slice(-29), pending.anchor];
+    entry.future = [];
+    entry.current = pending.latest;
+    setHistoryTick((v) => v + 1);
+  };
+
+  useEffect(() => {
+    flushPendingHistory();
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (currentActiveInputVal === undefined) return;
+    const entry = historyRef.current[activeTab];
+    if (!entry) {
+      historyRef.current[activeTab] = {
+        past: [],
+        future: [],
+        current: currentActiveInputVal,
+      };
+      setHistoryTick((v) => v + 1);
+      return;
+    }
+    if (skipHistoryRef.current[activeTab]) {
+      skipHistoryRef.current[activeTab] = false;
+      if (pendingHistoryRef.current?.tab === activeTab) {
+        window.clearTimeout(pendingHistoryRef.current.timer);
+        pendingHistoryRef.current = null;
+      }
+      entry.current = currentActiveInputVal;
+      setHistoryTick((v) => v + 1);
+      return;
+    }
+    if (Object.is(entry.current, currentActiveInputVal)) return;
+    if (
+      pendingHistoryRef.current?.tab === activeTab &&
+      Object.is(pendingHistoryRef.current.latest, currentActiveInputVal)
+    ) {
+      return;
+    }
+
+    const anchor =
+      pendingHistoryRef.current?.tab === activeTab
+        ? pendingHistoryRef.current.anchor
+        : entry.current;
+    if (pendingHistoryRef.current) {
+      window.clearTimeout(pendingHistoryRef.current.timer);
+    }
+    const targetTab = activeTab;
+    const latest = currentActiveInputVal;
+    const timer = window.setTimeout(() => {
+      pendingHistoryRef.current = null;
+      const targetEntry = historyRef.current[targetTab];
+      if (!targetEntry) return;
+      try {
+        if (JSON.stringify(anchor) === JSON.stringify(latest)) {
+          targetEntry.current = latest;
+          setHistoryTick((v) => v + 1);
+          return;
+        }
+      } catch {
+        // Fall through
+      }
+      targetEntry.past = [...targetEntry.past.slice(-29), anchor];
+      targetEntry.future = [];
+      targetEntry.current = latest;
+      setHistoryTick((v) => v + 1);
+    }, 350);
+
+    pendingHistoryRef.current = {
+      tab: targetTab,
+      anchor,
+      latest,
+      timer,
+    };
+    setHistoryTick((v) => v + 1);
+  }, [activeTab, currentActiveInputVal]);
+
+  const handleUndo = (withToast = false) => {
+    flushPendingHistory(activeTab);
+    const entry = historyRef.current[activeTab];
+    if (!entry || entry.past.length === 0) return;
+    const previous = entry.past[entry.past.length - 1];
+    entry.past = entry.past.slice(0, -1);
+    entry.future = [entry.current, ...entry.future.slice(0, 29)];
+    entry.current = previous;
+    skipHistoryRef.current[activeTab] = true;
+    applyTabInputValue(activeTab, previous);
+    setHistoryTick((v) => v + 1);
+    if (withToast) {
+      setCarSyncBackup(null);
+      showStatusToast('Undid change', 1500);
+    }
+  };
+
+  const handleRedo = (withToast = false) => {
+    flushPendingHistory(activeTab);
+    const entry = historyRef.current[activeTab];
+    if (!entry || entry.future.length === 0) return;
+    const nextVal = entry.future[0];
+    entry.future = entry.future.slice(1);
+    entry.past = [...entry.past.slice(-29), entry.current];
+    entry.current = nextVal;
+    skipHistoryRef.current[activeTab] = true;
+    applyTabInputValue(activeTab, nextVal);
+    setHistoryTick((v) => v + 1);
+    if (withToast) {
+      setCarSyncBackup(null);
+      showStatusToast('Redid change', 1500);
+    }
+  };
+
+  undoShortcutRef.current = () => handleUndo(true);
+  redoShortcutRef.current = () => handleRedo(true);
+
+  const activeHistoryEntry = historyRef.current[activeTab];
+  const canUndo = Boolean(
+    (activeHistoryEntry && activeHistoryEntry.past.length > 0) ||
+      pendingHistoryRef.current?.tab === activeTab
+  );
+  const canRedo = Boolean(activeHistoryEntry && activeHistoryEntry.future.length > 0);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setQuickSearchOpen((prev) => !prev);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         saveShortcutRef.current(e.shiftKey);
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') return;
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl) {
+          const tag = activeEl.tagName;
+          const inputType = tag === 'INPUT' ? (activeEl as HTMLInputElement).type : '';
+          if (
+            tag === 'TEXTAREA' ||
+            activeEl.isContentEditable ||
+            (tag === 'INPUT' &&
+              ['text', 'search', 'email', 'url', 'password'].includes(inputType))
+          ) {
+            return;
+          }
+        }
+        e.preventDefault();
+        if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          redoShortcutRef.current();
+        } else {
+          undoShortcutRef.current();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -788,36 +1115,36 @@ export default function App() {
       if (carToastTimerRef.current !== null) {
         window.clearTimeout(carToastTimerRef.current);
       }
+      if (pendingHistoryRef.current !== null) {
+        window.clearTimeout(pendingHistoryRef.current.timer);
+      }
     };
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          activeTab,
-          unit,
-          sheetInput,
-          rollingInput,
-          shrinkStretchInput,
-          panelFormingInput,
-          bracketInput,
-          toolMakingInput,
-          torqueInput,
-          weldingInput,
-          drillInput,
-          wireInput,
-          suspensionInput,
-          transmissionInput,
-          tubeInput,
-          jointInput,
-          cageInput,
-        })
-      );
-    } catch {
-      // Ignore storage quota or private mode restrictions
-    }
+    safeStorageSet(
+      STORAGE_KEY,
+      JSON.stringify({
+        activeTab,
+        unit,
+        sheetInput,
+        rollingInput,
+        shrinkStretchInput,
+        panelFormingInput,
+        bracketInput,
+        toolMakingInput,
+        torqueInput,
+        weldingInput,
+        drillInput,
+        wireInput,
+        suspensionInput,
+        transmissionInput,
+        tubeInput,
+        jointInput,
+        cageInput,
+      }),
+      'active workspace draft'
+    );
 
     const now = new Date().toISOString();
     setProjects((prev) => {
@@ -1094,37 +1421,50 @@ export default function App() {
     setUnit(nextUnit);
   };
 
+  const computeAllWorkspaces = exportOpen || photoStudioOpen || carProfileOpen;
   const sheetResult = useMemo(
-    () => calculateSheetBend(sheetInput, unit),
-    [sheetInput, unit]
+    () => (activeTab === 'sheet' || computeAllWorkspaces ? calculateSheetBend(sheetInput, unit) : null),
+    [activeTab, computeAllWorkspaces, sheetInput, unit]
   );
   const rollingResult = useMemo(
-    () => calculatePlateRoll(rollingInput, unit),
-    [rollingInput, unit]
+    () => (activeTab === 'rolling' || computeAllWorkspaces ? calculatePlateRoll(rollingInput, unit) : null),
+    [activeTab, computeAllWorkspaces, rollingInput, unit]
   );
   const shrinkStretchResult = useMemo(
-    () => calculateShrinkStretch(shrinkStretchInput, unit),
-    [shrinkStretchInput, unit]
+    () =>
+      activeTab === 'shrink-stretch' || exportOpen
+        ? calculateShrinkStretch(shrinkStretchInput, unit)
+        : null,
+    [activeTab, exportOpen, shrinkStretchInput, unit]
   );
   const panelFormingResult = useMemo(
-    () => calculatePanelForming(panelFormingInput, unit),
-    [panelFormingInput, unit]
+    () =>
+      activeTab === 'panel-forming' || exportOpen
+        ? calculatePanelForming(panelFormingInput, unit)
+        : null,
+    [activeTab, exportOpen, panelFormingInput, unit]
   );
   const bracketResult = useMemo(
-    () => calculateBracketDesign(bracketInput, unit),
-    [bracketInput, unit]
+    () =>
+      activeTab === 'brackets' || computeAllWorkspaces
+        ? calculateBracketDesign(bracketInput, unit)
+        : null,
+    [activeTab, computeAllWorkspaces, bracketInput, unit]
   );
   const toolMakingResult = useMemo(
-    () => calculateToolMaking(toolMakingInput, unit),
-    [toolMakingInput, unit]
+    () =>
+      activeTab === 'tool-making' || exportOpen
+        ? calculateToolMaking(toolMakingInput, unit)
+        : null,
+    [activeTab, exportOpen, toolMakingInput, unit]
   );
   const tubeResult = useMemo(
-    () => calculateTubeBend(tubeInput, unit),
-    [tubeInput, unit]
+    () => (activeTab === 'tube' || computeAllWorkspaces ? calculateTubeBend(tubeInput, unit) : null),
+    [activeTab, computeAllWorkspaces, tubeInput, unit]
   );
   const jointResult = useMemo(
-    () => calculateJointProfile(jointInput),
-    [jointInput]
+    () => (activeTab === 'joint' || exportOpen || carProfileOpen ? calculateJointProfile(jointInput) : null),
+    [activeTab, exportOpen, carProfileOpen, jointInput]
   );
   const [savedTubeTooling, setSavedTubeTooling] = useState<TubeToolingProfile[]>(() =>
     loadSavedTubeTooling()
@@ -1141,8 +1481,11 @@ export default function App() {
   }, []);
 
   const cageResult = useMemo(
-    () => calculateCageAssembly(cageInput, unit, savedTubeTooling),
-    [cageInput, unit, savedTubeTooling]
+    () =>
+      activeTab === 'cage' || activeTab === 'engineering-ref' || computeAllWorkspaces
+        ? calculateCageAssembly(cageInput, unit, savedTubeTooling)
+        : null,
+    [activeTab, computeAllWorkspaces, cageInput, unit, savedTubeTooling]
   );
 
   const activeProjectRecord =
@@ -1175,6 +1518,9 @@ export default function App() {
       carProfile: activeCarProfile,
       engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
       wiringLoomSnapshot: readWiringLoomSnapshot(),
+      shopChecklistsSnapshot: readShopChecklistsSnapshot(),
+      cageWorkbookChecksSnapshot: readCageWorkbookChecksSnapshot(),
+      toolMakingPinsSnapshot: readToolMakingPinsSnapshot(),
     }),
     [
       activeProjectId,
@@ -1209,7 +1555,10 @@ export default function App() {
     if (carToastTimerRef.current !== null) {
       window.clearTimeout(carToastTimerRef.current);
     }
-    carToastTimerRef.current = window.setTimeout(() => setCarSyncToast(null), durationMs);
+    carToastTimerRef.current = window.setTimeout(() => {
+      setCarSyncToast(null);
+      setCarSyncBackup(null);
+    }, durationMs);
   };
 
   const linkedFileName = useMemo(() => {
@@ -1239,6 +1588,9 @@ export default function App() {
     const now = new Date().toISOString();
     const refsSnap = readEngineeringRefsSnapshot();
     const loomSnap = readWiringLoomSnapshot();
+    const checklistsSnap = readShopChecklistsSnapshot();
+    const cageChecksSnap = readCageWorkbookChecksSnapshot();
+    const toolPinsSnap = readToolMakingPinsSnapshot();
     setProjects((prev) => {
       const next = prev.map((p) =>
         p.id === activeProjectId
@@ -1267,6 +1619,9 @@ export default function App() {
               carProfile: activeCarProfile,
               engineeringRefsSnapshot: refsSnap,
               wiringLoomSnapshot: loomSnap,
+              shopChecklistsSnapshot: checklistsSnap,
+              cageWorkbookChecksSnapshot: cageChecksSnap,
+              toolMakingPinsSnapshot: toolPinsSnap,
             }
           : p
       );
@@ -1285,6 +1640,9 @@ export default function App() {
       carProfile: activeCarProfile,
       engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
       wiringLoomSnapshot: readWiringLoomSnapshot(),
+      shopChecklistsSnapshot: readShopChecklistsSnapshot(),
+      cageWorkbookChecksSnapshot: readCageWorkbookChecksSnapshot(),
+      toolMakingPinsSnapshot: readToolMakingPinsSnapshot(),
     };
     if (!trimmed) return freshSnapshot;
     return {
@@ -1384,6 +1742,9 @@ export default function App() {
       carProfile: activeCarProfile,
       engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
       wiringLoomSnapshot: readWiringLoomSnapshot(),
+      shopChecklistsSnapshot: readShopChecklistsSnapshot(),
+      cageWorkbookChecksSnapshot: readCageWorkbookChecksSnapshot(),
+      toolMakingPinsSnapshot: readToolMakingPinsSnapshot(),
     };
     setProjects((prev) => {
       const next = [newProj, ...prev];
@@ -1559,6 +1920,15 @@ export default function App() {
     }
     if (target.wiringLoomSnapshot) {
       writeWiringLoomSnapshot(target.wiringLoomSnapshot);
+    }
+    if (target.shopChecklistsSnapshot) {
+      writeShopChecklistsSnapshot(target.shopChecklistsSnapshot);
+    }
+    if (target.cageWorkbookChecksSnapshot) {
+      writeCageWorkbookChecksSnapshot(target.cageWorkbookChecksSnapshot);
+    }
+    if (target.toolMakingPinsSnapshot) {
+      writeToolMakingPinsSnapshot(target.toolMakingPinsSnapshot);
     }
     if (target.carProfile) {
       setCarProfiles((prev) => {
@@ -1780,6 +2150,15 @@ export default function App() {
     if (normalizedImported.wiringLoomSnapshot) {
       writeWiringLoomSnapshot(normalizedImported.wiringLoomSnapshot);
     }
+    if (normalizedImported.shopChecklistsSnapshot) {
+      writeShopChecklistsSnapshot(normalizedImported.shopChecklistsSnapshot);
+    }
+    if (normalizedImported.cageWorkbookChecksSnapshot) {
+      writeCageWorkbookChecksSnapshot(normalizedImported.cageWorkbookChecksSnapshot);
+    }
+    if (normalizedImported.toolMakingPinsSnapshot) {
+      writeToolMakingPinsSnapshot(normalizedImported.toolMakingPinsSnapshot);
+    }
     if (normalizedImported.carProfile) {
       const embeddedCar = normalizedImported.carProfile;
       setCarProfiles((prev) => {
@@ -1963,65 +2342,85 @@ export default function App() {
   };
 
   const handleSyncCarToAll = (profile: CarProfile) => {
+    // 0. Capture pre-sync backup for one-click revert
+    const refsBefore = readEngineeringRefsSnapshot();
+    const summary = `WB ${profile.wheelbaseMm}mm · Tracks ${profile.frontTrackMm}/${profile.rearTrackMm}mm · ${profile.vehicleMassKg}kg · ${profile.finalDrive}:1`;
+    setCarSyncBackup({
+      profileName: profile.name,
+      summary,
+      suspensionInput,
+      transmissionInput,
+      cageInput,
+      refsSnapshot: refsBefore,
+    });
+
     // 1. Sync Suspension, Transmission & Cage Track Widths
     setSuspensionInput((prev) => applyCarProfileToSuspension(profile, prev));
     setTransmissionInput((prev) => applyCarProfileToTransmission(profile, prev));
     setCageInput((prev) => applyCarProfileToCage(profile, prev, unit));
 
-    // 2. Sync Engineering References saved state in localStorage (so it works even if unmounted)
-    try {
-      const raw = window.localStorage.getItem(REF_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      const defFab = createDefaultWorkshopFabState();
-      const existingQuote = {
-        ...defFab.jobQuote,
-        ...(parsed?.workshopFab?.jobQuote ?? {}),
-      };
-      const base = {
-        activeTool: parsed?.activeTool ?? 'limits-fits',
-        handbook: {
-          ...createDefaultEngineeringRefState(),
-          ...(parsed?.handbook ?? {}),
+    // 2. Sync Engineering References saved state via safeStorage (so it works even if unmounted)
+    const parsed = refsBefore ?? null;
+    const defFab = createDefaultWorkshopFabState();
+    const existingQuote = {
+      ...defFab.jobQuote,
+      ...((parsed?.workshopFab as { jobQuote?: Record<string, unknown> } | undefined)?.jobQuote ?? {}),
+    };
+    const base = {
+      activeTool: (typeof parsed?.activeTool === 'string' ? parsed.activeTool : 'limits-fits'),
+      handbook: {
+        ...createDefaultEngineeringRefState(),
+        ...((parsed?.handbook as Record<string, unknown> | undefined) ?? {}),
+      },
+      raceRally: {
+        ...createDefaultRaceRallyRefState(),
+        ...((parsed?.raceRally as Record<string, unknown> | undefined) ?? {}),
+      },
+      extended: {
+        ...createDefaultExtendedRaceRallyState(),
+        ...((parsed?.extended as Record<string, unknown> | undefined) ?? {}),
+      },
+      extended2: {
+        ...createDefaultExtended2State(),
+        ...((parsed?.extended2 as Record<string, unknown> | undefined) ?? {}),
+      },
+      workshopFab: {
+        ...defFab,
+        ...((parsed?.workshopFab as Record<string, unknown> | undefined) ?? {}),
+        jobQuote: {
+          ...existingQuote,
+          customerName: profile.customerOrDriver || existingQuote.customerName,
         },
-        raceRally: {
-          ...createDefaultRaceRallyRefState(),
-          ...(parsed?.raceRally ?? {}),
-        },
-        extended: {
-          ...createDefaultExtendedRaceRallyState(),
-          ...(parsed?.extended ?? {}),
-        },
-        extended2: {
-          ...createDefaultExtended2State(),
-          ...(parsed?.extended2 ?? {}),
-        },
-        workshopFab: {
-          ...defFab,
-          ...(parsed?.workshopFab ?? {}),
-          jobQuote: {
-            ...existingQuote,
-            customerName: profile.customerOrDriver || existingQuote.customerName,
-          },
-        },
-      };
-      const syncedRefs = applyCarProfileToEngineeringRefs(profile, base);
-      window.localStorage.setItem(REF_STORAGE_KEY, JSON.stringify(syncedRefs));
-      window.dispatchEvent(new CustomEvent('formmet:refs-updated'));
-    } catch {
-      // Ignore storage quota errors
-    }
+      },
+    };
+    const syncedRefs = applyCarProfileToEngineeringRefs(profile, base);
+    writeEngineeringRefsSnapshot(syncedRefs);
 
     // 3. Trigger live sync if EngineeringReferencesWorkspace is currently mounted
     setCarSyncVersion((v) => v + 1);
 
-    // 4. Brief confirmation toast
-    setCarSyncToast(
-      `Synced "${profile.name}" to Suspension, Gearbox & all Engineering Calculators`
-    );
+    // 4. Actionable confirmation toast with preview summary & one-click Revert
+    setCarSyncToast(`Synced "${profile.name}" (${summary})`);
     if (carToastTimerRef.current !== null) {
       window.clearTimeout(carToastTimerRef.current);
     }
-    carToastTimerRef.current = window.setTimeout(() => setCarSyncToast(null), 3200);
+    carToastTimerRef.current = window.setTimeout(() => {
+      setCarSyncToast(null);
+      setCarSyncBackup(null);
+    }, 6500);
+  };
+
+  const handleRevertCarSync = () => {
+    if (!carSyncBackup) return;
+    setSuspensionInput(carSyncBackup.suspensionInput);
+    setTransmissionInput(carSyncBackup.transmissionInput);
+    setCageInput(carSyncBackup.cageInput);
+    if (carSyncBackup.refsSnapshot) {
+      writeEngineeringRefsSnapshot(carSyncBackup.refsSnapshot);
+    }
+    const revertedName = carSyncBackup.profileName;
+    setCarSyncBackup(null);
+    showStatusToast(`Reverted sync from "${revertedName}"`, 2200);
   };
 
   const handleQuickSearchSelect = (target: QuickSearchTarget) => {
@@ -2046,23 +2445,17 @@ export default function App() {
       return;
     }
     if (target.action === 'export-one-click-build-pack') {
-      exportOneClickCarBuildPack(
-        activeCarProfile,
-        projects.filter((p) => p.carProfileId === activeCarProfile.id)
-      );
+      void import('./utils/carBuildPackExporter').then(({ exportOneClickCarBuildPack }) => {
+        exportOneClickCarBuildPack(
+          activeCarProfile,
+          projects.filter((p) => p.carProfileId === activeCarProfile.id)
+        );
+      });
       return;
     }
     if (target.toolMakingToolId) {
       const nextToolId = target.toolMakingToolId;
-      setToolMakingInput((prev) =>
-        isExtendedToolId(nextToolId)
-          ? {
-              ...prev,
-              toolId: nextToolId,
-              extParams: getDefaultExtendedParams(nextToolId, unit),
-            }
-          : { ...prev, toolId: nextToolId }
-      );
+      setToolMakingInput((prev) => selectToolMakingTool(prev, nextToolId, unit));
     }
     setActiveTab(target.tab);
     if (target.id === 'wiring-cold-crank-pinout') {
@@ -2090,12 +2483,13 @@ export default function App() {
   };
 
   const cageCutLengthsMm = useMemo(() => {
+    if (!cageResult) return [];
     const scaleToMm = unit === 'in' ? 25.4 : 1;
     return cageResult.members.map((m) => ({
       label: `${m.spec.code} ${m.spec.name}`,
       lengthMm: m.cutLength * scaleToMm,
     }));
-  }, [cageResult.members, unit]);
+  }, [cageResult, unit]);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
@@ -2123,10 +2517,33 @@ export default function App() {
         onOpenCarProfile={() => setCarProfileOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
         onSelectQuickSearchTarget={handleQuickSearchSelect}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={() => handleUndo(false)}
+        onRedo={() => handleRedo(false)}
+        onOpenPhotoStudio={() => openPhotoStudioForTab()}
       />
 
       <main className="flex-1 print-full">
-        {activeTab === 'sheet' && (
+        <WorkspaceErrorBoundary
+          resetKey={activeTab}
+          title="Workspace Render Error"
+          onResetWorkspace={() => {
+            if (activeTab === 'sheet') setSheetInput(createDefaultSheetInput(unit));
+            else if (activeTab === 'rolling') setRollingInput(createDefaultPlateRollInput(unit));
+            else if (activeTab === 'shrink-stretch')
+              setShrinkStretchInput(createDefaultShrinkStretchInput(unit));
+            else if (activeTab === 'panel-forming')
+              setPanelFormingInput(createDefaultPanelFormingInput(unit));
+            else if (activeTab === 'brackets') setBracketInput(createDefaultBracketInput(unit));
+            else if (activeTab === 'tool-making')
+              setToolMakingInput(createDefaultToolMakingInput(unit));
+            else if (activeTab === 'tube') setTubeInput(createDefaultTubeInput(unit));
+            else if (activeTab === 'joint') setJointInput(createDefaultJointInput(unit));
+            else if (activeTab === 'cage') setCageInput(createDefaultCageInput(unit));
+          }}
+        >
+        {activeTab === 'sheet' && sheetResult && (
           <SheetBendingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2134,6 +2551,20 @@ export default function App() {
             onChange={setSheetInput}
             result={sheetResult}
             onReset={() => setSheetInput(createDefaultSheetInput(unit))}
+            onOpenSheetNesting={() => {
+              setActiveTab('fab-tools');
+              setRequestedFabTool((prev) => ({
+                toolId: 'sheet-nesting',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
 
@@ -2145,7 +2576,7 @@ export default function App() {
           }
         >
 
-        {activeTab === 'rolling' && (
+        {activeTab === 'rolling' && rollingResult && (
           <PlateRollingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2153,10 +2584,24 @@ export default function App() {
             onChange={setRollingInput}
             result={rollingResult}
             onReset={() => setRollingInput(createDefaultPlateRollInput(unit))}
+            onOpenSheetNesting={() => {
+              setActiveTab('fab-tools');
+              setRequestedFabTool((prev) => ({
+                toolId: 'sheet-nesting',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
 
-        {activeTab === 'shrink-stretch' && (
+        {activeTab === 'shrink-stretch' && shrinkStretchResult && (
           <ShrinkStretchWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2167,7 +2612,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'panel-forming' && (
+        {activeTab === 'panel-forming' && panelFormingResult && (
           <PanelFormingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2175,10 +2620,24 @@ export default function App() {
             onChange={setPanelFormingInput}
             result={panelFormingResult}
             onReset={() => setPanelFormingInput(createDefaultPanelFormingInput(unit))}
+            onOpenSheetNesting={() => {
+              setActiveTab('fab-tools');
+              setRequestedFabTool((prev) => ({
+                toolId: 'sheet-nesting',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
 
-        {activeTab === 'brackets' && (
+        {activeTab === 'brackets' && bracketResult && (
           <BracketDesignWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2186,6 +2645,20 @@ export default function App() {
             onChange={setBracketInput}
             result={bracketResult}
             onReset={() => setBracketInput(createDefaultBracketInput(unit))}
+            onOpenSheetNesting={() => {
+              setActiveTab('fab-tools');
+              setRequestedFabTool((prev) => ({
+                toolId: 'sheet-nesting',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
 
@@ -2197,7 +2670,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'tube' && (
+        {activeTab === 'tube' && tubeResult && (
           <TubeBendingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2205,10 +2678,24 @@ export default function App() {
             onChange={setTubeInput}
             result={tubeResult}
             onReset={() => setTubeInput(createDefaultTubeInput(unit))}
+            onOpenStockOptimizer={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'stock-cut-optimizer',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            onOpenJobQuote={() => {
+              setActiveTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
           />
         )}
 
-        {activeTab === 'joint' && (
+        {activeTab === 'joint' && jointResult && (
           <JointProfilingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2219,7 +2706,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'cage' && (
+        {activeTab === 'cage' && cageResult && (
           <CageAssemblyWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2324,7 +2811,7 @@ export default function App() {
             }}
           />
         )}
-        {activeTab === 'tool-making' && (
+        {activeTab === 'tool-making' && toolMakingResult && (
           <ToolMakingWorkspace
             unit={unit}
             onUnitChange={handleUnitChange}
@@ -2439,6 +2926,7 @@ export default function App() {
           />
         )}
         </Suspense>
+        </WorkspaceErrorBoundary>
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-3 px-6 text-xs text-slate-500 no-print">
@@ -2459,79 +2947,106 @@ export default function App() {
         </div>
       </footer>
 
-      <ExportModal
-        isOpen={exportOpen}
-        onClose={() => setExportOpen(false)}
-        activeTab={activeTab}
-        unit={unit}
-        sheetInput={sheetInput}
-        sheetResult={sheetResult}
-        rollingInput={rollingInput}
-        rollingResult={rollingResult}
-        shrinkStretchInput={shrinkStretchInput}
-        shrinkStretchResult={shrinkStretchResult}
-        panelFormingInput={panelFormingInput}
-        panelFormingResult={panelFormingResult}
-        bracketInput={bracketInput}
-        bracketResult={bracketResult}
-        toolMakingInput={toolMakingInput}
-        toolMakingResult={toolMakingResult}
-        tubeInput={tubeInput}
-        tubeResult={tubeResult}
-        jointInput={jointInput}
-        jointResult={jointResult}
-        cageInput={cageInput}
-        cageResult={cageResult}
-      />
+      {exportOpen &&
+        sheetResult &&
+        rollingResult &&
+        shrinkStretchResult &&
+        panelFormingResult &&
+        bracketResult &&
+        toolMakingResult &&
+        tubeResult &&
+        jointResult &&
+        cageResult && (
+          <Suspense fallback={null}>
+            <ExportModal
+              isOpen={exportOpen}
+              onClose={() => setExportOpen(false)}
+              activeTab={activeTab}
+              unit={unit}
+              activeCarProfile={activeCarProfile}
+              linkedProjects={projects.filter((p) => p.carProfileId === activeCarProfile.id)}
+              sheetInput={sheetInput}
+              sheetResult={sheetResult}
+              rollingInput={rollingInput}
+              rollingResult={rollingResult}
+              shrinkStretchInput={shrinkStretchInput}
+              shrinkStretchResult={shrinkStretchResult}
+              panelFormingInput={panelFormingInput}
+              panelFormingResult={panelFormingResult}
+              bracketInput={bracketInput}
+              bracketResult={bracketResult}
+              toolMakingInput={toolMakingInput}
+              toolMakingResult={toolMakingResult}
+              tubeInput={tubeInput}
+              tubeResult={tubeResult}
+              jointInput={jointInput}
+              jointResult={jointResult}
+              cageInput={cageInput}
+              cageResult={cageResult}
+            />
+          </Suspense>
+        )}
 
-      <EscortSamplesModal
-        isOpen={escortSamplesOpen}
-        onClose={() => setEscortSamplesOpen(false)}
-        unit={unit}
-        onLoadGuideCage={handleLoadGuideCage}
-        onLoadSheetSample={(nextSheet) => {
-          setSheetInput(nextSheet);
-          setActiveTab('sheet');
-        }}
-        onLoadTubeSample={(nextTube) => {
-          setTubeInput(nextTube);
-          setActiveTab('tube');
-        }}
-        onLoadJointSample={(nextJoint) => {
-          setJointInput(nextJoint);
-          setActiveTab('joint');
-        }}
-      />
+      {escortSamplesOpen && (
+        <Suspense fallback={null}>
+          <EscortSamplesModal
+            isOpen={escortSamplesOpen}
+            onClose={() => setEscortSamplesOpen(false)}
+            unit={unit}
+            onLoadGuideCage={handleLoadGuideCage}
+            onLoadSheetSample={(nextSheet) => {
+              setSheetInput(nextSheet);
+              setActiveTab('sheet');
+            }}
+            onLoadTubeSample={(nextTube) => {
+              setTubeInput(nextTube);
+              setActiveTab('tube');
+            }}
+            onLoadJointSample={(nextJoint) => {
+              setJointInput(nextJoint);
+              setActiveTab('joint');
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ProjectsModal
-        isOpen={projectsModalMode !== null}
-        initialMode={projectsModalMode ?? 'library'}
-        onClose={() => setProjectsModalMode(null)}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        currentProjectSnapshot={currentProjectSnapshot}
-        linkedFileName={linkedFileName}
-        onSaveCurrentProject={handleSaveCurrentProject}
-        onSaveProjectFile={handleSaveProjectFile}
-        onSaveAsFileDialog={handleSaveAsFileDialog}
-        onSaveAsNewProject={handleSaveAsNewProject}
-        onCreateNewProject={handleCreateNewProject}
-        onSwitchProject={handleSwitchProject}
-        onDuplicateProject={handleDuplicateProject}
-        onRenameProject={handleRenameProject}
-        onDeleteProject={handleDeleteProject}
-        onImportProject={handleImportProject}
-        carProfiles={carProfiles}
-        activeCarProfileId={activeCarProfileId}
-        onAssignProjectToCar={handleAssignProjectToCar}
-      />
+      {projectsModalMode !== null && (
+        <Suspense fallback={null}>
+          <ProjectsModal
+            isOpen={projectsModalMode !== null}
+            initialMode={projectsModalMode ?? 'library'}
+            onClose={() => setProjectsModalMode(null)}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            currentProjectSnapshot={currentProjectSnapshot}
+            linkedFileName={linkedFileName}
+            onSaveCurrentProject={handleSaveCurrentProject}
+            onSaveProjectFile={handleSaveProjectFile}
+            onSaveAsFileDialog={handleSaveAsFileDialog}
+            onSaveAsNewProject={handleSaveAsNewProject}
+            onCreateNewProject={handleCreateNewProject}
+            onSwitchProject={handleSwitchProject}
+            onDuplicateProject={handleDuplicateProject}
+            onRenameProject={handleRenameProject}
+            onDeleteProject={handleDeleteProject}
+            onImportProject={handleImportProject}
+            carProfiles={carProfiles}
+            activeCarProfileId={activeCarProfileId}
+            onAssignProjectToCar={handleAssignProjectToCar}
+          />
+        </Suspense>
+      )}
 
-      <SaveFileAsModal
-        isOpen={saveAsModalOpen}
-        defaultProjectName={currentProjectSnapshot.name}
-        onClose={() => setSaveAsModalOpen(false)}
-        onConfirmSaveAs={handleConfirmFallbackSaveAs}
-      />
+      {saveAsModalOpen && (
+        <Suspense fallback={null}>
+          <SaveFileAsModal
+            isOpen={saveAsModalOpen}
+            defaultProjectName={currentProjectSnapshot.name}
+            onClose={() => setSaveAsModalOpen(false)}
+            onConfirmSaveAs={handleConfirmFallbackSaveAs}
+          />
+        </Suspense>
+      )}
 
       <input
         ref={quickOpenFileRef}
@@ -2541,33 +3056,98 @@ export default function App() {
         className="hidden"
       />
 
-      <CarProfileModal
-        isOpen={carProfileOpen}
-        onClose={() => setCarProfileOpen(false)}
-        unit={unit}
-        profiles={carProfiles}
-        activeProfile={activeCarProfile}
-        onUpdateProfile={handleUpdateCarProfile}
-        onSelectProfile={handleSelectCarProfile}
-        onAddProfile={handleAddCarProfile}
-        onDuplicateProfile={handleDuplicateCarProfile}
-        onDeleteProfile={handleDeleteCarProfile}
-        onSyncToAllCalculators={handleSyncCarToAll}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        onSwitchProject={handleSwitchProject}
-        onAssignProjectToCar={handleAssignProjectToCar}
-        onAttachActiveQuote={handleAttachQuoteToCar}
-      />
+      {carProfileOpen && (
+        <Suspense fallback={null}>
+          <CarProfileModal
+            isOpen={carProfileOpen}
+            onClose={() => setCarProfileOpen(false)}
+            unit={unit}
+            profiles={carProfiles}
+            activeProfile={activeCarProfile}
+            onUpdateProfile={handleUpdateCarProfile}
+            onSelectProfile={handleSelectCarProfile}
+            onAddProfile={handleAddCarProfile}
+            onDuplicateProfile={handleDuplicateCarProfile}
+            onDeleteProfile={handleDeleteCarProfile}
+            onSyncToAllCalculators={handleSyncCarToAll}
+            projects={projects}
+            activeProjectId={activeProjectId}
+            onSwitchProject={handleSwitchProject}
+            onAssignProjectToCar={handleAssignProjectToCar}
+            onAttachActiveQuote={handleAttachQuoteToCar}
+            onExportWorkshopPacket={(profile) => {
+              void import('./utils/workshopBuildPacketPdf').then(
+                ({ exportWorkshopBuildPacketPDF }) => {
+                  exportWorkshopBuildPacketPDF({
+                    carProfile: profile,
+                    linkedProjects: projects.filter((p) => p.carProfileId === profile.id),
+                    unit,
+                    cageInput,
+                    cageResult: cageResult ?? undefined,
+                    tubeInput,
+                    tubeResult: tubeResult ?? undefined,
+                    jointInput,
+                    jointResult: jointResult ?? undefined,
+                    bracketInput,
+                    bracketResult: bracketResult ?? undefined,
+                    sheetInput,
+                    sheetResult: sheetResult ?? undefined,
+                    rollingInput,
+                    rollingResult: rollingResult ?? undefined,
+                  });
+                }
+              );
+            }}
+            onOpenPhotoStudio={() => openPhotoStudioForTab('car-concept')}
+          />
+        </Suspense>
+      )}
 
-      <QuickSearchModal
-        isOpen={quickSearchOpen}
-        onClose={() => setQuickSearchOpen(false)}
-        onSelectTarget={handleQuickSearchSelect}
-        activeCarName={activeCarProfile.name}
-      />
+      {photoStudioOpen && (
+        <Suspense fallback={null}>
+          <PhotoStudioModal
+            isOpen={photoStudioOpen}
+            onClose={() => setPhotoStudioOpen(false)}
+            initialSubject={photoStudioSubject}
+            unit={unit}
+            carProfile={activeCarProfile}
+            onSaveCoverPhoto={(dataUrl, caption) => {
+              handleUpdateCarProfile({
+                ...activeCarProfile,
+                conceptPhotoDataUrl: dataUrl,
+                conceptPhotoCaption: caption,
+              });
+            }}
+            cageInput={cageInput}
+            cageResult={cageResult ?? undefined}
+            tubeInput={tubeInput}
+            tubeResult={tubeResult ?? undefined}
+            bracketInput={bracketInput}
+            bracketResult={bracketResult ?? undefined}
+            sheetInput={sheetInput}
+            sheetResult={sheetResult ?? undefined}
+            rollingInput={rollingInput}
+            rollingResult={rollingResult ?? undefined}
+          />
+        </Suspense>
+      )}
 
-      <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {quickSearchOpen && (
+        <Suspense fallback={null}>
+          <QuickSearchModal
+            isOpen={quickSearchOpen}
+            onClose={() => setQuickSearchOpen(false)}
+            onSelectTarget={handleQuickSearchSelect}
+            activeCarName={activeCarProfile.name}
+          />
+        </Suspense>
+      )}
+
+      {aboutOpen && (
+        <Suspense fallback={null}>
+          <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} />
+        </Suspense>
+      )}
 
       <OfflineIndicator />
 
@@ -2603,8 +3183,17 @@ export default function App() {
       )}
 
       {carSyncToast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 no-print">
-          {carSyncToast}
+        <div className="fixed bottom-4 right-4 z-50 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-lg border border-slate-700 no-print flex items-center gap-3 max-w-lg">
+          <span className="truncate">{carSyncToast}</span>
+          {carSyncBackup && (
+            <button
+              type="button"
+              onClick={handleRevertCarSync}
+              className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              Revert Sync
+            </button>
+          )}
         </div>
       )}
     </div>

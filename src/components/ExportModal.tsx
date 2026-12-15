@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Camera,
   Download,
   FileCode2,
   FileSpreadsheet,
+  FolderKanban,
   Printer,
   X,
 } from 'lucide-react';
@@ -34,13 +35,16 @@ import {
   exportBracketCAD,
   exportBracketCSV,
   exportBracketFlatSVG,
+  exportBracketStepIges,
   exportBracketTemplatePDF,
   exportCageAssemblyPDF,
   exportCageCAD,
   exportCageCutListCSV,
+  exportCageStepIges,
   exportCageWorkbookPDF,
   exportJointCAD,
   exportJointCSV,
+  exportJointStepIges,
   exportJointTemplatePDF,
   exportJointTemplateSVG,
   exportPanelFormingCAD,
@@ -50,10 +54,12 @@ import {
   exportRollingCAD,
   exportRollingCSV,
   exportRollingFlatSVG,
+  exportRollingStepIges,
   exportRollingTemplatePDF,
   exportSheetCAD,
   exportSheetFlatSVG,
   exportSheetFlatTemplatePDF,
+  exportSheetStepIges,
   exportShrinkStretchCAD,
   exportShrinkStretchCSV,
   exportShrinkStretchFlatSVG,
@@ -66,7 +72,14 @@ import {
   exportTubeCAD,
   exportTubeCSV,
   exportTubeRoutingPDF,
+  exportTubeStepIges,
 } from '../utils/exporters';
+import { CarProfile } from '../utils/carProfileStorage';
+import { SavedProjectRecord } from '../utils/projectStorage';
+import {
+  DEFAULT_WORKSHOP_PACKET_SECTIONS,
+  WorkshopPacketSections,
+} from '../utils/workshopBuildPacketPdf';
 import { formatMass } from '../utils/units';
 
 interface ExportModalProps {
@@ -74,6 +87,8 @@ interface ExportModalProps {
   onClose: () => void;
   activeTab: WorkspaceTab;
   unit: UnitSystem;
+  activeCarProfile?: CarProfile;
+  linkedProjects?: SavedProjectRecord[];
   sheetInput: SheetBendInput;
   sheetResult: SheetBendResult;
   rollingInput?: PlateRollInput;
@@ -99,6 +114,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   activeTab,
   unit,
+  activeCarProfile,
+  linkedProjects,
   sheetInput,
   sheetResult,
   rollingInput,
@@ -118,7 +135,58 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   cageInput,
   cageResult,
 }) => {
+  const [packetSections, setPacketSections] = useState<WorkshopPacketSections>(
+    DEFAULT_WORKSHOP_PACKET_SECTIONS
+  );
+  const [packetExporting, setPacketExporting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
+
+  const togglePacketSection = (key: keyof WorkshopPacketSections) => {
+    setPacketSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const selectedPacketCount = Object.values(packetSections).filter(Boolean).length;
+
+  const handleExportWorkshopPacket = () => {
+    if (selectedPacketCount === 0) return;
+    setPacketExporting(true);
+    void import('../utils/workshopBuildPacketPdf')
+      .then(({ exportWorkshopBuildPacketPDF }) => {
+        exportWorkshopBuildPacketPDF(
+          {
+            carProfile: activeCarProfile,
+            linkedProjects,
+            unit,
+            cageInput,
+            cageResult,
+            tubeInput,
+            tubeResult,
+            jointInput,
+            jointResult,
+            bracketInput,
+            bracketResult,
+            sheetInput,
+            sheetResult,
+            rollingInput,
+            rollingResult,
+          },
+          packetSections
+        );
+      })
+      .finally(() => {
+        setPacketExporting(false);
+      });
+  };
 
   const handlePrint = () => {
     onClose();
@@ -133,6 +201,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-lg max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 shrink-0">
@@ -151,12 +222,78 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         <div className="p-5 space-y-4 overflow-y-auto">
           <p className="text-xs text-slate-600 leading-relaxed">
-            Generate physical 1:1 templates, 2D orthographic &amp; 3D solid CAD files (AutoCAD{' '}
+            Generate physical 1:1 templates, 2D orthographic &amp; 3D solid CAD files (ISO{' '}
+            <span className="font-mono font-semibold text-slate-900">.STEP</span> /{' '}
+            <span className="font-mono font-semibold text-slate-900">.IGES</span>, AutoCAD{' '}
             <span className="font-mono font-semibold text-slate-900">.DXF</span> /{' '}
             <span className="font-mono font-semibold text-slate-900">.DWG</span>, Adobe Illustrator{' '}
             <span className="font-mono font-semibold text-slate-900">.AI</span>), or shop-floor coordinate tables in{' '}
             <span className="font-mono font-semibold text-slate-900">{unit}</span> units.
           </p>
+
+          {/* Printable Workshop Build Packet (Combined Multi-Page Shop PDF) */}
+          <div className="border border-slate-300 bg-slate-50/70 rounded-md p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <FolderKanban className="w-4 h-4 text-blue-600 shrink-0" />
+                  Printable Workshop Build Packet
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Bundle{' '}
+                  <span className="font-medium text-slate-900">
+                    {activeCarProfile?.name || cageInput?.projectName || 'active build'}
+                  </span>{' '}
+                  cut lists, bend charts, tube cope wraps, and drawings into one shop-floor PDF.
+                </p>
+              </div>
+              <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                {selectedPacketCount} / 7 sections
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-700">
+              {(
+                [
+                  ['coverAndVehicleSpec', 'Car Spec & Cover'],
+                  ['cageCutListAndNesting', 'Cut List & Stick Nesting'],
+                  ['tubeBendChart', 'Tube Bend Charts'],
+                  ['jointCopeWrap', 'Joint Cope Wraps'],
+                  ['bracketDrawing', 'Bracket Drawings'],
+                  ['sheetAndRolling', 'Sheet & Rolling Blanks'],
+                  ['signOffChecklist', 'Shop Sign-Off Sheet'],
+                ] as Array<[keyof WorkshopPacketSections, string]>
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="inline-flex items-center gap-2 cursor-pointer select-none py-0.5"
+                >
+                  <input
+                    type="checkbox"
+                    checked={packetSections[key]}
+                    onChange={() => togglePacketSection(key)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span className="truncate">{label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-slate-500">
+                Includes vector drawings, scale bars, and page numbering ({unit === 'in' ? 'US Letter' : 'A4'}).
+              </span>
+              <button
+                type="button"
+                disabled={selectedPacketCount === 0 || packetExporting}
+                onClick={handleExportWorkshopPacket}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                {packetExporting ? 'Building PDF…' : 'Download Build Packet PDF'}
+              </button>
+            </div>
+          </div>
 
           {/* Sheet Bending Exports */}
           <div className="border border-slate-200 rounded-md p-4 space-y-3">
@@ -233,6 +370,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               >
                 <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                 3D DWG
+              </button>
+              <button
+                type="button"
+                onClick={() => exportSheetStepIges(sheetInput, sheetResult, unit, 'step')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export ISO 10303-21 STEP AP214 3D analytical formed sheet solid (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => exportSheetStepIges(sheetInput, sheetResult, unit, 'iges')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export IGES 5.3 3D exact NURBS formed sheet solid (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
               </button>
             </div>
           </div>
@@ -315,6 +470,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 >
                   <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                   3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingStepIges(rollingInput, rollingResult, unit, 'step')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export ISO 10303-21 STEP AP214 3D rolled shell solid (.step)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                  3D STEP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportRollingStepIges(rollingInput, rollingResult, unit, 'iges')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export IGES 5.3 3D exact NURBS rolled shell (.igs)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                  3D IGES
                 </button>
                 <button
                   type="button"
@@ -734,6 +907,28 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() =>
+                    exportBracketStepIges(bracketInput, bracketResult, unit, 'step')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export ISO 10303-21 STEP AP214 3D solid B-Rep (.step)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                  3D STEP
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportBracketStepIges(bracketInput, bracketResult, unit, 'iges')
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export IGES 5.3 3D NURBS & trimmed surface CAD (.igs)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                  3D IGES
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
                     exportBracketCSV(bracketInput, bracketResult, unit)
                   }
                   className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
@@ -827,6 +1022,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => exportJointStepIges(jointInput, jointResult, unit, 'step')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export ISO 10303-21 STEP AP214 3D coped tube assembly (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D Joint STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => exportJointStepIges(jointInput, jointResult, unit, 'iges')}
+                className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Export IGES 5.3 3D NURBS coped tube assembly (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D Joint IGES
+              </button>
+              <button
+                type="button"
                 onClick={() => exportJointCSV(jointInput, jointResult, unit)}
                 className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md cursor-pointer whitespace-nowrap"
               >
@@ -905,6 +1118,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   >
                     <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                     3D Tube DWG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportTubeStepIges(tubeInput, tubeResult, unit, 'step')}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                    title="Export ISO 10303-21 STEP AP214 3D hollow tube solid (.step)"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                    3D Tube STEP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportTubeStepIges(tubeInput, tubeResult, unit, 'iges')}
+                    className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                    title="Export IGES 5.3 3D NURBS hollow tube (.igs)"
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                    3D Tube IGES
                   </button>
                 </>
               )}
@@ -1020,6 +1251,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 >
                   <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                   3D Frame DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportCageStepIges(cageInput, cageResult, unit, 'step')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export ISO 10303-21 STEP AP214 multi-body 3D assembly (.step)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                  3D Frame STEP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportCageStepIges(cageInput, cageResult, unit, 'iges')}
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export IGES 5.3 3D NURBS multi-level assembly (.igs)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                  3D Frame IGES
                 </button>
                 <button
                   type="button"

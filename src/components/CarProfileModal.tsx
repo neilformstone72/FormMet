@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
+  BookOpen,
+  Camera,
   Car,
   Check,
   Copy,
@@ -31,7 +33,6 @@ import {
 } from '../utils/carProfileStorage';
 import { SavedProjectRecord } from '../utils/projectStorage';
 import { exportCarProfileSpecPDF } from '../utils/carProfilePdf';
-import { exportOneClickCarBuildPack } from '../utils/carBuildPackExporter';
 import { FiringOrderType } from '../utils/raceRallyExtendedMath2';
 
 interface CarProfileModalProps {
@@ -51,6 +52,8 @@ interface CarProfileModalProps {
   onSwitchProject?: (projectId: string) => void;
   onAssignProjectToCar?: (projectId: string, carId: string | undefined) => void;
   onAttachActiveQuote?: (carId: string) => void;
+  onExportWorkshopPacket?: (profile: CarProfile) => void;
+  onOpenPhotoStudio?: () => void;
 }
 
 export const CarProfileModal: React.FC<CarProfileModalProps> = ({
@@ -70,6 +73,8 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
   onSwitchProject,
   onAssignProjectToCar,
   onAttachActiveQuote,
+  onExportWorkshopPacket,
+  onOpenPhotoStudio,
 }) => {
   const [tab, setTab] = useState<'edit' | 'garage'>('edit');
   const [draft, setDraft] = useState<CarProfile>(activeProfile);
@@ -84,6 +89,15 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
       setImportErr(null);
     }
   }, [isOpen, activeProfile]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -133,6 +147,9 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="car-profile-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-4xl max-h-[92vh] flex flex-col bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
         {/* Header */}
@@ -1003,11 +1020,36 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
             <button
               type="button"
               onClick={() => exportCarProfileSpecPDF(draft, unit)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
             >
               <FileText className="w-3.5 h-3.5 text-amber-600" />
               Build Spec PDF
             </button>
+            {onExportWorkshopPacket && (
+              <button
+                type="button"
+                onClick={() => onExportWorkshopPacket(draft)}
+                title="Download combined multi-page Shop-Floor Workshop Build Packet PDF (Car Spec, Cut Lists, Bend Charts, Cope Wraps, Bracket & Sheet Drawings)"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+                Workshop Packet PDF
+              </button>
+            )}
+            {onOpenPhotoStudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenPhotoStudio();
+                }}
+                title="Open zero-API 3D Concept Photo Studio to render this car or set a Build Packet cover photo"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Camera className="w-3.5 h-3.5 text-blue-600" />
+                {draft.conceptPhotoDataUrl ? 'Concept Photo (Saved)' : 'Concept Photo Studio'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => downloadCarProfileFile(draft)}
@@ -1032,12 +1074,16 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() =>
-                exportOneClickCarBuildPack(
-                  draft,
-                  projects.filter((p) => p.carProfileId === draft.id)
-                )
-              }
+              onClick={() => {
+                void import('../utils/carBuildPackExporter').then(
+                  ({ exportOneClickCarBuildPack }) => {
+                    exportOneClickCarBuildPack(
+                      draft,
+                      projects.filter((p) => p.carProfileId === draft.id)
+                    );
+                  }
+                );
+              }}
               title="Download One-Click Car Build Dossier (Print HTML/PDF) + Complete Bundle JSON with embedded CadQuery & OpenSCAD hardware scripts"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
             >
@@ -1046,11 +1092,14 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-slate-500 font-mono tabular-nums hidden md:inline">
+              Sync preview: {draft.wheelbaseMm}mm WB · {draft.frontTrackMm}/{draft.rearTrackMm}mm Track · {draft.vehicleMassKg}kg · {draft.finalDrive}:1
+            </span>
             <button
               type="button"
               onClick={handleSync}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 syncedFlash
                   ? 'bg-emerald-600 text-white'
                   : 'bg-blue-600 hover:bg-blue-700 text-white'

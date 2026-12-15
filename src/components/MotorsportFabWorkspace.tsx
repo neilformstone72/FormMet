@@ -23,6 +23,7 @@ import {
   SquareToRoundPanel,
 } from './WorkshopFabPanelsB';
 import { SheetNestingPanel } from './SheetNestingPanel';
+import { safeStorageGetJson, safeStorageSet, safeStorageSetJson } from '../utils/safeStorage';
 
 export type MotorsportFabToolId = 'wishbone-jig' | 'square-to-round' | 'chassis-gusset' | 'sheet-nesting';
 
@@ -55,17 +56,12 @@ function loadWorkshopFabSlice(): WorkshopFabState {
 }
 
 function saveWorkshopFabSlice(nextSlice: WorkshopFabState) {
-  try {
-    const raw = window.localStorage.getItem(REF_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const merged = {
-      ...(parsed && typeof parsed === 'object' ? parsed : {}),
-      workshopFab: nextSlice,
-    };
-    window.localStorage.setItem(REF_STORAGE_KEY, JSON.stringify(merged));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const parsed = safeStorageGetJson<Record<string, unknown>>(REF_STORAGE_KEY);
+  const merged = {
+    ...(parsed && typeof parsed === 'object' ? parsed : {}),
+    workshopFab: nextSlice,
+  };
+  safeStorageSetJson(REF_STORAGE_KEY, merged, 'motorsport fabrication tools');
 }
 
 function loadInitialSubTab(): MotorsportFabToolId {
@@ -130,11 +126,7 @@ export const MotorsportFabWorkspace: React.FC<MotorsportFabWorkspaceProps> = ({
   }, [fabState]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(FAB_SUBTAB_KEY, activeTool);
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeStorageSet(FAB_SUBTAB_KEY, activeTool, 'motorsport fab active tab');
   }, [activeTool]);
 
   useEffect(() => {

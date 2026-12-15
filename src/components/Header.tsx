@@ -2,19 +2,24 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Camera,
   Car,
   Check,
   ChevronDown,
   FilePlus2,
   FolderOpen,
   Info,
+  Menu,
+  Printer,
+  Redo2,
   Save,
   Search,
+  Undo2,
   X,
 } from 'lucide-react';
 import { WorkspaceTab } from '../types/engineering';
 import { PWAInstallButton } from './PWAInstallButton';
-import { QUICK_SEARCH_ITEMS, QuickSearchTarget } from './QuickSearchModal';
+import { QUICK_SEARCH_ITEMS, QuickSearchTarget } from '../data/quickSearchItems';
 
 interface HeaderProps {
   activeTab: WorkspaceTab;
@@ -34,6 +39,11 @@ interface HeaderProps {
   onOpenCarProfile: () => void;
   onOpenQuickSearch: () => void;
   onSelectQuickSearchTarget: (target: QuickSearchTarget) => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onOpenPhotoStudio?: () => void;
 }
 
 interface NavGroupItem {
@@ -119,8 +129,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCarProfile,
   onOpenQuickSearch,
   onSelectQuickSearchTarget,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onOpenPhotoStudio,
 }) => {
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchScope, setSearchScope] = useState<SearchScopeFilter>('all');
@@ -248,7 +264,7 @@ export const Header: React.FC<HeaderProps> = ({
         <nav
           ref={navRef}
           aria-label="Primary Workspace Navigation"
-          className="flex items-center gap-1 sm:gap-2 xl:gap-3"
+          className="hidden md:flex items-center gap-1 sm:gap-2 xl:gap-3"
         >
           {NAV_GROUPS.map((group) => {
             const activeChild = group.items.find((it) => it.id === activeTab);
@@ -491,6 +507,31 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
+          {onUndo && onRedo && (
+            <div className="hidden xl:inline-flex items-center border border-slate-300 rounded-md overflow-hidden bg-white shrink-0">
+              <button
+                type="button"
+                onClick={onUndo}
+                disabled={!canUndo}
+                title="Undo last parameter edit (Ctrl+Z)"
+                aria-label="Undo"
+                className="px-1.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onRedo}
+                disabled={!canRedo}
+                title="Redo parameter edit (Ctrl+Y)"
+                aria-label="Redo"
+                className="px-1.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 border-l border-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           <PWAInstallButton />
           <button
             type="button"
@@ -526,6 +567,17 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <span>Save As…</span>
           </button>
+          {onOpenPhotoStudio && (
+            <button
+              type="button"
+              onClick={onOpenPhotoStudio}
+              title="Open zero-API 3D Concept Photo Studio for cars, rollcages & fabricated parts"
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-800 hover:text-blue-700 bg-slate-100 hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="hidden xl:inline">Studio</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenExport}
@@ -537,7 +589,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onCreateNewProject}
             title="Create a new separate model/project"
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FilePlus2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="hidden 2xl:inline">New</span>
@@ -546,21 +598,181 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenEscortSamples}
             title="Build Guides & Motorsport Samples"
-            className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
           >
             <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="hidden 2xl:inline">Samples</span>
           </button>
           <button
             type="button"
+            onClick={() => window.print()}
+            title="Print Shop Traveler Sheet (A4 / Letter)"
+            aria-label="Print Shop Traveler Sheet"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+          >
+            <Printer className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            <span className="hidden 2xl:inline">Print</span>
+          </button>
+          <button
+            type="button"
             onClick={onOpenAbout}
             title="Software info & engineering disclaimer"
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
           >
             <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-label="Toggle workshop navigation menu"
+            className="md:hidden inline-flex items-center justify-center p-1.5 text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer shrink-0"
+          >
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </div>
+
+      {/* Responsive Mobile / Narrow-Tablet Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="md:hidden border-t border-slate-200 bg-white max-h-[75vh] overflow-y-auto px-4 py-3 space-y-4 shadow-lg">
+          <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenProjects();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-md cursor-pointer"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-slate-500" />
+              <span>Projects ({projectCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onSaveAsFile();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md cursor-pointer"
+            >
+              Save As…
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onCreateNewProject();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md cursor-pointer"
+            >
+              <FilePlus2 className="w-3.5 h-3.5 text-blue-600" />
+              New
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenEscortSamples();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+              Samples
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setTimeout(() => window.print(), 80);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-600" />
+              Print Sheet
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenAbout();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md cursor-pointer"
+            >
+              <Info className="w-3.5 h-3.5 text-slate-600" />
+              About
+            </button>
+            {onUndo && onRedo && (
+              <div className="inline-flex items-center gap-1 ml-auto">
+                <button
+                  type="button"
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  className="px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md disabled:opacity-40 cursor-pointer"
+                >
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  className="px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md disabled:opacity-40 cursor-pointer"
+                >
+                  Redo
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {group.label}
+                </div>
+                {group.directTab ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectTab(group.directTab!);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-2 rounded-md text-xs font-semibold cursor-pointer ${
+                      activeTab === group.directTab
+                        ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                        : 'bg-slate-50 text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    {group.label}
+                  </button>
+                ) : (
+                  <div className="space-y-1">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectTab(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer flex items-center justify-between ${
+                          activeTab === item.id
+                            ? 'bg-blue-50 text-blue-700 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {activeTab === item.id && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

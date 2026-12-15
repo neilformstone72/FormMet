@@ -28,6 +28,7 @@ import {
   exportPinoutLabelsCSV,
 } from '../utils/coldCrankExporters';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
 
 export const COLD_CRANK_PINOUT_STORAGE_KEY = 'formmet.coldCrankPinout.v1';
 
@@ -41,20 +42,17 @@ function loadColdCrankState(): PersistedColdCrankState {
     input: createDefaultColdCrankInput(),
     channels: createDefaultPinoutChannels(),
   };
-  try {
-    const raw = window.localStorage.getItem(COLD_CRANK_PINOUT_STORAGE_KEY);
-    if (!raw) return def;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return def;
-    return {
-      input: { ...def.input, ...(parsed.input ?? {}) },
-      channels: Array.isArray(parsed.channels) && parsed.channels.length > 0
+  const parsed = safeStorageGetJson<Partial<PersistedColdCrankState>>(
+    COLD_CRANK_PINOUT_STORAGE_KEY,
+  );
+  if (!parsed || typeof parsed !== 'object') return def;
+  return {
+    input: { ...def.input, ...(parsed.input ?? {}) },
+    channels:
+      Array.isArray(parsed.channels) && parsed.channels.length > 0
         ? parsed.channels
         : def.channels,
-    };
-  } catch {
-    return def;
-  }
+  };
 }
 
 interface ColdCrankPinoutPanelProps {
@@ -69,11 +67,11 @@ export const ColdCrankPinoutPanel: React.FC<ColdCrankPinoutPanelProps> = ({
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(COLD_CRANK_PINOUT_STORAGE_KEY, JSON.stringify(persisted));
-    } catch {
-      // Ignore quota errors
-    }
+    safeStorageSetJson(
+      COLD_CRANK_PINOUT_STORAGE_KEY,
+      persisted,
+      'cold crank & pinout sheet'
+    );
   }, [persisted]);
 
   const { input, channels } = persisted;

@@ -26,7 +26,12 @@ export const SaveFileAsModal: React.FC<SaveFileAsModalProps> = ({
     if (!isOpen) return;
     setFileNameDraft(`${sanitizeFilename(defaultProjectName)}.formmet.json`);
     setSyncProjectTitle(true);
-  }, [isOpen, defaultProjectName]);
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, defaultProjectName, onClose]);
 
   if (!isOpen) return null;
 

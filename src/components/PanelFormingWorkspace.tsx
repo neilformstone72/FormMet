@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
+  Check,
   Download,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
+  Layers,
   RotateCcw,
 } from 'lucide-react';
 import { MATERIAL_DATABASE } from '../data/materials';
@@ -22,6 +26,10 @@ import {
   exportPanelFormingTemplatePDF,
 } from '../utils/exporters';
 import { convertMassFromKg, massUnitLabel } from '../utils/units';
+import {
+  pushFlatPartToSheetNest,
+  pushQuoteItemsToEstimator,
+} from '../utils/workshopBridge';
 
 interface PanelFormingWorkspaceProps {
   unit: UnitSystem;
@@ -30,6 +38,8 @@ interface PanelFormingWorkspaceProps {
   onChange: (next: PanelFormingInput) => void;
   result: PanelFormingResult;
   onReset: () => void;
+  onOpenSheetNesting?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type PanelViewMode = 'split' | 'plan' | 'section';
@@ -41,8 +51,11 @@ export const PanelFormingWorkspace: React.FC<PanelFormingWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenSheetNesting,
+  onOpenJobQuote,
 }) => {
   const [viewMode, setViewMode] = useState<PanelViewMode>('split');
+  const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'nest' | 'quote'>('idle');
   const dec = unit === 'in' ? 3 : 2;
   const smallDec = unit === 'in' ? 2 : 1;
 
@@ -1071,8 +1084,131 @@ export const PanelFormingWorkspace: React.FC<PanelFormingWorkspaceProps> = ({
                 <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
                 Setup CSV
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  const wMm = result.cutWidth * mmScale;
+                  const lMm = result.cutLength * mmScale;
+                  const holes =
+                    input.mode === 'dimple-die'
+                      ? result.dimples.map((d) => ({
+                          x: d.x * mmScale,
+                          y: d.y * mmScale,
+                          diaMm: d.pilotDia * mmScale,
+                        }))
+                      : input.mode === 'joggle-lap' && input.includePlugHoles
+                        ? result.plugHoles.map((p) => ({
+                            x: p.x * mmScale,
+                            y: p.y * mmScale,
+                            diaMm: p.dia * mmScale,
+                          }))
+                        : [];
+                  const bendLines =
+                    input.mode === 'bead-roll'
+                      ? result.beads.map((b) => ({
+                          from: { x: b.centerX * mmScale, y: b.startY * mmScale },
+                          to: { x: b.centerX * mmScale, y: b.endY * mmScale },
+                        }))
+                      : input.mode === 'joggle-lap'
+                        ? [
+                            {
+                              from: { x: 0, y: input.joggleLapWidth * mmScale },
+                              to: { x: wMm, y: input.joggleLapWidth * mmScale },
+                            },
+                          ]
+                        : [];
+                  pushFlatPartToSheetNest({
+                    sourceTool: 'Bead & Dimple Panel',
+                    name: `${input.mode} Panel (${Math.round(wMm)}×${Math.round(lMm)}mm)`,
+                    qty: 1,
+                    widthMm: wMm,
+                    heightMm: lMm,
+                    thicknessMm: input.thickness * mmScale,
+                    materialLabel: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId}`,
+                    outerOutline: [
+                      { x: 0, y: 0 },
+                      { x: wMm, y: 0 },
+                      { x: wMm, y: lMm },
+                      { x: 0, y: lMm },
+                    ],
+                    holes,
+                    bendLines,
+                  });
+                  setBridgeFlash('nest');
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                title="Add blank pattern and dimple/plug holes to the 2D Sheet Nesting queue"
+              >
+                <Layers className="w-3.5 h-3.5 text-blue-600" />
+                {bridgeFlash === 'nest' ? 'Added to Nest!' : 'Add to Sheet Nest'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mmScale = unit === 'in' ? 25.4 : 1;
+                  pushQuoteItemsToEstimator([
+                    {
+                      category: 'sheet-plate',
+                      description: `${(input.thickness * mmScale).toFixed(1)}mm ${selectedMat?.grade || input.materialId} Formed Panel (${input.mode})`,
+                      qty: 1,
+                      unitLabel: 'pcs',
+                      unitCost: Math.max(18, Math.round(result.partMassKg * 14 + 12)),
+                      unitWeightKg: Number(result.partMassKg.toFixed(3)),
+                    },
+                  ]);
+                  setBridgeFlash('quote');
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md cursor-pointer"
+                title="Add formed panel blank to Ref 30 Job Quote BOM"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
+                {bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}
+              </button>
             </div>
           </div>
+
+          {bridgeFlash !== 'idle' && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900">
+              <div className="flex items-center gap-1.5 font-medium">
+                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  {bridgeFlash === 'nest'
+                    ? 'Panel flat blank queued in 2D Sheet Nesting.'
+                    : 'Formed panel added to Job Quote Estimator BOM.'}
+                </span>
+              </div>
+              <div className="flex items-center gap-3">
+                {bridgeFlash === 'nest' && onOpenSheetNesting && (
+                  <button
+                    type="button"
+                    onClick={onOpenSheetNesting}
+                    className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    Open 2D Sheet Nest
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                {bridgeFlash === 'quote' && onOpenJobQuote && (
+                  <button
+                    type="button"
+                    onClick={onOpenJobQuote}
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline cursor-pointer"
+                  >
+                    Open Job Quote
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setBridgeFlash('idle')}
+                  className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Drawings Grid */}
           <div

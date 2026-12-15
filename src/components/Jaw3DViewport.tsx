@@ -4168,6 +4168,21 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       transparent: true,
       opacity: 0.45,
     });
+    const cardboardMat = new THREE.MeshStandardMaterial({
+      color: 0xc89a64,
+      metalness: 0.0,
+      roughness: 0.88,
+    });
+    const scissorPlasticMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      metalness: 0.06,
+      roughness: 0.42,
+    });
+    const sharpieInkMat = new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      metalness: 0.02,
+      roughness: 0.85,
+    });
 
     const disposables: { geometries: THREE.BufferGeometry[] } = { geometries: [] };
     const assemblyRoot = new THREE.Group();
@@ -4189,6 +4204,9 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
           sheet: sheetMat,
           tubeWork: tubeWorkMat,
           edgeLine: edgeMat,
+          cardboard: cardboardMat,
+          scissorPlastic: scissorPlasticMat,
+          sharpieInk: sharpieInkMat,
         },
         disposables
       );
@@ -4568,6 +4586,9 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       tubeWorkMat.dispose();
       holeSawMat.dispose();
       edgeMat.dispose();
+      cardboardMat.dispose();
+      scissorPlasticMat.dispose();
+      sharpieInkMat.dispose();
       envTex.dispose();
       pmrem.dispose();
       renderer.dispose();

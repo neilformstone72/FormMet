@@ -313,7 +313,12 @@ export const RadialCaliperAdapterPanel: React.FC<{
                 <label className="block text-[10px] font-medium text-slate-500">Adapter Type</label>
                 <select
                   value={input.adapterType}
-                  onChange={(e) => onChange({ ...input, adapterType: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      adapterType: e.target.value as typeof input.adapterType,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
                   <option value="axial-to-radial">Axial Knuckle to Radial</option>
@@ -438,7 +443,12 @@ export const RadialCaliperAdapterPanel: React.FC<{
                 <label className="block text-[10px] font-medium text-slate-500">Bracket Material</label>
                 <select
                   value={input.bracketMaterial}
-                  onChange={(e) => onChange({ ...input, bracketMaterial: e.target.value as any })}
+                  onChange={(e) =>
+                    onChange({
+                      ...input,
+                      bracketMaterial: e.target.value as typeof input.bracketMaterial,
+                    })
+                  }
                   className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
                 >
                   <option value="alu-7075-t6">Billet 7075-T6 (Yield 505 MPa)</option>

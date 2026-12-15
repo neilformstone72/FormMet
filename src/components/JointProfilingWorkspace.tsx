@@ -1874,10 +1874,36 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
                   <button
                     type="button"
                     onClick={() => exportJointCAD(input, result, unit, '3d', 'dwg')}
-                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <FileCode2 className="w-3 h-3 text-emerald-700" />
                     3D DWG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void import('../utils/stepIgesExporter').then((m) =>
+                        m.exportJointStepIges(input, result, unit, 'step')
+                      );
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded hover:bg-teal-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Export native ISO 10303-21 STEP AP214 3D coped tube assembly (.step)"
+                  >
+                    <FileCode2 className="w-3 h-3 text-teal-700" />
+                    3D STEP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void import('../utils/stepIgesExporter').then((m) =>
+                        m.exportJointStepIges(input, result, unit, 'iges')
+                      );
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-cyan-800 bg-cyan-50 border border-cyan-200 rounded hover:bg-cyan-100 cursor-pointer whitespace-nowrap shrink-0"
+                    title="Export native IGES 5.3 3D NURBS coped tube assembly (.igs)"
+                  >
+                    <FileCode2 className="w-3 h-3 text-cyan-700" />
+                    3D IGES
                   </button>
                   <button
                     type="button"

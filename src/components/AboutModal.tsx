@@ -35,7 +35,7 @@ interface AboutModalProps {
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   const [windowsBuilds, setWindowsBuilds] = useState<WindowsArtifact[]>([
     {
-      filename: 'FormMet-Portable-1.0.0-x64.exe',
+      filename: 'FormMet-Portable-1.1.0-x64.exe',
       label: 'Standalone Portable (.exe)',
       description: 'Single-file offline Windows executable — no installation needed',
       sizeBytes: null,
@@ -253,7 +253,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                 FormMetal - Metal Fabrication &amp; Motorsport Suite
               </div>
               <span className="text-[11px] font-mono tabular-nums text-slate-600">
-                v1.01 · Metric (mm / kg) &amp; Imperial (in / lb)
+                v1.1.0 · Metric (mm / kg) &amp; Imperial (in / lb)
               </span>
             </div>
             <p className="text-slate-600">

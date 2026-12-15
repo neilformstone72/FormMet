@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpRight,
   BookmarkPlus,
   Camera,
   FileCode2,
@@ -55,17 +56,13 @@ import {
   pushQuoteItemsToEstimator,
   pushTubeCutsToStockOptimizer,
 } from '../utils/workshopBridge';
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 
 function loadSavedToolingProfiles(): TubeToolingProfile[] {
-  try {
-    const raw = window.localStorage.getItem(TOOLING_STORAGE_KEY);
-    if (!raw) return DEFAULT_TOOLING_PROFILES;
-    return mergeTubeToolingProfiles(JSON.parse(raw));
-  } catch {
-    return DEFAULT_TOOLING_PROFILES;
-  }
+  const parsed = safeStorageGetJson<TubeToolingProfile[]>(TOOLING_STORAGE_KEY);
+  return parsed ? mergeTubeToolingProfiles(parsed) : DEFAULT_TOOLING_PROFILES;
 }
 
 interface TubeBendingWorkspaceProps {
@@ -75,6 +72,8 @@ interface TubeBendingWorkspaceProps {
   onChange: (next: TubeBendInput) => void;
   result: TubeBendResult;
   onReset: () => void;
+  onOpenStockOptimizer?: () => void;
+  onOpenJobQuote?: () => void;
 }
 
 type TubeRenderMode = 'solid' | 'xray' | 'wire';
@@ -163,6 +162,8 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   onChange,
   result,
   onReset,
+  onOpenStockOptimizer,
+  onOpenJobQuote,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const renderCanvasRef = useRef<((omitAnnotations?: boolean) => void) | null>(null);
@@ -236,14 +237,13 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   }, [input, result.totalCutLength, unit]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        TOOLING_STORAGE_KEY,
-        JSON.stringify(toolingProfiles)
-      );
+    const res = safeStorageSetJson(
+      TOOLING_STORAGE_KEY,
+      toolingProfiles,
+      'tube tooling profiles'
+    );
+    if (res.ok) {
       window.dispatchEvent(new Event('formmet-tube-tooling-updated'));
-    } catch {
-      // Ignore storage restrictions
     }
   }, [toolingProfiles]);
 
@@ -2850,6 +2850,26 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     <FilePlus2 className="w-3.5 h-3.5 text-emerald-600" />
                     <span>{bridgeFlash === 'quote' ? 'Added to Quote!' : 'Add to Quote'}</span>
                   </button>
+                  {bridgeFlash === 'stock' && onOpenStockOptimizer && (
+                    <button
+                      type="button"
+                      onClick={onOpenStockOptimizer}
+                      className="flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open Cut-List
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  )}
+                  {bridgeFlash === 'quote' && onOpenJobQuote && (
+                    <button
+                      type="button"
+                      onClick={onOpenJobQuote}
+                      className="flex items-center gap-0.5 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Open Quote
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -3429,10 +3449,36 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
-                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                       3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'step')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native ISO 10303-21 STEP AP214 3D hollow tube solid (.step)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                      3D STEP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'iges')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native IGES 5.3 3D NURBS hollow tube (.igs)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                      3D IGES
                     </button>
                     <button
                       type="button"
@@ -3612,10 +3658,36 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
-                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                       3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'step')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native ISO 10303-21 STEP AP214 3D hollow tube solid (.step)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                      3D STEP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'iges')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native IGES 5.3 3D NURBS hollow tube (.igs)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                      3D IGES
                     </button>
                     <button
                       type="button"
@@ -3973,10 +4045,36 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => exportTubeCAD(input, result, unit, '3d', 'dwg')}
-                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                       3D DWG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'step')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native ISO 10303-21 STEP AP214 3D hollow tube solid (.step)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                      3D STEP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void import('../utils/stepIgesExporter').then((m) =>
+                          m.exportTubeStepIges(input, result, unit, 'iges')
+                        );
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      title="Export native IGES 5.3 3D NURBS hollow tube (.igs)"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                      3D IGES
                     </button>
                     <button
                       type="button"

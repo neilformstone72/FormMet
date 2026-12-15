@@ -54,6 +54,15 @@ export {
   exportTubeCAD,
 };
 export type { CadDimension, CadFormat } from './cadExporter';
+export {
+  exportBracketStepIges,
+  exportCageStepIges,
+  exportJointStepIges,
+  exportRollingStepIges,
+  exportSheetStepIges,
+  exportTubeStepIges,
+} from './stepIgesExporter';
+export type { StepIgesFormat } from './stepIgesExporter';
 import {
   exportBracketTemplatePDF,
   exportCageAssemblyPDF,

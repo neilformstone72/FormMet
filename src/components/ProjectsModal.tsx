@@ -129,6 +129,15 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     setImportError(null);
   }, [isOpen, initialMode, currentProjectSnapshot.name, currentProjectSnapshot.unit, projects.length]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
   const usage = getLocalStorageUsageSummary();
   const usedKb = Math.round(usage.usedBytes / 1024);
   const quotaMb = (usage.quotaBytes / (1024 * 1024)).toFixed(1);
@@ -211,6 +220,9 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="projects-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-slate-200 rounded-lg shadow-xl overflow-hidden">
         {/* Modal Header */}

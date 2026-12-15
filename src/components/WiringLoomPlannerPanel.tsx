@@ -18,29 +18,20 @@ import {
   WiringLoomState,
 } from '../utils/wiringLoomMath';
 import { WIRING_LOOM_STORAGE_KEY } from '../utils/projectStorage';
+import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
 
 function loadLoomState(): WiringLoomState {
   const def = createWiringLoomPreset('rally-pdm');
-  try {
-    const raw = window.localStorage.getItem(WIRING_LOOM_STORAGE_KEY);
-    if (!raw) return def;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.circuits)) return def;
-    return { ...def, ...parsed };
-  } catch {
-    return def;
-  }
+  const parsed = safeStorageGetJson<Partial<WiringLoomState>>(WIRING_LOOM_STORAGE_KEY);
+  if (!parsed || !Array.isArray(parsed.circuits)) return def;
+  return { ...def, ...parsed };
 }
 
 export const WiringLoomPlannerPanel: React.FC = () => {
   const [state, setState] = useState<WiringLoomState>(loadLoomState);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(WIRING_LOOM_STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Ignore storage quota errors
-    }
+    safeStorageSetJson(WIRING_LOOM_STORAGE_KEY, state, 'wiring loom planner');
   }, [state]);
 
   useEffect(() => {

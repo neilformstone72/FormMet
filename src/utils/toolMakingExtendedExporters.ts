@@ -315,6 +315,45 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <line x1="294" y1="182" x2="334" y2="142" stroke="#ea580c" stroke-width="3" stroke-linecap="round"/>
         <text x="54" y="324" font-family="monospace" font-size="10" fill="#1e293b">${esc(String(m.vAngleDeg ?? 90))} deg V-Saddle · Ø${esc(String(m.minTubeOd ?? 22.2))}–${esc(String(m.maxTubeOd ?? 63.5))} mm · Dial Ø${esc(String(m.dialDia ?? 96))} mm</text>`;
 
+    case 'connector-pin-tool':
+      return `
+        <path d="M 52 96 L 142 114 L 142 132 L 52 146" fill="none" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/>
+        <circle cx="152" cy="123" r="18" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="152" cy="123" r="8" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <path d="M 52 174 L 140 190 L 140 206 L 52 220" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
+        <rect x="138" y="180" width="38" height="34" rx="3" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="208" y="96" width="114" height="18" rx="4" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.4"/>
+        <path d="M 322 103 L 352 103 L 352 114" fill="none" stroke="#1e293b" stroke-width="3" stroke-linecap="round"/>
+        <rect x="208" y="132" width="114" height="18" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.4"/>
+        <line x1="322" y1="137" x2="354" y2="137" stroke="#1e293b" stroke-width="2.2"/>
+        <line x1="322" y1="145" x2="354" y2="145" stroke="#1e293b" stroke-width="2.2"/>
+        <rect x="202" y="172" width="138" height="32" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="216" y="180" width="26" height="16" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.2"/>
+        <rect x="256" y="180" width="26" height="16" fill="#fed7aa" stroke="#ea580c" stroke-width="1.2"/>
+        <rect x="296" y="180" width="30" height="16" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.2"/>
+        <text x="48" y="324" font-family="monospace" font-size="9.5" fill="#1e293b">4-Indent Ø${esc(String(m.indentClosureMm ?? 1.77))} · F-Crimp ${esc(String(m.fCrimpCondH ?? 1.48))} · Sleeve Ø${esc(String(m.sleeveIdMm ?? 2.75))}/${esc(String(m.sleeveOdMm ?? 3.47))}</text>`;
+
+    case 'cardboard-cad-template':
+      return `
+        <rect x="86" y="88" width="184" height="184" fill="#e5c79e" fill-opacity="0.45" stroke="#92400e" stroke-dasharray="5,3" stroke-width="1.5"/>
+        <polygon points="140,88 216,88 270,142 270,218 216,272 140,272 86,218 86,142" fill="#d4a373" stroke="#78350f" stroke-width="2"/>
+        <line x1="216" y1="88" x2="270" y2="142" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="4,2"/>
+        <g transform="translate(274, 146) rotate(-135)">
+          <g transform="rotate(-14)">
+            <polygon points="-7,0 54,-2 50,-9 -7,-5" fill="#94a3b8" stroke="#0f172a" stroke-width="1.2"/>
+            <line x1="-5" y1="2" x2="-38" y2="10" stroke="#dc2626" stroke-width="3.8" stroke-linecap="round"/>
+            <circle cx="-48" cy="12" r="9" fill="none" stroke="#dc2626" stroke-width="3.2"/>
+          </g>
+          <g transform="rotate(14)">
+            <polygon points="-7,0 54,2 50,9 -7,5" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.2"/>
+            <line x1="-5" y1="-2" x2="-37" y2="-10" stroke="#dc2626" stroke-width="3.8" stroke-linecap="round"/>
+            <ellipse cx="-49" cy="-12" rx="11" ry="8" fill="none" stroke="#dc2626" stroke-width="3.2"/>
+          </g>
+          <circle cx="0" cy="0" r="3.2" fill="#f59e0b" stroke="#0f172a" stroke-width="1.2"/>
+        </g>
+        <text x="178" y="186" text-anchor="middle" font-family="monospace" font-size="22" font-weight="bold" fill="#1e293b" transform="rotate(-5 178 180)">(c) BOM</text>
+        <text x="52" y="324" font-family="monospace" font-size="10" fill="#1e293b">${esc(String(m.flatMm ?? 200))} mm Cardboard Octagon · Corner Cut ${esc(String(m.cornerCutLegMm ?? 58.6))} mm · Scissors ${esc(String(m.scissorLen ?? 95))} mm</text>`;
+
     case 'lathe-ball-turner':
     default:
       return `
@@ -333,13 +372,20 @@ export function buildExtendedBlueprintSVGString(
   unit: UnitSystem
 ): string {
   const ext = result.extendedSummary!;
+  const bomCount = Math.max(1, result.bom.length);
+  const bomPitch = bomCount > 5 ? Math.floor(276 / bomCount) : 54;
   const bomLines = result.bom
-    .map(
-      (b, idx) =>
-        `<text x="455" y="${105 + idx * 54}" font-family="monospace" font-size="11" fill="#0f172a" font-weight="bold">${b.itemNo}. ${esc(b.partName)} (Qty ${b.qty})</text>
+    .map((b, idx) => {
+      const y0 = 96 + idx * bomPitch;
+      if (bomCount > 5) {
+        return `<text x="455" y="${y0}" font-family="monospace" font-size="9.5" fill="#0f172a" font-weight="bold">${b.itemNo}. ${esc(b.partName.slice(0, 58))} (×${b.qty})</text>
+         <text x="466" y="${y0 + 12}" font-family="monospace" font-size="8.5" fill="#475569">${esc(b.material.slice(0, 62))}</text>
+         <text x="466" y="${y0 + 23}" font-family="monospace" font-size="8.5" fill="#2563eb">${esc(b.finishedSize.slice(0, 64))}</text>`;
+      }
+      return `<text x="455" y="${105 + idx * 54}" font-family="monospace" font-size="11" fill="#0f172a" font-weight="bold">${b.itemNo}. ${esc(b.partName)} (Qty ${b.qty})</text>
          <text x="468" y="${120 + idx * 54}" font-family="monospace" font-size="10" fill="#475569">${esc(b.material)} | Stock: ${esc(b.rawStockSize)}</text>
-         <text x="468" y="${133 + idx * 54}" font-family="monospace" font-size="10" fill="#2563eb">Finish: ${esc(b.finishedSize)} | ${esc(b.toleranceSpec)}</text>`
-    )
+         <text x="468" y="${133 + idx * 54}" font-family="monospace" font-size="10" fill="#2563eb">Finish: ${esc(b.finishedSize)} | ${esc(b.toleranceSpec)}</text>`;
+    })
     .join('\n');
 
   const specLine1 = ext.specs
@@ -1153,6 +1199,131 @@ export function appendExtendedDXFEntities(
         0,
         -s(22),
         `FORMMET TUBE CENTERLINE SADDLE PROTRACTOR — ${vAng} DEG V-CHEEK ×2, Ø${Math.round(dialDia)} mm 360° DIAL & SCRIBER ARM`,
+        8
+      );
+      break;
+    }
+
+    case 'connector-pin-tool': {
+      const cavityCount = Math.max(2, Math.round(Number(m.cavityCount ?? 4)));
+      const blockL = Math.max(110, num(m, 'blockL', cavityCount * 34 + 54));
+      const blockW = num(m, 'blockW', 58);
+      const reach = num(m, 'bladeReach', 22);
+      const bladeW = num(m, 'bladeW', 2.0);
+      const sleeveOd = num(m, 'sleeveOdMm', 3.47);
+      const sleeveId = num(m, 'sleeveIdMm', 2.75);
+      const leverLen = num(m, 'crimperLeverLen', 195);
+      const indentClosure = num(m, 'indentClosureMm', 1.77);
+      const fCrimpCondH = num(m, 'fCrimpCondH', 1.48);
+      const fCrimpCondW = num(m, 'fCrimpCondW', 2.25);
+
+      // 1) Delrin Multi-Cavity Connector Bench Block + Go/No-Go Crimp Slots & Pull Loop
+      addRect(0, 0, s(blockL), s(blockW), outlineLayer);
+      for (let i = 0; i < cavityCount; i++) {
+        const px = 18 + i * 34;
+        const pw = i % 2 === 0 ? 22 : 24;
+        const ph = i % 2 === 0 ? 18 : 15;
+        addRect(s(px), s((blockW - ph) * 0.5), s(pw), s(ph), boreLayer);
+      }
+      // Corner bench mounting bores + Pull-Test Anchor Loop
+      addCircleAt(s(10), s(10), s(2.6), boreLayer, 16);
+      addCircleAt(s(blockL - 10), s(blockW - 10), s(2.6), boreLayer, 16);
+      addCircleAt(s(blockL - 14), s(12), s(4.0), boreLayer, 18); // Pull-test clevis bore
+
+      // 2) 4-Indent Solid Crimper Frame Plate + 8-Pos Turret Disc + 4 Indenter Blanks
+      const cy = s(blockW + 28);
+      addPoly(
+        [
+          [0, cy],
+          [s(leverLen), cy + s(6)],
+          [s(leverLen + 28), cy + s(16)],
+          [s(leverLen + 22), cy + s(38)],
+          [s(leverLen * 0.72), cy + s(28)],
+          [0, cy + s(18)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(s(leverLen + 8), cy + s(22), s(9.5), boreLayer, 24); // Turret bore
+      addCircleAt(s(leverLen + 48), cy + s(22), s(14), outlineLayer, 28); // 8-Pos Turret Disc
+      addCircleAt(s(leverLen + 48), cy + s(22), s(indentClosure * 0.5), boreLayer, 16);
+
+      // 3) Open-Barrel F-Crimp Progressive Jaw Blank + Stepped Wire Stripper Jaw
+      const fx = s(leverLen + 78);
+      addRect(fx, cy, s(38), s(28), outlineLayer); // D2 F-Crimp Die Blank
+      addRect(fx + s(8), cy + s(10), s(fCrimpCondW), s(fCrimpCondH), boreLayer); // Cond B-crimp pocket
+      addRect(fx + s(20), cy + s(9), s(3.3), s(2.85), boreLayer); // Seal O-crimp pocket
+      // Stepped Wire Stripper Jaw Plate
+      addRect(fx + s(50), cy, s(155), s(22), outlineLayer);
+      addCircleAt(fx + s(64), cy + s(11), s(3.0), boreLayer, 18); // Pivot bore
+
+      // 4) Spring-Steel Extraction Blades (DT Wedge Hook, DT Finger Probe, SS1.5, JPT Twin-Fork)
+      const bx = s(blockL + 28);
+      addRect(bx, 0, s(reach + 18), s(Math.max(4, bladeW * 2)), outlineLayer);
+      addRect(bx, s(14), s(reach + 18), s(3.85), outlineLayer); // JPT / Superseal 2.8 twin-fork blank
+      addRect(bx + s(reach), s(15.1), s(18), s(1.65), boreLayer); // Center fork tine notch
+
+      // 5) Tip Organizer & Go/No-Go Crimp Height / Sleeve Gauge Plate
+      const gx = bx;
+      addRect(gx, s(30), s(112), s(32), outlineLayer);
+      addCircleAt(gx + s(16), s(46), s(1.28), boreLayer, 20); // Sz 20
+      addCircleAt(gx + s(38), s(46), s(sleeveOd * 0.5), boreLayer, 24); // Primary Sleeve OD
+      addCircleAt(gx + s(60), s(46), s(2.26), boreLayer, 20); // Sz 12
+      addCircleAt(gx + s(82), s(46), s(3.22), boreLayer, 20); // Sz 8
+      addRect(gx + s(94), s(42), s(10), s(fCrimpCondH), boreLayer); // Go/No-Go Crimp H slot
+
+      addText(
+        0,
+        -s(20),
+        `FORMMET DEUTSCH & SUPERSEAL MASTER KIT — 4-INDENT (Ø${indentClosure}), F-CRIMP (${fCrimpCondH}×${fCrimpCondW}), STRIPPER, BENCH BLOCK & SLEEVE GAUGE (ID ${sleeveId}/OD ${sleeveOd})`,
+        7.5
+      );
+      break;
+    }
+
+    case 'cardboard-cad-template': {
+      const flat = num(m, 'flatMm', 200);
+      const leg = num(m, 'cornerCutLegMm', Number((flat * (1 - (Math.SQRT2 - 1)) * 0.5).toFixed(1)));
+      const scLen = num(m, 'scissorLen', 95);
+
+      // 1) Outer Square Cardboard Blank (Reference)
+      addRect(0, 0, s(flat), s(flat), centerLayer ?? boreLayer);
+
+      // 2) Exact Regular Octagon Cut Profile
+      addPoly(
+        [
+          [s(leg), 0],
+          [s(flat - leg), 0],
+          [s(flat), s(leg)],
+          [s(flat), s(flat - leg)],
+          [s(flat - leg), s(flat)],
+          [s(leg), s(flat)],
+          [0, s(flat - leg)],
+          [0, s(leg)],
+        ],
+        outlineLayer
+      );
+
+      // 3) Center Sharpie Crosshair Bore + "(c) BOM" Stamp
+      addCircleAt(s(flat * 0.5), s(flat * 0.5), s(5), boreLayer, 16);
+      addText(s(flat * 0.34), s(flat * 0.56), '(c) BOM', 12);
+
+      // 4) Scissor Blade Reference Blank beside the Cardboard
+      const sx = s(flat + 35);
+      addPoly(
+        [
+          [sx, 0],
+          [sx + s(scLen), s(4)],
+          [sx + s(scLen), s(10)],
+          [sx, s(18)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(sx + s(18), s(9), s(2.5), boreLayer, 16);
+
+      addText(
+        0,
+        -s(20),
+        `FORMMET CARDBOARD CAD TEMPLATE — ${flat} mm OCTAGON (45 DEG CORNER TRIM ${leg} mm) & ${scLen} mm SCISSOR BLANK`,
         8
       );
       break;

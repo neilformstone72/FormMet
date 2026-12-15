@@ -170,13 +170,15 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'broaching-guide',
   'lathe-ball-turner',
 
-  // 6. Welding Tables, Chassis Jigs & Automotive Stands (Tools 24–29)
+  // 6. Welding Tables, Chassis Jigs & Automotive Stands (Tools 27–33)
   'fixture-welding-table',
   'chassis-datum-table',
   'weld-positioner',
   'vehicle-rotisserie',
   'axle-narrowing-jig',
   'engine-run-stand',
+  'connector-pin-tool',
+  'cardboard-cad-template',
 ];
 
 export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = ORDERED_TOOL_IDS.map((id) => {
@@ -884,6 +886,37 @@ export function convertToolMakingInputUnits(
     notcherSpindleDia: prev.notcherSpindleDia !== undefined ? c(prev.notcherSpindleDia) : undefined,
     notcherWallOffset: prev.notcherWallOffset !== undefined ? c(prev.notcherWallOffset) : undefined,
     extParams: convertExtendedParamsUnits(prev.toolId, prev.extParams, nextUnit),
+    extParamsByToolId: prev.extParamsByToolId
+      ? Object.fromEntries(
+          Object.entries(prev.extParamsByToolId).map(([tid, params]) => [
+            tid,
+            params
+              ? convertExtendedParamsUnits(tid as ToolMakingToolId, params, nextUnit)
+              : params,
+          ])
+        )
+      : undefined,
+  };
+}
+
+export function selectToolMakingTool(
+  prev: ToolMakingInput,
+  nextId: ToolMakingToolId,
+  unit: UnitSystem
+): ToolMakingInput {
+  if (prev.toolId === nextId) return prev;
+  const savedByTool = { ...(prev.extParamsByToolId ?? {}) };
+  if (isExtendedToolId(prev.toolId) && prev.extParams) {
+    savedByTool[prev.toolId] = { ...prev.extParams };
+  }
+  const nextExtParams = isExtendedToolId(nextId)
+    ? savedByTool[nextId] ?? getDefaultExtendedParams(nextId, unit)
+    : prev.extParams;
+  return {
+    ...prev,
+    toolId: nextId,
+    extParams: nextExtParams,
+    extParamsByToolId: savedByTool,
   };
 }
 
