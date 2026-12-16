@@ -59,6 +59,8 @@ import {
   pushTubeCutsToStockOptimizer,
 } from '../utils/workshopBridge';
 import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
+import { buildTubeBendEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 const TOOLING_STORAGE_KEY = 'formmet.tubeTooling.v1';
 
@@ -238,6 +240,11 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
       },
     ];
   }, [input, result.totalCutLength, unit]);
+
+  const tubeEquations = useMemo(
+    () => buildTubeBendEquations(input, result, unit),
+    [input, result, unit]
+  );
 
   useEffect(() => {
     const res = safeStorageSetJson(
@@ -4249,6 +4256,12 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
             rows={tubeAssumptionRows}
             verified={assumptionsVerified}
             onToggleVerified={setAssumptionsVerified}
+          />
+
+          <EquationsVerifierDrawer
+            title="Tube Bending Equations & Standards Verifier"
+            subtitle="Centerline arc length, tangent setback, bend gain, outer-wall thinning & overbend"
+            equations={tubeEquations}
           />
         </section>
       </div>

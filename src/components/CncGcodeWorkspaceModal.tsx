@@ -23,6 +23,14 @@ import {
   downloadCncGcode,
   generateCncGcode,
 } from '../utils/cncGcodePostProcessor';
+import {
+  findBestCutChartEntry,
+  loadShopMachineLibrary,
+  SHOP_MACHINE_LIBRARY_EVENT,
+  ShopCncTableProfile,
+} from '../utils/shopMachineLibrary';
+import { buildCncGcodeEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface CncGcodeWorkspaceModalProps {
   isOpen: boolean;
@@ -49,6 +57,17 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
   );
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'preview' | 'toolpath'>('preview');
+  const [shopCncTables, setShopCncTables] = useState<ShopCncTableProfile[]>(() =>
+    loadShopMachineLibrary().cncTables
+  );
+  const [selectedTableId, setSelectedTableId] = useState<string>('');
+  const [matchedChartLabel, setMatchedChartLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => setShopCncTables(loadShopMachineLibrary().cncTables);
+    window.addEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+    return () => window.removeEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+  }, []);
 
   // Sync unit and material
   useEffect(() => {
@@ -60,9 +79,47 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
     }));
   }, [unit, materialName, materialThicknessMm]);
 
+  const applyShopCncTable = (tableId: string) => {
+    setSelectedTableId(tableId);
+    const table = shopCncTables.find((t) => t.id === tableId);
+    if (!table) {
+      setMatchedChartLabel(null);
+      return;
+    }
+    const entry = findBestCutChartEntry(table, materialName, materialThicknessMm);
+    const dialectDefaults = CNC_DIALECT_PRESETS[table.dialect];
+    setConfig((prev) => ({
+      ...prev,
+      dialect: table.dialect,
+      processType: table.processType,
+      kerfWidthMm: entry ? entry.kerfWidthMm : prev.kerfWidthMm,
+      cuttingFeedRateMmMin: entry ? entry.cuttingFeedRateMmMin : prev.cuttingFeedRateMmMin,
+      pierceDelaySec: entry ? entry.pierceDelaySec : prev.pierceDelaySec,
+      pierceHeightMm: entry ? entry.pierceHeightMm : prev.pierceHeightMm,
+      cutHeightMm: entry ? entry.cutHeightMm : prev.cutHeightMm,
+      enableIhs: table.enableIhs,
+      smallHoleEnabled: table.smallHoleEnabled,
+      smallHoleMaxDiaMm: table.smallHoleMaxDiaMm,
+      smallHoleFeedPct: table.smallHoleFeedPct,
+      smallHoleThcInhibit: table.smallHoleThcInhibit,
+      thcOffCode: table.thcOffCode || dialectDefaults.defaultThcOffCommand,
+      thcOnCode: table.thcOnCode || dialectDefaults.defaultThcOnCommand,
+    }));
+    setMatchedChartLabel(
+      entry
+        ? `Matched ${entry.materialLabel} ${entry.thicknessMm}mm (${entry.cuttingFeedRateMmMin} mm/min, kerf ${entry.kerfWidthMm}mm)`
+        : 'Applied table defaults'
+    );
+  };
+
   const output = useMemo(() => {
     return generateCncGcode(activeSheet, config, sheetIndex);
   }, [activeSheet, config, sheetIndex]);
+
+  const cncEquations = useMemo(
+    () => buildCncGcodeEquations(config, output, unit),
+    [config, output, unit]
+  );
 
   // Handle Copy
   const handleCopy = () => {
@@ -192,6 +249,15 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
         ctx.moveTo(cx1, cy1);
         ctx.lineTo(cx2, cy2);
         ctx.stroke();
+      } else if (tp.type === 'tab') {
+        ctx.strokeStyle = '#06b6d4'; // cyan-500
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([4, 2]);
+        ctx.beginPath();
+        ctx.moveTo(cx1, cy1);
+        ctx.lineTo(cx2, cy2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       } else if (tp.type === 'cut') {
         ctx.strokeStyle = '#10b981'; // emerald-500
         ctx.lineWidth = 2.0;
@@ -321,11 +387,44 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0 overflow-hidden">
           {/* Settings Sidebar */}
           <div className="lg:col-span-4 p-4 space-y-4 border-r border-slate-800 overflow-y-auto bg-slate-900/60 text-xs">
+            {/* Shop CNC Table Cut Chart Profile Selector */}
+            <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
+              <label className="block text-[11px] font-semibold text-orange-300">
+                Shop CNC Table Cut Chart
+              </label>
+              <select
+                value={selectedTableId}
+                onChange={(e) => applyShopCncTable(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-md px-2 py-1.5 text-white text-xs"
+              >
+                <option value="">Manual Post Settings</option>
+                {shopCncTables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.processType})
+                  </option>
+                ))}
+              </select>
+              {matchedChartLabel && (
+                <div className="text-[10px] font-mono text-emerald-400 leading-tight">
+                  {matchedChartLabel}
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-slate-300 font-medium mb-1">CNC Controller Dialect</label>
               <select
                 value={config.dialect}
-                onChange={(e) => setConfig({ ...config, dialect: e.target.value as CncDialect })}
+                onChange={(e) => {
+                  const nextDialect = e.target.value as CncDialect;
+                  const preset = CNC_DIALECT_PRESETS[nextDialect];
+                  setConfig({
+                    ...config,
+                    dialect: nextDialect,
+                    thcOffCode: preset.defaultThcOffCommand,
+                    thcOnCode: preset.defaultThcOnCommand,
+                  });
+                }}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:ring-1 focus:ring-orange-500"
               >
                 {Object.entries(CNC_DIALECT_PRESETS).map(([id, p]) => (
@@ -548,6 +647,213 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
                 <span>Auto Swirl Direction (CW Outer, CCW Holes)</span>
               </label>
             </div>
+
+            {/* Small-Hole Slowdown & THC Inhibit */}
+            <div className="pt-2.5 border-t border-slate-800 space-y-2">
+              <label className="flex items-center justify-between cursor-pointer text-slate-200 font-medium">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.smallHoleEnabled)}
+                    onChange={(e) => setConfig({ ...config, smallHoleEnabled: e.target.checked })}
+                    className="accent-orange-500 rounded"
+                  />
+                  Small-Hole Slowdown &amp; THC Lock
+                </span>
+                {output.smallHolesSlowedCount > 0 && (
+                  <span className="text-[10px] font-mono text-amber-400">
+                    {output.smallHolesSlowedCount} hole(s)
+                  </span>
+                )}
+              </label>
+              {config.smallHoleEnabled && (
+                <div className="space-y-2 pl-5">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">
+                        Max Hole Ø ({unit})
+                      </label>
+                      <input
+                        type="number"
+                        min={unit === 'in' ? 0.1 : 3}
+                        step={unit === 'in' ? 0.05 : 1}
+                        value={
+                          unit === 'in'
+                            ? Number(((config.smallHoleMaxDiaMm ?? 25) / 25.4).toFixed(3))
+                            : Number((config.smallHoleMaxDiaMm ?? 25).toFixed(1))
+                        }
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          if (!Number.isFinite(v) || v <= 0) return;
+                          setConfig({ ...config, smallHoleMaxDiaMm: unit === 'in' ? v * 25.4 : v });
+                        }}
+                        className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-400 mb-0.5">
+                        Feed Rate (%)
+                      </label>
+                      <input
+                        type="number"
+                        min={20}
+                        max={100}
+                        step={5}
+                        value={config.smallHoleFeedPct ?? 60}
+                        onChange={(e) =>
+                          setConfig({
+                            ...config,
+                            smallHoleFeedPct: Math.max(20, Math.min(100, Number(e.target.value) || 60)),
+                          })
+                        }
+                        className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-[11px] text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(config.smallHoleThcInhibit)}
+                      onChange={(e) =>
+                        setConfig({ ...config, smallHoleThcInhibit: e.target.checked })
+                      }
+                      className="accent-orange-500 rounded"
+                    />
+                    <span>Emit THC Inhibit M-Codes on small holes</span>
+                  </label>
+                  {config.smallHoleThcInhibit && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] text-slate-400 mb-0.5">THC Off Code</label>
+                        <input
+                          type="text"
+                          value={config.thcOffCode ?? ''}
+                          onChange={(e) => setConfig({ ...config, thcOffCode: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-amber-300 font-mono text-[11px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-slate-400 mb-0.5">THC On Code</label>
+                        <input
+                          type="text"
+                          value={config.thcOnCode ?? ''}
+                          onChange={(e) => setConfig({ ...config, thcOnCode: e.target.value })}
+                          className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-emerald-300 font-mono text-[11px]"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Micro-Tabs / Part Retention Bridges */}
+            <div className="pt-2.5 border-t border-slate-800 space-y-2">
+              <label className="flex items-center justify-between cursor-pointer text-slate-200 font-medium">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.microTabsEnabled)}
+                    onChange={(e) => setConfig({ ...config, microTabsEnabled: e.target.checked })}
+                    className="accent-cyan-500 rounded"
+                  />
+                  Micro-Tabs / Tip-Up Bridges
+                </span>
+                {output.microTabsInsertedCount > 0 && (
+                  <span className="text-[10px] font-mono text-cyan-400">
+                    {output.microTabsInsertedCount} tab(s)
+                  </span>
+                )}
+              </label>
+              {config.microTabsEnabled && (
+                <div className="grid grid-cols-3 gap-1.5 pl-5">
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Tab W ({unit})
+                    </label>
+                    <input
+                      type="number"
+                      min={unit === 'in' ? 0.03 : 0.8}
+                      step={unit === 'in' ? 0.01 : 0.5}
+                      value={
+                        unit === 'in'
+                          ? Number(((config.microTabWidthMm ?? 2.5) / 25.4).toFixed(3))
+                          : Number((config.microTabWidthMm ?? 2.5).toFixed(1))
+                      }
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (!Number.isFinite(v) || v <= 0) return;
+                        setConfig({ ...config, microTabWidthMm: unit === 'in' ? v * 25.4 : v });
+                      }}
+                      className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-white font-mono text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">Tabs / Part</label>
+                    <select
+                      value={config.microTabCount ?? 1}
+                      onChange={(e) =>
+                        setConfig({ ...config, microTabCount: Number(e.target.value) === 2 ? 2 : 1 })
+                      }
+                      className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-white font-mono text-[11px]"
+                    >
+                      <option value={1}>1 (0 extra pierce)</option>
+                      <option value={2}>2 (Opposing)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-400 mb-0.5">
+                      Max Dim ({unit})
+                    </label>
+                    <input
+                      type="number"
+                      min={unit === 'in' ? 1 : 25}
+                      step={unit === 'in' ? 0.5 : 10}
+                      value={
+                        unit === 'in'
+                          ? Number(((config.microTabMaxPartDimMm ?? 150) / 25.4).toFixed(1))
+                          : Math.round(config.microTabMaxPartDimMm ?? 150)
+                      }
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        if (!Number.isFinite(v) || v <= 0) return;
+                        setConfig({
+                          ...config,
+                          microTabMaxPartDimMm: unit === 'in' ? v * 25.4 : v,
+                        });
+                      }}
+                      className="w-full bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-white font-mono text-[11px]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Common-Line Cutting */}
+            <div className="pt-2.5 border-t border-slate-800 space-y-1">
+              <label className="flex items-center justify-between cursor-pointer text-slate-200 font-medium">
+                <span className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.commonLineCutting)}
+                    onChange={(e) => setConfig({ ...config, commonLineCutting: e.target.checked })}
+                    className="accent-emerald-500 rounded"
+                  />
+                  Common-Line Cutting (Deduplicate Shared Edges)
+                </span>
+              </label>
+              {config.commonLineCutting && (
+                <div className="pl-5 text-[10px] font-mono text-emerald-400">
+                  {output.commonLineEdgesMerged > 0
+                    ? `Merged ${output.commonLineEdgesMerged} shared edge(s) · Saved ${
+                        unit === 'in'
+                          ? `${(output.commonLineSavedCutMm / 25.4).toFixed(2)} in`
+                          : `${output.commonLineSavedCutMm.toFixed(1)} mm`
+                      }`
+                    : 'No adjacent edges within kerf + 0.5 mm tolerance on this sheet'}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right Pane: G-code vs Toolpath Inspector */}
@@ -611,7 +917,7 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
               ) : (
                 <div className="h-full flex flex-col p-4 bg-slate-950">
                   <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono mb-2">
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-3">
                       <span className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Cut Path
                       </span>
@@ -624,6 +930,11 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
                       <span className="flex items-center gap-1.5">
                         <span className="w-2.5 h-2.5 rounded-full bg-yellow-500" /> Rapid
                       </span>
+                      {output.microTabsInsertedCount > 0 && (
+                        <span className="flex items-center gap-1.5 text-cyan-300">
+                          <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" /> Micro-Tab
+                        </span>
+                      )}
                     </div>
                     <span>CW Outer / CCW Hole Swirl Enforced</span>
                   </div>
@@ -637,6 +948,15 @@ export const CncGcodeWorkspaceModal: React.FC<CncGcodeWorkspaceModalProps> = ({
                   </div>
                 </div>
               )}
+            </div>
+            {/* Live Equations & Standards Drawer */}
+            <div className="p-2.5 border-t border-slate-800 bg-slate-950">
+              <EquationsVerifierDrawer
+                title="CNC Post-Processor Equations & Standards"
+                subtitle="Kerf compensation, small-hole feed, cycle time & common-line savings"
+                equations={cncEquations}
+                theme="dark"
+              />
             </div>
           </div>
         </div>

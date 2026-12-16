@@ -26,6 +26,8 @@ import {
   exportJointTemplateSVG,
 } from '../utils/exporters';
 import { sampleCrossSection } from '../utils/jointProfileMath';
+import { buildJointProfileEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface JointProfilingWorkspaceProps {
   unit: UnitSystem;
@@ -2151,6 +2153,12 @@ export const JointProfilingWorkspace: React.FC<JointProfilingWorkspaceProps> = (
               </table>
             </div>
           </div>
+
+          <EquationsVerifierDrawer
+            title="Joint Profiling & Fishmouth Saddle Equations"
+            subtitle="Analytical cylinder-cylinder intersection z(φ), branch perimeter & AWS D1.1 wall bevel"
+            equations={buildJointProfileEquations(input, result, unit)}
+          />
         </section>
       </div>
     </div>

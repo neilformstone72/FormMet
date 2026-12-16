@@ -58,6 +58,7 @@ export interface SheetNestConfig {
   leadInLengthMm?: number;
   pairGussets?: boolean;
   cuttingSpeedMmMin?: number;
+  commonLineMode?: boolean;
 }
 
 export function createDefaultSheetNestConfig(): SheetNestConfig {

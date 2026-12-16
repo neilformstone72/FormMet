@@ -18,6 +18,7 @@ export type WorkspaceTab =
   | 'wiring'
   | 'suspension'
   | 'transmission'
+  | 'clever-techniques'
   | 'engineering-ref';
 
 export interface MaterialSpec {

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   buildToolmakerMetrologyPdf,
   calculateFormingShaftAudit,
+  calculateFrameStructuralAudit,
   calculateIso286Fit,
   calculatePunchDieClearance,
+  calculateToolSteelHeatTreat,
 } from '../toolMakingEngineeringMath';
+import { buildToolMakingEngineeringEquations } from '../equationsCatalog';
 
 describe('Precision Toolmaking Engineering Mechanics (ISO 286-2 & SME)', () => {
   it('computes exact ISO 286-2:2010 limits for Ø20 mm H7/g6, H7/h6, H7/k6, H7/p6, and H8/f7', () => {
@@ -92,7 +95,100 @@ describe('Precision Toolmaking Engineering Mechanics (ISO 286-2 & SME)', () => {
     expect(res.yieldSafetyFactor).toBeGreaterThan(2.0);
   });
 
-  it('builds a valid A4 Toolmaker Metrology & Fit Card PDF', () => {
+  it('computes exact Castigliano + Timoshenko C-Frame jaw spread and H-Frame bolster deflection', () => {
+    // 100x100x5 mm RHS English wheel C-frame: R=600 mm, Ht=480 mm, F=4.0 kN
+    const cRes = calculateFrameStructuralAudit({
+      architecture: 'c-frame',
+      sectionType: 'hollow-rhs',
+      sectionDepthMm: 100,
+      sectionWidthMm: 100,
+      wallThicknessMm: 5,
+      throatOrSpanMm: 600,
+      throatHeightMm: 480,
+      appliedForceKN: 4.0,
+      yieldMPa: 275,
+      elasticModulusGPa: 205,
+    });
+
+    const A = 100 * 100 - 90 * 90; // 1900 mm^2
+    const I = (100 * Math.pow(100, 3) - 90 * Math.pow(90, 3)) / 12; // 2,865,833.33 mm^4
+    const Z = I / 50;
+    const F = 4000;
+    const e = 650; // 600 + 100/2
+    const E = 205000;
+    const G = E / (2 * 1.29);
+    const kappa = A / (2 * 100 * 5); // 1.9
+    const dArms = (2 * F * Math.pow(600, 3)) / (3 * E * I);
+    const dSpineB = (F * e * e * 480) / (E * I);
+    const dSpineA = (F * 480) / (E * A);
+    const dShear = (2 * kappa * F * 600) / (G * A);
+
+    expect(cRes.sectionAreaMm2).toBeCloseTo(A, 1);
+    expect(cRes.momentOfInertiaMm4).toBeCloseTo(I, -1);
+    expect(cRes.peakCombinedStressMPa).toBeCloseTo(F / A + (F * e) / Z, 1);
+    expect(cRes.totalDeflectionMm).toBeCloseTo(dArms + dSpineB + dSpineA + dShear, 2);
+
+    // Solid plate H-frame bolster: B=40, H=150, L=600, F=100 kN
+    const hRes = calculateFrameStructuralAudit({
+      architecture: 'h-frame-beam',
+      sectionType: 'solid-plate',
+      sectionDepthMm: 150,
+      sectionWidthMm: 40,
+      wallThicknessMm: 0,
+      throatOrSpanMm: 600,
+      throatHeightMm: 0,
+      appliedForceKN: 100,
+      yieldMPa: 355,
+      elasticModulusGPa: 205,
+    });
+    const hI = (40 * Math.pow(150, 3)) / 12;
+    const hZ = hI / 75;
+    const hBend = (100000 * Math.pow(600, 3)) / (48 * E * hI);
+    const hShear = (1.2 * 100000 * 600) / (4 * G * (40 * 150));
+    expect(hRes.bendingStressMPa).toBeCloseTo((100000 * 600) / (4 * hZ), 1);
+    expect(hRes.totalDeflectionMm).toBeCloseTo(hBend + hShear, 3);
+    expect(hRes.spanDeflectionRatio).toBeGreaterThan(1000);
+  });
+
+  it('computes exact ASM Vol. 4 Tool Steel tempering HRC, soak time, and finish-grind stock', () => {
+    const o1 = calculateToolSteelHeatTreat({
+      alloyId: 'o1',
+      rulingSectionMm: 25,
+      criticalFeatureMm: 50,
+      temperTempC: 200,
+      atmosphere: 'stainless-foil',
+    });
+    expect(o1.expectedHrc).toBeCloseTo(60.5, 1);
+    expect(o1.soakTimeMin).toBe(45); // 20 base + 25 mm
+    expect(o1.temperTimePerCycleMin).toBe(120);
+    expect(o1.decarbSkinPerSideMm).toBe(0.03);
+    expect(o1.recommendedGrindAllowancePerSideMm).toBeGreaterThanOrEqual(0.11);
+
+    // Open kiln increases decarburization skin & grind stock strictly
+    const o1Open = calculateToolSteelHeatTreat({
+      alloyId: 'o1',
+      rulingSectionMm: 25,
+      criticalFeatureMm: 50,
+      temperTempC: 200,
+      atmosphere: 'open-furnace',
+    });
+    expect(o1Open.recommendedGrindAllowancePerSideMm).toBeGreaterThan(
+      o1.recommendedGrindAllowancePerSideMm
+    );
+
+    // 4140 blue-brittleness warning at 315 °C
+    const c4140 = calculateToolSteelHeatTreat({
+      alloyId: '4140',
+      rulingSectionMm: 30,
+      criticalFeatureMm: 40,
+      temperTempC: 315,
+      atmosphere: 'stainless-foil',
+    });
+    expect(c4140.expectedHrc).toBeCloseTo(49.0, 1);
+    expect(c4140.brittlenessAdvisory).toContain('blue brittleness');
+  });
+
+  it('builds a valid 5-table A4 Toolmaker Metrology & Structural Audit PDF and live equations', () => {
     const fit = calculateIso286Fit(25, 'H7/g6');
     const punch = calculatePunchDieClearance({
       operation: 'pierce-hole',
@@ -107,6 +203,38 @@ describe('Precision Toolmaking Engineering Mechanics (ISO 286-2 & SME)', () => {
       radialFormingLoadKN: 4.5,
       yieldMPa: 655,
     });
+    const frameAudit = calculateFrameStructuralAudit({
+      architecture: 'c-frame',
+      sectionType: 'hollow-rhs',
+      sectionDepthMm: 100,
+      sectionWidthMm: 100,
+      wallThicknessMm: 5,
+      throatOrSpanMm: 600,
+      throatHeightMm: 480,
+      appliedForceKN: 4.0,
+      yieldMPa: 275,
+    });
+    const heatTreatPlan = calculateToolSteelHeatTreat({
+      alloyId: 'o1',
+      rulingSectionMm: 25,
+      criticalFeatureMm: 40,
+      temperTempC: 200,
+      atmosphere: 'stainless-foil',
+    });
+
+    const eqs = buildToolMakingEngineeringEquations(
+      fit,
+      punch,
+      shaft,
+      frameAudit,
+      heatTreatPlan,
+      'mm'
+    );
+    expect(eqs.length).toBe(5);
+    for (const eq of eqs) {
+      expect(eq.substitution).not.toContain('NaN');
+      expect(eq.resultDisplay).not.toContain('NaN');
+    }
 
     const doc = buildToolmakerMetrologyPdf({
       toolTitle: 'Press Brake Kit',
@@ -114,13 +242,16 @@ describe('Precision Toolmaking Engineering Mechanics (ISO 286-2 & SME)', () => {
       fit,
       punch,
       shaft,
+      frameAudit,
+      heatTreatPlan,
       heatTreatAlloy: '4140 Chromoly',
       heatTreatHrc: '54–56 HRC',
     });
 
     const buf = doc.output('arraybuffer');
-    expect(buf.byteLength).toBeGreaterThan(1000);
+    expect(buf.byteLength).toBeGreaterThan(1500);
     const hdr = new TextDecoder('latin1').decode(new Uint8Array(buf.slice(0, 8)));
     expect(hdr.startsWith('%PDF-1.')).toBe(true);
   });
 });
+

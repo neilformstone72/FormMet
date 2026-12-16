@@ -24,8 +24,129 @@ import {
 import { buildStepIsometricSvgString } from './cageStepDiagram';
 import { buildToolMakingBlueprintSVGString } from './toolMakingExporters';
 import { formatMass } from './units';
+import type { SheetNestPart } from './workshopBridge';
 
 export type TemplatePdfMode = '1to1' | 'fit-page';
+
+export interface TileGridLayout {
+  singlePage: boolean;
+  orientation: 'portrait' | 'landscape';
+  sheetName: string;
+  pageW: number;
+  pageH: number;
+  tileW: number;
+  tileH: number;
+  overlapMm: number;
+  stepW: number;
+  stepH: number;
+  cols: number;
+  rows: number;
+  totalTiles: number;
+}
+
+/**
+ * Pure, exact multi-page 1:1 tile grid layout solver with glue/tape overlap bands.
+ * Each tile covers tileW × tileH mm, advancing by stepW = tileW - overlapMm horizontally
+ * and stepH = tileH - overlapMm vertically so adjacent sheets share an exact overlap band.
+ */
+export function computeTileGridLayout(opts: {
+  contentWidthMm: number;
+  contentHeightMm: number;
+  unit: UnitSystem;
+  overlapMm?: number;
+  marginXMm?: number;
+  singleHeaderHMm?: number;
+  tileHeaderHMm?: number;
+  footerHMm?: number;
+}): TileGridLayout {
+  const contentW = Math.max(10, opts.contentWidthMm);
+  const contentH = Math.max(10, opts.contentHeightMm);
+  const baseShort = opts.unit === 'in' ? 215.9 : 210.0;
+  const baseLong = opts.unit === 'in' ? 279.4 : 297.0;
+  const sheetName = opts.unit === 'in' ? 'US Letter' : 'A4';
+
+  const singleMarginX = opts.marginXMm ?? 12;
+  const singleHeaderH = opts.singleHeaderHMm ?? 35;
+  const footerH = opts.footerHMm ?? 38;
+
+  const pAvailW = baseShort - singleMarginX * 2;
+  const pAvailH = baseLong - singleHeaderH - footerH;
+  const lAvailW = baseLong - singleMarginX * 2;
+  const lAvailH = baseShort - singleHeaderH - footerH;
+
+  const fitsPortrait = contentW <= pAvailW && contentH <= pAvailH;
+  const fitsLandscape = contentW <= lAvailW && contentH <= lAvailH;
+
+  if (fitsPortrait || fitsLandscape) {
+    const orientation: 'portrait' | 'landscape' =
+      fitsLandscape && (!fitsPortrait || contentW >= contentH) ? 'landscape' : 'portrait';
+    const pageW = orientation === 'landscape' ? baseLong : baseShort;
+    const pageH = orientation === 'landscape' ? baseShort : baseLong;
+    const tileW = pageW - singleMarginX * 2;
+    const tileH = pageH - singleHeaderH - footerH;
+    return {
+      singlePage: true,
+      orientation,
+      sheetName,
+      pageW,
+      pageH,
+      tileW,
+      tileH,
+      overlapMm: 0,
+      stepW: tileW,
+      stepH: tileH,
+      cols: 1,
+      rows: 1,
+      totalTiles: 1,
+    };
+  }
+
+  const tileMarginX = opts.marginXMm ?? 14;
+  const tileHeaderH = opts.tileHeaderHMm ?? 18;
+  const overlapMm = Math.max(0, Math.min(25, opts.overlapMm ?? 10));
+
+  const pTileW = baseShort - tileMarginX * 2;
+  const pTileH = baseLong - tileHeaderH - footerH;
+  const lTileW = baseLong - tileMarginX * 2;
+  const lTileH = baseShort - tileHeaderH - footerH;
+
+  const pStepW = Math.max(20, pTileW - overlapMm);
+  const pStepH = Math.max(20, pTileH - overlapMm);
+  const lStepW = Math.max(20, lTileW - overlapMm);
+  const lStepH = Math.max(20, lTileH - overlapMm);
+
+  const pCols = contentW <= pTileW ? 1 : Math.ceil((contentW - overlapMm) / pStepW);
+  const pRows = contentH <= pTileH ? 1 : Math.ceil((contentH - overlapMm) / pStepH);
+  const lCols = contentW <= lTileW ? 1 : Math.ceil((contentW - overlapMm) / lStepW);
+  const lRows = contentH <= lTileH ? 1 : Math.ceil((contentH - overlapMm) / lStepH);
+
+  const useLandscape = lCols * lRows <= pCols * pRows;
+  const orientation: 'portrait' | 'landscape' = useLandscape ? 'landscape' : 'portrait';
+  const pageW = useLandscape ? baseLong : baseShort;
+  const pageH = useLandscape ? baseShort : baseLong;
+  const tileW = useLandscape ? lTileW : pTileW;
+  const tileH = useLandscape ? lTileH : pTileH;
+  const stepW = useLandscape ? lStepW : pStepW;
+  const stepH = useLandscape ? lStepH : pStepH;
+  const cols = useLandscape ? lCols : pCols;
+  const rows = useLandscape ? lRows : pRows;
+
+  return {
+    singlePage: false,
+    orientation,
+    sheetName,
+    pageW,
+    pageH,
+    tileW,
+    tileH,
+    overlapMm,
+    stepW,
+    stepH,
+    cols,
+    rows,
+    totalTiles: cols * rows,
+  };
+}
 
 const MM_PER_IN = 25.4;
 
@@ -63,6 +184,7 @@ export interface TiledPdfOptions {
   mode: TemplatePdfMode;
   contentWidthMm: number;
   contentHeightMm: number;
+  overlapMm?: number;
   drawContent: (doc: jsPDF, originX: number, originY: number, scale: number) => void;
 }
 
@@ -99,20 +221,63 @@ function drawCalibrationFooter(
     boxY + calMm / 2 + 2.5
   );
 
+  // Horizontal precision verification ruler bar (100.0 mm metric or 4.000 in imperial)
+  const rulerLenMm = unit === 'in' ? 101.6 : 100.0; // exact 4.000" or 100.0mm
+  const rulerX = boxX + calMm + 4;
+  const rulerY = boxY + 17.8;
+  const maxAvailRuler = pageW - marginX - rulerX;
+  if (maxAvailRuler >= rulerLenMm + 4) {
+    const divisions = unit === 'in' ? 8 : 10; // 0.5" or 10mm ticks
+    const step = rulerLenMm / divisions;
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.28);
+    doc.rect(rulerX, rulerY, rulerLenMm, 3.0, 'S');
+    for (let i = 0; i < divisions; i++) {
+      if (i % 2 === 0) {
+        doc.setFillColor(37, 99, 235);
+        doc.rect(rulerX + i * step, rulerY, step, 3.0, 'F');
+      }
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.2);
+      doc.line(rulerX + i * step, rulerY - 1.0, rulerX + i * step, rulerY + 3.0);
+    }
+    doc.line(rulerX + rulerLenMm, rulerY - 1.0, rulerX + rulerLenMm, rulerY + 3.0);
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('0', rulerX, rulerY + 5.6);
+    doc.text(
+      unit === 'in' ? '2.000"' : '50.0 mm',
+      rulerX + rulerLenMm / 2,
+      rulerY + 5.6,
+      { align: 'center' }
+    );
+    doc.text(
+      unit === 'in' ? '4.000 in CHECK' : '100.0 mm CHECK',
+      rulerX + rulerLenMm,
+      rulerY + 5.6,
+      { align: 'right' }
+    );
+  }
+
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
+  doc.setFontSize(7.8);
   doc.setTextColor(15, 23, 42);
-  doc.text(`1:1 SCALE CHECK: ${calLabel}`, boxX + calMm + 4, boxY + 6);
+  doc.text(
+    `1:1 SCALE CHECK: ${calLabel} SQUARE + ${unit === 'in' ? '4.000 in' : '100.0 mm'} BAR`,
+    boxX + calMm + 4,
+    boxY + 4.8
+  );
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.2);
+  doc.setFontSize(6.9);
   doc.setTextColor(71, 85, 105);
   doc.text(
-    'PRINT AT 100% (ACTUAL SIZE) — DISABLE "FIT TO PAGE". VERIFY BLUE SQUARE WITH CALIPERS BEFORE CUTTING.',
+    'PRINT AT 100% (ACTUAL SIZE) — DISABLE "FIT TO PAGE". VERIFY SQUARE & RULER WITH CALIPERS BEFORE CUTTING.',
     boxX + calMm + 4,
-    boxY + 11.5
+    boxY + 9.4
   );
-  doc.text(noteText, boxX + calMm + 4, boxY + 17);
+  doc.text(noteText, boxX + calMm + 4, boxY + 13.8);
 
   // Subtle footer divider line
   doc.setDrawColor(226, 232, 240);
@@ -407,30 +572,35 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
     return;
   }
 
-  // Multi-page 1:1 tiling on A4 / Letter
+  // Multi-page 1:1 tiling on A4 / Letter with exact 10mm glue/tape overlap bands
   const tileHeaderH = 18;
   const tileFooterH = 38;
   const tileMarginX = 14;
+  const overlapMm = Math.max(0, Math.min(25, opts.overlapMm ?? 10));
 
-  const pTileW = baseShort - tileMarginX * 2;
-  const pTileH = baseLong - tileHeaderH - tileFooterH;
-  const lTileW = baseLong - tileMarginX * 2;
-  const lTileH = baseShort - tileHeaderH - tileFooterH;
+  const layout = computeTileGridLayout({
+    contentWidthMm: contentW,
+    contentHeightMm: contentH,
+    unit,
+    overlapMm,
+    marginXMm: tileMarginX,
+    singleHeaderHMm: marginTopSingle,
+    tileHeaderHMm: tileHeaderH,
+    footerHMm: tileFooterH,
+  });
 
-  const pCols = Math.ceil(contentW / pTileW);
-  const pRows = Math.ceil(contentH / pTileH);
-  const lCols = Math.ceil(contentW / lTileW);
-  const lRows = Math.ceil(contentH / lTileH);
-
-  const useLandscape = lCols * lRows <= pCols * pRows;
-  const orientation: 'portrait' | 'landscape' = useLandscape ? 'landscape' : 'portrait';
-  const pageW = useLandscape ? baseLong : baseShort;
-  const pageH = useLandscape ? baseShort : baseLong;
-  const tileW = useLandscape ? lTileW : pTileW;
-  const tileH = useLandscape ? lTileH : pTileH;
-  const cols = useLandscape ? lCols : pCols;
-  const rows = useLandscape ? lRows : pRows;
-  const totalTiles = cols * rows;
+  const {
+    orientation,
+    pageW,
+    pageH,
+    tileW,
+    tileH,
+    stepW,
+    stepH,
+    cols,
+    rows,
+    totalTiles,
+  } = layout;
 
   // If very large (>24 standard tiles), generate a 1:1 Wide-Format / Plotter custom PDF sheet
   if (totalTiles > 24) {
@@ -481,7 +651,7 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
   }
 
   // Standard Multi-Page Tiled 1:1 PDF:
-  // Page 1 = Overview & Tile Map (scaled to fit), Pages 2..N = Exact 1:1 Tiles
+  // Page 1 = Overview & Tile Map (scaled to fit), Pages 2..N = Exact 1:1 Tiles with overlap bands
   const doc = new jsPDF({
     orientation,
     unit: 'mm',
@@ -499,7 +669,7 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
   doc.text(
-    `OVERVIEW & ${cols}×${rows} TILE MAP (${totalTiles} × 1:1 SHEETS FOLLOW)`,
+    `OVERVIEW & ${cols}×${rows} TILE MAP (${totalTiles} × 1:1 SHEETS · ${overlapMm}mm OVERLAP)`,
     pageW - marginX,
     8.3,
     { align: 'right' }
@@ -514,8 +684,8 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
 
   const ovAvailW = pageW - marginX * 2;
   const ovAvailH = pageH - marginTopSingle - 26;
-  const gridTotalW = cols * tileW;
-  const gridTotalH = rows * tileH;
+  const gridTotalW = (cols - 1) * stepW + tileW;
+  const gridTotalH = (rows - 1) * stepH + tileH;
   const ovScale = Math.min(ovAvailW / gridTotalW, ovAvailH / gridTotalH, 1.0);
   const ovOriginX = marginX + (ovAvailW - gridTotalW * ovScale) / 2;
   const ovOriginY = marginTopSingle + (ovAvailH - gridTotalH * ovScale) / 2;
@@ -526,8 +696,8 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
   // Overlay tile grid boundaries on overview page
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const tx = ovOriginX + c * tileW * ovScale;
-      const ty = ovOriginY + r * tileH * ovScale;
+      const tx = ovOriginX + c * stepW * ovScale;
+      const ty = ovOriginY + r * stepH * ovScale;
       const tw = tileW * ovScale;
       const th = tileH * ovScale;
       doc.setDrawColor(14, 165, 233);
@@ -547,12 +717,12 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   doc.text(
-    `Page 1 is scaled ${(ovScale * 100).toFixed(0)}% for assembly reference. Print Pages 2–${totalTiles + 1} at 100% (Actual Size) on ${sheetName}, trim along dashed tile borders, and align corner crosshairs.`,
+    `Page 1 is scaled ${(ovScale * 100).toFixed(0)}% for assembly reference. Print Pages 2–${totalTiles + 1} at 100% (Actual Size) on ${sheetName}, align ${overlapMm}mm tape overlap seams & crosshairs.`,
     marginX,
     pageH - 10
   );
 
-  // --- PAGES 2..N: EXACT 1:1 TILES ---
+  // --- PAGES 2..N: EXACT 1:1 TILES WITH OVERLAP GLUE BANDS ---
   let tileIdx = 0;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -575,7 +745,7 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
       doc.setFontSize(8.5);
       doc.setTextColor(29, 78, 216);
       doc.text(
-        `TILE R${r + 1}-C${c + 1} (${tileIdx}/${totalTiles})`,
+        `TILE R${r + 1}-C${c + 1} (${tileIdx}/${totalTiles}) · ${overlapMm}mm OVERLAP`,
         pageW - tileMarginX,
         7.5,
         { align: 'right' }
@@ -584,12 +754,58 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
       const vpX = tileMarginX;
       const vpY = tileHeaderH;
 
-      // Dashed tile trim border
+      // Dashed tile outer border
       doc.setDrawColor(148, 163, 184);
       doc.setLineWidth(0.2);
       doc.setLineDashPattern([3, 2], 0);
       doc.rect(vpX, vpY, tileW, tileH, 'S');
       doc.setLineDashPattern([], 0);
+
+      // Overlap glue/tape seam bands on shared neighbor edges
+      const halfOv = overlapMm * 0.5;
+      doc.setDrawColor(14, 165, 233);
+      doc.setLineWidth(0.22);
+      doc.setLineDashPattern([1.8, 1.4], 0);
+      if (overlapMm > 0) {
+        if (c > 0) {
+          doc.line(vpX + halfOv, vpY, vpX + halfOv, vpY + tileH);
+          drawRegistrationMark(doc, vpX + halfOv, vpY + tileH * 0.25);
+          drawRegistrationMark(doc, vpX + halfOv, vpY + tileH * 0.75);
+        }
+        if (c < cols - 1) {
+          doc.line(vpX + tileW - halfOv, vpY, vpX + tileW - halfOv, vpY + tileH);
+          drawRegistrationMark(doc, vpX + tileW - halfOv, vpY + tileH * 0.25);
+          drawRegistrationMark(doc, vpX + tileW - halfOv, vpY + tileH * 0.75);
+        }
+        if (r > 0) {
+          doc.line(vpX, vpY + halfOv, vpX + tileW, vpY + halfOv);
+          drawRegistrationMark(doc, vpX + tileW * 0.25, vpY + halfOv);
+          drawRegistrationMark(doc, vpX + tileW * 0.75, vpY + halfOv);
+        }
+        if (r < rows - 1) {
+          doc.line(vpX, vpY + tileH - halfOv, vpX + tileW, vpY + tileH - halfOv);
+          drawRegistrationMark(doc, vpX + tileW * 0.25, vpY + tileH - halfOv);
+          drawRegistrationMark(doc, vpX + tileW * 0.75, vpY + tileH - halfOv);
+        }
+      }
+      doc.setLineDashPattern([], 0);
+
+      // Directional neighbor join labels outside viewport margins
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(6.8);
+      doc.setTextColor(2, 132, 199);
+      if (c > 0) {
+        doc.text(`← JOIN R${r + 1}-C${c}`, vpX + 1.5, vpY - 1.6);
+      }
+      if (c < cols - 1) {
+        doc.text(`JOIN R${r + 1}-C${c + 2} →`, vpX + tileW - 1.5, vpY - 1.6, { align: 'right' });
+      }
+      if (r > 0) {
+        doc.text(`↑ JOIN R${r}-C${c + 1}`, vpX + tileW * 0.5, vpY - 1.6, { align: 'center' });
+      }
+      if (r < rows - 1) {
+        doc.text(`↓ JOIN R${r + 2}-C${c + 1}`, vpX + tileW * 0.5, vpY + tileH + 3.4, { align: 'center' });
+      }
 
       // Corner alignment crosshairs for taping tiles accurately
       drawRegistrationMark(doc, vpX, vpY);
@@ -597,13 +813,13 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
       drawRegistrationMark(doc, vpX, vpY + tileH);
       drawRegistrationMark(doc, vpX + tileW, vpY + tileH);
 
-      // Clip to tile viewport and draw exact 1:1 vectors shifted by tile offset
+      // Clip to tile viewport and draw exact 1:1 vectors shifted by overlap step offset
       doc.saveGraphicsState();
       doc.rect(vpX, vpY, tileW, tileH);
       doc.clip();
       doc.discardPath();
 
-      drawContent(doc, vpX - c * tileW, vpY - r * tileH, 1.0);
+      drawContent(doc, vpX - c * stepW, vpY - r * stepH, 1.0);
 
       doc.restoreGraphicsState();
 
@@ -613,7 +829,7 @@ export function generateTemplatePDF(opts: TiledPdfOptions) {
         pageH,
         tileMarginX,
         unit,
-        `Tile R${r + 1}-C${c + 1} of ${rows}×${cols} (${sheetName}) | Trim to dashed box & align corner crosshairs`
+        `Tile R${r + 1}-C${c + 1} of ${rows}×${cols} (${sheetName}) | Overlap ${overlapMm}mm · Align cyan seam lines & crosshairs`
       );
     }
   }
@@ -2118,5 +2334,81 @@ export async function exportCageWorkbookPDF(
   const slug = input.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'rollcage';
   doc.save(`${slug}-build-workbook.pdf`);
 }
+
+// ============================================================================
+// 11. NESTED FLAT PART 1:1 TILED TEMPLATE PDF
+// ============================================================================
+
+export function exportNestedPartTemplatePDF(
+  part: SheetNestPart,
+  unit: UnitSystem,
+  mode: TemplatePdfMode = '1to1'
+) {
+  const wMm = Math.max(10, part.widthMm);
+  const hMm = Math.max(10, part.heightMm);
+  const padMm = 4;
+  const slug = part.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 36) || 'nested-part';
+
+  generateTemplatePDF({
+    filename: `${slug}-${mode === 'fit-page' ? 'fit-page' : '1to1-template'}.pdf`,
+    title: `1:1 FLAT PART TEMPLATE — ${part.name.toUpperCase()}`,
+    unit,
+    mode,
+    specLines: [
+      `PART: ${part.name} (${part.sourceTool})  |  BOUNDS: ${wMm.toFixed(1)} × ${hMm.toFixed(1)} mm  |  THICK: ${part.thicknessMm.toFixed(2)} mm`,
+      `MATERIAL: ${part.materialLabel}  |  QTY: ${part.qty}  |  HOLES: ${part.holes.length}  |  BEND LINES: ${part.bendLines.length}`,
+    ],
+    contentWidthMm: wMm + padMm * 2,
+    contentHeightMm: hMm + padMm * 2,
+    drawContent: (doc, originX, originY, scale) => {
+      const ox = originX + padMm * scale;
+      const oy = originY + padMm * scale;
+      const toPdf = (p: { x: number; y: number }) => ({
+        x: ox + p.x * scale,
+        y: oy + (hMm - p.y) * scale,
+      });
+
+      if (part.outerOutline.length >= 3) {
+        doc.setFillColor(241, 245, 249);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.5);
+        doc.setLineDashPattern([], 0);
+        drawPolygon(doc, part.outerOutline.map(toPdf), 'FD');
+      } else {
+        doc.setFillColor(241, 245, 249);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.5);
+        doc.rect(ox, oy, wMm * scale, hMm * scale, 'FD');
+      }
+
+      if (part.bendLines.length > 0) {
+        doc.setDrawColor(37, 99, 235);
+        doc.setLineWidth(0.45);
+        doc.setLineDashPattern([3.5, 1.8], 0);
+        part.bendLines.forEach((b) => {
+          const p1 = toPdf(b.from);
+          const p2 = toPdf(b.to);
+          doc.line(p1.x, p1.y, p2.x, p2.y);
+        });
+        doc.setLineDashPattern([], 0);
+      }
+
+      part.holes.forEach((h) => {
+        const c = toPdf({ x: h.x, y: h.y });
+        const r = Math.max(0.5, h.diaMm * 0.5) * scale;
+        const cr = Math.min(r * 0.75, 3 * scale);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(15, 23, 42);
+        doc.setLineWidth(0.45);
+        doc.circle(c.x, c.y, r, 'FD');
+        doc.setDrawColor(220, 38, 38);
+        doc.setLineWidth(0.25);
+        doc.line(c.x - cr, c.y, c.x + cr, c.y);
+        doc.line(c.x, c.y - cr, c.x, c.y + cr);
+      });
+    },
+  });
+}
+
 
 

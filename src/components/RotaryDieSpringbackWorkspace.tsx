@@ -28,6 +28,14 @@ import {
   exportRotaryDieSetupCardPDF,
   exportRotaryDieSetupCSV,
 } from '../utils/rotaryDieExporters';
+import {
+  loadShopMachineLibrary,
+  SHOP_MACHINE_LIBRARY_EVENT,
+  ShopRotaryBenderProfile,
+  upsertShopRotaryBenderProfile,
+} from '../utils/shopMachineLibrary';
+import { buildRotaryDieEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface RotaryDieSpringbackWorkspaceProps {
   unit: UnitSystem;
@@ -68,6 +76,15 @@ export const RotaryDieSpringbackWorkspace: React.FC<RotaryDieSpringbackWorkspace
   const [useTwoPoint, setUseTwoPoint] = useState(true);
   const [calPulled2, setCalPulled2] = useState(48);
   const [calMeasured2, setCalMeasured2] = useState(45);
+  const [shopBenders, setShopBenders] = useState<ShopRotaryBenderProfile[]>(
+    () => loadShopMachineLibrary().rotaryBenders
+  );
+
+  React.useEffect(() => {
+    const sync = () => setShopBenders(loadShopMachineLibrary().rotaryBenders);
+    window.addEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+    return () => window.removeEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+  }, []);
 
   const s = unit === 'in' ? 1 / 25.4 : 1;
   const uLabel = unit === 'in' ? 'in' : 'mm';
@@ -87,6 +104,11 @@ export const RotaryDieSpringbackWorkspace: React.FC<RotaryDieSpringbackWorkspace
       activeProf?.name ?? 'Custom Rotary Die'
     );
   }, [tubeOdMm, wallThicknessMm, centerlineRadiusMm, materialId, calibratedScale, slackOffsetDeg, activeProfileId, activeProf]);
+
+  const rotaryEquations = useMemo(
+    () => buildRotaryDieEquations(analysis, unit),
+    [analysis, unit]
+  );
 
   const filteredProfiles = useMemo(() => {
     if (selectedManufacturer === 'all') return toolingProfiles;
@@ -127,6 +149,20 @@ export const RotaryDieSpringbackWorkspace: React.FC<RotaryDieSpringbackWorkspace
       notes: `Custom die for ${fmt(tubeOdMm)} ${uLabel} OD at ${fmt(centerlineRadiusMm)} ${uLabel} CLR`,
     };
     onSaveProfile(newProf);
+    upsertShopRotaryBenderProfile({
+      id: `shop-${newProf.id}`,
+      name: trimmed,
+      manufacturer: 'Custom',
+      tubeOdMm,
+      wallThicknessMm,
+      clrMm: centerlineRadiusMm,
+      minClampStraightMm: analysis.die.minClampLengthMm,
+      mandrelType: newProf.mandrelType,
+      springbackScale: calibratedScale,
+      slackOffsetDeg,
+      materialId,
+      notes: newProf.notes,
+    });
     setCustomDieName('');
     setShowSaveModal(false);
   };
@@ -212,6 +248,60 @@ export const RotaryDieSpringbackWorkspace: React.FC<RotaryDieSpringbackWorkspace
           <div className="text-[11px] text-slate-600 font-mono">
             CLR: {fmt(centerlineRadiusMm)} {uLabel} · Scale: {calibratedScale.toFixed(2)}× · Slack: {slackOffsetDeg > 0 ? '+' : ''}{slackOffsetDeg.toFixed(1)}°
           </div>
+        </div>
+      )}
+
+      {/* Shared Shop Machine Library Quick-Apply */}
+      {shopBenders.length > 0 && (
+        <div className="bg-amber-50/60 border border-amber-200 rounded-lg px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-amber-900 inline-flex items-center gap-1.5">
+            <Wrench className="w-3.5 h-3.5 text-amber-600" />
+            Shared Shop Rotary Benders:
+          </span>
+          <select
+            defaultValue=""
+            onChange={(e) => {
+              const sb = shopBenders.find((b) => b.id === e.target.value);
+              if (!sb) return;
+              const allowedManufacturers: Array<NonNullable<TubeToolingProfile['manufacturer']>> = [
+                'JD2',
+                'Pro-Tools',
+                'Baileigh',
+                'Rogue Fab',
+                'Mittler Bros',
+                'FIA / European',
+                'Custom',
+              ];
+              const mfg: TubeToolingProfile['manufacturer'] = allowedManufacturers.includes(
+                sb.manufacturer as NonNullable<TubeToolingProfile['manufacturer']>
+              )
+                ? (sb.manufacturer as TubeToolingProfile['manufacturer'])
+                : 'Custom';
+              onApplyProfile({
+                id: sb.id,
+                name: sb.name,
+                clrMm: sb.clrMm,
+                minClampStraightMm: sb.minClampStraightMm,
+                dieStartOffsetMm: 0,
+                mandrelType: sb.mandrelType,
+                springbackScale: sb.springbackScale,
+                baseOffsetDeg: sb.slackOffsetDeg,
+                materialId: sb.materialId,
+                manufacturer: mfg,
+                tubeOdMm: sb.tubeOdMm,
+                tubeShape: 'round',
+                notes: sb.notes,
+              });
+            }}
+            className="rounded border border-amber-300 bg-white px-2.5 py-1 text-xs text-slate-900"
+          >
+            <option value="">Load from Shop Library ({shopBenders.length})…</option>
+            {shopBenders.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} — Ø{fmt(b.tubeOdMm)} / CLR {fmt(b.clrMm)} {uLabel} ({b.springbackScale.toFixed(2)}×)
+              </option>
+            ))}
+          </select>
         </div>
       )}
 
@@ -562,6 +652,11 @@ export const RotaryDieSpringbackWorkspace: React.FC<RotaryDieSpringbackWorkspace
           </table>
         </div>
       </div>
+      <EquationsVerifierDrawer
+        title="Rotary Die & Elastic-Plastic Springback Equations"
+        subtitle="Hollow tube I & Zp, Δκ = σy·Zp/(E·I), spring-open radius, wall thinning & die blank OD"
+        equations={rotaryEquations}
+      />
     </div>
   );
 };

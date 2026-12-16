@@ -42,6 +42,7 @@ const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'tab-transmission', title: 'Transmission & Final Drive Gear Ratio Calculator', category: 'Workspace', keywords: 'transmission gearbox final drive diff ratio speed shift rpm sawtooth tractive force curve', tab: 'transmission' },
   { id: 'tab-wiring', title: 'Motorsport Wiring & Fuse / AWG Sizer', category: 'Workspace', keywords: 'wiring awg cable voltage drop fuse relay loom harness', tab: 'wiring' },
   { id: 'tab-tool', title: 'Tool Making, Shop Machines & Press Dies', category: 'Workspace', keywords: 'tool making broach keyway press die fixture heat treat rotisserie hacksaw frame', tab: 'tool-making' },
+  { id: 'tab-clever', title: 'Clever Techniques & Garage Workarounds (23 Methods + 6 Calcs)', category: 'Workspace', keywords: 'clever techniques hacks workarounds kerf bend bump forming paper wrap indexing thermal shrink fit freezer oven caster sweep string box diagonal squaring shotbag tucking fork copper backing', tab: 'clever-techniques' },
   { id: 'tab-weld', title: 'Welding Parameters (TIG / MIG / Filler)', category: 'Workspace', keywords: 'welding tig mig amps argon filler rod purge', tab: 'welding' },
   { id: 'tab-drill', title: 'Drilling Speeds, Feeds & Tap Charts', category: 'Workspace', keywords: 'drilling rpm feed rate tap drill clearance hole', tab: 'drilling' },
   { id: 'tab-mat', title: 'Material Database & Tooling Profiles', category: 'Workspace', keywords: 'materials steel 4130 t45 5052 6061 7075 stainless yield', tab: 'materials' },

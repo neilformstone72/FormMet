@@ -94,6 +94,11 @@ import {
   SheetNestPart,
 } from '../utils/workshopBridge';
 import { calculateSheetNesting, NestedSheetResult } from '../utils/sheetNestingMath';
+import { exportNestedPartTemplatePDF } from '../utils/templatePdfExporters';
+import {
+  upsertShopPressBrakeProfile,
+  upsertShopRotaryBenderProfile,
+} from '../utils/shopMachineLibrary';
 import { CncGcodeWorkspaceModal } from './CncGcodeWorkspaceModal';
 import { Jaw3DViewport } from './Jaw3DViewport';
 import {
@@ -225,6 +230,77 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
     name: 'Mild Steel Plate',
     thicknessMm: 8.0,
   });
+  const [selectedTemplatePlateIdx, setSelectedTemplatePlateIdx] = useState<number>(0);
+  const [shopSaveNotice, setShopSaveNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedTemplatePlateIdx(0);
+    setShopSaveNotice(null);
+  }, [input.toolId]);
+
+  const canSaveBuiltMachineToShop =
+    input.toolId === 'press-brake-kit' ||
+    input.toolId === 'sheet-metal-folder' ||
+    input.toolId === 'rotary-draw-bender';
+
+  const handleSaveBuiltMachineToShop = () => {
+    const ext = result.extendedSummary?.metrics;
+    const toMmVal = unit === 'in' ? 25.4 : 1;
+    if (input.toolId === 'press-brake-kit' || input.toolId === 'sheet-metal-folder') {
+      const isFolder = input.toolId === 'sheet-metal-folder';
+      const maxBendLengthMm = isFolder
+        ? Math.round((input.folderBendWidth ?? 610) * toMmVal)
+        : Math.round(typeof ext?.bendWidth === 'number' ? ext.bendWidth : 500);
+      const maxTonnageKN = Math.max(
+        20,
+        Math.round(result.recommendedRamForceKN || (isFolder ? 45 : 200))
+      );
+      const vDieOpeningMm = isFolder
+        ? 16
+        : Number((typeof ext?.vDie === 'number' ? ext.vDie : 24).toFixed(1));
+      const punchRadiusMm = isFolder
+        ? Number(Math.max(1.5, ((input.folderMaxThickness ?? 1.6) * toMmVal) * 1.0).toFixed(2))
+        : Number((typeof ext?.punchR === 'number' ? ext.punchR : 3.0).toFixed(2));
+      const label = isFolder
+        ? `Shop-Built Sheet Folder (${maxBendLengthMm} mm)`
+        : `Shop-Built Press Brake Kit (${maxBendLengthMm} mm · ${Math.round(maxTonnageKN / 9.81)}T)`;
+      upsertShopPressBrakeProfile({
+        id: `tool-built-${input.toolId}-${maxBendLengthMm}`,
+        name: label,
+        machineModel: isFolder ? 'DIY Box & Pan Folder' : 'DIY H-Frame Press Brake Kit',
+        process: isFolder ? 'folder' : 'air',
+        maxTonnageKN,
+        maxBendLengthMm,
+        vDieOpeningMm,
+        punchRadiusMm,
+        kFactorMode: 'auto',
+        measuredKFactor: isFolder ? 0.41 : 0.42,
+        springbackScale: 1.0,
+        notes: 'Saved directly from Tool Making workbench',
+      });
+      setShopSaveNotice(`Saved "${label}" to Shared Shop Machine Library (ready in Sheet Metal Bending).`);
+    } else if (input.toolId === 'rotary-draw-bender') {
+      const tubeOdMm = Number((typeof ext?.od === 'number' ? ext.od : 44.45).toFixed(2));
+      const wallThicknessMm = Number((typeof ext?.wall === 'number' ? ext.wall : 2.5).toFixed(2));
+      const clrMm = Number((typeof ext?.clr === 'number' ? ext.clr : 139.7).toFixed(1));
+      const minClampStraightMm = Math.max(75, Math.round(tubeOdMm * 2.5));
+      const label = `Shop-Built Rotary Bender · Ø${tubeOdMm}×${wallThicknessMm} @ ${clrMm} CLR`;
+      upsertShopRotaryBenderProfile({
+        id: `tool-built-rotary-${Math.round(tubeOdMm)}-${Math.round(clrMm)}`,
+        name: label,
+        manufacturer: 'Custom',
+        tubeOdMm,
+        wallThicknessMm,
+        clrMm,
+        minClampStraightMm,
+        mandrelType: 'none',
+        springbackScale: 1.0,
+        slackOffsetDeg: 0,
+        notes: 'Saved directly from Tool Making workbench',
+      });
+      setShopSaveNotice(`Saved "${label}" to Shared Shop Machine Library (ready in Tube Bending & Rotary Die).`);
+    }
+  };
 
   const handleOpenCncGcodeForPlates = (plates: Array<Omit<SheetNestPart, 'id'>>) => {
     if (plates.length === 0) return;
@@ -3410,8 +3486,35 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
                 BOM &amp; Ops CSV
               </button>
+              {canSaveBuiltMachineToShop && (
+                <button
+                  type="button"
+                  onClick={handleSaveBuiltMachineToShop}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+                  title="Save this fabricated machine into your Shared Shop Machine Library for use in Sheet/Tube Bending"
+                >
+                  <Wrench className="w-3.5 h-3.5 text-amber-700" />
+                  Save to Shop Library
+                </button>
+              )}
             </div>
           </div>
+
+          {shopSaveNotice && (
+            <div className="px-3.5 py-2 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between gap-2 text-xs text-amber-900">
+              <div className="flex items-center gap-1.5 font-medium">
+                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>{shopSaveNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShopSaveNotice(null)}
+                className="text-amber-700 hover:text-amber-950 font-medium cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
 
           {/* 3D Interactive CAD Assembly */}
           {(viewMode === 'split' || viewMode === '3d') && (
@@ -4028,6 +4131,40 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                           <Flame className="w-3.5 h-3.5 text-orange-400" />
                           Burn Plates G-Code ({plateParts.length})
                         </button>
+                        <div className="inline-flex items-center rounded border border-teal-300 bg-teal-50 overflow-hidden">
+                          {plateParts.length > 1 && (
+                            <select
+                              value={Math.min(selectedTemplatePlateIdx, plateParts.length - 1)}
+                              onChange={(e) => setSelectedTemplatePlateIdx(Number(e.target.value))}
+                              className="bg-white text-[11px] font-medium text-slate-800 px-1.5 py-1 border-r border-teal-200 max-w-[140px]"
+                              aria-label="Select tool plate for 1:1 printable template PDF"
+                            >
+                              {plateParts.map((p, idx) => (
+                                <option key={`${p.name}-${idx}`} value={idx}>
+                                  {p.name} ({p.widthMm}×{p.heightMm}mm)
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const target =
+                                plateParts[Math.min(selectedTemplatePlateIdx, plateParts.length - 1)];
+                              if (!target) return;
+                              exportNestedPartTemplatePDF(
+                                { ...target, id: `tool-tpl-${selectedTemplatePlateIdx}` },
+                                unit,
+                                '1to1'
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer whitespace-nowrap"
+                            title="Export true 1:1 tiled printable PDF paper template with 100mm verification ruler & 10mm tape-join overlap seams"
+                          >
+                            <Printer className="w-3.5 h-3.5 text-teal-700" />
+                            1:1 Plate PDF
+                          </button>
+                        </div>
                       </>
                     )}
                     <button

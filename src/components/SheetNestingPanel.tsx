@@ -33,6 +33,14 @@ import {
   exportSheetNestDXF,
   exportSheetNestPDF,
 } from '../utils/sheetNestingExporters';
+import { exportNestedPartTemplatePDF } from '../utils/templatePdfExporters';
+import {
+  addShopSheetRemnant,
+  findBestCutChartEntry,
+  loadShopMachineLibrary,
+  SHOP_MACHINE_LIBRARY_EVENT,
+  ShopMachineLibrary,
+} from '../utils/shopMachineLibrary';
 import { CncGcodeWorkspaceModal } from './CncGcodeWorkspaceModal';
 
 interface SheetNestingPanelProps {
@@ -53,8 +61,10 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
   const [config, setConfig] = useState<SheetNestConfig>(loadSheetNestConfig);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [quoteSentFlash, setQuoteSentFlash] = useState(false);
+  const [remnantSavedFlash, setRemnantSavedFlash] = useState(false);
   const [collectNotice, setCollectNotice] = useState<string | null>(null);
   const [showCncGcodeModal, setShowCncGcodeModal] = useState(false);
+  const [shopLib, setShopLib] = useState<ShopMachineLibrary>(loadShopMachineLibrary);
 
   // Quick custom rectangular / gusset part composer
   const [customName, setCustomName] = useState('Chassis Skid Plate');
@@ -70,8 +80,15 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
     const refresh = () => {
       setConfig(loadSheetNestConfig());
     };
+    const refreshShop = () => {
+      setShopLib(loadShopMachineLibrary());
+    };
     window.addEventListener('formmet:sheet-nest-updated', refresh);
-    return () => window.removeEventListener('formmet:sheet-nest-updated', refresh);
+    window.addEventListener(SHOP_MACHINE_LIBRARY_EVENT, refreshShop);
+    return () => {
+      window.removeEventListener('formmet:sheet-nest-updated', refresh);
+      window.removeEventListener(SHOP_MACHINE_LIBRARY_EVENT, refreshShop);
+    };
   }, []);
 
   const result = useMemo(() => calculateSheetNesting(config), [config]);
@@ -208,6 +225,65 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
           </button>
         </div>
       </div>
+
+      {/* Shop CNC Cut Chart & Saved Remnant Quick-Load Bar */}
+      {(shopLib.cncTables.length > 0 || shopLib.remnants.length > 0) && (
+        <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center gap-3 text-xs">
+          {shopLib.cncTables.length > 0 && (
+            <label className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-slate-700">Shop CNC Table:</span>
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const table = shopLib.cncTables.find((t) => t.id === e.target.value);
+                  if (!table) return;
+                  const entry = findBestCutChartEntry(table, config.materialLabel, config.thicknessMm);
+                  setConfig((prev) => ({
+                    ...prev,
+                    kerfMm: entry ? entry.kerfWidthMm : prev.kerfMm,
+                    cuttingSpeedMmMin: entry ? entry.cuttingFeedRateMmMin : prev.cuttingSpeedMmMin,
+                  }));
+                }}
+                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="">Apply kerf &amp; feed from cut chart…</option>
+                {shopLib.cncTables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.tableWidthMm}×{t.tableHeightMm}mm)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {shopLib.remnants.length > 0 && (
+            <label className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-emerald-800">Load Shop Remnant:</span>
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const rem = shopLib.remnants.find((r) => r.id === e.target.value);
+                  if (!rem) return;
+                  setConfig((prev) => ({
+                    ...prev,
+                    sheetWidthMm: rem.widthMm,
+                    sheetHeightMm: rem.heightMm,
+                    thicknessMm: rem.thicknessMm,
+                    materialLabel: rem.materialLabel,
+                  }));
+                }}
+                className="rounded border border-emerald-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="">Select saved offcut ({shopLib.remnants.length})…</option>
+                {shopLib.remnants.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label} ({r.widthMm}×{r.heightMm}mm · {r.thicknessMm}mm)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Sheet Setup, Kerf CAM & Queued Flat Patterns */}
@@ -413,6 +489,14 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => exportNestedPartTemplatePDF(part, unit, '1to1')}
+                      className="px-1.5 py-1 text-[10.5px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                      title="Print 1:1 tiled workshop template PDF for this part"
+                    >
+                      1:1 PDF
+                    </button>
                     <input
                       type="number"
                       min={0}
@@ -751,7 +835,99 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                   </g>
                 );
               })}
+
+              {/* Usable Guillotine-Shearable Remnant Offcut Overlay */}
+              {activeSheet?.usableRemnant && (() => {
+                const rem = activeSheet.usableRemnant;
+                const rx = mx(rem.xMm);
+                const ry = my(rem.yMm + rem.heightMm);
+                const rw = rem.widthMm * sc;
+                const rh = rem.heightMm * sc;
+                return (
+                  <g>
+                    <rect
+                      x={rx}
+                      y={ry}
+                      width={rw}
+                      height={rh}
+                      fill="#10b981"
+                      fillOpacity={0.14}
+                      stroke="#059669"
+                      strokeWidth="1.4"
+                      strokeDasharray="5 3"
+                    />
+                    {rw > 56 && rh > 24 && (
+                      <text
+                        x={rx + rw / 2}
+                        y={ry + rh / 2 + 3}
+                        textAnchor="middle"
+                        fontSize="9.5"
+                        fontFamily="monospace"
+                        fontWeight="700"
+                        fill="#065f46"
+                      >
+                        REMNANT {Math.round(rem.widthMm)}×{Math.round(rem.heightMm)}mm
+                      </text>
+                    )}
+                  </g>
+                );
+              })()}
             </svg>
+
+            {/* Usable Remnant & Common-Line Shop Bar */}
+            {activeSheet && (activeSheet.usableRemnant || (activeSheet.commonLineEdgesCount ?? 0) > 0) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md bg-emerald-50/70 border border-emerald-200 text-xs">
+                <div className="space-y-0.5">
+                  {activeSheet.usableRemnant ? (
+                    <div className="text-emerald-900">
+                      <strong>Usable Guillotine Remnant:</strong>{' '}
+                      <span className="font-mono font-semibold">
+                        {fmtLen(activeSheet.usableRemnant.widthMm, unit, 0, 1)} ×{' '}
+                        {fmtLen(activeSheet.usableRemnant.heightMm, unit, 0, 1)}
+                      </span>{' '}
+                      ({activeSheet.usableRemnant.sheetPct}% of sheet ·{' '}
+                      {fmtMass(activeSheet.usableRemnant.massKg, unit, 1)} · Shear @{' '}
+                      {activeSheet.usableRemnant.orientation === 'right-strip' ? 'X=' : 'Y='}
+                      {fmtLen(activeSheet.usableRemnant.shearCutLineMm, unit, 0, 1)})
+                    </div>
+                  ) : (
+                    <div className="text-slate-600">No remnant ≥ 80×80 mm on this sheet.</div>
+                  )}
+                  {(activeSheet.commonLineEdgesCount ?? 0) > 0 && (
+                    <div className="text-[11px] text-blue-800 font-mono">
+                      Common-Line Candidates: {activeSheet.commonLineEdgesCount} adjacent shared edge pair(s) (enable in CNC G-Code modal)
+                    </div>
+                  )}
+                </div>
+                {activeSheet.usableRemnant && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rem = activeSheet.usableRemnant!;
+                      addShopSheetRemnant({
+                        label: `${config.materialLabel} Sheet #${activeSheet.sheetIndex} Drop`,
+                        materialLabel: config.materialLabel,
+                        thicknessMm: config.thicknessMm,
+                        widthMm: Math.round(rem.widthMm),
+                        heightMm: Math.round(rem.heightMm),
+                        sourceNote: `Nesting drop (${rem.orientation})`,
+                      });
+                      setRemnantSavedFlash(true);
+                      setTimeout(() => setRemnantSavedFlash(false), 2400);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded cursor-pointer shrink-0"
+                  >
+                    {remnantSavedFlash ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" /> Saved to Shop Stock!
+                      </>
+                    ) : (
+                      'Save Remnant to Shop Stock'
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
               <span>

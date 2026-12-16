@@ -34,6 +34,8 @@ import {
   pushFlatPartToSheetNest,
   pushQuoteItemsToEstimator,
 } from '../utils/workshopBridge';
+import { buildBracketEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface BracketDesignWorkspaceProps {
   unit: UnitSystem;
@@ -1457,6 +1459,12 @@ export const BracketDesignWorkspace: React.FC<BracketDesignWorkspaceProps> = ({
               </div>
             )}
           </div>
+
+          <EquationsVerifierDrawer
+            title="Bracket & Gusset Equations & Standards Verifier"
+            subtitle="DIN 6935 bend allowance/deduction, Eurocode 3 / AISC bolt tear-out shear & brake force"
+            equations={buildBracketEquations(input, result, unit)}
+          />
         </div>
       </div>
     </div>

@@ -27,6 +27,11 @@ const SaveFileAsModal = lazy(() =>
 const CarProfileModal = lazy(() =>
   import('./components/CarProfileModal').then((m) => ({ default: m.CarProfileModal }))
 );
+const ShopMachineLibraryModal = lazy(() =>
+  import('./components/ShopMachineLibraryModal').then((m) => ({
+    default: m.ShopMachineLibraryModal,
+  }))
+);
 const QuickSearchModal = lazy(() =>
   import('./components/QuickSearchModal').then((m) => ({
     default: m.QuickSearchModal,
@@ -116,6 +121,11 @@ const MotorsportFabWorkspace = lazy(() =>
 const EngineeringReferencesWorkspace = lazy(() =>
   import('./components/EngineeringReferencesWorkspace').then((m) => ({
     default: m.EngineeringReferencesWorkspace,
+  }))
+);
+const CleverTechniquesWorkspace = lazy(() =>
+  import('./components/CleverTechniquesWorkspace').then((m) => ({
+    default: m.CleverTechniquesWorkspace,
   }))
 );
 import {
@@ -716,6 +726,7 @@ export default function App() {
   const [carProfiles, setCarProfiles] = useState<CarProfile[]>(initialCarBoot.profiles);
   const [activeCarProfileId, setActiveCarProfileId] = useState<string>(initialCarBoot.activeId);
   const [carProfileOpen, setCarProfileOpen] = useState(false);
+  const [shopLibraryOpen, setShopLibraryOpen] = useState(false);
   const [carSyncVersion, setCarSyncVersion] = useState(0);
   const [carSyncToast, setCarSyncToast] = useState<string | null>(null);
   const [carSyncBackup, setCarSyncBackup] = useState<{
@@ -2508,6 +2519,7 @@ export default function App() {
         onCreateNewProject={() => setProjectsModalMode('new')}
         activeCarName={activeCarProfile.name}
         onOpenCarProfile={() => setCarProfileOpen(true)}
+        onOpenShopLibrary={() => setShopLibraryOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
         onSelectQuickSearchTarget={handleQuickSearchSelect}
         canUndo={canUndo}
@@ -2918,6 +2930,13 @@ export default function App() {
             })()}
           />
         )}
+        {activeTab === 'clever-techniques' && (
+          <CleverTechniquesWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+          />
+        )}
         </Suspense>
         </WorkspaceErrorBoundary>
       </main>
@@ -3117,6 +3136,73 @@ export default function App() {
                       cageResult: cageResult ?? undefined,
                     }
                   );
+                }
+              );
+            }}
+          />
+        </Suspense>
+      )}
+
+      {shopLibraryOpen && (
+        <Suspense fallback={null}>
+          <ShopMachineLibraryModal
+            isOpen={shopLibraryOpen}
+            onClose={() => setShopLibraryOpen(false)}
+            unit={unit}
+            onApplyPressBrake={(brake) => {
+              const fromMm = (mm: number) =>
+                Number((unit === 'in' ? mm / 25.4 : mm).toFixed(unit === 'in' ? 3 : 2));
+              setSheetInput((prev) => ({
+                ...prev,
+                toolingProfileId: `shop::${brake.id}`,
+                process: brake.process,
+                autoVDie: false,
+                vDieOpening: fromMm(brake.vDieOpeningMm),
+                insideRadius: fromMm(brake.punchRadiusMm),
+                kFactorMode: brake.kFactorMode,
+                manualKFactor: brake.measuredKFactor,
+                springbackScale: brake.springbackScale,
+                materialId: brake.materialId ?? prev.materialId,
+              }));
+              setActiveTab('sheet');
+              setShopLibraryOpen(false);
+            }}
+            onApplyRotaryBender={(bender) => {
+              const fromMm = (mm: number) =>
+                Number((unit === 'in' ? mm / 25.4 : mm).toFixed(unit === 'in' ? 3 : 2));
+              setTubeInput((prev) => ({
+                ...prev,
+                toolingProfileId: bender.id,
+                outerDiameter: fromMm(bender.tubeOdMm),
+                wallThickness: fromMm(bender.wallThicknessMm),
+                centerlineRadius: fromMm(bender.clrMm),
+                minClampStraight: fromMm(bender.minClampStraightMm),
+                mandrelType: bender.mandrelType,
+                springbackScale: bender.springbackScale,
+                baseSpringbackOffsetDeg: bender.slackOffsetDeg,
+                materialId: bender.materialId ?? prev.materialId,
+              }));
+              setActiveTab('tube');
+              setShopLibraryOpen(false);
+            }}
+            onApplyRemnantToNest={(rem) => {
+              void import('./utils/workshopBridge').then(
+                ({ loadSheetNestConfig, saveSheetNestConfig }) => {
+                  const cfg = loadSheetNestConfig();
+                  saveSheetNestConfig({
+                    ...cfg,
+                    sheetWidthMm: rem.widthMm,
+                    sheetHeightMm: rem.heightMm,
+                    thicknessMm: rem.thicknessMm,
+                    materialLabel: rem.materialLabel,
+                  });
+                  window.dispatchEvent(new Event('formmet:sheet-nest-updated'));
+                  setActiveTab('fab-tools');
+                  setRequestedFabTool((prev) => ({
+                    toolId: 'sheet-nesting',
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                  setShopLibraryOpen(false);
                 }
               );
             }}

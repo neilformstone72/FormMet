@@ -14,6 +14,7 @@ import {
   Save,
   Search,
   Undo2,
+  Wrench,
   X,
 } from 'lucide-react';
 import { WorkspaceTab } from '../types/engineering';
@@ -36,6 +37,7 @@ interface HeaderProps {
   onCreateNewProject: () => void;
   activeCarName: string;
   onOpenCarProfile: () => void;
+  onOpenShopLibrary: () => void;
   onOpenQuickSearch: () => void;
   onSelectQuickSearchTarget: (target: QuickSearchTarget) => void;
   canUndo?: boolean;
@@ -97,6 +99,12 @@ const NAV_GROUPS: NavGroup[] = [
     items: [],
   },
   {
+    id: 'clever-techniques',
+    label: 'Clever Techniques',
+    directTab: 'clever-techniques',
+    items: [],
+  },
+  {
     id: 'shop-ref',
     label: 'Shop & Reference',
     items: [
@@ -125,6 +133,7 @@ export const Header: React.FC<HeaderProps> = ({
   onCreateNewProject,
   activeCarName,
   onOpenCarProfile,
+  onOpenShopLibrary,
   onOpenQuickSearch,
   onSelectQuickSearchTarget,
   canUndo = false,
@@ -235,6 +244,16 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <Car className="w-3.5 h-3.5 text-blue-600 shrink-0" />
             <span className="truncate">{activeCarName}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenShopLibrary}
+            title="Shop Machine & Calibration Library — Press Brakes, Rotary Benders, CNC Cut Charts & Remnants"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-300 rounded-md transition-colors cursor-pointer shrink-0"
+          >
+            <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="hidden xl:inline">Shop</span>
           </button>
 
           <button
@@ -624,6 +643,17 @@ export const Header: React.FC<HeaderProps> = ({
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white max-h-[75vh] overflow-y-auto px-4 py-3 space-y-4 shadow-lg">
           <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenShopLibrary();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md cursor-pointer"
+            >
+              <Wrench className="w-3.5 h-3.5 text-amber-600" />
+              <span>Shop Machines</span>
+            </button>
             <button
               type="button"
               onClick={() => {

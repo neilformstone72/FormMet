@@ -59,6 +59,14 @@ import {
   pushQuoteItemsToEstimator,
 } from '../utils/workshopBridge';
 import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
+import {
+  loadShopMachineLibrary,
+  SHOP_MACHINE_LIBRARY_EVENT,
+  ShopPressBrakeProfile,
+  upsertShopPressBrakeProfile,
+} from '../utils/shopMachineLibrary';
+import { buildSheetBendEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 const SHEET_TOOLING_STORAGE_KEY = 'formmet.sheetTooling.v1';
 
@@ -118,6 +126,15 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   const [selectedSequenceId, setSelectedSequenceId] = useState<string>('optimal');
   const [activeSimStepIdx, setActiveSimStepIdx] = useState<number>(0);
   const [showCustomToolingDims, setShowCustomToolingDims] = useState<boolean>(false);
+  const [shopBrakes, setShopBrakes] = useState<ShopPressBrakeProfile[]>(
+    () => loadShopMachineLibrary().pressBrakes
+  );
+
+  useEffect(() => {
+    const sync = () => setShopBrakes(loadShopMachineLibrary().pressBrakes);
+    window.addEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+    return () => window.removeEventListener(SHOP_MACHINE_LIBRARY_EVENT, sync);
+  }, []);
 
   useEffect(() => {
     safeStorageSetJson(
@@ -127,11 +144,34 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
     );
   }, [toolingProfiles]);
 
+  const sheetEquations = useMemo(
+    () => buildSheetBendEquations(input, result, unit),
+    [input, result, unit]
+  );
+
   const toMm = (v: number) => (unit === 'in' ? v * 25.4 : v);
   const fromMm = (mm: number) =>
     Number((unit === 'in' ? mm / 25.4 : mm).toFixed(unit === 'in' ? 3 : 2));
 
   const applySheetToolingProfile = (profileId: string) => {
+    if (profileId.startsWith('shop::')) {
+      const shopId = profileId.slice(6);
+      const brake = shopBrakes.find((b) => b.id === shopId);
+      if (!brake) return;
+      onChange({
+        ...input,
+        toolingProfileId: profileId,
+        process: brake.process,
+        autoVDie: false,
+        vDieOpening: fromMm(brake.vDieOpeningMm),
+        insideRadius: fromMm(brake.punchRadiusMm),
+        kFactorMode: brake.kFactorMode,
+        manualKFactor: brake.measuredKFactor,
+        springbackScale: brake.springbackScale,
+        materialId: brake.materialId ?? input.materialId,
+      });
+      return;
+    }
     const prof = toolingProfiles.find((p) => p.id === profileId);
     if (!prof) {
       onChange({ ...input, toolingProfileId: undefined });
@@ -155,18 +195,36 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
     const trimmed = newDieName.trim();
     if (!trimmed) return;
     const id = `sheet-die-${Date.now()}`;
+    const vDieMm = toMm(input.autoVDie ? result.usedVDie : input.vDieOpening);
+    const punchRMm = toMm(input.insideRadius);
     const nextProf: SheetToolingProfile = {
       id,
       name: trimmed,
       process: input.process,
-      vDieOpeningMm: toMm(input.autoVDie ? result.usedVDie : input.vDieOpening),
-      insideRadiusMm: toMm(input.insideRadius),
+      vDieOpeningMm: vDieMm,
+      insideRadiusMm: punchRMm,
       kFactorMode: input.kFactorMode,
       manualKFactor: Number(result.effectiveKFactor.toFixed(3)),
       springbackScale: input.springbackScale ?? 1.0,
       materialId: input.materialId !== 'custom' ? input.materialId : undefined,
     };
     setToolingProfiles((prev) => [...prev, nextProf]);
+    // Also persist into Shared Shop Machine Library
+    upsertShopPressBrakeProfile({
+      id: `shop-${id}`,
+      name: trimmed,
+      machineModel: 'Shop Press Brake',
+      process: input.process,
+      maxTonnageKN: 500,
+      maxBendLengthMm: 2000,
+      vDieOpeningMm: Number(vDieMm.toFixed(2)),
+      punchRadiusMm: Number(punchRMm.toFixed(2)),
+      kFactorMode: input.kFactorMode,
+      measuredKFactor: Number(result.effectiveKFactor.toFixed(3)),
+      springbackScale: input.springbackScale ?? 1.0,
+      materialId: input.materialId !== 'custom' ? input.materialId : undefined,
+      notes: 'Saved from Sheet Metal Bending Workbench',
+    });
     onChange({ ...input, toolingProfileId: id });
     setNewDieName('');
     setShowSaveDie(false);
@@ -637,11 +695,22 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
                   className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-md text-slate-900"
                 >
                   <option value="">Custom / Manual Brake Setup</option>
-                  {toolingProfiles.map((prof) => (
-                    <option key={prof.id} value={prof.id}>
-                      {formatSheetToolingName(prof, unit)}
-                    </option>
-                  ))}
+                  {shopBrakes.length > 0 && (
+                    <optgroup label="Shared Shop Press Brakes">
+                      {shopBrakes.map((b) => (
+                        <option key={b.id} value={`shop::${b.id}`}>
+                          {b.name} (V{b.vDieOpeningMm} · R{b.punchRadiusMm} · K={b.measuredKFactor})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Built-In &amp; Local Die Profiles">
+                    {toolingProfiles.map((prof) => (
+                      <option key={prof.id} value={prof.id}>
+                        {formatSheetToolingName(prof, unit)}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
                 {input.toolingProfileId &&
                   !DEFAULT_SHEET_TOOLING_PROFILES.some(
@@ -2321,6 +2390,12 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
             ] satisfies EngineeringAssumptionRow[]}
             verified={assumptionsVerified}
             onToggleVerified={setAssumptionsVerified}
+          />
+
+          <EquationsVerifierDrawer
+            title="Sheet Metal Bending Equations & Standards Verifier"
+            subtitle="DIN 6935 K-factor, BA/OSSB/BD, Gardiner (1957) plane-strain springback & tonnage"
+            equations={sheetEquations}
           />
         </section>
       </div>

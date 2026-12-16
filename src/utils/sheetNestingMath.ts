@@ -61,6 +61,18 @@ export interface PlacedSheetPart {
   netAreaMm2: number;
 }
 
+export interface SheetRemnantDrop {
+  orientation: 'right-strip' | 'top-strip';
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  areaMm2: number;
+  sheetPct: number;
+  massKg: number;
+  shearCutLineMm: number;
+}
+
 export interface NestedSheetResult {
   sheetIndex: number;
   placedParts: PlacedSheetPart[];
@@ -70,6 +82,8 @@ export interface NestedSheetResult {
   scrapPct: number;
   cutLengthMm: number;
   pierceCount: number;
+  usableRemnant?: SheetRemnantDrop;
+  commonLineEdgesCount?: number;
 }
 
 export interface SheetNestingResult {
@@ -978,6 +992,115 @@ export function calculateSheetNesting(config: SheetNestConfig): SheetNestingResu
   }
 
   const sheetArea = sheetW * sheetH;
+  const t = Math.max(0.5, config.thicknessMm || 2.0);
+  const matLower = config.materialLabel.toLowerCase();
+  const density =
+    matLower.includes('alu') || matLower.includes('5052') || matLower.includes('6061') || matLower.includes('3003')
+      ? 2700
+      : matLower.includes('ti') || matLower.includes('titanium')
+        ? 4510
+        : matLower.includes('copper') || matLower.includes('c110')
+          ? 8940
+          : matLower.includes('brass') || matLower.includes('c260')
+            ? 8530
+            : matLower.includes('stainless') || matLower.includes('304') || matLower.includes('316')
+              ? 8000
+              : 7850;
+
+  // Helper to detect shared colinear outer edges between adjacent parts separated by <= kerf + 0.5 mm
+  const countCommonLineEdges = (placed: PlacedSheetPart[], maxGapMm: number): number => {
+    let shared = 0;
+    for (let i = 0; i < placed.length; i++) {
+      const polyA = placed[i].outerOutline;
+      for (let j = i + 1; j < placed.length; j++) {
+        const polyB = placed[j].outerOutline;
+        for (let ea = 0; ea < polyA.length; ea++) {
+          const a1 = polyA[ea];
+          const a2 = polyA[(ea + 1) % polyA.length];
+          const adx = a2.x - a1.x;
+          const ady = a2.y - a1.y;
+          const alen = Math.hypot(adx, ady);
+          if (alen < 10) continue;
+          const ux = adx / alen;
+          const uy = ady / alen;
+          for (let eb = 0; eb < polyB.length; eb++) {
+            const b1 = polyB[eb];
+            const b2 = polyB[(eb + 1) % polyB.length];
+            const bdx = b2.x - b1.x;
+            const bdy = b2.y - b1.y;
+            const blen = Math.hypot(bdx, bdy);
+            if (blen < 10) continue;
+            // Parallel check
+            const cross = Math.abs(ux * (bdy / blen) - uy * (bdx / blen));
+            if (cross > 0.015) continue;
+            // Perpendicular distance between lines
+            const perpDist = Math.abs((b1.x - a1.x) * (-uy) + (b1.y - a1.y) * ux);
+            if (perpDist > maxGapMm) continue;
+            // Longitudinal overlap along unit vector u
+            const p1 = (b1.x - a1.x) * ux + (b1.y - a1.y) * uy;
+            const p2 = (b2.x - a1.x) * ux + (b2.y - a1.y) * uy;
+            const ovStart = Math.max(0, Math.min(p1, p2));
+            const ovEnd = Math.min(alen, Math.max(p1, p2));
+            if (ovEnd - ovStart >= 10) {
+              shared++;
+            }
+          }
+        }
+      }
+    }
+    return shared;
+  };
+
+  // Compute exact largest guillotine-shearable rectangular remnant strip on the sheet
+  const computeUsableRemnant = (placed: PlacedSheetPart[]): SheetRemnantDrop | undefined => {
+    if (placed.length === 0) return undefined;
+    let maxOccX = 0;
+    let maxOccY = 0;
+    for (const p of placed) {
+      if (p.x + p.placedWidthMm > maxOccX) maxOccX = p.x + p.placedWidthMm;
+      if (p.y + p.placedHeightMm > maxOccY) maxOccY = p.y + p.placedHeightMm;
+    }
+    const shearClearance = Math.max(kerf, Math.min(10, margin));
+    const rightCutX = Math.min(sheetW, maxOccX + shearClearance);
+    const rightW = Math.max(0, sheetW - rightCutX);
+    const rightArea = rightW * sheetH;
+
+    const topCutY = Math.min(sheetH, maxOccY + shearClearance);
+    const topH = Math.max(0, sheetH - topCutY);
+    const topArea = sheetW * topH;
+
+    const minDimMm = 80;
+    const rightValid = rightW >= minDimMm && sheetH >= minDimMm;
+    const topValid = sheetW >= minDimMm && topH >= minDimMm;
+    if (!rightValid && !topValid) return undefined;
+
+    if (rightValid && (!topValid || rightArea >= topArea)) {
+      return {
+        orientation: 'right-strip',
+        xMm: Number(rightCutX.toFixed(1)),
+        yMm: 0,
+        widthMm: Number(rightW.toFixed(1)),
+        heightMm: Number(sheetH.toFixed(1)),
+        areaMm2: Math.round(rightArea),
+        sheetPct: Number(((rightArea / sheetArea) * 100).toFixed(1)),
+        massKg: Number(((rightArea * t * density) / 1_000_000_000).toFixed(2)),
+        shearCutLineMm: Number(rightCutX.toFixed(1)),
+      };
+    }
+
+    return {
+      orientation: 'top-strip',
+      xMm: 0,
+      yMm: Number(topCutY.toFixed(1)),
+      widthMm: Number(sheetW.toFixed(1)),
+      heightMm: Number(topH.toFixed(1)),
+      areaMm2: Math.round(topArea),
+      sheetPct: Number(((topArea / sheetArea) * 100).toFixed(1)),
+      massKg: Number(((topArea * t * density) / 1_000_000_000).toFixed(2)),
+      shearCutLineMm: Number(topCutY.toFixed(1)),
+    };
+  };
+
   const sheets: NestedSheetResult[] = bins.map((b, idx) => {
     const usedArea = b.placed.reduce((acc, pl) => acc + pl.netAreaMm2, 0);
     const boundingUsed = b.placed.reduce(
@@ -996,6 +1119,8 @@ export function calculateSheetNesting(config: SheetNestConfig): SheetNestingResu
       scrapPct: Number(Math.max(0, 100 - util).toFixed(1)),
       cutLengthMm,
       pierceCount,
+      usableRemnant: computeUsableRemnant(b.placed),
+      commonLineEdgesCount: countCommonLineEdges(b.placed, kerf + 0.5),
     };
   });
 
@@ -1007,20 +1132,6 @@ export function calculateSheetNesting(config: SheetNestConfig): SheetNestingResu
       ? Number(((totalUsedArea / totalSheetArea) * 100).toFixed(1))
       : 0;
 
-  const t = Math.max(0.5, config.thicknessMm || 2.0);
-  const matLower = config.materialLabel.toLowerCase();
-  const density =
-    matLower.includes('alu') || matLower.includes('5052') || matLower.includes('6061') || matLower.includes('3003')
-      ? 2700
-      : matLower.includes('ti') || matLower.includes('titanium')
-        ? 4510
-        : matLower.includes('copper') || matLower.includes('c110')
-          ? 8940
-          : matLower.includes('brass') || matLower.includes('c260')
-            ? 8530
-            : matLower.includes('stainless') || matLower.includes('304') || matLower.includes('316')
-              ? 8000
-              : 7850;
   const totalNetMassKg = Number(((totalUsedArea * t * density) / 1_000_000_000).toFixed(2));
   const totalCutLengthMm = Number(
     sheets.reduce((acc, s) => acc + s.cutLengthMm, 0).toFixed(1)

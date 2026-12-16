@@ -30,6 +30,8 @@ import {
   LUBE_COEFFICIENTS,
   MOTORSPORT_TORQUE_PRESETS,
 } from '../utils/fastenerTorqueMath';
+import { buildTorqueEquations } from '../utils/equationsCatalog';
+import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface TorqueSpecWorkspaceProps {
   unit: UnitSystem;
@@ -61,6 +63,10 @@ export const TorqueSpecWorkspace: React.FC<TorqueSpecWorkspaceProps> = ({
   );
 
   const result = useMemo(() => calculateFastenerTorque(input), [input]);
+  const torqueEquations = useMemo(
+    () => buildTorqueEquations(input, result),
+    [input, result]
+  );
 
   const matrix = useMemo(
     () =>
@@ -1122,6 +1128,12 @@ export const TorqueSpecWorkspace: React.FC<TorqueSpecWorkspaceProps> = ({
               ))}
             </div>
           </div>
+
+          <EquationsVerifierDrawer
+            title="Fastener Torque & Preload Equations (ISO 898-1 / ASME B1.1 / VDI 2230)"
+            subtitle="Tensile stress area As, proof preload Fi, Motosh/K-factor torque & elastic bolt stretch"
+            equations={torqueEquations}
+          />
         </div>
       </div>
     </div>
