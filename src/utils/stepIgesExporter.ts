@@ -5,16 +5,28 @@ import {
   CageAssemblyResult,
   JointProfileInput,
   JointProfileResult,
+  PanelFormingInput,
+  PanelFormingResult,
   PlateRollInput,
   PlateRollResult,
   SheetBendInput,
   SheetBendResult,
+  ShrinkStretchInput,
+  ShrinkStretchResult,
   TubeBendInput,
   TubeBendResult,
   TubeSweepStation,
   UnitSystem,
 } from '../types/engineering';
 import { sampleCrossSection } from './jointProfileMath';
+import {
+  ChassisGussetInput,
+  ChassisGussetResult,
+  SquareToRoundInput,
+  SquareToRoundResult,
+  WishboneJigInput,
+  WishboneJigResult,
+} from './workshopFabMath';
 
 export type StepIgesFormat = 'step' | 'iges';
 
@@ -3855,3 +3867,1176 @@ export function exportRollingStepIges(
   );
 }
 
+// ============================================================================
+// PART 5: PANEL FORMING, SHRINK & STRETCH, AND WORKSHOP FAB 3D CAD BUILDERS
+// ============================================================================
+
+/**
+ * Panel Forming 3D solid (bead-roll ribbed panel, dimple-die flared sheet,
+ * or joggle-lap panel with true plug-weld cylindrical bores).
+ */
+export function buildPanelFormingAssemblyIR(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem
+): CadAssemblyIR {
+  const minVal = unit === 'in' ? 0.01 : 0.25;
+  const T = Math.max(minVal, input.thickness);
+  const L = Math.max(unit === 'in' ? 0.5 : 10, result.cutLength);
+  const faces: SolidFaceSpec[] = [];
+  const centerlines: CenterlinePolylineSpec[] = [];
+
+  if (input.mode === 'dimple-die') {
+    const W = Math.max(unit === 'in' ? 0.5 : 10, result.cutWidth);
+    const flareDeg = Math.min(60, Math.max(20, input.dimpleFlareAngleDeg || 37));
+    const flareRad = flareDeg * DEG2RAD;
+    const depth = Math.max(T * 1.1, input.dimpleDepth);
+
+    const validDimples = result.dimples.filter((d) => {
+      const rBell = d.bellDia * 0.5;
+      const rPilot = d.pilotDia * 0.5;
+      return (
+        rBell > rPilot + 1e-4 &&
+        d.x - rBell > 1e-3 &&
+        d.x + rBell < W - 1e-3 &&
+        d.y - rBell > 1e-3 &&
+        d.y + rBell < L - 1e-3
+      );
+    });
+
+    const bellHoles: PlanarHoleSpec[] = validDimples.map((d) => ({
+      cx: d.x,
+      cy: d.y,
+      radius: d.bellDia * 0.5,
+    }));
+
+    // Flat sheet plate with circular bell cutouts matching the flare rim diameter
+    faces.push(
+      ...buildExtrudedPolygonFaces(
+        [
+          { x: 0, y: 0 },
+          { x: W, y: 0 },
+          { x: W, y: L },
+          { x: 0, y: L },
+        ],
+        bellHoles,
+        0,
+        T
+      )
+    );
+
+    // Note: buildExtrudedPolygonFaces emitted inner vertical cylindrical bores at R_bell;
+    // instead of duplicating faces, build only top, bottom, and perimeter walls cleanly, then
+    // connect top/bottom R_bell edges directly via conical dimple flares + pilot bore cylinder!
+    faces.length = 0;
+    const sheetPoly: Vec2[] = [
+      { x: 0, y: 0 },
+      { x: W, y: 0 },
+      { x: W, y: L },
+      { x: 0, y: L },
+    ];
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: 0, z: T },
+      normal: { x: 0, y: 0, z: 1 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: sheetPoly,
+      innerCircles2D: bellHoles,
+    });
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: 0, z: 0 },
+      normal: { x: 0, y: 0, z: -1 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: sheetPoly
+        .slice()
+        .reverse()
+        .map((p) => ({ x: p.x, y: -p.y })),
+      innerCircles2D: bellHoles.map((h) => ({ cx: h.cx, cy: -h.cy, radius: h.radius })),
+    });
+    for (let i = 0; i < 4; i++) {
+      const a = sheetPoly[i];
+      const b = sheetPoly[(i + 1) % 4];
+      faces.push({
+        kind: 'quad',
+        p0: { x: a.x, y: a.y, z: 0 },
+        p1: { x: b.x, y: b.y, z: 0 },
+        p2: { x: b.x, y: b.y, z: T },
+        p3: { x: a.x, y: a.y, z: T },
+      });
+    }
+
+    // Conical flare walls + pilot hole bore per dimple
+    for (const d of validDimples) {
+      const rBell = d.bellDia * 0.5;
+      const rPilot = d.pilotDia * 0.5;
+      // Top flared cone (faces +Z / inward -> outward: false)
+      faces.push({
+        kind: 'cone',
+        origin: { x: d.x, y: d.y, z: T - depth },
+        axis: { x: 0, y: 0, z: 1 },
+        refX: { x: 1, y: 0, z: 0 },
+        radiusBottom: rPilot,
+        radiusTop: rBell,
+        length: depth,
+        outward: false,
+      });
+      // Bottom flared cone (faces -Z / outward -> outward: true)
+      faces.push({
+        kind: 'cone',
+        origin: { x: d.x, y: d.y, z: -depth },
+        axis: { x: 0, y: 0, z: 1 },
+        refX: { x: 1, y: 0, z: 0 },
+        radiusBottom: rPilot,
+        radiusTop: rBell,
+        length: depth,
+        outward: true,
+      });
+      // Inner pilot hole cylinder wall
+      faces.push({
+        kind: 'cylinder',
+        origin: { x: d.x, y: d.y, z: -depth },
+        axis: { x: 0, y: 0, z: 1 },
+        refX: { x: 1, y: 0, z: 0 },
+        radius: rPilot,
+        length: T,
+        outward: false,
+      });
+      centerlines.push({
+        name: `Dimple_${d.id}`,
+        points: [
+          { x: d.x, y: d.y, z: -depth - T },
+          { x: d.x, y: d.y, z: T * 2 },
+        ],
+        level: 2,
+      });
+    }
+    void flareRad;
+  } else if (input.mode === 'joggle-lap') {
+    const W = Math.max(unit === 'in' ? 0.5 : 10, result.finishedWidth);
+    const stepD = Math.max(minVal * 0.5, input.joggleDepth);
+    const lapW = Math.min(W * 0.65, Math.max(unit === 'in' ? 0.25 : 6, input.joggleLapWidth));
+    const rampL = Math.min(
+      Math.max(stepD * 1.2, input.joggleRampLength),
+      Math.max(stepD, W - lapW - minVal)
+    );
+    const x0 = 0;
+    const x1 = lapW;
+    const x2 = lapW + rampL;
+    const x3 = W;
+
+    const validPlugHoles: PlanarHoleSpec[] = input.includePlugHoles
+      ? result.plugHoles
+          .filter(
+            (p) =>
+              p.x - p.dia * 0.5 > x0 + 1e-4 &&
+              p.x + p.dia * 0.5 < x1 - 1e-4 &&
+              p.y - p.dia * 0.5 > 1e-4 &&
+              p.y + p.dia * 0.5 < L - 1e-4
+          )
+          .map((p) => ({ cx: p.x, cy: p.y, radius: p.dia * 0.5 }))
+      : [];
+
+    // 1) Stepped lap flat zone [x0..x1] at Z=[-stepD .. -stepD+T] with true plug-weld holes
+    const lapTopLoop: Vec2[] = [
+      { x: x0, y: 0 },
+      { x: x1, y: 0 },
+      { x: x1, y: L },
+      { x: x0, y: L },
+    ];
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: 0, z: -stepD + T },
+      normal: { x: 0, y: 0, z: 1 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: lapTopLoop,
+      innerCircles2D: validPlugHoles,
+    });
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: 0, z: -stepD },
+      normal: { x: 0, y: 0, z: -1 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: lapTopLoop
+        .slice()
+        .reverse()
+        .map((p) => ({ x: p.x, y: -p.y })),
+      innerCircles2D: validPlugHoles.map((h) => ({ cx: h.cx, cy: -h.cy, radius: h.radius })),
+    });
+    for (const hl of validPlugHoles) {
+      faces.push({
+        kind: 'cylinder',
+        origin: { x: hl.cx, y: hl.cy, z: -stepD },
+        axis: { x: 0, y: 0, z: 1 },
+        refX: { x: 1, y: 0, z: 0 },
+        radius: hl.radius,
+        length: T,
+        outward: false,
+      });
+    }
+
+    // 2) Ramp transition [x1..x2] and upper flush skin [x2..x3] top & bottom planes
+    faces.push(
+      // Ramp top (+tangent toward +Z)
+      {
+        kind: 'quad',
+        p0: { x: x1, y: 0, z: -stepD + T },
+        p1: { x: x2, y: 0, z: T },
+        p2: { x: x2, y: L, z: T },
+        p3: { x: x1, y: L, z: -stepD + T },
+      },
+      // Ramp bottom (-Z outward)
+      {
+        kind: 'quad',
+        p0: { x: x2, y: 0, z: 0 },
+        p1: { x: x1, y: 0, z: -stepD },
+        p2: { x: x1, y: L, z: -stepD },
+        p3: { x: x2, y: L, z: 0 },
+      },
+      // Upper flush skin top (z = T)
+      {
+        kind: 'quad',
+        p0: { x: x2, y: 0, z: T },
+        p1: { x: x3, y: 0, z: T },
+        p2: { x: x3, y: L, z: T },
+        p3: { x: x2, y: L, z: T },
+      },
+      // Upper flush skin bottom (z = 0)
+      {
+        kind: 'quad',
+        p0: { x: x3, y: 0, z: 0 },
+        p1: { x: x2, y: 0, z: 0 },
+        p2: { x: x2, y: L, z: 0 },
+        p3: { x: x3, y: L, z: 0 },
+      },
+      // Left wall (x = x0, normal -X)
+      {
+        kind: 'quad',
+        p0: { x: x0, y: 0, z: -stepD },
+        p1: { x: x0, y: L, z: -stepD },
+        p2: { x: x0, y: L, z: -stepD + T },
+        p3: { x: x0, y: 0, z: -stepD + T },
+      },
+      // Right wall (x = x3, normal +X)
+      {
+        kind: 'quad',
+        p0: { x: x3, y: 0, z: 0 },
+        p1: { x: x3, y: 0, z: T },
+        p2: { x: x3, y: L, z: T },
+        p3: { x: x3, y: L, z: 0 },
+      }
+    );
+
+    // Front (Y=0) & Back (Y=L) X-Z profile end caps
+    const joggleXZ: Vec2[] = [
+      { x: x0, y: -stepD },
+      { x: x1, y: -stepD },
+      { x: x2, y: 0 },
+      { x: x3, y: 0 },
+      { x: x3, y: T },
+      { x: x2, y: T },
+      { x: x1, y: -stepD + T },
+      { x: x0, y: -stepD + T },
+    ];
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: 0, z: 0 },
+      normal: { x: 0, y: -1, z: 0 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: joggleXZ,
+    });
+    faces.push({
+      kind: 'plane',
+      origin: { x: 0, y: L, z: 0 },
+      normal: { x: 0, y: 1, z: 0 },
+      refX: { x: 1, y: 0, z: 0 },
+      outerLoop2D: joggleXZ
+        .slice()
+        .reverse()
+        .map((p) => ({ x: p.x, y: -p.y })),
+    });
+  } else {
+    // Bead-roll panel: sweep crossSectionBottomPts / crossSectionTopPts along Y=[0..L]
+    // with optional smooth fade-out at beadEndSetback so start/end match flat stock ends
+    const bot = result.crossSectionBottomPts;
+    const top = result.crossSectionTopPts;
+    const nPts = Math.min(bot.length, top.length);
+    if (nPts >= 2) {
+      const startY = result.beads[0]?.startY ?? 0;
+      const endY = result.beads[0]?.endY ?? L;
+      const useFadedEnds = startY > minVal && endY < L - minVal && endY > startY + minVal;
+
+      const flatBotZ = bot.map((p, idx) =>
+        input.beadProfile === 'step-flange' && idx > nPts * 0.5 ? p.y * 0 : 0
+      );
+      const flatTopZ = flatBotZ.map((z) => z + T);
+
+      interface BeadStation {
+        y: number;
+        zBot: number[];
+        zTop: number[];
+      }
+
+      const stations: BeadStation[] = useFadedEnds
+        ? [
+            { y: 0, zBot: flatBotZ, zTop: flatTopZ },
+            { y: startY, zBot: bot.map((p) => p.y), zTop: top.map((p) => p.y) },
+            { y: endY, zBot: bot.map((p) => p.y), zTop: top.map((p) => p.y) },
+            { y: L, zBot: flatBotZ, zTop: flatTopZ },
+          ]
+        : [
+            { y: 0, zBot: bot.map((p) => p.y), zTop: top.map((p) => p.y) },
+            { y: L, zBot: bot.map((p) => p.y), zTop: top.map((p) => p.y) },
+          ];
+
+      for (let s = 0; s < stations.length - 1; s++) {
+        const s0 = stations[s];
+        const s1 = stations[s + 1];
+        for (let i = 0; i < nPts - 1; i++) {
+          const xA = bot[i].x;
+          const xB = bot[i + 1].x;
+          // Top skin quad (+Z)
+          faces.push({
+            kind: 'quad',
+            p0: { x: xA, y: s0.y, z: s0.zTop[i] },
+            p1: { x: xB, y: s0.y, z: s0.zTop[i + 1] },
+            p2: { x: xB, y: s1.y, z: s1.zTop[i + 1] },
+            p3: { x: xA, y: s1.y, z: s1.zTop[i] },
+          });
+          // Bottom skin quad (-Z)
+          faces.push({
+            kind: 'quad',
+            p0: { x: xB, y: s0.y, z: s0.zBot[i + 1] },
+            p1: { x: xA, y: s0.y, z: s0.zBot[i] },
+            p2: { x: xA, y: s1.y, z: s1.zBot[i] },
+            p3: { x: xB, y: s1.y, z: s1.zBot[i + 1] },
+          });
+        }
+        // Left edge wall (i=0, normal -X) & Right edge wall (i=nPts-1, normal +X)
+        const xLeft = bot[0].x;
+        const xRight = bot[nPts - 1].x;
+        faces.push(
+          {
+            kind: 'quad',
+            p0: { x: xLeft, y: s0.y, z: s0.zBot[0] },
+            p1: { x: xLeft, y: s1.y, z: s1.zBot[0] },
+            p2: { x: xLeft, y: s1.y, z: s1.zTop[0] },
+            p3: { x: xLeft, y: s0.y, z: s0.zTop[0] },
+          },
+          {
+            kind: 'quad',
+            p0: { x: xRight, y: s0.y, z: s0.zBot[nPts - 1] },
+            p1: { x: xRight, y: s0.y, z: s0.zTop[nPts - 1] },
+            p2: { x: xRight, y: s1.y, z: s1.zTop[nPts - 1] },
+            p3: { x: xRight, y: s1.y, z: s1.zBot[nPts - 1] },
+          }
+        );
+      }
+
+      // Front (Y=0) & Back (Y=L) closed profile end caps
+      const firstSt = stations[0];
+      const lastSt = stations[stations.length - 1];
+      const frontXZ: Vec2[] = [];
+      const backXZRaw: Vec2[] = [];
+      for (let i = 0; i < nPts; i++) {
+        frontXZ.push({ x: bot[i].x, y: firstSt.zBot[i] });
+        backXZRaw.push({ x: bot[i].x, y: lastSt.zBot[i] });
+      }
+      for (let i = nPts - 1; i >= 0; i--) {
+        frontXZ.push({ x: top[i].x, y: firstSt.zTop[i] });
+        backXZRaw.push({ x: top[i].x, y: lastSt.zTop[i] });
+      }
+      faces.push({
+        kind: 'plane',
+        origin: { x: 0, y: 0, z: 0 },
+        normal: { x: 0, y: -1, z: 0 },
+        refX: { x: 1, y: 0, z: 0 },
+        outerLoop2D: cleanPolygon2D(frontXZ),
+      });
+      faces.push({
+        kind: 'plane',
+        origin: { x: 0, y: L, z: 0 },
+        normal: { x: 0, y: 1, z: 0 },
+        refX: { x: 1, y: 0, z: 0 },
+        outerLoop2D: cleanPolygon2D(
+          backXZRaw
+            .slice()
+            .reverse()
+            .map((p) => ({ x: p.x, y: -p.y }))
+        ),
+      });
+
+      for (const b of result.beads) {
+        centerlines.push({
+          name: `Bead_Line_${b.index}`,
+          points: [
+            { x: b.centerX, y: b.startY, z: T + input.beadDepth },
+            { x: b.centerX, y: b.endY, z: T + input.beadDepth },
+          ],
+          level: 2,
+        });
+      }
+    }
+  }
+
+  return {
+    title: `Panel Forming ${input.mode.toUpperCase()} ${result.cutWidth.toFixed(1)}x${result.cutLength.toFixed(1)}${unit}`,
+    unit,
+    bodies: [
+      {
+        name: `Formed_Panel_${input.mode.replace(/[^a-z0-9]/gi, '_')}`,
+        colorIndex: 4,
+        level: 1,
+        faces,
+      },
+    ],
+    centerlines,
+  };
+}
+
+export function buildPanelFormingStepIgesString(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+): { filename: string; content: string } {
+  const ir = buildPanelFormingAssemblyIR(input, result, unit);
+  const ext = format === 'step' ? 'step' : 'igs';
+  const filename = `panel-${input.mode}-3d.${ext}`;
+  const content =
+    format === 'step'
+      ? serializeAssemblyToStep(ir, filename)
+      : serializeAssemblyToIges(ir, filename);
+  return { filename, content };
+}
+
+export function exportPanelFormingStepIges(
+  input: PanelFormingInput,
+  result: PanelFormingResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+) {
+  const { filename, content } = buildPanelFormingStepIgesString(input, result, unit, format);
+  triggerTextDownload(
+    filename,
+    content,
+    format === 'step' ? 'application/step;charset=utf-8' : 'application/iges;charset=utf-8'
+  );
+}
+
+/**
+ * Curved Shrink & Stretch Profile 3D solid (L-angle or U-channel swept continuously along
+ * shrink, stretch, or compound S-curve heel & flange path).
+ */
+export function buildShrinkStretchAssemblyIR(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem
+): CadAssemblyIR {
+  const minT = unit === 'in' ? 0.01 : 0.25;
+  const T = Math.max(minT, input.thickness);
+  const flangeW = Math.max(T * 2.5, input.flangeWidth);
+  const webH = Math.max(T * 2.5, input.webHeight);
+  const heelPts = result.formedHeelPts;
+  const edgePts = result.formedEdgePts;
+  const faces: SolidFaceSpec[] = [];
+  const centerlines: CenterlinePolylineSpec[] = [];
+
+  if (heelPts.length >= 2 && edgePts.length === heelPts.length) {
+    // Subsample evenly up to ~64 stations for crisp smooth B-rep without bloating file size
+    const step = Math.max(1, Math.floor(heelPts.length / 60));
+    const idxList: number[] = [];
+    for (let i = 0; i < heelPts.length; i += step) idxList.push(i);
+    if (idxList[idxList.length - 1] !== heelPts.length - 1) {
+      idxList.push(heelPts.length - 1);
+    }
+
+    const stationLoops: Vec3[][] = [];
+    const heelCL: Vec3[] = [];
+
+    for (const idx of idxList) {
+      const H = heelPts[idx];
+      const E = edgePts[idx];
+      const dx = E.x - H.x;
+      const dy = E.y - H.y;
+      const dLen = Math.hypot(dx, dy) || 1;
+      const fx = dx / dLen;
+      const fy = dy / dLen;
+      const pt = (fOff: number, zVal: number): Vec3 => ({
+        x: H.x + fx * fOff,
+        y: H.y + fy * fOff,
+        z: zVal,
+      });
+
+      heelCL.push({ x: H.x, y: H.y, z: 0 });
+
+      // Cross-section polygon ordered CCW when looking from station[0] along +tangent
+      // (so fDir x +Z = +tangent -> loop goes: (flange,0) -> (flange,T) -> (0,T) -> ...)
+      if (input.sectionType === 'u-channel') {
+        stationLoops.push([
+          pt(flangeW, 0),
+          pt(flangeW, T),
+          pt(0, T),
+          pt(0, webH - T),
+          pt(flangeW, webH - T),
+          pt(flangeW, webH),
+          pt(-T, webH),
+          pt(-T, 0),
+        ]);
+      } else {
+        stationLoops.push([
+          pt(flangeW, 0),
+          pt(flangeW, T),
+          pt(0, T),
+          pt(0, webH),
+          pt(-T, webH),
+          pt(-T, 0),
+        ]);
+      }
+    }
+
+    const kVerts = stationLoops[0].length;
+    for (let s = 0; s < stationLoops.length - 1; s++) {
+      const ringA = stationLoops[s];
+      const ringB = stationLoops[s + 1];
+      for (let j = 0; j < kVerts; j++) {
+        const jn = (j + 1) % kVerts;
+        faces.push({
+          kind: 'quad',
+          p0: ringA[j],
+          p1: ringA[jn],
+          p2: ringB[jn],
+          p3: ringB[j],
+        });
+      }
+    }
+
+    // Start (s=0, outward normal = -tangent) and End (s=last, outward normal = +tangent) end caps
+    const s0 = stationLoops[0];
+    const sLast = stationLoops[stationLoops.length - 1];
+    const tan0 = vSub(s0[0], stationLoops[1][0]); // -tangent
+    const tanLast = vSub(sLast[0], stationLoops[stationLoops.length - 2][0]); // +tangent
+
+    // Use convex-split rectangles for L/U caps so non-convex section loops never self-intersect in STEP polygons
+    const emitConvexCap = (ring: Vec3[], wantOutwardDir: Vec3) => {
+      const addOrientedQuad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => {
+        const n = vCross(vSub(b, a), vSub(d, a));
+        faces.push(
+          vDot(n, wantOutwardDir) >= 0
+            ? { kind: 'quad', p0: a, p1: b, p2: c, p3: d }
+            : { kind: 'quad', p0: a, p1: d, p2: c, p3: b }
+        );
+      };
+      if (ring.length === 8) {
+        // 0=(fw,0), 1=(fw,T), 2=(0,T), 3=(0,wh-T), 4=(fw,wh-T), 5=(fw,wh), 6=(-T,wh), 7=(-T,0)
+        const cornerBot: Vec3 = { x: ring[2].x, y: ring[2].y, z: 0 };
+        const cornerTop: Vec3 = { x: ring[3].x, y: ring[3].y, z: ring[5].z };
+        addOrientedQuad(ring[0], ring[1], ring[2], cornerBot);
+        addOrientedQuad(cornerBot, cornerTop, ring[6], ring[7]);
+        addOrientedQuad(ring[3], ring[4], ring[5], cornerTop);
+      } else if (ring.length === 6) {
+        // 0=(fw,0), 1=(fw,T), 2=(0,T), 3=(0,wh), 4=(-T,wh), 5=(-T,0)
+        const cornerBot: Vec3 = { x: ring[2].x, y: ring[2].y, z: 0 };
+        addOrientedQuad(ring[0], ring[1], ring[2], cornerBot);
+        addOrientedQuad(cornerBot, ring[3], ring[4], ring[5]);
+      }
+    };
+
+    emitConvexCap(s0, tan0);
+    emitConvexCap(sLast, tanLast);
+
+    centerlines.push({
+      name: 'Formed_Heel_Curve',
+      points: heelCL,
+      level: 2,
+    });
+  }
+
+  return {
+    title: `Shrink/Stretch ${input.mode.toUpperCase()} ${input.sectionType.toUpperCase()} R${result.primaryZone.heelRadius.toFixed(0)}${unit}`,
+    unit,
+    bodies: [
+      {
+        name: `Curved_${input.sectionType.replace(/[^a-z0-9]/gi, '_')}_${input.mode.replace(/[^a-z0-9]/gi, '_')}`,
+        colorIndex: input.mode === 'stretch' ? 3 : 4,
+        level: 1,
+        faces,
+      },
+    ],
+    centerlines,
+  };
+}
+
+export function buildShrinkStretchStepIgesString(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+): { filename: string; content: string } {
+  const ir = buildShrinkStretchAssemblyIR(input, result, unit);
+  const ext = format === 'step' ? 'step' : 'igs';
+  const filename = `shrink-stretch-${input.sectionType}-${input.mode}-3d.${ext}`;
+  const content =
+    format === 'step'
+      ? serializeAssemblyToStep(ir, filename)
+      : serializeAssemblyToIges(ir, filename);
+  return { filename, content };
+}
+
+export function exportShrinkStretchStepIges(
+  input: ShrinkStretchInput,
+  result: ShrinkStretchResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+) {
+  const { filename, content } = buildShrinkStretchStepIgesString(input, result, unit, format);
+  triggerTextDownload(
+    filename,
+    content,
+    format === 'step' ? 'application/step;charset=utf-8' : 'application/iges;charset=utf-8'
+  );
+}
+
+/**
+ * Wishbone / 4-Link Jig Board 3D Multi-Body Assembly (Drilled Jig Plate + Dowel Pins + Cut Tube Legs).
+ */
+export function buildWishboneJigAssemblyIR(
+  input: WishboneJigInput,
+  result: WishboneJigResult,
+  unit: UnitSystem
+): CadAssemblyIR {
+  const sc = unit === 'in' ? 1 / 25.4 : 1;
+  const s = (mm: number) => mm * sc;
+
+  const isAArm = input.mode === 'a-arm-wishbone';
+  const pins = isAArm
+    ? [
+        { name: 'Pin_A_Inner_Front', pt: result.pinA },
+        { name: 'Pin_B_Inner_Rear', pt: result.pinB },
+        { name: 'Pin_Apex_Outer', pt: result.pinApex },
+      ]
+    : [
+        { name: 'Pin_Inner', pt: result.pinA },
+        { name: 'Pin_Outer', pt: result.pinApex },
+      ];
+
+  const padMm = 35;
+  const allXs = pins.map((p) => p.pt.x);
+  const allYs = pins.map((p) => p.pt.y);
+  const minX = s(Math.min(...allXs) - padMm);
+  const maxX = s(Math.max(...allXs) + padMm);
+  const minY = s(Math.min(...allYs) - padMm);
+  const maxY = s(Math.max(...allYs) + padMm);
+  const plateThick = s(10);
+  const pinR = s(Math.max(3, input.boltDiaMm * 0.5));
+  const tubeOd = s(Math.max(10, input.tubeOdMm));
+  const tubeWall = s(Math.max(0.8, input.tubeWallMm));
+  const pinTopZ = tubeOd + s(10);
+  const tubeCenterZ = tubeOd * 0.5 + s(4);
+
+  const plateHoles: PlanarHoleSpec[] = pins.map((p) => ({
+    cx: s(p.pt.x),
+    cy: s(p.pt.y),
+    radius: pinR,
+  }));
+
+  const bodies: SolidBodySpec[] = [
+    {
+      name: 'Jig_Fixture_Baseplate',
+      colorIndex: 1,
+      level: 1,
+      faces: buildExtrudedPolygonFaces(
+        [
+          { x: minX, y: minY },
+          { x: maxX, y: minY },
+          { x: maxX, y: maxY },
+          { x: minX, y: maxY },
+        ],
+        plateHoles,
+        -plateThick,
+        0
+      ),
+    },
+  ];
+
+  // Dowel Alignment Pins
+  pins.forEach((p, idx) => {
+    const cx = s(p.pt.x);
+    const cy = s(p.pt.y);
+    bodies.push({
+      name: p.name,
+      colorIndex: 2,
+      level: 2 + idx,
+      faces: [
+        {
+          kind: 'cylinder',
+          origin: { x: cx, y: cy, z: -plateThick },
+          axis: { x: 0, y: 0, z: 1 },
+          refX: { x: 1, y: 0, z: 0 },
+          radius: pinR,
+          length: pinTopZ + plateThick,
+          outward: true,
+        },
+        {
+          kind: 'annular-plane',
+          center: { x: cx, y: cy, z: -plateThick },
+          normal: { x: 0, y: 0, z: -1 },
+          refX: { x: 1, y: 0, z: 0 },
+          outerRadius: pinR,
+          innerRadius: 0,
+        },
+        {
+          kind: 'annular-plane',
+          center: { x: cx, y: cy, z: pinTopZ },
+          normal: { x: 0, y: 0, z: 1 },
+          refX: { x: 1, y: 0, z: 0 },
+          outerRadius: pinR,
+          innerRadius: 0,
+        },
+      ],
+    });
+  });
+
+  // Cut tube leg builder (straight analytical hollow cylinder positioned at tubeCenterZ)
+  const addTubeLeg = (
+    name: string,
+    startMm: { x: number; y: number },
+    endMm: { x: number; y: number },
+    level: number
+  ) => {
+    const dx = s(endMm.x - startMm.x);
+    const dy = s(endMm.y - startMm.y);
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) return;
+    const built = buildAnalyticalRoundTubeFaces(
+      { x: s(startMm.x), y: s(startMm.y), z: tubeCenterZ },
+      { x: dx / len, y: dy / len, z: 0 },
+      { x: 0, y: 0, z: 1 },
+      tubeOd,
+      tubeWall,
+      [],
+      len
+    );
+    bodies.push({
+      name,
+      colorIndex: 4,
+      level,
+      faces: built.faces,
+    });
+  };
+
+  addTubeLeg('Front_Cut_Tube', result.frontTubeStart, result.frontTubeEnd, 6);
+  if (isAArm) {
+    addTubeLeg('Rear_Cut_Tube', result.rearTubeStart, result.rearTubeEnd, 7);
+  }
+
+  return {
+    title: `Wishbone Jig ${isAArm ? 'A-ARM' : '4-LINK'} OD${tubeOd.toFixed(1)}${unit}`,
+    unit,
+    bodies,
+    centerlines: pins.length >= 2
+      ? [
+          {
+            name: 'Pin_Centerlines',
+            points: isAArm
+              ? [
+                  { x: s(result.pinA.x), y: s(result.pinA.y), z: tubeCenterZ },
+                  { x: s(result.pinApex.x), y: s(result.pinApex.y), z: tubeCenterZ },
+                  { x: s(result.pinB.x), y: s(result.pinB.y), z: tubeCenterZ },
+                  { x: s(result.pinA.x), y: s(result.pinA.y), z: tubeCenterZ },
+                ]
+              : [
+                  { x: s(result.pinA.x), y: s(result.pinA.y), z: tubeCenterZ },
+                  { x: s(result.pinApex.x), y: s(result.pinApex.y), z: tubeCenterZ },
+                ],
+            level: 8,
+          },
+        ]
+      : [],
+  };
+}
+
+export function buildWishboneJigStepIgesString(
+  input: WishboneJigInput,
+  result: WishboneJigResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+): { filename: string; content: string } {
+  const ir = buildWishboneJigAssemblyIR(input, result, unit);
+  const ext = format === 'step' ? 'step' : 'igs';
+  const filename = `${input.mode}-jig-3d.${ext}`;
+  const content =
+    format === 'step'
+      ? serializeAssemblyToStep(ir, filename)
+      : serializeAssemblyToIges(ir, filename);
+  return { filename, content };
+}
+
+export function exportWishboneJigStepIges(
+  input: WishboneJigInput,
+  result: WishboneJigResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+) {
+  const { filename, content } = buildWishboneJigStepIgesString(input, result, unit, format);
+  triggerTextDownload(
+    filename,
+    content,
+    format === 'step' ? 'application/step;charset=utf-8' : 'application/iges;charset=utf-8'
+  );
+}
+
+/**
+ * Square-to-Round Transition 3D Faceted Sheet Shell Solid (supports single full wrap or
+ * 2 symmetrical brake-formed half-shells with sheet thickness).
+ */
+export function buildSquareToRoundAssemblyIR(
+  input: SquareToRoundInput,
+  _result: SquareToRoundResult,
+  unit: UnitSystem
+): CadAssemblyIR {
+  const sc = unit === 'in' ? 1 / 25.4 : 1;
+  const s = (mm: number) => mm * sc;
+
+  const L = s(Math.max(30, input.rectLengthMm || 200));
+  const W = s(Math.max(30, input.rectWidthMm || 140));
+  const R = s(Math.max(20, input.roundDiaMm || 76.2)) * 0.5;
+  const H = s(Math.max(25, input.heightMm || 130));
+  const offX = s(Math.max(-input.rectLengthMm, Math.min(input.rectLengthMm, input.offsetXMm || 0)));
+  const offY = s(Math.max(-input.rectWidthMm, Math.min(input.rectWidthMm, input.offsetYMm || 0)));
+  const t = Math.min(Math.min(L, W, R) * 0.35, s(Math.max(0.5, Math.min(8, input.thicknessMm || 1.5))));
+  const nDiv = Math.max(3, Math.min(10, Math.round(input.divisionsPerQuarter || 5)));
+
+  const halfL = L * 0.5;
+  const halfW = W * 0.5;
+  const inHalfL = Math.max(t * 0.5, halfL - t);
+  const inHalfW = Math.max(t * 0.5, halfW - t);
+  const rIn = Math.max(t * 0.5, R - t);
+
+  const M0o: Vec3 = { x: 0, y: -halfW, z: 0 };
+  const C1o: Vec3 = { x: halfL, y: -halfW, z: 0 };
+  const C2o: Vec3 = { x: halfL, y: halfW, z: 0 };
+  const C3o: Vec3 = { x: -halfL, y: halfW, z: 0 };
+  const C4o: Vec3 = { x: -halfL, y: -halfW, z: 0 };
+  const M2o: Vec3 = { x: 0, y: halfW, z: 0 };
+
+  const M0i: Vec3 = { x: 0, y: -inHalfW, z: 0 };
+  const C1i: Vec3 = { x: inHalfL, y: -inHalfW, z: 0 };
+  const C2i: Vec3 = { x: inHalfL, y: inHalfW, z: 0 };
+  const C3i: Vec3 = { x: -inHalfL, y: inHalfW, z: 0 };
+  const C4i: Vec3 = { x: -inHalfL, y: -inHalfW, z: 0 };
+  const M2i: Vec3 = { x: 0, y: inHalfW, z: 0 };
+
+  const circPt = (ang: number, rad: number): Vec3 => ({
+    x: offX + rad * Math.cos(ang),
+    y: offY + rad * Math.sin(ang),
+    z: H,
+  });
+
+  type TriPair = { o: [Vec3, Vec3, Vec3]; i: [Vec3, Vec3, Vec3] };
+  const buildShellBodies = (
+    name: string,
+    colorIndex: number,
+    level: number,
+    tris: TriPair[],
+    seamEdges: Array<{ oB: Vec3; oT: Vec3; iT: Vec3; iB: Vec3 }>,
+    closed: boolean
+  ): SolidBodySpec => {
+    const faces: SolidFaceSpec[] = [];
+    const midPt: Vec3 = {
+      x: offX,
+      y: offY,
+      z: H * 0.5,
+    };
+
+    const addTri = (a: Vec3, b: Vec3, c: Vec3, wantOutFromMid: boolean) => {
+      const centroid = vScale(vAdd(a, vAdd(b, c)), 1 / 3);
+      const n = vCross(vSub(b, a), vSub(c, a));
+      const outDir = vSub(centroid, midPt);
+      const align = vDot(n, outDir);
+      const orientOk = wantOutFromMid ? align >= 0 : align < 0;
+      if (orientOk) {
+        faces.push({ kind: 'quad', p0: a, p1: b, p2: c, p3: c });
+      } else {
+        faces.push({ kind: 'quad', p0: a, p1: c, p2: b, p3: b });
+      }
+    };
+
+    for (const tp of tris) {
+      addTri(tp.o[0], tp.o[1], tp.o[2], true);
+      addTri(tp.i[0], tp.i[1], tp.i[2], false);
+
+      // Emit bottom Z=0 rim quad if edge (0,1) lies on Z=0
+      if (Math.abs(tp.o[0].z) < 1e-5 && Math.abs(tp.o[1].z) < 1e-5) {
+        faces.push({
+          kind: 'quad',
+          p0: tp.o[1],
+          p1: tp.o[0],
+          p2: tp.i[0],
+          p3: tp.i[1],
+        });
+      }
+      // Emit top Z=H collar rim quad if edge (1,2) lies on Z=H
+      if (Math.abs(tp.o[1].z - H) < 1e-5 && Math.abs(tp.o[2].z - H) < 1e-5) {
+        faces.push({
+          kind: 'quad',
+          p0: tp.o[1],
+          p1: tp.o[2],
+          p2: tp.i[2],
+          p3: tp.i[1],
+        });
+      }
+    }
+
+    if (!closed) {
+      for (const se of seamEdges) {
+        const n = vCross(vSub(se.oT, se.oB), vSub(se.iB, se.oB));
+        // Orient seam cap outward along tangent away from interior midpoint
+        const capMid = vScale(vAdd(se.oB, se.oT), 0.5);
+        const dir = vSub(capMid, midPt);
+        if (vDot(n, dir) >= 0) {
+          faces.push({ kind: 'quad', p0: se.oB, p1: se.oT, p2: se.iT, p3: se.iB });
+        } else {
+          faces.push({ kind: 'quad', p0: se.oB, p1: se.iB, p2: se.iT, p3: se.oT });
+        }
+      }
+    }
+
+    return { name, colorIndex, level, faces };
+  };
+
+  const addCornerFan = (
+    list: TriPair[],
+    cornerO: Vec3,
+    cornerI: Vec3,
+    aStartDeg: number,
+    aEndDeg: number
+  ) => {
+    for (let k = 0; k < nDiv; k++) {
+      const a0 = (aStartDeg + ((aEndDeg - aStartDeg) * k) / nDiv) * DEG2RAD;
+      const a1 = (aStartDeg + ((aEndDeg - aStartDeg) * (k + 1)) / nDiv) * DEG2RAD;
+      list.push({
+        o: [cornerO, circPt(a0, R), circPt(a1, R)],
+        i: [cornerI, circPt(a0, rIn), circPt(a1, rIn)],
+      });
+    }
+  };
+
+  const bodies: SolidBodySpec[] = [];
+  const deg = (d: number) => d * DEG2RAD;
+
+  if (input.splitTwoHalves) {
+    // Half 1: M0 -> C1 -> C2 -> M2 (-90°..+90°)
+    const t1: TriPair[] = [
+      { o: [M0o, C1o, circPt(deg(-90), R)], i: [M0i, C1i, circPt(deg(-90), rIn)] },
+    ];
+    addCornerFan(t1, C1o, C1i, -90, 0);
+    t1.push({ o: [C1o, C2o, circPt(0, R)], i: [C1i, C2i, circPt(0, rIn)] });
+    addCornerFan(t1, C2o, C2i, 0, 90);
+    t1.push({ o: [C2o, M2o, circPt(deg(90), R)], i: [C2i, M2i, circPt(deg(90), rIn)] });
+    bodies.push(
+      buildShellBodies(
+        'Transition_Half_Shell_A',
+        4,
+        1,
+        t1,
+        [
+          { oB: M0o, oT: circPt(deg(-90), R), iT: circPt(deg(-90), rIn), iB: M0i },
+          { oB: M2o, oT: circPt(deg(90), R), iT: circPt(deg(90), rIn), iB: M2i },
+        ],
+        false
+      )
+    );
+
+    // Half 2: M2 -> C3 -> C4 -> M0 (+90°..+270°)
+    const t2: TriPair[] = [
+      { o: [M2o, C3o, circPt(deg(90), R)], i: [M2i, C3i, circPt(deg(90), rIn)] },
+    ];
+    addCornerFan(t2, C3o, C3i, 90, 180);
+    t2.push({ o: [C3o, C4o, circPt(deg(180), R)], i: [C3i, C4i, circPt(deg(180), rIn)] });
+    addCornerFan(t2, C4o, C4i, 180, 270);
+    t2.push({ o: [C4o, M0o, circPt(deg(270), R)], i: [C4i, M0i, circPt(deg(270), rIn)] });
+    bodies.push(
+      buildShellBodies(
+        'Transition_Half_Shell_B',
+        3,
+        2,
+        t2,
+        [
+          { oB: M2o, oT: circPt(deg(90), R), iT: circPt(deg(90), rIn), iB: M2i },
+          { oB: M0o, oT: circPt(deg(270), R), iT: circPt(deg(270), rIn), iB: M0i },
+        ],
+        false
+      )
+    );
+  } else {
+    // Full 360° wrap
+    const all: TriPair[] = [
+      { o: [M0o, C1o, circPt(deg(-90), R)], i: [M0i, C1i, circPt(deg(-90), rIn)] },
+    ];
+    addCornerFan(all, C1o, C1i, -90, 0);
+    all.push({ o: [C1o, C2o, circPt(0, R)], i: [C1i, C2i, circPt(0, rIn)] });
+    addCornerFan(all, C2o, C2i, 0, 90);
+    all.push({ o: [C2o, C3o, circPt(deg(90), R)], i: [C2i, C3i, circPt(deg(90), rIn)] });
+    addCornerFan(all, C3o, C3i, 90, 180);
+    all.push({ o: [C3o, C4o, circPt(deg(180), R)], i: [C3i, C4i, circPt(deg(180), rIn)] });
+    addCornerFan(all, C4o, C4i, 180, 270);
+    all.push({ o: [C4o, M0o, circPt(deg(270), R)], i: [C4i, M0i, circPt(deg(270), rIn)] });
+    bodies.push(buildShellBodies('Square_To_Round_Shell', 4, 1, all, [], true));
+  }
+
+  return {
+    title: `Square-to-Round ${input.rectLengthMm}x${input.rectWidthMm} to D${input.roundDiaMm}mm`,
+    unit,
+    bodies,
+    centerlines: [
+      {
+        name: 'Transition_Axis',
+        points: [
+          { x: 0, y: 0, z: 0 },
+          { x: offX, y: offY, z: H },
+        ],
+        level: 3,
+      },
+    ],
+  };
+}
+
+export function buildSquareToRoundStepIgesString(
+  input: SquareToRoundInput,
+  result: SquareToRoundResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+): { filename: string; content: string } {
+  const ir = buildSquareToRoundAssemblyIR(input, result, unit);
+  const ext = format === 'step' ? 'step' : 'igs';
+  const filename = `square-to-round-${input.rectLengthMm}x${input.rectWidthMm}-d${Math.round(input.roundDiaMm)}-3d.${ext}`;
+  const content =
+    format === 'step'
+      ? serializeAssemblyToStep(ir, filename)
+      : serializeAssemblyToIges(ir, filename);
+  return { filename, content };
+}
+
+export function exportSquareToRoundStepIges(
+  input: SquareToRoundInput,
+  result: SquareToRoundResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+) {
+  const { filename, content } = buildSquareToRoundStepIgesString(input, result, unit, format);
+  triggerTextDownload(
+    filename,
+    content,
+    format === 'step' ? 'application/step;charset=utf-8' : 'application/iges;charset=utf-8'
+  );
+}
+
+/**
+ * Chassis Gusset & Dimple-Die 3D Solid (extruded corner plate with weld relief,
+ * analytical dimple-die pilot bores, and optional 90° hypotenuse stiffening flange).
+ */
+export function buildChassisGussetAssemblyIR(
+  input: ChassisGussetInput,
+  result: ChassisGussetResult,
+  unit: UnitSystem
+): CadAssemblyIR {
+  const sc = unit === 'in' ? 1 / 25.4 : 1;
+  const s = (mm: number) => mm * sc;
+
+  const legA = s(Math.max(40, Math.min(350, input.legAMm || 120)));
+  const legB = s(Math.max(40, Math.min(350, input.legBMm || 120)));
+  const angRad = Math.max(45, Math.min(135, input.includedAngleDeg || 90)) * DEG2RAD;
+  const relief = s(Math.max(0, Math.min(Math.min(input.legAMm, input.legBMm) * 0.35, input.cornerReliefMm ?? 12)));
+  const t = s(Math.max(1.0, Math.min(6.0, input.thicknessMm || 2.0)));
+
+  const holes: PlanarHoleSpec[] = result.holes.map((h) => ({
+    cx: s(h.x),
+    cy: s(h.y),
+    radius: s(h.diaMm * 0.5),
+  }));
+
+  const pA: Vec2 = { x: legA, y: 0 };
+  const pB: Vec2 = { x: legB * Math.cos(angRad), y: legB * Math.sin(angRad) };
+  const rA: Vec2 = { x: relief, y: 0 };
+  const rB: Vec2 = { x: relief * Math.cos(angRad), y: relief * Math.sin(angRad) };
+
+  const webPts: Vec2[] = relief > s(0.1) ? [rA, pA, pB, rB] : [{ x: 0, y: 0 }, pA, pB];
+  const bodies: SolidBodySpec[] = [
+    {
+      name: 'Chassis_Gusset_Plate',
+      colorIndex: 4,
+      level: 1,
+      faces: buildExtrudedPolygonFaces(webPts, holes, 0, t),
+    },
+  ];
+
+  if (input.addStiffeningFlange) {
+    const hypDx = pB.x - pA.x;
+    const hypDy = pB.y - pA.y;
+    const hypLen = Math.hypot(hypDx, hypDy) || 1;
+    const trim = Math.min(s(10), hypLen * 0.1);
+    const ux = hypDx / hypLen;
+    const uy = hypDy / hypLen;
+    const midHypX = (pA.x + pB.x) * 0.5;
+    const midHypY = (pA.y + pB.y) * 0.5;
+    let nx = hypDy / hypLen;
+    let ny = -hypDx / hypLen;
+    if (nx * midHypX + ny * midHypY < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const fStart: Vec2 = { x: pA.x + ux * trim, y: pA.y + uy * trim };
+    const fEnd: Vec2 = { x: pB.x - ux * trim, y: pB.y - uy * trim };
+    const lipH = s(Math.max(8, Math.min(35, input.flangeWidthMm || 15)));
+    const lipPts: Vec2[] = [
+      fStart,
+      { x: fStart.x + nx * t, y: fStart.y + ny * t },
+      { x: fEnd.x + nx * t, y: fEnd.y + ny * t },
+      fEnd,
+    ];
+    bodies.push({
+      name: 'Hypotenuse_Stiffening_Flange',
+      colorIndex: 3,
+      level: 2,
+      faces: buildExtrudedPolygonFaces(lipPts, [], 0, lipH),
+    });
+  }
+
+  return {
+    title: `Chassis Gusset ${input.legAMm}x${input.legBMm} ${input.includedAngleDeg}deg`,
+    unit,
+    bodies,
+    centerlines: [],
+  };
+}
+
+export function buildChassisGussetStepIgesString(
+  input: ChassisGussetInput,
+  result: ChassisGussetResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+): { filename: string; content: string } {
+  const ir = buildChassisGussetAssemblyIR(input, result, unit);
+  const ext = format === 'step' ? 'step' : 'igs';
+  const filename = `chassis-gusset-${input.legAMm}x${input.legBMm}-${input.includedAngleDeg}deg-3d.${ext}`;
+  const content =
+    format === 'step'
+      ? serializeAssemblyToStep(ir, filename)
+      : serializeAssemblyToIges(ir, filename);
+  return { filename, content };
+}
+
+export function exportChassisGussetStepIges(
+  input: ChassisGussetInput,
+  result: ChassisGussetResult,
+  unit: UnitSystem,
+  format: StepIgesFormat
+) {
+  const { filename, content } = buildChassisGussetStepIgesString(input, result, unit, format);
+  triggerTextDownload(
+    filename,
+    content,
+    format === 'step' ? 'application/step;charset=utf-8' : 'application/iges;charset=utf-8'
+  );
+}

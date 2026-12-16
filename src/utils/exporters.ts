@@ -57,10 +57,15 @@ export type { CadDimension, CadFormat } from './cadExporter';
 export {
   exportBracketStepIges,
   exportCageStepIges,
+  exportChassisGussetStepIges,
   exportJointStepIges,
+  exportPanelFormingStepIges,
   exportRollingStepIges,
   exportSheetStepIges,
+  exportShrinkStretchStepIges,
+  exportSquareToRoundStepIges,
   exportTubeStepIges,
+  exportWishboneJigStepIges,
 } from './stepIgesExporter';
 export type { StepIgesFormat } from './stepIgesExporter';
 import {

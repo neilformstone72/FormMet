@@ -7,7 +7,7 @@ import { UnitSystem } from '../types/engineering';
 import { fmtLen } from './engineeringRefMath';
 import { SheetNestConfig } from './workshopBridge';
 import { SheetNestingResult } from './sheetNestingMath';
-import { CAM_DXF_LAYER_NAMES, STANDARD_CAM_DXF_HEADER_LAYERS } from './dxfLayers';
+import { CAM_DXF_LAYER_NAMES, NESTING_CAM_DXF_HEADER_LAYERS } from './dxfLayers';
 import { buildAiBytesFromDxfString, triggerAiDownload } from './vectorAiExporter';
 
 function downloadTextFile(filename: string, content: string, mime = 'application/dxf') {
@@ -67,6 +67,7 @@ export function buildSheetNestDXFString(
   let entities = '';
   const sheetW = config.sheetWidthMm;
   const sheetH = config.sheetHeightMm;
+  const compMode = result.kerfCompensationMode;
   const targetSheets = onlySheetIndex
     ? result.sheets.filter((s) => s.sheetIndex === onlySheetIndex)
     : result.sheets;
@@ -84,23 +85,54 @@ export function buildSheetNestDXFString(
       ],
       CAM_DXF_LAYER_NAMES.DIMENSIONS
     );
+
+    const compLabel =
+      compMode === 'centerline-offset'
+        ? `KERF COMP +${(config.kerfMm / 2).toFixed(2)}mm TOOLPATH`
+        : `CONTROLLER G41/G42 (NOMINAL)`;
+
     entities += dxfText(
       offsetX + 10,
       sheetH + 18,
-      18,
-      `SHEET #${sheet.sheetIndex} (${sheetW}x${sheetH}mm - ${sheet.utilizationPct}% USED)`,
+      16,
+      `SHEET #${sheet.sheetIndex} (${sheetW}x${sheetH}mm · ${sheet.utilizationPct}% USED · ${compLabel} · ${sheet.pierceCount} PIERCES · ${(sheet.cutLengthMm / 1000).toFixed(2)}m CUT)`,
       CAM_DXF_LAYER_NAMES.TEXT
     );
 
     for (const part of sheet.placedParts) {
-      const shiftedOutline = part.outerOutline.map((p) => ({
+      const cutPoly = (
+        part.compensatedOutline.length >= 3 ? part.compensatedOutline : part.outerOutline
+      ).map((p) => ({
         x: p.x + offsetX,
         y: p.y,
       }));
-      entities += dxfClosedPolyline(shiftedOutline, CAM_DXF_LAYER_NAMES.GEOMETRY);
+      entities += dxfClosedPolyline(cutPoly, CAM_DXF_LAYER_NAMES.GEOMETRY);
+
+      // When toolpath kerf compensation is baked into 0_GEOMETRY, also emit nominal reference silhouette
+      if (compMode === 'centerline-offset' && config.kerfMm > 0) {
+        const nomPoly = part.outerOutline.map((p) => ({
+          x: p.x + offsetX,
+          y: p.y,
+        }));
+        entities += dxfClosedPolyline(nomPoly, CAM_DXF_LAYER_NAMES.NOMINAL_REF);
+      }
 
       for (const h of part.holes) {
-        entities += dxfCircle(h.x + offsetX, h.y, h.diaMm / 2, CAM_DXF_LAYER_NAMES.GEOMETRY);
+        const cutDia = compMode === 'centerline-offset' ? h.compensatedDiaMm : h.diaMm;
+        entities += dxfCircle(h.x + offsetX, h.y, cutDia / 2, CAM_DXF_LAYER_NAMES.GEOMETRY);
+        if (compMode === 'centerline-offset' && config.kerfMm > 0) {
+          entities += dxfCircle(h.x + offsetX, h.y, h.diaMm / 2, CAM_DXF_LAYER_NAMES.NOMINAL_REF);
+        }
+      }
+
+      for (const li of part.leadIns) {
+        entities += dxfLine(
+          li.from.x + offsetX,
+          li.from.y,
+          li.to.x + offsetX,
+          li.to.y,
+          CAM_DXF_LAYER_NAMES.LEAD_INS
+        );
       }
 
       for (const b of part.bendLines) {
@@ -124,7 +156,7 @@ export function buildSheetNestDXFString(
   });
 
   return (
-    dxfHeader(STANDARD_CAM_DXF_HEADER_LAYERS) +
+    dxfHeader(NESTING_CAM_DXF_HEADER_LAYERS) +
     entities +
     `0\nENDSEC\n0\nEOF\n`
   );
@@ -169,14 +201,18 @@ export function exportSheetNestAI(
   );
 }
 
-export function exportSheetNestPDF(
+export function buildSheetNestPdf(
   config: SheetNestConfig,
   result: SheetNestingResult,
   unit: UnitSystem
-): void {
+): jsPDF {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const sheetW = config.sheetWidthMm;
   const sheetH = config.sheetHeightMm;
+  const compLabel =
+    result.kerfCompensationMode === 'centerline-offset'
+      ? `Toolpath +${(config.kerfMm / 2).toFixed(2)}mm`
+      : 'Controller G41/G42';
 
   result.sheets.forEach((sheet, idx) => {
     if (idx > 0) doc.addPage();
@@ -191,10 +227,10 @@ export function exportSheetNestPDF(
       14,
       10
     );
-    doc.setFontSize(8.5);
+    doc.setFontSize(8.2);
     doc.setFont('helvetica', 'normal');
     doc.text(
-      `Sheet: ${fmtLen(sheetW, unit, 0, 1)} × ${fmtLen(sheetH, unit, 0, 1)} · Material: ${config.materialLabel} · Kerf: ${config.kerfMm}mm · Utilization: ${sheet.utilizationPct}%`,
+      `Sheet: ${fmtLen(sheetW, unit, 0, 1)} × ${fmtLen(sheetH, unit, 0, 1)} · ${config.materialLabel} · Kerf ${config.kerfMm}mm (${compLabel}) · Yield ${sheet.utilizationPct}%`,
       14,
       17
     );
@@ -221,7 +257,7 @@ export function exportSheetNestPDF(
 
     // Draw placed parts
     for (const part of sheet.placedParts) {
-      const pts = part.outerOutline;
+      const pts = part.compensatedOutline.length >= 3 ? part.compensatedOutline : part.outerOutline;
       if (pts.length >= 2) {
         doc.setDrawColor(30, 64, 175);
         doc.setLineWidth(0.35);
@@ -238,11 +274,21 @@ export function exportSheetNestPDF(
       }
       doc.setDrawColor(220, 38, 38);
       for (const h of part.holes) {
+        const dia = result.kerfCompensationMode === 'centerline-offset' ? h.compensatedDiaMm : h.diaMm;
         doc.circle(
           mapX + h.x * sc,
           mapY + (sheetH - h.y) * sc,
-          Math.max(0.4, (h.diaMm / 2) * sc),
+          Math.max(0.4, (dia / 2) * sc),
           'S'
+        );
+      }
+      doc.setDrawColor(192, 38, 211);
+      for (const li of part.leadIns) {
+        doc.line(
+          mapX + li.from.x * sc,
+          mapY + (sheetH - li.from.y) * sc,
+          mapX + li.to.x * sc,
+          mapY + (sheetH - li.to.y) * sc
         );
       }
       doc.setDrawColor(217, 119, 6);
@@ -271,24 +317,41 @@ export function exportSheetNestPDF(
       grouped.set(p.name, (grouped.get(p.name) ?? 0) + 1);
     }
     Array.from(grouped.entries()).forEach(([name, count]) => {
-      if (y > 265) return;
+      if (y > 245) return;
       doc.text(`${count}× ${name.slice(0, 34)}`, colX, y);
-      y += 5;
+      y += 4.8;
     });
 
-    y += 6;
+    y += 5;
     doc.setFont('helvetica', 'bold');
-    doc.text(`Overall Job Stats:`, colX, y);
+    doc.text(`Sheet #${sheet.sheetIndex} & Job CAM Stats:`, colX, y);
     y += 5;
     doc.setFont('helvetica', 'normal');
+    doc.text(`Sheet Pierces: ${sheet.pierceCount}`, colX, y);
+    y += 4.5;
+    doc.text(`Sheet Cut Path: ${(sheet.cutLengthMm / 1000).toFixed(2)} m`, colX, y);
+    y += 4.5;
     doc.text(`Total Sheets: ${result.totalSheetsNeeded}`, colX, y);
     y += 4.5;
     doc.text(`Total Parts: ${result.totalPartsPlaced}`, colX, y);
     y += 4.5;
     doc.text(`Net Mass: ${result.totalNetMassKg} kg`, colX, y);
     y += 4.5;
-    doc.text(`Yield: ${result.overallUtilizationPct}%`, colX, y);
+    doc.text(`Overall Yield: ${result.overallUtilizationPct}%`, colX, y);
+    y += 4.5;
+    doc.text(`Total Cut: ${(result.totalCutLengthMm / 1000).toFixed(2)} m`, colX, y);
+    y += 4.5;
+    doc.text(`Run Time @ ${result.cuttingSpeedMmMin}mm/m: ${result.estimatedCutMinutes} min`, colX, y);
   });
 
+  return doc;
+}
+
+export function exportSheetNestPDF(
+  config: SheetNestConfig,
+  result: SheetNestingResult,
+  unit: UnitSystem
+): void {
+  const doc = buildSheetNestPdf(config, result, unit);
   doc.save(`FormMetal-Sheet-Nest-${config.sheetWidthMm}x${config.sheetHeightMm}.pdf`);
 }

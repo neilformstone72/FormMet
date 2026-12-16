@@ -13,7 +13,9 @@ import {
   Scissors,
   SlidersHorizontal,
   Trash2,
+  Wrench,
 } from 'lucide-react';
+import { RotaryDieSpringbackWorkspace } from './RotaryDieSpringbackWorkspace';
 import {
   DEFAULT_TOOLING_PROFILES,
   formatTubeToolingName,
@@ -188,6 +190,7 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
   const [calPulled2Deg, setCalPulled2Deg] = useState(48.5);
   const [calMeasured2Deg, setCalMeasured2Deg] = useState(45);
   const [selectedSampleId, setSelectedSampleId] = useState('');
+  const [activeTubeSubView, setActiveTubeSubView] = useState<'simulation' | 'rotary-die'>('simulation');
   const [bridgeFlash, setBridgeFlash] = useState<'idle' | 'stock' | 'quote'>('idle');
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
   const tubeAssumptionRows: EngineeringAssumptionRow[] = useMemo(() => {
@@ -315,6 +318,38 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
     if (input.toolingProfileId === id) {
       onChange({ ...input, toolingProfileId: undefined });
     }
+  };
+
+  const handleApplyExternalProfile = (prof: TubeToolingProfile) => {
+    if (prof.tubeOdMm && prof.tubeOdMm > 0) {
+      onChange({
+        ...input,
+        toolingProfileId: prof.id,
+        outerDiameter: fromMm(prof.tubeOdMm),
+        centerlineRadius: fromMm(prof.clrMm),
+        minClampStraight: fromMm(prof.minClampStraightMm),
+        dieStartOffset: fromMm(prof.dieStartOffsetMm),
+        mandrelType: prof.mandrelType,
+        springbackScale: prof.springbackScale,
+        baseSpringbackOffsetDeg: prof.baseOffsetDeg ?? 0,
+        materialId: prof.materialId ?? input.materialId,
+      });
+    } else {
+      applyToolingProfile(prof.id);
+    }
+  };
+
+  const handleSaveExternalProfile = (prof: TubeToolingProfile) => {
+    setToolingProfiles((prev) => {
+      const existingIdx = prev.findIndex((p) => p.id === prof.id);
+      if (existingIdx >= 0) {
+        const copy = [...prev];
+        copy[existingIdx] = prof;
+        return copy;
+      }
+      return [...prev, prof];
+    });
+    handleApplyExternalProfile(prof);
   };
 
   const applyTestBendCalibration = () => {
@@ -1426,6 +1461,15 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 </button>
               </div>
 
+              <button
+                type="button"
+                onClick={() => setActiveTubeSubView((v) => (v === 'rotary-die' ? 'simulation' : 'rotary-die'))}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer"
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                {activeTubeSubView === 'rotary-die' ? 'Return to 3D Simulation' : 'Rotary Die & Mandrel Toolroom'}
+              </button>
+
               <div>
                 <div className="flex items-center gap-1.5">
                   <select
@@ -2420,7 +2464,65 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
 
         {/* Main Viewport & Telemetry */}
         <section className="lg:col-span-8 xl:col-span-9 space-y-5">
-          {/* KPI Strip */}
+          {/* Sub-view switcher */}
+          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTubeSubView('simulation')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTubeSubView === 'simulation'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                3D Bending Simulation &amp; Cut Sequence
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTubeSubView('rotary-die')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTubeSubView === 'rotary-die'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                Rotary Die, Mandrel &amp; Springback Hub
+              </button>
+            </div>
+            {activeTubeSubView === 'rotary-die' && (
+              <span className="text-[11px] text-slate-500 font-mono hidden sm:inline">
+                Active CLR: {toMm(input.centerlineRadius).toFixed(1)} mm ({result.clrOverDRatio.toFixed(2)}×D)
+              </span>
+            )}
+          </div>
+
+          {activeTubeSubView === 'rotary-die' ? (
+            <RotaryDieSpringbackWorkspace
+              unit={unit}
+              tubeOdMm={toMm(input.outerDiameter)}
+              wallThicknessMm={toMm(input.wallThickness)}
+              centerlineRadiusMm={toMm(input.centerlineRadius)}
+              materialId={input.materialId}
+              calibratedScale={input.springbackScale ?? 1.0}
+              slackOffsetDeg={input.baseSpringbackOffsetDeg ?? 0}
+              activeProfileId={input.toolingProfileId}
+              toolingProfiles={toolingProfiles}
+              onApplyProfile={handleApplyExternalProfile}
+              onSaveProfile={handleSaveExternalProfile}
+              onDeleteProfile={deleteToolingProfile}
+              onUpdateCalibration={(scale, slack) =>
+                onChange({
+                  ...input,
+                  springbackScale: scale,
+                  baseSpringbackOffsetDeg: slack,
+                })
+              }
+            />
+          ) : (
+            <>
+              {/* KPI Strip */}
           {fabMethod === 'preformed-weld' && plan ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
               <div className="bg-white border border-slate-200 rounded-lg p-3.5">
@@ -4138,6 +4240,8 @@ export const TubeBendingWorkspace: React.FC<TubeBendingWorkspaceProps> = ({
                 </div>
               </div>
             </div>
+          )}
+            </>
           )}
 
           <EngineeringAssumptionTable

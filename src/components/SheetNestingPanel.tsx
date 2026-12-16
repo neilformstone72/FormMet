@@ -4,6 +4,8 @@ import {
   Check,
   Download,
   FilePlus2,
+  Flame,
+  FolderSync,
   Plus,
   Printer,
   RotateCcw,
@@ -13,7 +15,9 @@ import { UnitSystem } from '../types/engineering';
 import { fmtLen } from '../utils/engineeringRefMath';
 import { fmtMass } from '../utils/raceRallyRefMath';
 import {
+  autoCollectSavedWorkshopFabPartsToSheetNest,
   createDefaultSheetNestConfig,
+  KerfCompensationMode,
   loadSheetNestConfig,
   pushQuoteItemsToEstimator,
   saveSheetNestConfig,
@@ -29,6 +33,7 @@ import {
   exportSheetNestDXF,
   exportSheetNestPDF,
 } from '../utils/sheetNestingExporters';
+import { CncGcodeWorkspaceModal } from './CncGcodeWorkspaceModal';
 
 interface SheetNestingPanelProps {
   unit: UnitSystem;
@@ -48,6 +53,8 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
   const [config, setConfig] = useState<SheetNestConfig>(loadSheetNestConfig);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [quoteSentFlash, setQuoteSentFlash] = useState(false);
+  const [collectNotice, setCollectNotice] = useState<string | null>(null);
+  const [showCncGcodeModal, setShowCncGcodeModal] = useState(false);
 
   // Quick custom rectangular / gusset part composer
   const [customName, setCustomName] = useState('Chassis Skid Plate');
@@ -76,6 +83,11 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
   }, [activeSheetIdx, result.sheets.length]);
 
   const activeSheet = result.sheets[activeSheetIdx] ?? result.sheets[0];
+  const compMode: KerfCompensationMode = config.kerfCompensationMode ?? 'centerline-offset';
+  const includeLeadIns = config.includeLeadIns ?? true;
+  const leadInLengthMm = config.leadInLengthMm ?? 4.0;
+  const pairGussets = config.pairGussets ?? true;
+  const cuttingSpeedMmMin = config.cuttingSpeedMmMin ?? 1800;
 
   const updatePartQty = (id: string, qty: number) => {
     setConfig((prev) => ({
@@ -89,6 +101,17 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
       ...prev,
       parts: prev.parts.filter((p) => p.id !== id),
     }));
+  };
+
+  const handleAutoCollect = () => {
+    const res = autoCollectSavedWorkshopFabPartsToSheetNest();
+    setConfig(res.config);
+    setCollectNotice(
+      res.addedCount > 0
+        ? `Added ${res.addedCount} saved fab part(s)`
+        : 'Saved fab parts already queued'
+    );
+    setTimeout(() => setCollectNotice(null), 2600);
   };
 
   const addCustomPart = () => {
@@ -165,22 +188,33 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setConfig(createDefaultSheetNestConfig())}
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 border border-slate-300 rounded cursor-pointer"
-        >
-          <RotateCcw className="w-3 h-3" />
-          Reset Queue
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleAutoCollect}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+            title="Collect active saved Gusset and Square-to-Round blanks into this nest queue"
+          >
+            <FolderSync className="w-3.5 h-3.5" />
+            {collectNotice ?? 'Auto-Collect Fab Parts'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfig(createDefaultSheetNestConfig())}
+            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 border border-slate-300 rounded cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset Queue
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left: Sheet Setup & Queued Flat Patterns */}
+        {/* Left: Sheet Setup, Kerf CAM & Queued Flat Patterns */}
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
             <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
-              Sheet Size, Kerf &amp; Cutting Rules
+              Sheet Size, Kerf Compensation &amp; CNC Rules
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <label className="block">
@@ -217,7 +251,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                   type="number"
                   min={0}
                   max={15}
-                  step={0.2}
+                  step={0.1}
                   value={config.kerfMm}
                   onChange={(e) => setConfig({ ...config, kerfMm: Number(e.target.value) || 0 })}
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
@@ -265,15 +299,88 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
               </label>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={config.allowRotate90}
-                onChange={(e) => setConfig({ ...config, allowRotate90: e.target.checked })}
-                className="rounded border-slate-300"
-              />
-              Allow 90° grain-free part rotation for tighter yield
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-slate-100">
+              <label className="block sm:col-span-2">
+                <span className="text-[11px] font-semibold text-slate-600">DXF Kerf Comp Mode</span>
+                <select
+                  value={compMode}
+                  onChange={(e) =>
+                    setConfig({
+                      ...config,
+                      kerfCompensationMode: e.target.value as KerfCompensationMode,
+                    })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                >
+                  <option value="centerline-offset">
+                    Toolpath +{((config.kerfMm || 0) / 2).toFixed(2)}mm (No G41/G42 needed)
+                  </option>
+                  <option value="controller-comp">
+                    Controller G41/G42 (Nominal 1:1 Part)
+                  </option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-slate-600">Cut Feed (mm/m)</span>
+                <input
+                  type="number"
+                  min={100}
+                  max={20000}
+                  step={100}
+                  value={cuttingSpeedMmMin}
+                  onChange={(e) =>
+                    setConfig({ ...config, cuttingSpeedMmMin: Number(e.target.value) || 1800 })
+                  }
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeLeadIns}
+                  onChange={(e) => setConfig({ ...config, includeLeadIns: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                Pierce Lead-Ins
+              </label>
+              {includeLeadIns && (
+                <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                  Len (mm)
+                  <input
+                    type="number"
+                    min={0.8}
+                    max={15}
+                    step={0.5}
+                    value={leadInLengthMm}
+                    onChange={(e) =>
+                      setConfig({ ...config, leadInLengthMm: Number(e.target.value) || 4.0 })
+                    }
+                    className="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-xs font-mono"
+                  />
+                </label>
+              )}
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pairGussets}
+                  onChange={(e) => setConfig({ ...config, pairGussets: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                180° Gusset Interlock
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.allowRotate90}
+                  onChange={(e) => setConfig({ ...config, allowRotate90: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                Allow 90° Rotation
+              </label>
+            </div>
           </div>
 
           {/* Queued Parts List */}
@@ -283,7 +390,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                 Nested Part Queue ({config.parts.length} types)
               </h3>
               <span className="text-[11px] text-slate-500">
-                Push parts from Gussets, Brackets or Shrouds
+                MaxRects BSSF · {result.pairedGussetCount} gussets paired
               </span>
             </div>
 
@@ -328,7 +435,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
               ))}
               {config.parts.length === 0 && (
                 <div className="text-center py-4 text-xs text-slate-400">
-                  No parts in nesting queue. Click &ldquo;Add to Sheet Nest&rdquo; from Gussets, Brackets or Square-to-Round, or add a custom plate below.
+                  No parts in nesting queue. Click &ldquo;Auto-Collect Fab Parts&rdquo;, push from Gussets/Brackets, or add a custom plate below.
                 </div>
               )}
             </div>
@@ -382,6 +489,16 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
 
             {/* Actions */}
             <div className="pt-2 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowCncGcodeModal(true)}
+                disabled={result.totalPartsPlaced === 0}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 rounded-md cursor-pointer transition-colors shadow-xs"
+              >
+                <Flame className="w-4 h-4 text-orange-400" />
+                Generate CNC Plasma / Laser G-Code
+              </button>
+
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -426,7 +543,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                     pushQuoteItemsToEstimator([
                       {
                         category: 'sheet-plate',
-                        description: `${config.materialLabel} (${config.sheetWidthMm}×${config.sheetHeightMm}mm sheets, ${result.totalPartsPlaced} nested parts)`,
+                        description: `${config.materialLabel} (${config.sheetWidthMm}×${config.sheetHeightMm}mm sheets, ${result.totalPartsPlaced} nested parts, ${result.totalPierceCount} pierces)`,
                         qty: sheets,
                         unitLabel: 'sheets',
                         unitCost: Math.max(40, Math.round(sheetKg * (isAlu ? 9.5 : 4.2))),
@@ -478,12 +595,12 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3">
-              <div className="text-[10.5px] font-bold uppercase text-slate-500">Parts Placed</div>
+              <div className="text-[10.5px] font-bold uppercase text-slate-500">Pierces &amp; Cut Path</div>
               <div className="text-xl font-bold font-mono text-slate-900 mt-0.5">
-                {result.totalPartsPlaced}
+                {result.totalPierceCount}
               </div>
-              <div className="text-[11px] text-slate-500">
-                Kerf {config.kerfMm} mm
+              <div className="text-[11px] text-slate-500 font-mono">
+                {(result.totalCutLengthMm / 1000).toFixed(2)} m ({result.estimatedCutMinutes} min)
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3">
@@ -492,7 +609,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
                 {fmtMass(result.totalNetMassKg, unit, 1)}
               </div>
               <div className="text-[11px] text-slate-500">
-                {config.thicknessMm} mm gauge
+                {config.thicknessMm} mm · Kerf {config.kerfMm} mm
               </div>
             </div>
           </div>
@@ -512,7 +629,7 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800">
-                Sheet #{activeSheet?.sheetIndex ?? 1} CNC Nesting Preview ({activeSheet?.placedParts.length ?? 0} parts · {activeSheet?.utilizationPct ?? 0}% net area)
+                Sheet #{activeSheet?.sheetIndex ?? 1} CNC Nesting Preview ({activeSheet?.placedParts.length ?? 0} parts · {activeSheet?.utilizationPct ?? 0}% net · {activeSheet?.pierceCount ?? 0} pierces)
               </span>
               {result.sheets.length > 1 && (
                 <div className="inline-flex rounded border border-slate-300 bg-slate-50 p-0.5">
@@ -563,28 +680,61 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
               {/* Placed parts */}
               {activeSheet?.placedParts.map((part, i) => {
                 const color = partColorMap.get(part.partId) ?? '#2563eb';
-                const polyPts = part.outerOutline
+                const nomPolyPts = part.outerOutline
+                  .map((p) => `${mx(p.x).toFixed(1)},${my(p.y).toFixed(1)}`)
+                  .join(' ');
+                const compPolyPts = part.compensatedOutline
                   .map((p) => `${mx(p.x).toFixed(1)},${my(p.y).toFixed(1)}`)
                   .join(' ');
                 return (
                   <g key={`${part.partId}_${part.instanceIndex}_${i}`}>
+                    {compMode === 'centerline-offset' && config.kerfMm > 0 && (
+                      <polygon
+                        points={nomPolyPts}
+                        fill="none"
+                        stroke="#94a3b8"
+                        strokeWidth="0.9"
+                        strokeDasharray="2 2"
+                      />
+                    )}
                     <polygon
-                      points={polyPts}
+                      points={compMode === 'centerline-offset' ? compPolyPts : nomPolyPts}
                       fill={color}
                       fillOpacity={0.18}
                       stroke={color}
                       strokeWidth="1.4"
                     />
-                    {part.holes.map((h, hIdx) => (
-                      <circle
-                        key={hIdx}
-                        cx={mx(h.x)}
-                        cy={my(h.y)}
-                        r={Math.max(1.2, (h.diaMm / 2) * sc)}
-                        fill="#ffffff"
-                        stroke="#dc2626"
-                        strokeWidth="1.1"
-                      />
+                    {part.holes.map((h, hIdx) => {
+                      const d = compMode === 'centerline-offset' ? h.compensatedDiaMm : h.diaMm;
+                      return (
+                        <circle
+                          key={hIdx}
+                          cx={mx(h.x)}
+                          cy={my(h.y)}
+                          r={Math.max(1.2, (d / 2) * sc)}
+                          fill="#ffffff"
+                          stroke="#dc2626"
+                          strokeWidth="1.1"
+                        />
+                      );
+                    })}
+                    {part.leadIns.map((li, liIdx) => (
+                      <g key={liIdx}>
+                        <line
+                          x1={mx(li.from.x)}
+                          y1={my(li.from.y)}
+                          x2={mx(li.to.x)}
+                          y2={my(li.to.y)}
+                          stroke="#c026d3"
+                          strokeWidth="1.1"
+                        />
+                        <circle
+                          cx={mx(li.from.x)}
+                          cy={my(li.from.y)}
+                          r={1.6}
+                          fill="#c026d3"
+                        />
+                      </g>
                     ))}
                     {part.bendLines.map((b, bIdx) => (
                       <line
@@ -604,29 +754,56 @@ export const SheetNestingPanel: React.FC<SheetNestingPanelProps> = ({ unit }) =>
             </svg>
 
             <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-500">
-              <span>DXF Layers: CUT_OUTER (Contours) · CUT_HOLES (Red) · BEND_LINES (Amber) · SHEET_BORDER</span>
-              {activeSheet && result.sheets.length > 1 && (
-                <div className="flex items-center gap-3">
+              <span>
+                DXF Layers: 0_GEOMETRY ({compMode === 'centerline-offset' ? `+${(config.kerfMm / 2).toFixed(2)}mm Comp` : 'Nominal'}) · 4_NOMINAL_REF · 5_LEAD_INS (Magenta) · 1_CENTERLINES (Bends)
+              </span>
+              <div className="flex items-center gap-3">
+                {activeSheet && (
                   <button
                     type="button"
-                    onClick={() => exportSheetNestDXF(config, result, activeSheet.sheetIndex)}
-                    className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                    onClick={() => setShowCncGcodeModal(true)}
+                    className="inline-flex items-center gap-1 text-slate-900 hover:text-orange-600 font-semibold cursor-pointer"
                   >
-                    Download Sheet #{activeSheet.sheetIndex} DXF Only
+                    <Flame className="w-3.5 h-3.5 text-orange-500" />
+                    Sheet #{activeSheet.sheetIndex} G-Code
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => exportSheetNestAI(config, result, activeSheet.sheetIndex)}
-                    className="text-orange-700 hover:underline font-semibold cursor-pointer"
-                  >
-                    Sheet #{activeSheet.sheetIndex} .AI
-                  </button>
-                </div>
-              )}
+                )}
+                {activeSheet && result.sheets.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => exportSheetNestDXF(config, result, activeSheet.sheetIndex)}
+                      className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                    >
+                      Download Sheet #{activeSheet.sheetIndex} DXF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => exportSheetNestAI(config, result, activeSheet.sheetIndex)}
+                      className="text-orange-700 hover:underline font-semibold cursor-pointer"
+                    >
+                      Sheet #{activeSheet.sheetIndex} .AI
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {showCncGcodeModal && activeSheet && (
+        <CncGcodeWorkspaceModal
+          isOpen={showCncGcodeModal}
+          onClose={() => setShowCncGcodeModal(false)}
+          activeSheet={activeSheet}
+          sheetIndex={activeSheet.sheetIndex}
+          unit={unit}
+          materialName={config.materialLabel}
+          materialThicknessMm={config.thicknessMm}
+        />
+      )}
     </div>
   );
 };
+

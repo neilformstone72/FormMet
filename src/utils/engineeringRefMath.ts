@@ -621,8 +621,9 @@ export function calculateThreadData(input: ThreadCalcInput): ThreadCalcResult {
       : D - 1.226869 * P;
   const threadDepthMm = (D - minorDiaExternalMm) / 2;
 
-  // Tensile stress area (ISO 898-1 / ASME B1.1)
-  const dStress = D - 0.938194 * P;
+  // Tensile stress area: ASME B1.1 (D - 0.9743 * P) for Unified UNC/UNF; ISO 898-1 (D - 0.938194 * P) for Metric
+  const isUnified = spec.series === 'unc' || spec.series === 'unf';
+  const dStress = isUnified ? D - 0.9743 * P : D - 0.938194 * P;
   const tensileStressAreaMm2 = (Math.PI / 4) * dStress * dStress;
 
   // Lead angle (single start)

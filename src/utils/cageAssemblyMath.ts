@@ -1152,83 +1152,98 @@ export function calculateCageAssembly(
 
   let ruleChecks: CageRuleCheck[];
 
-  if (input.ruleStandard === 'fia-appj') {
+  if (input.ruleStandard === 'fia-appj' || input.ruleStandard === 'msuk-ncr-2026') {
+    const isMsuk = input.ruleStandard === 'msuk-ncr-2026';
     const fiaMainOk =
       (primaryOdMm >= 44.7 && primaryWallMm >= 2.45) ||
       (primaryOdMm >= 49.7 && primaryWallMm >= 1.95);
     const fiaSecOk =
       (secondaryOdMm >= 37.7 && secondaryWallMm >= 2.45) ||
       (secondaryOdMm >= 39.7 && secondaryWallMm >= 1.95);
-    const utsOk = primaryMat.utsMPa >= 350;
+    const yieldOrUtsOk = isMsuk ? primaryMat.yieldMPa >= 350 : primaryMat.utsMPa >= 350;
     const isUnalloyedCds = primaryMat.id === 'cds-e355' || primaryMat.id === 'mild-steel-a36';
     const clrOk = bentMainMembers.length === 0 || (minBentClrRatio >= 2.95 && maxOvalizationPct <= 10.0);
     const rearAngleOk = minRearAngleDeg !== null && minRearAngleDeg >= 30.0;
+    const ovalRatio = Math.max(0, 1 - maxOvalizationPct / 100);
 
     ruleChecks = [
       {
-        id: 'fia-main-tube',
-        label: 'Art. 253.8.3.1 Main & Lateral Rollbars',
+        id: isMsuk ? 'msuk-main-tube' : 'fia-main-tube',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 Art.20 Main & Lateral Rollbars'
+          : 'Art. 253.8.3.1 Main & Lateral Rollbars',
         status: fiaMainOk ? 'pass' : 'fail',
-        detail: `${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} — FIA mandates min ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(50.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
+        detail: `${input.primarySpec.outerDiameter.toFixed(odDec)}×${input.primarySpec.wallThickness.toFixed(wallDec)} ${unit} — ${isMsuk ? 'NCR 2026 Ed.5' : 'FIA'} mandates min ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(50.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
         suggestedSolution: fiaMainOk
           ? undefined
           : {
               id: 'fix-fia-main-tube',
-              label: `Upgrade Primary Hoop to FIA ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit}`,
+              label: `Upgrade Primary Hoop to ${isMsuk ? 'NCR 2026' : 'FIA'} ${fromMm(45.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit}`,
               description:
-                'Upgrades main rollbar and lateral hoop tubes to FIA Art. 253.8.3.1 minimum 45×2.5 mm specification.',
+                `Upgrades main rollbar and lateral hoop tubes to ${isMsuk ? 'Motorsport UK NCR 2026 Ch.7 App.3 Art.20' : 'FIA Art. 253.8.3.1'} minimum 45×2.5 mm specification.`,
               patch: {
                 upgradePrimaryToMinSpec: { minOdMm: 45.0, minWallMm: 2.5 },
               },
             },
       },
       {
-        id: 'fia-sec-tube',
-        label: 'Art. 253.8.3.1 Backstays, Diagonals & Door Bars',
+        id: isMsuk ? 'msuk-sec-tube' : 'fia-sec-tube',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 Art.20 Backstays, Diagonals & Doorbars'
+          : 'Art. 253.8.3.1 Backstays, Diagonals & Door Bars',
         status: fiaSecOk ? 'pass' : 'warn',
-        detail: `${input.secondarySpec.outerDiameter.toFixed(odDec)}×${input.secondarySpec.wallThickness.toFixed(wallDec)} ${unit} — FIA mandates min ${fromMm(38.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
+        detail: `${input.secondarySpec.outerDiameter.toFixed(odDec)}×${input.secondarySpec.wallThickness.toFixed(wallDec)} ${unit} — ${isMsuk ? 'NCR 2026 Ed.5' : 'FIA'} mandates min ${fromMm(38.0).toFixed(odDec)}×${fromMm(2.5).toFixed(wallDec)} ${unit} (or ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit})`,
         suggestedSolution: fiaSecOk
           ? undefined
           : {
               id: 'fix-fia-sec-tube',
-              label: `Upgrade Bracing Tubes to FIA ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit}`,
+              label: `Upgrade Bracing Tubes to ${isMsuk ? 'NCR 2026' : 'FIA'} ${fromMm(40.0).toFixed(odDec)}×${fromMm(2.0).toFixed(wallDec)} ${unit}`,
               description:
-                'Upgrades backstays, diagonals, harness & door bars to FIA Art. 253.8.3.1 minimum 40×2.0 mm specification.',
+                `Upgrades backstays, diagonals, harness & door bars to ${isMsuk ? 'NCR Ch.7 App.3 Art.20' : 'FIA Art. 253.8.3.1'} minimum 40×2.0 mm specification.`,
               patch: {
                 upgradeSecondaryToFia: true,
               },
             },
       },
       {
-        id: 'fia-material',
-        label: 'Art. 253.8.3.3 Cold Drawn Seamless (CDS) Steel',
-        status: utsOk && isUnalloyedCds ? 'pass' : utsOk ? 'warn' : 'fail',
-        detail:
-          utsOk && isUnalloyedCds
+        id: isMsuk ? 'msuk-material' : 'fia-material',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 Art.20 Unalloyed CDS (≥ 350 N/mm² Yield)'
+          : 'Art. 253.8.3.3 Cold Drawn Seamless (CDS) Steel',
+        status: yieldOrUtsOk && isUnalloyedCds ? 'pass' : yieldOrUtsOk ? 'warn' : 'fail',
+        detail: isMsuk
+          ? yieldOrUtsOk && isUnalloyedCds
+            ? `${primaryMat.name} (${primaryMat.yieldMPa} N/mm² yield ≥ 350 N/mm² unalloyed CDS, max 0.3% C)`
+            : yieldOrUtsOk
+              ? `${primaryMat.name} (${primaryMat.yieldMPa} N/mm² yield) — Alloy steel requires ASN/FIA ROPS certificate; self-built NCR cages mandate unalloyed CDS ≥ 350 N/mm² yield`
+              : `${primaryMat.name} (${primaryMat.yieldMPa} N/mm² yield) is below NCR Ch.7 App.3 Art.20 minimum 350 N/mm² yield strength`
+          : yieldOrUtsOk && isUnalloyedCds
             ? `${primaryMat.name} (${primaryMat.utsMPa} MPa UTS ≥ 350 MPa unalloyed CDS limit)`
-            : utsOk
+            : yieldOrUtsOk
               ? `${primaryMat.name} (${primaryMat.utsMPa} MPa UTS) — Alloy steels require FIA homologated certificate; self-built cages mandate unalloyed CDS ≥ 350 MPa`
               : `${primaryMat.name} (${primaryMat.utsMPa} MPa UTS) is below FIA 350 MPa minimum tensile strength`,
         suggestedSolution:
-          utsOk && isUnalloyedCds
+          yieldOrUtsOk && isUnalloyedCds
             ? undefined
             : {
                 id: 'fix-fia-material',
                 label: 'Switch Cage Steel to Unalloyed CDS E355',
                 description:
-                  'Sets primary & secondary cage members to unalloyed Cold Drawn Seamless E355 steel (490 MPa UTS) per FIA Art. 253.8.3.3.',
+                  'Sets primary & secondary cage members to unalloyed Cold Drawn Seamless E355 steel (355 N/mm² yield / 490 MPa UTS).',
                 patch: {
                   upgradePrimaryMaterialToCds: true,
                 },
               },
       },
       {
-        id: 'fia-bend-clr',
-        label: 'Art. 253.8.3.2 Cold Bend Radius (≥ 3×D) & Ovalization',
+        id: isMsuk ? 'msuk-bend-clr' : 'fia-bend-clr',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 Cold Bend (≥ 3×D) & Ratio (≥ 0.90)'
+          : 'Art. 253.8.3.2 Cold Bend Radius (≥ 3×D) & Ovalization',
         status: clrOk ? 'pass' : 'warn',
         detail:
           bentMainMembers.length > 0
-            ? `Min CLR ${minBentClrRatio.toFixed(2)}×D (req ≥ 3.0×D) · Max bend flattening ${maxOvalizationPct.toFixed(1)}% (limit ≤ 10.0%)`
+            ? `Min CLR ${minBentClrRatio.toFixed(2)}×D (req ≥ 3.0×D) · Minor/Major ratio ${ovalRatio.toFixed(2)} (req ≥ 0.90 / ≤ 10% flattening)`
             : 'No bent rollbars defined',
         suggestedSolution: clrOk
           ? undefined
@@ -1236,15 +1251,17 @@ export function calculateCageAssembly(
               id: 'fix-fia-bend-clr',
               label: 'Set Bent Tube CLR to ≥ 3.2×OD',
               description:
-                'Updates rotary-draw bend centerline radius on bent hoops and lateral bars to ≥ 3.2×OD so ovalization stays ≤ 10%.',
+                'Updates rotary-draw bend centerline radius on bent hoops and lateral bars to ≥ 3.2×OD so ovalization ratio stays ≥ 0.90.',
               patch: {
                 fixBendClr3D: true,
               },
             },
       },
       {
-        id: 'fia-bracing',
-        label: 'Art. 253.8.2 Mandatory Bracing & Rear Backstays (≥ 30°)',
+        id: isMsuk ? 'msuk-bracing' : 'fia-bracing',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 / App.13 Bracing & Backstays (≥ 30°)'
+          : 'Art. 253.8.2 Mandatory Bracing & Rear Backstays (≥ 30°)',
         status:
           hasMainHoop && hasDiagonal && hasRoofBrace && hasDoorBars && rearAngleOk
             ? 'pass'
@@ -1257,7 +1274,7 @@ export function calculateCageAssembly(
             ? undefined
             : {
                 id: 'fix-fia-bracing',
-                label: 'Add Missing FIA Bracing & ≥ 30° Backstays',
+                label: 'Add Missing Bracing & ≥ 30° Backstays',
                 description:
                   'Automatically adds any missing diagonal, roof brace, or door bars and extends rear backstay span if angle is below 30°.',
                 patch: {
@@ -1266,14 +1283,20 @@ export function calculateCageAssembly(
               },
       },
       {
-        id: 'fia-footplates',
-        label: 'Art. 253.8.2.6 Footplates & Chassis Reinforcements',
+        id: isMsuk ? 'msuk-footplates' : 'fia-footplates',
+        label: isMsuk
+          ? 'NCR Ch.7 App.3 / App.13 Diag.22 Mountings (120 / 60 cm²)'
+          : 'Art. 253.8.2.6 Footplates & Chassis Reinforcements',
         status: 'pass',
-        detail: `Verify 360° perimeter weld onto min ${unit === 'in' ? '18.6 in² × 0.118"' : '120 cm² × 3.0 mm'} steel mounting plates (min 3× M8 grade 8.8 bolts)`,
+        detail: isMsuk
+          ? `Main/front legs ≥ ${unit === 'in' ? '18.6 in² × 0.118"' : '120 cm² × 3.0 mm'} plate (≥ 3× M8 ISO 8.8); backstays ≥ ${unit === 'in' ? '9.3 in²' : '60 cm²'}`
+          : `Verify 360° perimeter weld onto min ${unit === 'in' ? '18.6 in² × 0.118"' : '120 cm² × 3.0 mm'} steel mounting plates (min 3× M8 grade 8.8 bolts)`,
       },
       {
         id: 'harness-bar',
-        label: 'Art. 253.6.2 Main Hoop Harness Bar & 0° to -20° Angle',
+        label: isMsuk
+          ? 'NCR Ch.7 App.7 Harness Crossbar (0° to -20° FHR / -45° Max)'
+          : 'Art. 253.6.2 Main Hoop Harness Bar & 0° to -20° Angle',
         status: harnessCheckStatus,
         detail: harnessCheckDetail,
         suggestedSolution: harnessSuggestedSolution,

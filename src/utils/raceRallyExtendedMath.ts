@@ -131,9 +131,9 @@ export function calculateConeTransition(input: ConeInput): ConeResult {
   const flatChordLargeMm = 2 * apexLargeRadiusMm * Math.sin(sectorAngleRad / 2);
   const flatChordSmallMm = 2 * apexSmallRadiusMm * Math.sin(sectorAngleRad / 2);
 
-  // Bounding box of developed flat blank
+  // Bounding box of developed flat blank: for theta <= 180 deg, Y spans [R2*cos(theta/2), R1] => height = R1 - R2*cos(theta/2)
   let flatBoundingWidthMm = flatChordLargeMm;
-  let flatBoundingHeightMm = apexLargeRadiusMm * (1 - Math.cos(sectorAngleRad / 2)) + slantHeightMm;
+  let flatBoundingHeightMm = apexLargeRadiusMm - apexSmallRadiusMm * Math.cos(sectorAngleRad / 2);
   if (sectorAngleDeg > 180) {
     flatBoundingWidthMm = 2 * apexLargeRadiusMm;
     flatBoundingHeightMm = apexLargeRadiusMm + apexLargeRadiusMm * Math.sin((sectorAngleRad - Math.PI) / 2);

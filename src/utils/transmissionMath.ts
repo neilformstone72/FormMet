@@ -496,7 +496,7 @@ export function calculateTransmissionSetup(
   let peakEngineHpRpm = Math.round(redline * 0.85);
   for (let rpm = Math.round(redline * 0.3); rpm <= redline; rpm += 100) {
     const tq = interpolateSortedTorqueNm(rpm, redline, peakTqNm, sortedTorquePts);
-    const hp = (tq * rpm) / 7127; // Metric/mechanical HP (Nm * RPM / 7127)
+    const hp = (tq * rpm) / 7120.91; // Exact mechanical HP: Nm * RPM / (60 * 745.699872 / (2*pi))
     if (hp > peakEngineHp) {
       peakEngineHp = hp;
       peakEngineHpRpm = rpm;
@@ -597,7 +597,7 @@ export function calculateTransmissionSetup(
       const wheelTq = engTq * overallRatio * efficiency;
       const wheelForce = wheelTq / loadedRollingRadiusM;
       const spd = speedKmhAt(rpm, ratio);
-      const wheelHp = ((engTq * rpm) / 7127) * efficiency;
+      const wheelHp = ((engTq * rpm) / 7120.91) * efficiency;
       if (wheelTq > peakWheelTorqueNm) peakWheelTorqueNm = wheelTq;
       if (wheelForce > peakTractiveForceN) peakTractiveForceN = wheelForce;
       samples.push({

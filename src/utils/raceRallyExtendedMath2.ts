@@ -561,9 +561,8 @@ export function calculateBrakeThermal(input: BrakeThermalInput): BrakeThermalRes
   const stoppingDistanceFeet = stoppingDistanceMeters * 3.28084;
   const stoppingTimeSeconds = (v1Mps - v2Mps) / aMps2;
 
-  // Braking power
-  const avgKw = kineticEnergyTotalKJ / Math.max(0.1, stoppingTimeSeconds);
-  const peakBrakingPowerKw = avgKw * 2;
+  // Instantaneous peak braking power at initial velocity v1: P_peak = F_brake * v1 = m * a * v1
+  const peakBrakingPowerKw = (m * aMps2 * v1Mps) / 1000;
   const peakBrakingPowerHp = peakBrakingPowerKw * 1.34102;
 
   let thermalStatus: BrakeThermalResult['thermalStatus'] = 'Comfortable';
@@ -674,9 +673,12 @@ export function calculateDamperDyno(input: DamperDynoInput): DamperDynoResult {
         fBump = baseBump + (vMps - vKnee) * (lowSpeedBumpCoeffNsM * 0.38);
       }
     } else {
-      // Progressive valving
-      fReb = lowSpeedReboundCoeffNsM * Math.pow(vMps, 1.25);
-      fBump = lowSpeedBumpCoeffNsM * Math.pow(vMps, 1.25);
+      // Progressive valving (dimensionally consistent power law anchored at knee velocity vKnee)
+      const baseReb = lowSpeedReboundCoeffNsM * vKnee;
+      const baseBump = lowSpeedBumpCoeffNsM * vKnee;
+      const vRatio = vMps / vKnee;
+      fReb = baseReb * Math.pow(vRatio, 1.25);
+      fBump = baseBump * Math.pow(vRatio, 1.25);
     }
 
     return {
@@ -2246,7 +2248,7 @@ export function calculateFloatingBobbinSpecs(input: FloatingBobbinInput): Floati
 
   if (thermalRadialExpansionMm > 0.85) {
     notes.push(
-      `Extreme thermal expansion: Disc grows ${thermalRadialExpansionMm.toFixed(2)} mm radially at ${tPeak}°C. Ensure rotor tab slots are precisely CNC CNC-milled to at least ${recommendedRadialSlotLengthMm.toFixed(2)} mm length.`
+      `Extreme thermal expansion: Disc grows ${thermalRadialExpansionMm.toFixed(2)} mm radially at ${tPeak}°C. Ensure rotor tab slots are precisely CNC-milled to at least ${recommendedRadialSlotLengthMm.toFixed(2)} mm length.`
     );
   }
 

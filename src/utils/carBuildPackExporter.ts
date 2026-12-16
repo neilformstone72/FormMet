@@ -1,3 +1,22 @@
+import type {
+  BracketDesignInput,
+  BracketDesignResult,
+  CageAssemblyInput,
+  CageAssemblyResult,
+  JointProfileInput,
+  JointProfileResult,
+  PanelFormingInput,
+  PanelFormingResult,
+  PlateRollInput,
+  PlateRollResult,
+  SheetBendInput,
+  SheetBendResult,
+  ShrinkStretchInput,
+  ShrinkStretchResult,
+  TubeBendInput,
+  TubeBendResult,
+  UnitSystem,
+} from '../types/engineering';
 import type { CarProfile } from './carProfileStorage';
 import type { SavedProjectRecord } from './projectStorage';
 import {
@@ -26,6 +45,66 @@ import {
   generateRadialAdapterCadQueryScript,
   generateRadialAdapterOpenScadScript,
 } from './hardwareCadScriptExporter';
+import { buildZipBytes, ZipEntryInput } from './zipArchive';
+import {
+  createDefaultSheetNestConfig,
+  loadSheetNestConfig,
+  SheetNestConfig,
+} from './workshopBridge';
+import { calculateSheetNesting } from './sheetNestingMath';
+import {
+  buildSheetNestDXFString,
+  buildSheetNestPdf,
+} from './sheetNestingExporters';
+import {
+  createDefaultCncGcodeConfig,
+  generateCncGcode,
+} from './cncGcodePostProcessor';
+import { buildWorkshopBuildPacketPdf } from './workshopBuildPacketPdf';
+import {
+  buildBracketCadDocument,
+  buildPanelFormingCadDocument,
+  buildRollingCadDocument,
+  buildSheetCadDocument,
+  buildShrinkStretchCadDocument,
+  serializeCadDocument,
+} from './cadExporter';
+import {
+  buildBracketStepIgesString,
+  buildCageStepIgesString,
+  buildJointStepIgesString,
+  buildPanelFormingStepIgesString,
+  buildRollingStepIgesString,
+  buildSheetStepIgesString,
+  buildShrinkStretchStepIgesString,
+  buildTubeStepIgesString,
+} from './stepIgesExporter';
+import {
+  calculateChassisGusset,
+  createDefaultWorkshopFabState,
+} from './workshopFabMath';
+import { buildChassisGussetDXFString } from './workshopFabExporters';
+
+export interface CarBuildPackWorkspacePayload {
+  unit?: UnitSystem;
+  sheetNestConfig?: SheetNestConfig;
+  sheetInput?: SheetBendInput;
+  sheetResult?: SheetBendResult;
+  rollingInput?: PlateRollInput;
+  rollingResult?: PlateRollResult;
+  shrinkStretchInput?: ShrinkStretchInput;
+  shrinkStretchResult?: ShrinkStretchResult;
+  panelFormingInput?: PanelFormingInput;
+  panelFormingResult?: PanelFormingResult;
+  bracketInput?: BracketDesignInput;
+  bracketResult?: BracketDesignResult;
+  tubeInput?: TubeBendInput;
+  tubeResult?: TubeBendResult;
+  jointInput?: JointProfileInput;
+  jointResult?: JointProfileResult;
+  cageInput?: CageAssemblyInput;
+  cageResult?: CageAssemblyResult;
+}
 
 export interface CarBuildPackOptions {
   coldCrankInput?: ColdCrankInput;
@@ -33,6 +112,7 @@ export interface CarBuildPackOptions {
   frontKinematicsInput?: FrontKinematicsInput;
   engineeringRefsSnapshot?: Record<string, unknown>;
   wiringLoomSnapshot?: Record<string, unknown>;
+  workspace?: CarBuildPackWorkspacePayload;
 }
 
 export interface CarBuildPackManifest {
@@ -369,7 +449,7 @@ export function buildCarBuildPackDossierHtml(manifest: CarBuildPackManifest): st
     <tbody>${projectsHtml}</tbody>
   </table>
 
-  <h2>4. Bundled Parametric CAD Scripts (Embedded in .bundle.json · Strictly SI mm)</h2>
+  <h2>4. Bundled Parametric CAD Scripts (Embedded in .zip &amp; .bundle.json · Strictly SI mm)</h2>
   <table>
     <thead>
       <tr><th>Script Filename</th><th>Hardware Part</th><th>CAD Engine</th></tr>
@@ -389,61 +469,320 @@ export function buildCarBuildPackDossierHtml(manifest: CarBuildPackManifest): st
 </html>`;
 }
 
-function triggerDownload(content: string, mime: string, filename: string): void {
-  const blob = new Blob([content], { type: mime });
+/**
+ * Pure non-DOM Complete Car Build Pack `.zip` archive generator.
+ * Packages Dossier HTML, JSON Manifest, Multi-Page Workshop Build Packet PDF,
+ * Kerf-Compensated Nested CNC DXF + Sheet PDF, Individual 2D Flat DXFs,
+ * 3D STEP AP214 Solids, and Parametric CadQuery (.py) / OpenSCAD (.scad) scripts.
+ */
+export function buildCarBuildPackZipBytes(
+  car: CarProfile,
+  linkedProjects: SavedProjectRecord[],
+  options: CarBuildPackOptions = {}
+): { zipBytes: Uint8Array; manifest: CarBuildPackManifest; entryNames: string[] } {
+  const manifest = buildCarBuildPackManifest(car, linkedProjects, options);
+  const ws = options.workspace ?? {};
+  const unit: UnitSystem = ws.unit ?? 'mm';
+
+  const entries: ZipEntryInput[] = [];
+
+  // 00. Core Dossier & Manifest
+  entries.push({
+    name: '00-BUILD-DOSSIER.html',
+    data: buildCarBuildPackDossierHtml(manifest),
+  });
+  entries.push({
+    name: '00-BUILD-MANIFEST.json',
+    data: JSON.stringify(manifest, null, 2),
+  });
+
+  // 01. Printable Workshop Build Packet PDF
+  try {
+    const packetPdf = buildWorkshopBuildPacketPdf({
+      carProfile: car,
+      linkedProjects,
+      unit,
+      cageInput: ws.cageInput,
+      cageResult: ws.cageResult,
+      tubeInput: ws.tubeInput,
+      tubeResult: ws.tubeResult,
+      jointInput: ws.jointInput,
+      jointResult: ws.jointResult,
+      bracketInput: ws.bracketInput,
+      bracketResult: ws.bracketResult,
+      sheetInput: ws.sheetInput,
+      sheetResult: ws.sheetResult,
+      rollingInput: ws.rollingInput,
+      rollingResult: ws.rollingResult,
+    });
+    const pdfBuf = packetPdf.output('arraybuffer');
+    entries.push({
+      name: '01-WORKSHOP-BUILD-PACKET.pdf',
+      data: new Uint8Array(pdfBuf),
+    });
+  } catch {
+    // Skip PDF if jsPDF environment fails
+  }
+
+  // 02. Laser / Plasma Nesting & Individual 2D Flat Pattern DXFs
+  const nestCfg = ws.sheetNestConfig ?? createDefaultSheetNestConfig();
+  const nestRes = calculateSheetNesting(nestCfg);
+  if (nestRes.totalPartsPlaced > 0) {
+    entries.push({
+      name: '02-LASER-PLASMA-DXF/Nested-Sheet-AllSheets.dxf',
+      data: buildSheetNestDXFString(nestCfg, nestRes),
+    });
+    try {
+      const nestPdf = buildSheetNestPdf(nestCfg, nestRes, unit);
+      entries.push({
+        name: '02-LASER-PLASMA-DXF/Nested-Sheet-Layout.pdf',
+        data: new Uint8Array(nestPdf.output('arraybuffer')),
+      });
+    } catch {
+      // Ignore PDF failure
+    }
+
+    // Industrial CNC Plasma & Laser G-Code Programs
+    for (let sIdx = 0; sIdx < nestRes.sheets.length; sIdx++) {
+      const sheet = nestRes.sheets[sIdx];
+      const gcodePlasma = generateCncGcode(
+        sheet,
+        createDefaultCncGcodeConfig('plasma', unit),
+        sIdx
+      );
+      entries.push({
+        name: `02-LASER-PLASMA-DXF/GCODE-CNC-PLASMA-Sheet-${sIdx + 1}.tap`,
+        data: gcodePlasma.gcode,
+      });
+      const gcodeLaser = generateCncGcode(
+        sheet,
+        createDefaultCncGcodeConfig('laser', unit),
+        sIdx
+      );
+      entries.push({
+        name: `02-LASER-PLASMA-DXF/GCODE-CNC-LASER-Sheet-${sIdx + 1}.gcode`,
+        data: gcodeLaser.gcode,
+      });
+    }
+  }
+
+  const pushDxfDoc = (relName: string, content: Uint8Array | string) => {
+    entries.push({
+      name: `02-LASER-PLASMA-DXF/${relName}`,
+      data: content,
+    });
+  };
+
+  if (ws.sheetInput && ws.sheetResult) {
+    pushDxfDoc(
+      '01-Sheet-Bend-Flat.dxf',
+      serializeCadDocument(buildSheetCadDocument(ws.sheetInput, ws.sheetResult, unit, '2d'), 'dxf')
+    );
+  }
+  if (ws.rollingInput && ws.rollingResult) {
+    pushDxfDoc(
+      '02-Plate-Roll-Blank.dxf',
+      serializeCadDocument(
+        buildRollingCadDocument(ws.rollingInput, ws.rollingResult, unit, '2d'),
+        'dxf'
+      )
+    );
+  }
+  if (ws.panelFormingInput && ws.panelFormingResult) {
+    pushDxfDoc(
+      '03-Panel-Forming-Blank.dxf',
+      serializeCadDocument(
+        buildPanelFormingCadDocument(ws.panelFormingInput, ws.panelFormingResult, unit, '2d'),
+        'dxf'
+      )
+    );
+  }
+  if (ws.bracketInput && ws.bracketResult) {
+    pushDxfDoc(
+      '04-Bracket-Flat-Pattern.dxf',
+      serializeCadDocument(
+        buildBracketCadDocument(ws.bracketInput, ws.bracketResult, unit, '2d'),
+        'dxf'
+      )
+    );
+  }
+  if (ws.shrinkStretchInput && ws.shrinkStretchResult) {
+    pushDxfDoc(
+      '05-Shrink-Stretch-Blank.dxf',
+      serializeCadDocument(
+        buildShrinkStretchCadDocument(ws.shrinkStretchInput, ws.shrinkStretchResult, unit, '2d'),
+        'dxf'
+      )
+    );
+  }
+
+  // Chassis gusset DXF from active/saved engineeringRefs snapshot or default
+  const defWf = createDefaultWorkshopFabState();
+  const savedWf = (options.engineeringRefsSnapshot?.workshopFab as Record<string, unknown> | undefined) ?? {};
+  const gussetIn = {
+    ...defWf.gusset,
+    ...((savedWf.gusset as Partial<typeof defWf.gusset> | undefined) ?? {}),
+  };
+  const gussetRes = calculateChassisGusset(gussetIn);
+  pushDxfDoc('06-Chassis-Gusset.dxf', buildChassisGussetDXFString(gussetIn, gussetRes, unit));
+
+  // 03. 3D CAD STEP AP214 Solid Models
+  const pushStep = (relName: string, content: string) => {
+    entries.push({
+      name: `03-3D-CAD-STEP/${relName}`,
+      data: content,
+    });
+  };
+
+  if (ws.cageInput && ws.cageResult) {
+    pushStep(
+      '01-Rollcage-Assembly.step',
+      buildCageStepIgesString(ws.cageInput, ws.cageResult, unit, 'step').content
+    );
+  }
+  if (ws.tubeInput && ws.tubeResult) {
+    pushStep(
+      '02-Tube-Bend.step',
+      buildTubeStepIgesString(ws.tubeInput, ws.tubeResult, unit, 'step').content
+    );
+  }
+  if (ws.jointInput && ws.jointResult) {
+    pushStep(
+      '03-Tube-Joint-Cope.step',
+      buildJointStepIgesString(ws.jointInput, ws.jointResult, unit, 'step').content
+    );
+  }
+  if (ws.bracketInput && ws.bracketResult) {
+    pushStep(
+      '04-Bracket-Solid.step',
+      buildBracketStepIgesString(ws.bracketInput, ws.bracketResult, unit, 'step').content
+    );
+  }
+  if (ws.sheetInput && ws.sheetResult) {
+    pushStep(
+      '05-Sheet-Bend.step',
+      buildSheetStepIgesString(ws.sheetInput, ws.sheetResult, unit, 'step').content
+    );
+  }
+  if (ws.rollingInput && ws.rollingResult) {
+    pushStep(
+      '06-Plate-Roll.step',
+      buildRollingStepIgesString(ws.rollingInput, ws.rollingResult, unit, 'step').content
+    );
+  }
+  if (ws.panelFormingInput && ws.panelFormingResult) {
+    pushStep(
+      '07-Panel-Forming.step',
+      buildPanelFormingStepIgesString(ws.panelFormingInput, ws.panelFormingResult, unit, 'step').content
+    );
+  }
+  if (ws.shrinkStretchInput && ws.shrinkStretchResult) {
+    pushStep(
+      '08-Shrink-Stretch.step',
+      buildShrinkStretchStepIgesString(ws.shrinkStretchInput, ws.shrinkStretchResult, unit, 'step').content
+    );
+  }
+
+  // 04. Parametric CadQuery (.py) & OpenSCAD (.scad) Hardware Scripts
+  for (const script of manifest.parametricCadScripts) {
+    entries.push({
+      name: `04-PARAMETRIC-CAD-SCRIPTS/${script.filename}`,
+      data: script.content,
+    });
+  }
+
+  const zipBytes = buildZipBytes(entries);
+  return {
+    zipBytes,
+    manifest,
+    entryNames: entries.map((e) => e.name),
+  };
+}
+
+function triggerBinaryDownload(bytes: Uint8Array, mime: string, filename: string): void {
+  const blob = new Blob([bytes as BlobPart], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
-/**
- * True One-Click Car Build Pack Export:
- * Reads active saved workspace snapshots from localStorage, builds the unified manifest,
- * and downloads BOTH the print-ready HTML/PDF Car Build Dossier AND the complete
- * JSON Archive (including parametric CadQuery & OpenSCAD scripts).
- */
-export function exportOneClickCarBuildPack(
-  car: CarProfile,
-  linkedProjects: SavedProjectRecord[]
-): CarBuildPackManifest {
+function readLocalStorageSnapshots(workspace?: CarBuildPackWorkspacePayload): CarBuildPackOptions {
   let savedColdCrank: { input?: ColdCrankInput; channels?: MotorsportPinoutChannel[] } | undefined;
   let savedFrontKinematics: FrontKinematicsInput | undefined;
-  try {
-    const rawCc = window.localStorage.getItem('formmet.coldCrankPinout.v1');
-    if (rawCc) savedColdCrank = JSON.parse(rawCc);
-  } catch {
-    // Ignore storage read error
-  }
-  try {
-    const rawFk = window.localStorage.getItem('formmet.frontKinematics.v1');
-    if (rawFk) savedFrontKinematics = JSON.parse(rawFk);
-  } catch {
-    // Ignore storage read error
+  let sheetNestConfig: SheetNestConfig | undefined = workspace?.sheetNestConfig;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const rawCc = window.localStorage.getItem('formmet.coldCrankPinout.v1');
+      if (rawCc) savedColdCrank = JSON.parse(rawCc);
+    } catch {
+      // Ignore storage read error
+    }
+    try {
+      const rawFk = window.localStorage.getItem('formmet.frontKinematics.v1');
+      if (rawFk) savedFrontKinematics = JSON.parse(rawFk);
+    } catch {
+      // Ignore storage read error
+    }
+    if (!sheetNestConfig) {
+      sheetNestConfig = loadSheetNestConfig();
+    }
   }
 
-  const manifest = buildCarBuildPackManifest(car, linkedProjects, {
+  return {
     coldCrankInput: savedColdCrank?.input,
     pinoutChannels: savedColdCrank?.channels,
     frontKinematicsInput: savedFrontKinematics,
     engineeringRefsSnapshot: readEngineeringRefsSnapshot(),
     wiringLoomSnapshot: readWiringLoomSnapshot(),
-  });
+    workspace: {
+      ...workspace,
+      sheetNestConfig,
+    },
+  };
+}
 
+/**
+ * True One-Click Complete Car Build Pack (.zip) Export:
+ * Bundles Build Dossier HTML, Manifest JSON, Multi-Page Workshop Build Packet PDF,
+ * Kerf-Compensated Nested CNC DXF + Sheet Map PDF, 2D Flat DXFs, 3D STEP AP214 Models,
+ * and Parametric CadQuery/OpenSCAD scripts into a single organised `.zip` download.
+ */
+export function exportCompleteCarBuildPackZip(
+  car: CarProfile,
+  linkedProjects: SavedProjectRecord[],
+  workspace?: CarBuildPackWorkspacePayload
+): { manifest: CarBuildPackManifest; entryNames: string[] } {
+  const opts = readLocalStorageSnapshots(workspace);
+  const { zipBytes, manifest, entryNames } = buildCarBuildPackZipBytes(
+    car,
+    linkedProjects,
+    opts
+  );
   const slug = slugifyCar(car.name);
-  const dossierHtml = buildCarBuildPackDossierHtml(manifest);
-  triggerDownload(dossierHtml, 'text/html;charset=utf-8', `formmet-build-dossier-${slug}.html`);
+  triggerBinaryDownload(
+    zipBytes,
+    'application/zip',
+    `formmet-car-build-pack-${slug}.zip`
+  );
+  return { manifest, entryNames };
+}
 
-  // Slight stagger so browsers don't block the second simultaneous download
-  setTimeout(() => {
-    triggerDownload(
-      JSON.stringify(manifest, null, 2),
-      'application/json;charset=utf-8',
-      `formmet-build-pack-${slug}.bundle.json`
-    );
-  }, 180);
-
+/**
+ * Backwards-compatible One-Click Car Build Pack entry point — now downloads the unified
+ * `.zip` batch archive containing Dossier, JSON Manifest, PDF Build Packet, Nested DXFs,
+ * 3D STEP solids, and Parametric CAD Scripts.
+ */
+export function exportOneClickCarBuildPack(
+  car: CarProfile,
+  linkedProjects: SavedProjectRecord[],
+  workspace?: CarBuildPackWorkspacePayload
+): CarBuildPackManifest {
+  const { manifest } = exportCompleteCarBuildPackZip(car, linkedProjects, workspace);
   return manifest;
 }

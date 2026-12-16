@@ -113,34 +113,11 @@ export interface VehicleWireframeScene {
   materials: THREE.Material[];
 }
 
-export interface VehicleStudioMaterials {
-  paint: THREE.Material;
-  glass: THREE.Material;
-  trim: THREE.Material;
-  chrome: THREE.Material;
-  headlight: THREE.Material;
-  taillight: THREE.Material;
-  indicator: THREE.Material;
-  stripe?: THREE.Material;
-  tire: THREE.Material;
-  wheelAlloy: THREE.Material;
-  rimLip: THREE.Material;
-  discSteel: THREE.Material;
-  caliper: THREE.Material;
-  shutLine?: THREE.LineBasicMaterial;
-  showRacingStripe?: boolean;
-  showShutLines?: boolean;
-  escortGr4Kit?: boolean; // true = Works Group 4 tarmac arches + 4 Cibies + deep air dam; false = clean RS1800 factory rolled arches & quarter bumpers
-  isBareShell?: boolean;
-  castShadow?: boolean;
-}
-
 export interface VehicleWireframeStyle {
   wireColor?: number; // default cyan 0x38bdf8
   ghostPanelOpacity?: number; // 0 for pure wireframe, 0.08..0.15 for translucent panels
   showWheels?: boolean;
   templateId?: CageTemplateId;
-  studioMaterials?: VehicleStudioMaterials;
 }
 
 /**
@@ -265,187 +242,6 @@ function makeHeadlampWireframe(
   return makeSegmentsGeo(segments);
 }
 
-/** Build a smooth, indexed BufferGeometry from a grid of 3D points (rows = stations, cols = profile) */
-function buildIndexedGridGeo(
-  grid: THREE.Vector3[][],
-  flipWinding = false
-): THREE.BufferGeometry {
-  const rows = grid.length;
-  const cols = rows > 0 ? grid[0].length : 0;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let r = 0; r < rows; r++) {
-    const v = rows > 1 ? r / (rows - 1) : 0;
-    for (let c = 0; c < cols; c++) {
-      const p = grid[r][c];
-      positions.push(p.x, p.y, p.z);
-      uvs.push(cols > 1 ? c / (cols - 1) : 0, v);
-    }
-  }
-
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
-      const a = r * cols + c;
-      const b = (r + 1) * cols + c;
-      const d = (r + 1) * cols + (c + 1);
-      const e = r * cols + (c + 1);
-      if (flipWinding) {
-        indices.push(a, d, b, a, e, d);
-      } else {
-        indices.push(a, b, d, a, d, e);
-      }
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/** Build a detailed solid 3D motorsport wheel (Minilite / Compomotive 8-spoke + vented disc + 4-pot caliper) */
-function addSolidMotorsportWheel(
-  parent: THREE.Group,
-  geometries: THREE.BufferGeometry[],
-  center: THREE.Vector3,
-  tireRadius: number,
-  rimRadius: number,
-  tireWidth: number,
-  sideSign: number, // +1 = driver (-Z), -1 = passenger (+Z)
-  isFront: boolean,
-  mats: VehicleStudioMaterials
-) {
-  const wg = new THREE.Group();
-  wg.position.copy(center);
-  // Outer wheel face points toward -Z when sideSign === +1, +Z when sideSign === -1
-  const outZ = -sideSign;
-  const cast = mats.castShadow ?? true;
-
-  // 1) Sculpted tire carcass + dual rounded sidewall shoulders (oriented along Z axle)
-  const treadGeo = new THREE.CylinderGeometry(tireRadius, tireRadius, tireWidth * 0.78, 36);
-  treadGeo.rotateX(Math.PI / 2);
-  geometries.push(treadGeo);
-  const tread = new THREE.Mesh(treadGeo, mats.tire);
-  tread.castShadow = cast;
-  tread.receiveShadow = true;
-  wg.add(tread);
-
-  const sidewallTubeR = Math.max(12, (tireRadius - rimRadius) * 0.52);
-  const sidewallMajorR = rimRadius + sidewallTubeR * 0.96;
-  for (const sz of [-1, 1]) {
-    const shGeo = new THREE.TorusGeometry(sidewallMajorR, sidewallTubeR * 0.95, 14, 36);
-    geometries.push(shGeo);
-    const sh = new THREE.Mesh(shGeo, mats.tire);
-    sh.position.z = sz * (tireWidth * 0.31);
-    sh.scale.set(1, 1, 0.54);
-    sh.castShadow = cast;
-    wg.add(sh);
-  }
-
-  // 2) Polished deep-dish outer rim lip & barrel
-  const lipGeo = new THREE.TorusGeometry(rimRadius, 12, 12, 36);
-  geometries.push(lipGeo);
-  const lip = new THREE.Mesh(lipGeo, mats.rimLip);
-  lip.position.z = outZ * (tireWidth * 0.42);
-  wg.add(lip);
-
-  const barrelGeo = new THREE.CylinderGeometry(rimRadius * 0.96, rimRadius * 0.96, tireWidth * 0.84, 32, 1, true);
-  barrelGeo.rotateX(Math.PI / 2);
-  geometries.push(barrelGeo);
-  const barrel = new THREE.Mesh(barrelGeo, mats.wheelAlloy);
-  wg.add(barrel);
-
-  // 3) 8 sculpted Minilite / Compomotive spokes
-  const spokeCount = 8;
-  const spokeLen = rimRadius * 0.86;
-  for (let s = 0; s < spokeCount; s++) {
-    const ang = (s / spokeCount) * Math.PI * 2;
-    const spGeo = new THREE.BoxGeometry(24, spokeLen, 18);
-    geometries.push(spGeo);
-    const sp = new THREE.Mesh(spGeo, mats.wheelAlloy);
-    sp.position.set(
-      Math.cos(ang) * spokeLen * 0.46,
-      Math.sin(ang) * spokeLen * 0.46,
-      outZ * (tireWidth * 0.2)
-    );
-    sp.rotation.z = ang - Math.PI / 2;
-    wg.add(sp);
-  }
-
-  // 4) Center boss + 4 motorsport lug nuts
-  const hubGeo = new THREE.CylinderGeometry(rimRadius * 0.3, rimRadius * 0.33, 34, 20);
-  hubGeo.rotateX(Math.PI / 2);
-  geometries.push(hubGeo);
-  const hub = new THREE.Mesh(hubGeo, mats.wheelAlloy);
-  hub.position.z = outZ * (tireWidth * 0.22);
-  wg.add(hub);
-
-  const lugR = rimRadius * 0.2;
-  for (let l = 0; l < 4; l++) {
-    const la = (l / 4) * Math.PI * 2 + Math.PI / 4;
-    const lugGeo = new THREE.CylinderGeometry(6.5, 6.5, 16, 6);
-    lugGeo.rotateX(Math.PI / 2);
-    geometries.push(lugGeo);
-    const lug = new THREE.Mesh(lugGeo, mats.chrome);
-    lug.position.set(Math.cos(la) * lugR, Math.sin(la) * lugR, outZ * (tireWidth * 0.3));
-    wg.add(lug);
-  }
-
-  // 5) Vented Steel Brake Disc Rotor + Painted 4-Pot Radial Caliper
-  const discR = rimRadius * (isFront ? 0.8 : 0.72);
-  const discGeo = new THREE.CylinderGeometry(discR, discR, 22, 32);
-  discGeo.rotateX(Math.PI / 2);
-  geometries.push(discGeo);
-  const disc = new THREE.Mesh(discGeo, mats.discSteel);
-  disc.position.z = outZ * (tireWidth * 0.02);
-  wg.add(disc);
-
-  const calGeo = new THREE.BoxGeometry(discR * 0.42, discR * 0.62, 52);
-  geometries.push(calGeo);
-  const cal = new THREE.Mesh(calGeo, mats.caliper);
-  cal.position.set((isFront ? -1 : 1) * discR * 0.72, discR * 0.24, outZ * (tireWidth * 0.02));
-  wg.add(cal);
-
-  parent.add(wg);
-}
-
-/** Build a solid 3D round headlamp or Cibie rally spotlight facing +X */
-function addSolidLampPod(
-  parent: THREE.Group,
-  geometries: THREE.BufferGeometry[],
-  center: THREE.Vector3,
-  radius: number,
-  depth: number,
-  mats: VehicleStudioMaterials,
-  isSpotlight = false
-) {
-  const halfD = depth * 0.5;
-  const bodyGeo = new THREE.CylinderGeometry(radius * 1.02, radius * (isSpotlight ? 0.78 : 0.96), depth, 24);
-  bodyGeo.rotateZ(-Math.PI / 2);
-  geometries.push(bodyGeo);
-  const body = new THREE.Mesh(bodyGeo, isSpotlight ? mats.trim : mats.chrome);
-  body.position.copy(center);
-  parent.add(body);
-
-  const bezelGeo = new THREE.TorusGeometry(radius, Math.max(5, radius * 0.11), 10, 24);
-  bezelGeo.rotateY(Math.PI / 2);
-  geometries.push(bezelGeo);
-  const bezel = new THREE.Mesh(bezelGeo, mats.chrome);
-  bezel.position.set(center.x + halfD, center.y, center.z);
-  parent.add(bezel);
-
-  const lensGeo = new THREE.CircleGeometry(radius * 0.94, 24);
-  lensGeo.rotateY(Math.PI / 2);
-  geometries.push(lensGeo);
-  const lens = new THREE.Mesh(lensGeo, mats.headlight);
-  lens.position.set(center.x + halfD + 1.5, center.y, center.z);
-  parent.add(lens);
-}
-
 /**
  * Builds full 3D wireframe and ghosted skin for the chosen vehicle model.
  */
@@ -460,21 +256,16 @@ export function buildVehicleWireframe(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
 
-  const studio = style.studioMaterials;
-  const isStudio = Boolean(studio);
-  const isStudioSolidBody = Boolean(studio && !studio.isBareShell);
   const wireColor = style.wireColor ?? 0x38bdf8;
-  const panelOpacity = isStudio ? 0 : (style.ghostPanelOpacity ?? 0.08);
+  const panelOpacity = style.ghostPanelOpacity ?? 0.08;
   const showWheels = style.showWheels ?? true;
 
-  const wireMat =
-    studio?.shutLine ??
-    new THREE.LineBasicMaterial({
-      color: wireColor,
-      transparent: true,
-      opacity: 0.88,
-      depthWrite: false,
-    });
+  const wireMat = new THREE.LineBasicMaterial({
+    color: wireColor,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
   const ghostMat = new THREE.MeshBasicMaterial({
     color: wireColor,
     transparent: true,
@@ -482,8 +273,7 @@ export function buildVehicleWireframe(
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  if (!studio?.shutLine) materials.push(wireMat);
-  materials.push(ghostMat);
+  materials.push(wireMat, ghostMat);
 
   const H = dims.height * unitScale;
   const RW2 = dims.roofWidth * 0.5 * unitScale;
@@ -494,46 +284,19 @@ export function buildVehicleWireframe(
 
   const lineSegments: Array<[THREE.Vector3, THREE.Vector3]> = [];
   const quadSurfaces: Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]> = [];
-  type StudioBucket = 'paint' | 'glass' | 'trim' | 'chrome' | 'headlight' | 'taillight' | 'indicator' | 'stripe';
-  const studioQuads: Record<StudioBucket, Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]>> = {
-    paint: [],
-    glass: [],
-    trim: [],
-    chrome: [],
-    headlight: [],
-    taillight: [],
-    indicator: [],
-    stripe: [],
-  };
-
-  const addStudioQuad = (
-    bucket: StudioBucket,
-    p0: THREE.Vector3,
-    p1: THREE.Vector3,
-    p2: THREE.Vector3,
-    p3: THREE.Vector3
-  ) => {
-    if (isStudioSolidBody) {
-      studioQuads[bucket].push([p0, p1, p2, p3]);
-    }
-  };
 
   const addQuad = (
     p0: THREE.Vector3,
     p1: THREE.Vector3,
     p2: THREE.Vector3,
     p3: THREE.Vector3,
-    addWire = true,
-    studioBucket: StudioBucket = 'paint'
+    addWire = true
   ) => {
     if (addWire) {
       lineSegments.push([p0, p1], [p1, p2], [p2, p3], [p3, p0]);
     }
     if (panelOpacity > 0.005) {
       quadSurfaces.push([p0, p1, p2, p3]);
-    }
-    if (isStudioSolidBody) {
-      studioQuads[studioBucket].push([p0, p1, p2, p3]);
     }
   };
 
@@ -558,31 +321,6 @@ export function buildVehicleWireframe(
     }
   };
 
-  const emitSmoothMirroredLoftMesh = (
-    stations: Pt3[][],
-    startIdx: number,
-    endIdx: number,
-    mat: THREE.Material,
-    renderOrder = 0
-  ) => {
-    if (!isStudioSolidBody || endIdx <= startIdx) return;
-    const slice = stations.slice(startIdx, endIdx + 1);
-    if (slice.length < 2) return;
-    const cast = studio?.castShadow ?? true;
-    for (const sign of [1, -1]) {
-      const grid = slice.map((st) =>
-        st.map((pt) => toScene(pt.x, pt.z, sign * pt.y))
-      );
-      const geo = buildIndexedGridGeo(grid, sign === -1);
-      geometries.push(geo);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = cast && renderOrder === 0;
-      mesh.receiveShadow = true;
-      if (renderOrder > 0) mesh.renderOrder = renderOrder;
-      group.add(mesh);
-    }
-  };
-
   /**
    * Lofts a smooth half-car surface (y >= 0) and mirrors it onto the opposite side (y <= 0).
    * Each cross-section goes from centerline (y = 0) outward to beltline / rocker.
@@ -593,9 +331,6 @@ export function buildVehicleWireframe(
     options: {
       drawLongitudinalIndices?: number[];
       drawStationIndices?: number[];
-      glassStationRanges?: Array<[number, number]>;
-      studioBucket?: StudioBucket;
-      addRacingStripes?: boolean;
     } = {}
   ) => {
     const nStations = stations.length;
@@ -636,69 +371,6 @@ export function buildVehicleWireframe(
         }
       }
     }
-
-    // In Concept Photo Studio mode, emit smooth indexed meshes split cleanly by paint vs glass ranges
-    if (isStudioSolidBody && studio) {
-      const glassRanges = options.glassStationRanges ?? [];
-      const baseMat =
-        options.studioBucket === 'trim'
-          ? studio.trim
-          : options.studioBucket === 'glass'
-            ? studio.glass
-            : studio.paint;
-
-      if (glassRanges.length === 0) {
-        emitSmoothMirroredLoftMesh(stations, 0, nStations - 1, baseMat);
-      } else {
-        const isGlassSpan = (idx: number) =>
-          glassRanges.some(([s, e]) => idx >= s && idx < e);
-        let runStart = 0;
-        let runGlass = isGlassSpan(0);
-        for (let i = 1; i < nStations; i++) {
-          const nextGlass = i < nStations - 1 ? isGlassSpan(i) : !runGlass;
-          if (i === nStations - 1 || nextGlass !== runGlass) {
-            emitSmoothMirroredLoftMesh(
-              stations,
-              runStart,
-              i,
-              runGlass ? studio.glass : baseMat,
-              runGlass ? 4 : 0
-            );
-            // Optional twin Works racing stripes on painted upper body spans (bonnet, roof, boot)
-            if (
-              !runGlass &&
-              options.addRacingStripes &&
-              studio.showRacingStripe &&
-              studio.stripe
-            ) {
-              const stripeSlice: Pt3[][] = [];
-              for (let k = runStart; k <= i; k++) {
-                const st = stations[k];
-                const sampleAtY = (targetY: number): Pt3 => {
-                  for (let p = 0; p < st.length - 1; p++) {
-                    if (targetY >= st[p].y && targetY <= st[p + 1].y) {
-                      const f =
-                        (targetY - st[p].y) / Math.max(0.001, st[p + 1].y - st[p].y);
-                      return {
-                        x: st[p].x + (st[p + 1].x - st[p].x) * f,
-                        z: st[p].z + (st[p + 1].z - st[p].z) * f + 3.0,
-                        y: targetY,
-                      };
-                    }
-                  }
-                  const last = st[st.length - 1];
-                  return { x: last.x, z: last.z + 3.0, y: Math.min(targetY, last.y) };
-                };
-                stripeSlice.push([sampleAtY(68), sampleAtY(172)]);
-              }
-              emitSmoothMirroredLoftMesh(stripeSlice, 0, stripeSlice.length - 1, studio.stripe, 1);
-            }
-            runStart = i;
-            runGlass = nextGlass;
-          }
-        }
-      }
-    }
   };
 
   /**
@@ -715,22 +387,14 @@ export function buildVehicleWireframe(
     styleMode: 'bubble' | 'gr4-box' | 'pts-lip' | 'rolled',
     steps = 28
   ) => {
-    const effSteps = isStudioSolidBody ? Math.max(steps, 28) : steps;
     const startAng = -0.14; // slightly below axle height at front
     const endAng = Math.PI + 0.14; // slightly below axle height at rear
-    const archMat =
-      isStudioSolidBody && studio
-        ? styleMode === 'pts-lip'
-          ? studio.trim
-          : studio.paint
-        : null;
 
     for (const sign of [1, -1]) {
       const bodyPts: Pt3[] = [];
       const outerPts: Pt3[] = [];
-      const lipReturnPts: Pt3[] = [];
-      for (let i = 0; i <= effSteps; i++) {
-        const t = i / effSteps;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
         const a = startAng + (endAng - startAng) * t;
         const cosA = Math.cos(a);
         const sinA = Math.sin(a);
@@ -768,17 +432,12 @@ export function buildVehicleWireframe(
 
         bodyPts.push({ x: bx, z: bz, y: sign * bodyY });
         outerPts.push({ x: ox, z: oz, y: sign * oy });
-        lipReturnPts.push({
-          x: axX + cosA * (lipR - 14),
-          z: Math.max(48, axZ + sinA * (lipR - 14)),
-          y: sign * (oy - 22),
-        });
       }
 
       addCurve(bodyPts);
       addCurve(outerPts);
-      for (let i = 0; i < effSteps; i++) {
-        if (i % 3 === 0 || i === effSteps - 1) {
+      for (let i = 0; i < steps; i++) {
+        if (i % 3 === 0 || i === steps - 1) {
           lineSegments.push([
             toScene(bodyPts[i].x, bodyPts[i].z, bodyPts[i].y),
             toScene(outerPts[i].x, outerPts[i].z, outerPts[i].y),
@@ -791,47 +450,6 @@ export function buildVehicleWireframe(
             toScene(outerPts[i + 1].x, outerPts[i + 1].z, outerPts[i + 1].y),
             toScene(outerPts[i].x, outerPts[i].z, outerPts[i].y),
           ]);
-        }
-      }
-
-      // Smooth indexed arch flare surface + inner rolled wheel-lip return for studio solidity
-      if (archMat) {
-        const grid: THREE.Vector3[][] = [];
-        for (let i = 0; i <= effSteps; i++) {
-          const midX = (bodyPts[i].x + outerPts[i].x) * 0.5;
-          const midZ = (bodyPts[i].z + outerPts[i].z) * 0.5 + (styleMode === 'bubble' ? 14 : 8);
-          const midY = (bodyPts[i].y + outerPts[i].y) * 0.5 + sign * 8;
-          grid.push([
-            toScene(bodyPts[i].x, bodyPts[i].z, bodyPts[i].y),
-            toScene(midX, midZ, midY),
-            toScene(outerPts[i].x, outerPts[i].z, outerPts[i].y),
-            toScene(lipReturnPts[i].x, lipReturnPts[i].z, lipReturnPts[i].y),
-          ]);
-        }
-        const archGeo = buildIndexedGridGeo(grid, sign === -1);
-        geometries.push(archGeo);
-        const archMesh = new THREE.Mesh(archGeo, archMat);
-        archMesh.castShadow = studio?.castShadow ?? true;
-        archMesh.receiveShadow = true;
-        group.add(archMesh);
-
-        // Dark recessed inner wheelhouse liner drum so there is never empty daylight behind the tires
-        if (studio) {
-          const wellGrid: THREE.Vector3[][] = [];
-          const innerY = Math.max(260, bodyY - 270);
-          for (let i = 0; i <= effSteps; i++) {
-            const p = lipReturnPts[i];
-            wellGrid.push([
-              toScene(p.x, p.z, p.y),
-              toScene(p.x, p.z, sign * innerY),
-              toScene(axX, Math.max(48, axZ - 35), sign * innerY),
-            ]);
-          }
-          const wellGeo = buildIndexedGridGeo(wellGrid, sign === -1);
-          geometries.push(wellGeo);
-          const wellMesh = new THREE.Mesh(wellGeo, studio.trim);
-          wellMesh.receiveShadow = true;
-          group.add(wellMesh);
         }
       }
     }
@@ -870,9 +488,8 @@ export function buildVehicleWireframe(
   // -------------------------------------------------------------
   if (model === 'escort-mk1' || model === 'escort-mk2') {
     const isMk1 = model === 'escort-mk1';
-    const useGr4Kit = isStudio ? (studio?.escortGr4Kit ?? true) : true;
     const bodyW = 785; // Half of 1,570 mm steel bodyshell
-    const archW = isMk1 ? (useGr4Kit ? 865 : bodyW + 22) : (useGr4Kit ? 885 : bodyW + 18); // Factory rolled lip vs wide Gr.4 tarmac flares
+    const archW = isMk1 ? 865 : 885; // Wide Gr.4 tarmac/bubble flares
     const roofW = Math.max(555, RW2 + 25); // ~1,110 mm Escort roof width clear of cage halo
     const sillW = 685;
     const roofZ = H + 85; // ~1,205 mm above sill (+135 mm rideHeight = 1,340 mm factory height)
@@ -1069,11 +686,6 @@ export function buildVehicleWireframe(
     addMirroredLoft(upperStations, {
       drawLongitudinalIndices: [0, 2, 4, 6],
       drawStationIndices: [0, 3, 4, 5, 8, 10, 12, 14, 16],
-      glassStationRanges: [
-        [5, 8],
-        [12, 14],
-      ],
-      addRacingStripes: isMk1, // Mk2 uses the iconic RS lower side stripe instead of bonnet stripes
     });
 
     // 2. Sculpted Body Side Loft (Shoulder -> Mid-Door Swage -> Lower Tumblehome Sill) between wheel arches
@@ -1138,78 +750,36 @@ export function buildVehicleWireframe(
     });
 
     // Upper wing & quarter infill above front and rear wheel arches
-    if (panelOpacity > 0.005 || isStudioSolidBody) {
-      if (isStudioSolidBody && studio) {
-        // Smooth continuous arched wing bridge hugging the arch flange cleanly up to the wing crest (zero gaps)
-        const emitWingBridge = (
-          axX: number,
-          axZ: number,
-          bodyR: number,
-          zCrestF: number,
-          zCrestMid: number,
-          zCrestR: number
-        ) => {
-          const steps = 20;
-          for (const sign of [1, -1]) {
-            const grid: THREE.Vector3[][] = [];
-            for (let i = 0; i <= steps; i++) {
-              const t = i / steps;
-              const a = -0.08 + (Math.PI + 0.16) * t;
-              const bx = axX + Math.cos(a) * bodyR;
-              const bz = Math.max(52, axZ + Math.sin(a) * bodyR);
-              const crestZ =
-                t < 0.5
-                  ? zCrestF + (zCrestMid - zCrestF) * (t * 2)
-                  : zCrestMid + (zCrestR - zCrestMid) * ((t - 0.5) * 2);
-              const topZ = Math.max(bz + 12, crestZ);
-              grid.push([
-                toScene(bx, topZ, sign * (bodyW - 12)),
-                toScene(bx, (topZ + bz) * 0.5, sign * (bodyW - 2)),
-                toScene(bx, bz, sign * bodyW),
-              ]);
-            }
-            const gGeo = buildIndexedGridGeo(grid, sign === -1);
-            geometries.push(gGeo);
-            const gMesh = new THREE.Mesh(gGeo, studio.paint);
-            gMesh.castShadow = studio.castShadow ?? true;
-            gMesh.receiveShadow = true;
-            group.add(gMesh);
-          }
-        };
-        const fBodyR = 360 + (useGr4Kit ? (isMk1 ? 74 : 68) : 44);
-        emitWingBridge(frontAxleX, 175, fBodyR, isMk1 ? 610 : 628, 658, cowlEdgeZ);
-        emitWingBridge(rearAxleX, 175, fBodyR, isMk1 ? 700 : 688, 686, waistR - 8);
-      } else {
-        for (const sign of [1, -1]) {
-          addQuad(
-            toScene(frontAxleX + 340, 632, sign * (bodyW - 14)),
-            toScene(frontAxleX, 658, sign * (bodyW - 8)),
-            toScene(frontAxleX, 593, sign * bodyW),
-            toScene(frontAxleX + 425, 320, sign * bodyW),
-            false
-          );
-          addQuad(
-            toScene(frontAxleX, 658, sign * (bodyW - 8)),
-            toScene(cowlEdgeX, cowlEdgeZ, sign * (bodyW - 14)),
-            toScene(frontAxleX - 425, 320, sign * bodyW),
-            toScene(frontAxleX, 593, sign * bodyW),
-            false
-          );
-          addQuad(
-            toScene(rearAxleX + 365, isMk1 ? 702 : 688, sign * (bodyW - 10)),
-            toScene(rearAxleX, 686, sign * (bodyW - 12)),
-            toScene(rearAxleX, 593, sign * bodyW),
-            toScene(rearAxleX + 425, 320, sign * bodyW),
-            false
-          );
-          addQuad(
-            toScene(rearAxleX, 686, sign * (bodyW - 12)),
-            toScene(bootFrontX, waistR - 8, sign * (bodyW - 24)),
-            toScene(rearAxleX - 425, 320, sign * bodyW),
-            toScene(rearAxleX, 593, sign * bodyW),
-            false
-          );
-        }
+    if (panelOpacity > 0.005) {
+      for (const sign of [1, -1]) {
+        addQuad(
+          toScene(frontAxleX + 340, 632, sign * (bodyW - 14)),
+          toScene(frontAxleX, 658, sign * (bodyW - 8)),
+          toScene(frontAxleX, 593, sign * bodyW),
+          toScene(frontAxleX + 425, 320, sign * bodyW),
+          false
+        );
+        addQuad(
+          toScene(frontAxleX, 658, sign * (bodyW - 8)),
+          toScene(cowlEdgeX, cowlEdgeZ, sign * (bodyW - 14)),
+          toScene(frontAxleX - 425, 320, sign * bodyW),
+          toScene(frontAxleX, 593, sign * bodyW),
+          false
+        );
+        addQuad(
+          toScene(rearAxleX + 365, isMk1 ? 702 : 688, sign * (bodyW - 10)),
+          toScene(rearAxleX, 686, sign * (bodyW - 12)),
+          toScene(rearAxleX, 593, sign * bodyW),
+          toScene(rearAxleX + 425, 320, sign * bodyW),
+          false
+        );
+        addQuad(
+          toScene(rearAxleX, 686, sign * (bodyW - 12)),
+          toScene(bootFrontX, waistR - 8, sign * (bodyW - 24)),
+          toScene(rearAxleX - 425, 320, sign * bodyW),
+          toScene(rearAxleX, 593, sign * bodyW),
+          false
+        );
       }
     }
 
@@ -1229,7 +799,7 @@ export function buildVehicleWireframe(
       addCurve([bPillarTop, qtrWinTopC, qtrWinBotC, bPillarBot]);
 
       // Solid swept C-pillar sail panel infill (between quarter window trailing edge & rear backlight edge)
-      if (panelOpacity > 0.005 || isStudioSolidBody) {
+      if (panelOpacity > 0.005) {
         addQuad(
           toScene(qtrWinTopC.x, qtrWinTopC.z, qtrWinTopC.y),
           toScene(roofRearX - 18, roofZ - 18, sign * (roofW - 8)),
@@ -1237,138 +807,6 @@ export function buildVehicleWireframe(
           toScene(qtrWinBotC.x, qtrWinBotC.z, qtrWinBotC.y),
           false
         );
-      }
-
-      // Studio Mode: Tinted 2-door side glass, painted A-pillars, windscreen rubber seal, mirrors, handles & RS side stripe
-      if (isStudioSolidBody && studio) {
-        addStudioQuad(
-          'glass',
-          toScene(doorFTop.x, doorFTop.z, doorFTop.y),
-          toScene(winTopA.x, winTopA.z, winTopA.y),
-          toScene(winTopB.x, winTopB.z, winTopB.y),
-          toScene(bPillarBot.x, bPillarBot.z, bPillarBot.y)
-        );
-        addStudioQuad(
-          'glass',
-          toScene(bPillarBot.x, bPillarBot.z, bPillarBot.y),
-          toScene(bPillarTop.x, bPillarTop.z, bPillarTop.y),
-          toScene(qtrWinTopC.x, qtrWinTopC.z, qtrWinTopC.y),
-          toScene(qtrWinBotC.x, qtrWinBotC.z, qtrWinBotC.y)
-        );
-        // Painted outer A-pillar frame strip + black windscreen rubber surround
-        for (let sIdx = 5; sIdx < 8; sIdx++) {
-          const stA = upperStations[sIdx];
-          const stB = upperStations[sIdx + 1];
-          const aOut = stA[stA.length - 1];
-          const bOut = stB[stB.length - 1];
-          const aIn = { x: aOut.x + 8, z: aOut.z + 6, y: Math.max(0, aOut.y - 54) };
-          const bIn = { x: bOut.x + 8, z: bOut.z + 6, y: Math.max(0, bOut.y - 54) };
-          const aRub = { x: aIn.x + 4, z: aIn.z + 3, y: Math.max(0, aIn.y - 22) };
-          const bRub = { x: bIn.x + 4, z: bIn.z + 3, y: Math.max(0, bIn.y - 22) };
-          addStudioQuad(
-            'paint',
-            toScene(aOut.x + 2, aOut.z + 2, sign * aOut.y),
-            toScene(bOut.x + 2, bOut.z + 2, sign * bOut.y),
-            toScene(bIn.x + 2, bIn.z + 2, sign * bIn.y),
-            toScene(aIn.x + 2, aIn.z + 2, sign * aIn.y)
-          );
-          addStudioQuad(
-            'trim',
-            toScene(aIn.x + 2, aIn.z + 2, sign * aIn.y),
-            toScene(bIn.x + 2, bIn.z + 2, sign * bIn.y),
-            toScene(bRub.x + 2, bRub.z + 2, sign * bRub.y),
-            toScene(aRub.x + 2, aRub.z + 2, sign * aRub.y)
-          );
-        }
-        // Windscreen top & bottom black rubber weatherstrip + chrome door window frame trim
-        addStudioQuad(
-          'trim',
-          toScene(cowlCenterX + 4, cowlCrownZ + 22, sign * (bodyW - 60)),
-          toScene(cowlCenterX + 4, cowlCrownZ + 22, 0),
-          toScene(cowlCenterX + 10, cowlCrownZ - 4, 0),
-          toScene(cowlCenterX + 10, cowlCrownZ - 4, sign * (bodyW - 60))
-        );
-        addStudioQuad(
-          'trim',
-          toScene(headerCenterX + 8, roofZ + 6, sign * (roofW - 50)),
-          toScene(headerCenterX + 8, roofZ + 6, 0),
-          toScene(headerCenterX + 14, roofZ - 20, 0),
-          toScene(headerCenterX + 14, roofZ - 20, sign * (roofW - 50))
-        );
-        // Slim B-pillar divider + chrome door frame upper rail
-        addStudioQuad(
-          'trim',
-          toScene(bPillarBot.x + 12, bPillarBot.z, bPillarBot.y + sign * 3),
-          toScene(bPillarTop.x + 12, bPillarTop.z, bPillarTop.y + sign * 3),
-          toScene(bPillarTop.x - 16, bPillarTop.z, bPillarTop.y + sign * 3),
-          toScene(bPillarBot.x - 16, bPillarBot.z, bPillarBot.y + sign * 3)
-        );
-        addStudioQuad(
-          'paint',
-          toScene(winTopA.x, winTopA.z + 22, sign * (roofW - 8)),
-          toScene(qtrWinTopC.x, qtrWinTopC.z + 24, sign * (roofW + 8)),
-          toScene(qtrWinTopC.x, qtrWinTopC.z, sign * (roofW + 16)),
-          toScene(winTopA.x, winTopA.z - 2, sign * (roofW - 2))
-        );
-        // Door wing mirror (classic Mk2 rectangular mirror on black stalk)
-        const mirrorHeadGeo = new THREE.BoxGeometry(42, 78, 128);
-        geometries.push(mirrorHeadGeo);
-        const mirrorHead = new THREE.Mesh(mirrorHeadGeo, studio.trim);
-        mirrorHead.position.copy(toScene(cowlEdgeX - 115, cowlEdgeZ + 44, sign * (bodyW + 74)));
-        group.add(mirrorHead);
-
-        const mirrorStalkGeo = new THREE.BoxGeometry(26, 26, 85);
-        geometries.push(mirrorStalkGeo);
-        const mirrorStalk = new THREE.Mesh(mirrorStalkGeo, studio.trim);
-        mirrorStalk.position.copy(toScene(cowlEdgeX - 105, cowlEdgeZ + 12, sign * (bodyW + 25)));
-        group.add(mirrorStalk);
-
-        // Flush black Mk2 door handle
-        const handleGeo = new THREE.BoxGeometry(115, 22, 18);
-        geometries.push(handleGeo);
-        const handle = new THREE.Mesh(handleGeo, studio.trim);
-        handle.position.copy(toScene(-40, 612, sign * (bodyW + 6)));
-        group.add(handle);
-
-        // Satin-black rubber rally/RS mudflaps behind front and rear tires
-        for (const mAxX of [frontAxleX, rearAxleX]) {
-          const flapGeo = new THREE.BoxGeometry(12, 220, 210);
-          geometries.push(flapGeo);
-          const flap = new THREE.Mesh(flapGeo, studio.trim);
-          flap.position.copy(toScene(mAxX - 355, 85, sign * (useGr4Kit ? 730 : 700)));
-          group.add(flap);
-        }
-
-        // Iconic Escort Mk2 RS1800 lower horizontal body side stripe (front wing -> door -> rear quarter)
-        if (!isMk1 && studio.showRacingStripe && studio.stripe) {
-          const stripeZTop = 328;
-          const stripeZBot = 252;
-          const stripeY = bodyW + 7;
-          // Front wing nose-to-arch stripe
-          addStudioQuad(
-            'stripe',
-            toScene(frontNoseX - 8, stripeZTop, sign * (bodyW - 32)),
-            toScene(frontAxleX + 410, stripeZTop, sign * (bodyW - 2)),
-            toScene(frontAxleX + 410, stripeZBot, sign * (bodyW - 2)),
-            toScene(frontNoseX - 6, stripeZBot, sign * (bodyW - 35))
-          );
-          // Main door & sill side stripe between arches
-          addStudioQuad(
-            'stripe',
-            toScene(frontAxleX - 368, stripeZTop, sign * stripeY),
-            toScene(rearAxleX + 368, stripeZTop, sign * stripeY),
-            toScene(rearAxleX + 368, stripeZBot, sign * stripeY),
-            toScene(frontAxleX - 368, stripeZBot, sign * stripeY)
-          );
-          // Rear quarter aft-of-arch stripe
-          addStudioQuad(
-            'stripe',
-            toScene(rearAxleX - 412, stripeZTop, sign * (bodyW - 2)),
-            toScene(bootRearX + 26, stripeZTop, sign * (bodyW - 50)),
-            toScene(bootRearX + 28, stripeZBot, sign * (bodyW - 52)),
-            toScene(rearAxleX - 412, stripeZBot, sign * (bodyW - 2))
-          );
-        }
       }
 
       // Iconic Escort beltline character crease (Mk1 Coke-bottle kick-up vs Mk2 crisp full-length swage)
@@ -1392,7 +830,7 @@ export function buildVehicleWireframe(
       }
     }
 
-    if (panelOpacity > 0.005 || isStudioSolidBody) {
+    if (panelOpacity > 0.005) {
       // Front nose / grille panel
       addQuad(
         toScene(frontNoseX - (isMk1 ? 26 : 6), isMk1 ? 580 : 620, bodyW - 36),
@@ -1411,22 +849,17 @@ export function buildVehicleWireframe(
       );
     }
 
-    // Concentric Wheel Arch Cutouts + Factory Rolled Lips or Works Tarmac/Bubble Flares
-    const archStyle = isMk1 ? (useGr4Kit ? 'bubble' : 'rolled') : (useGr4Kit ? 'gr4-box' : 'rolled');
-    addWheelArch(frontAxleX, 175, 360, bodyW, archW, archStyle, 16);
-    addWheelArch(rearAxleX, 175, 360, bodyW, archW, archStyle, 16);
+    // Concentric Wheel Arch Cutouts + Wide Tarmac/Bubble Flares
+    addWheelArch(frontAxleX, 175, 360, bodyW, archW, isMk1 ? 'bubble' : 'gr4-box', 16);
+    addWheelArch(rearAxleX, 175, 360, bodyW, archW, isMk1 ? 'bubble' : 'gr4-box', 16);
 
     // Front Grille, Lamps, Spoiler & Rear Tail Detailing
     if (isMk1) {
       for (const sign of [1, -1]) {
         const lampC = toScene(frontNoseX + 8, 515, sign * 530);
-        if (isStudioSolidBody && studio) {
-          addSolidLampPod(group, geometries, lampC, 78, 36, studio, false);
-        } else if (!isStudio) {
-          const lampGeo = makeHeadlampWireframe(lampC, 78, 36);
-          geometries.push(lampGeo);
-          group.add(new THREE.LineSegments(lampGeo, wireMat));
-        }
+        const lampGeo = makeHeadlampWireframe(lampC, 78, 36);
+        geometries.push(lampGeo);
+        group.add(new THREE.LineSegments(lampGeo, wireMat));
 
         const dogbonePts: Pt3[] = [];
         for (let i = 0; i <= 12; i++) {
@@ -1443,72 +876,6 @@ export function buildVehicleWireframe(
           { x: frontNoseX + 42, z: 325, y: sign * (bodyW - 15) },
           { x: frontNoseX - 95, z: 320, y: sign * bodyW },
         ]);
-
-        if (isStudioSolidBody) {
-          // Mk1 Chrome quarter bumper blade + amber front indicator
-          addStudioQuad(
-            'chrome',
-            toScene(frontNoseX + 44, 345, sign * 285),
-            toScene(frontNoseX + 44, 345, sign * (bodyW - 15)),
-            toScene(frontNoseX + 44, 298, sign * (bodyW - 15)),
-            toScene(frontNoseX + 44, 298, sign * 285)
-          );
-          addStudioQuad(
-            'indicator',
-            toScene(frontNoseX + 18, 392, sign * 620),
-            toScene(frontNoseX + 18, 392, sign * 475),
-            toScene(frontNoseX + 18, 355, sign * 475),
-            toScene(frontNoseX + 18, 355, sign * 620)
-          );
-          // Mk1 Tail lamp cluster (ruby + outer amber)
-          addStudioQuad(
-            'taillight',
-            toScene(bootRearX + 11, 475, sign * 595),
-            toScene(bootRearX + 11, 475, sign * 440),
-            toScene(bootRearX + 17, 400, sign * 440),
-            toScene(bootRearX + 17, 400, sign * 595)
-          );
-          addStudioQuad(
-            'indicator',
-            toScene(bootRearX + 11, 475, sign * 675),
-            toScene(bootRearX + 11, 475, sign * 595),
-            toScene(bootRearX + 17, 400, sign * 595),
-            toScene(bootRearX + 17, 400, sign * 675)
-          );
-        }
-      }
-      if (isStudioSolidBody && studio) {
-        // Mk1 dark recessed dogbone grille backing + chrome slats + chrome rear bumper
-        addStudioQuad(
-          'trim',
-          toScene(frontNoseX + 4, 580, 645),
-          toScene(frontNoseX + 4, 580, -645),
-          toScene(frontNoseX + 4, 445, -645),
-          toScene(frontNoseX + 4, 445, 645)
-        );
-        for (const gz of [550, 515, 480]) {
-          addStudioQuad(
-            'chrome',
-            toScene(frontNoseX + 24, gz + 6, 365),
-            toScene(frontNoseX + 24, gz + 6, -365),
-            toScene(frontNoseX + 24, gz - 6, -365),
-            toScene(frontNoseX + 24, gz - 6, 365)
-          );
-        }
-        addStudioQuad(
-          'chrome',
-          toScene(bootRearX - 4, 326, bodyW - 44),
-          toScene(bootRearX - 4, 326, -(bodyW - 44)),
-          toScene(bootRearX - 4, 278, -(bodyW - 44)),
-          toScene(bootRearX - 4, 278, bodyW - 44)
-        );
-        // Stainless rally exhaust tailpipe
-        const exhGeo = new THREE.CylinderGeometry(32, 32, 220, 18);
-        exhGeo.rotateZ(Math.PI / 2);
-        geometries.push(exhGeo);
-        const exh = new THREE.Mesh(exhGeo, studio.chrome);
-        exh.position.copy(toScene(bootRearX - 35, 130, 440));
-        group.add(exh);
       }
       for (const gz of [550, 515, 480]) {
         addCurve([
@@ -1538,28 +905,19 @@ export function buildVehicleWireframe(
         );
       }
     } else {
-      // Escort Mk2 RS1800 / Works Gr.4: Full-width chrome-framed black slatted grille, twin 7" recessed headlamps,
-      // twin black split quarter bumpers with recessed amber indicators, optional 4 Cibie spotlights & Gr.4 air dam
+      // Escort Mk2 RS1800 / Works Gr.4: Full-width grille, twin 7" recessed headlamps, 4 Cibie spotlights & Gr.4 air dam
       for (const sign of [1, -1]) {
         const headlampC = toScene(frontNoseX + 8, 518, sign * 575);
         const spotTopC = toScene(frontNoseX + 42, 515, sign * 245);
         const spotLowC = toScene(frontNoseX + 48, 345, sign * 320);
 
-        if (isStudioSolidBody && studio) {
-          addSolidLampPod(group, geometries, headlampC, 74, 34, studio, false);
-          if (useGr4Kit) {
-            addSolidLampPod(group, geometries, spotTopC, 72, 42, studio, true);
-            addSolidLampPod(group, geometries, spotLowC, 72, 42, studio, true);
-          }
-        } else if (!isStudio) {
-          const headlampGeo = makeHeadlampWireframe(headlampC, 76, 36);
-          const spotTopGeo = makeHeadlampWireframe(spotTopC, 72, 42);
-          const spotLowGeo = makeHeadlampWireframe(spotLowC, 72, 42);
-          geometries.push(headlampGeo, spotTopGeo, spotLowGeo);
-          group.add(new THREE.LineSegments(headlampGeo, wireMat));
-          group.add(new THREE.LineSegments(spotTopGeo, wireMat));
-          group.add(new THREE.LineSegments(spotLowGeo, wireMat));
-        }
+        const headlampGeo = makeHeadlampWireframe(headlampC, 76, 36);
+        const spotTopGeo = makeHeadlampWireframe(spotTopC, 72, 42);
+        const spotLowGeo = makeHeadlampWireframe(spotLowC, 72, 42);
+        geometries.push(headlampGeo, spotTopGeo, spotLowGeo);
+        group.add(new THREE.LineSegments(headlampGeo, wireMat));
+        group.add(new THREE.LineSegments(spotTopGeo, wireMat));
+        group.add(new THREE.LineSegments(spotLowGeo, wireMat));
 
         addCurve(
           [
@@ -1572,207 +930,12 @@ export function buildVehicleWireframe(
         );
 
         // Deep Works Group 4 Front Air Dam / Chin Spoiler meeting the front tarmac arch base cleanly
-        if (useGr4Kit || !isStudio) {
-          addCurve([
-            { x: frontNoseX - 2, z: 230, y: sign * (bodyW - 42) },
-            { x: frontNoseX + 52, z: 52, y: sign * (bodyW - 22) },
-            { x: frontAxleX + 428, z: 52, y: sign * bodyW },
-            { x: frontAxleX + 428, z: 115, y: sign * bodyW },
-          ]);
-        }
-
-        if (isStudioSolidBody && studio) {
-          // Twin satin-black split Mk2 RS quarter bumpers (matching KPR 111P) wrapping cleanly around front corners
-          const qbFrontGeo = new THREE.BoxGeometry(58, 50, 470);
-          geometries.push(qbFrontGeo);
-          const qbFront = new THREE.Mesh(qbFrontGeo, studio.trim);
-          qbFront.position.copy(toScene(frontNoseX + 26, 382, sign * 525));
-          qbFront.castShadow = studio.castShadow ?? true;
-          group.add(qbFront);
-
-          const qbSideGeo = new THREE.BoxGeometry(105, 50, 42);
-          geometries.push(qbSideGeo);
-          const qbSide = new THREE.Mesh(qbSideGeo, studio.trim);
-          qbSide.position.copy(toScene(frontNoseX - 18, 382, sign * 752));
-          group.add(qbSide);
-
-          // Recessed rectangular amber turn indicator directly below each quarter bumper
-          const indGeo = new THREE.BoxGeometry(24, 34, 155);
-          geometries.push(indGeo);
-          const ind = new THREE.Mesh(indGeo, studio.indicator);
-          ind.position.copy(toScene(frontNoseX + 16, 336, sign * 555));
-          group.add(ind);
-
-          // Amber side repeater pip on front wing (ahead of front wheel arch)
-          const repGeo = new THREE.SphereGeometry(15, 10, 10);
-          geometries.push(repGeo);
-          const rep = new THREE.Mesh(repGeo, studio.indicator);
-          rep.position.copy(toScene(frontAxleX + 455, 455, sign * (bodyW - 6)));
-          group.add(rep);
-
-          // Lower front valance side return (Gr.4 air dam vs clean factory RS1800 rolled valance)
-          if (useGr4Kit) {
-            addStudioQuad(
-              'paint',
-              toScene(frontNoseX - 2, 230, sign * (bodyW - 42)),
-              toScene(frontNoseX + 52, 52, sign * (bodyW - 22)),
-              toScene(frontAxleX + 428, 52, sign * bodyW),
-              toScene(frontAxleX + 428, 125, sign * (bodyW - 8))
-            );
-          } else {
-            addStudioQuad(
-              'paint',
-              toScene(frontNoseX - 2, 230, sign * (bodyW - 42)),
-              toScene(frontNoseX - 28, 148, sign * (bodyW - 55)),
-              toScene(frontAxleX + 425, 120, sign * (bodyW - 8)),
-              toScene(frontAxleX + 425, 230, sign * (bodyW - 8))
-            );
-          }
-
-          // Mk2 Multi-lens Tail Lamp Cluster (ruby main + amber outer indicator + satin black bezel)
-          addStudioQuad(
-            'trim',
-            toScene(bootRearX + 12, 532, sign * 702),
-            toScene(bootRearX + 12, 532, sign * 402),
-            toScene(bootRearX + 18, 400, sign * 402),
-            toScene(bootRearX + 18, 400, sign * 702)
-          );
-          addStudioQuad(
-            'taillight',
-            toScene(bootRearX + 7, 522, sign * 598),
-            toScene(bootRearX + 7, 522, sign * 412),
-            toScene(bootRearX + 13, 412, sign * 412),
-            toScene(bootRearX + 13, 412, sign * 598)
-          );
-          addStudioQuad(
-            'indicator',
-            toScene(bootRearX + 7, 522, sign * 692),
-            toScene(bootRearX + 7, 522, sign * 602),
-            toScene(bootRearX + 13, 412, sign * 602),
-            toScene(bootRearX + 13, 412, sign * 692)
-          );
-        }
-      }
-
-      if (isStudioSolidBody && studio) {
-        // Full-width continuous matte-black Mk2 recessed grille + bright chrome outer surround frame
-        addStudioQuad(
-          'trim',
-          toScene(frontNoseX + 4, 594, 692),
-          toScene(frontNoseX + 4, 594, -692),
-          toScene(frontNoseX + 2, 438, -692),
-          toScene(frontNoseX + 2, 438, 692)
-        );
-        // Crisp bright chrome outer grille bezel (top, bottom, left, right rails)
-        addStudioQuad(
-          'chrome',
-          toScene(frontNoseX + 10, 602, 700),
-          toScene(frontNoseX + 10, 602, -700),
-          toScene(frontNoseX + 10, 590, -700),
-          toScene(frontNoseX + 10, 590, 700)
-        );
-        addStudioQuad(
-          'chrome',
-          toScene(frontNoseX + 8, 444, 700),
-          toScene(frontNoseX + 8, 444, -700),
-          toScene(frontNoseX + 8, 432, -700),
-          toScene(frontNoseX + 8, 432, 700)
-        );
-        for (const s of [1, -1]) {
-          addStudioQuad(
-            'chrome',
-            toScene(frontNoseX + 9, 602, s * 700),
-            toScene(frontNoseX + 9, 602, s * 688),
-            toScene(frontNoseX + 7, 432, s * 688),
-            toScene(frontNoseX + 7, 432, s * 700)
-          );
-        }
-        // Horizontal Mk2 slatted grille ribs + centered chrome FORD badge bar
-        for (const gz of [564, 534, 502, 470]) {
-          const slatGeo = new THREE.BoxGeometry(14, 7, 940);
-          geometries.push(slatGeo);
-          const slat = new THREE.Mesh(slatGeo, studio.trim);
-          slat.position.copy(toScene(frontNoseX + 10, gz, 0));
-          group.add(slat);
-        }
-        const badgeGeo = new THREE.BoxGeometry(16, 26, 128);
-        geometries.push(badgeGeo);
-        const badge = new THREE.Mesh(badgeGeo, studio.chrome);
-        badge.position.copy(toScene(frontNoseX + 14, 518, 0));
-        group.add(badge);
-
-        // Twin matte-black windscreen wipers resting on the scuttle
-        for (const wy of [-220, 260]) {
-          const wiperGeo = new THREE.BoxGeometry(14, 12, 340);
-          geometries.push(wiperGeo);
-          const wiper = new THREE.Mesh(wiperGeo, studio.trim);
-          wiper.position.copy(toScene(cowlCenterX + 14, cowlCrownZ + 12, wy));
-          wiper.rotation.y = 0.08;
-          group.add(wiper);
-        }
-
-        if (useGr4Kit) {
-          // Solid front face of deep Works Gr.4 Front Air Dam (sweeping from valance to z = 52)
-          addStudioQuad(
-            'paint',
-            toScene(frontNoseX - 2, 230, bodyW - 42),
-            toScene(frontNoseX - 2, 230, -(bodyW - 42)),
-            toScene(frontNoseX + 52, 52, -(bodyW - 22)),
-            toScene(frontNoseX + 52, 52, bodyW - 22)
-          );
-          // Recessed dark radiator air-dam mouth
-          addStudioQuad(
-            'trim',
-            toScene(frontNoseX + 26, 224, 315),
-            toScene(frontNoseX + 26, 224, -315),
-            toScene(frontNoseX + 48, 92, -315),
-            toScene(frontNoseX + 48, 92, 315)
-          );
-        } else {
-          // Clean factory RS1800 sloping lower front valance + crisp UK front license plate plinth
-          addStudioQuad(
-            'paint',
-            toScene(frontNoseX - 2, 230, bodyW - 42),
-            toScene(frontNoseX - 2, 230, -(bodyW - 42)),
-            toScene(frontNoseX - 28, 148, -(bodyW - 55)),
-            toScene(frontNoseX - 28, 148, bodyW - 55)
-          );
-          const plateGeo = new THREE.BoxGeometry(14, 102, 510);
-          geometries.push(plateGeo);
-          const plate = new THREE.Mesh(plateGeo, studio.chrome);
-          plate.position.copy(toScene(frontNoseX + 10, 272, 0));
-          group.add(plate);
-        }
-
-        // Solid RS1800 Rubber Rear Ducktail Spoiler (sculpted upper ramp + rear lip)
-        addStudioQuad(
-          'trim',
-          toScene(bootRearX + 16, 634, bodyW - 46),
-          toScene(bootRearX + 16, 634, -(bodyW - 46)),
-          toScene(bootRearX - 60, 700, -(bodyW - 56)),
-          toScene(bootRearX - 60, 700, bodyW - 56)
-        );
-        addStudioQuad(
-          'trim',
-          toScene(bootRearX - 60, 700, bodyW - 56),
-          toScene(bootRearX - 60, 700, -(bodyW - 56)),
-          toScene(bootRearX + 8, 622, -(bodyW - 46)),
-          toScene(bootRearX + 8, 622, bodyW - 46)
-        );
-        // Satin-black Mk2 rear bumper bar
-        const rbGeo = new THREE.BoxGeometry(52, 48, (bodyW - 44) * 2);
-        geometries.push(rbGeo);
-        const rb = new THREE.Mesh(rbGeo, studio.trim);
-        rb.position.copy(toScene(bootRearX - 4, 292, 0));
-        group.add(rb);
-
-        // Polished stainless Group 4 rally exhaust tailpipe
-        const exhGeo = new THREE.CylinderGeometry(34, 34, 240, 18);
-        exhGeo.rotateZ(Math.PI / 2);
-        geometries.push(exhGeo);
-        const exh = new THREE.Mesh(exhGeo, studio.chrome);
-        exh.position.copy(toScene(bootRearX - 35, 130, 440));
-        group.add(exh);
+        addCurve([
+          { x: frontNoseX - 2, z: 230, y: sign * (bodyW - 42) },
+          { x: frontNoseX + 52, z: 52, y: sign * (bodyW - 22) },
+          { x: frontAxleX + 428, z: 52, y: sign * bodyW },
+          { x: frontAxleX + 428, z: 115, y: sign * bodyW },
+        ]);
       }
 
       addCurve(
@@ -1790,22 +953,20 @@ export function buildVehicleWireframe(
           { x: frontNoseX + 12, z: gz, y: -425 },
         ]);
       }
-      if (useGr4Kit || !isStudio) {
-        addCurve([
-          { x: frontNoseX + 52, z: 52, y: bodyW - 22 },
-          { x: frontNoseX + 60, z: 52, y: 0 },
-          { x: frontNoseX + 52, z: 52, y: -(bodyW - 22) },
-        ]);
-        addCurve(
-          [
-            { x: frontNoseX + 28, z: 240, y: 310 },
-            { x: frontNoseX + 28, z: 240, y: -310 },
-            { x: frontNoseX + 44, z: 105, y: -310 },
-            { x: frontNoseX + 44, z: 105, y: 310 },
-          ],
-          true
-        );
-      }
+      addCurve([
+        { x: frontNoseX + 52, z: 52, y: bodyW - 22 },
+        { x: frontNoseX + 60, z: 52, y: 0 },
+        { x: frontNoseX + 52, z: 52, y: -(bodyW - 22) },
+      ]);
+      addCurve(
+        [
+          { x: frontNoseX + 28, z: 240, y: 310 },
+          { x: frontNoseX + 28, z: 240, y: -310 },
+          { x: frontNoseX + 44, z: 105, y: -310 },
+          { x: frontNoseX + 44, z: 105, y: 310 },
+        ],
+        true
+      );
 
       // RS1800 Rubber Rear Ducktail Spoiler & Mk2 Multi-lens Tail Lamp Clusters
       addCurve([
@@ -1836,22 +997,16 @@ export function buildVehicleWireframe(
     if (showWheels) {
       const tireR = 310; // 13" minilite tarmac rally tire (~620mm dia)
       const rimR = 165; // 13" rim radius
-      const wheelW = useGr4Kit ? 215 : 185;
-      const wheelTrackHalf = useGr4Kit ? 740 : 688;
+      const wheelW = 215;
       const wheelZ = 175; // 135 mm ride height + 175 mm = 310 mm = exact tire rolling radius
       for (const sign of [1, -1]) {
-        const fCenter = toScene(frontAxleX, wheelZ, sign * wheelTrackHalf);
-        const rCenter = toScene(rearAxleX, wheelZ, sign * wheelTrackHalf);
-        if (isStudio && studio) {
-          addSolidMotorsportWheel(group, geometries, fCenter, tireR, rimR, wheelW, sign, true, studio);
-          addSolidMotorsportWheel(group, geometries, rCenter, tireR, rimR, wheelW, sign, false, studio);
-        } else {
-          const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
-          const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
-          geometries.push(fWheelGeo, rWheelGeo);
-          group.add(new THREE.LineSegments(fWheelGeo, wireMat));
-          group.add(new THREE.LineSegments(rWheelGeo, wireMat));
-        }
+        const fCenter = toScene(frontAxleX, wheelZ, sign * 740);
+        const rCenter = toScene(rearAxleX, wheelZ, sign * 740);
+        const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
+        const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
+        geometries.push(fWheelGeo, rWheelGeo);
+        group.add(new THREE.LineSegments(fWheelGeo, wireMat));
+        group.add(new THREE.LineSegments(rWheelGeo, wireMat));
       }
     }
   }
@@ -1932,11 +1087,6 @@ export function buildVehicleWireframe(
     addMirroredLoft(stations, {
       drawLongitudinalIndices: [0, 1, 2],
       drawStationIndices: [0, 2, 3, 5, 6, 7],
-      glassStationRanges: [
-        [2, 3],
-        [5, 6],
-      ],
-      addRacingStripes: true,
     });
 
     // 205 3-door side glass, thick C-pillar panel, bumper aprons & GTI body trim line
@@ -2032,142 +1182,6 @@ export function buildVehicleWireframe(
       { x: rearTailX - 15, z: 205, y: -(bodyW - 48) },
     ]);
 
-    // Studio solid-body side flanks, glasshouse, GTI bumpers, lamps & spoiler for Peugeot 205
-    if (isStudioSolidBody && studio) {
-      const hdr205 = stations[3][2];
-      // Sculpted lower body sides between arches
-      const side205: Pt3[][] = [
-        [
-          { x: frontAxleX - 345, z: 575, y: bodyW - 14 },
-          { x: frontAxleX - 345, z: 335, y: bodyW },
-          { x: frontAxleX - 345, z: 0, y: sillW },
-        ],
-        [
-          { x: L + 25, z: beltZ, y: bodyW - 14 },
-          { x: L + 25, z: 335, y: bodyW },
-          { x: L - 20, z: 0, y: sillW },
-        ],
-        [
-          { x: -200, z: beltZ, y: bodyW - 8 },
-          { x: -200, z: 335, y: bodyW },
-          { x: -200, z: 0, y: sillW },
-        ],
-        [
-          { x: rearAxleX + 345, z: beltZ + 5, y: bodyW - 14 },
-          { x: rearAxleX + 345, z: 335, y: bodyW },
-          { x: rearAxleX + 345, z: 0, y: sillW },
-        ],
-      ];
-      emitSmoothMirroredLoftMesh(side205, 0, side205.length - 1, studio.paint);
-
-      // Front wing & rear quarter flanks + nose/tail closing panels
-      for (const sign of [1, -1]) {
-        // Front wing ahead of front arch + above arch
-        addStudioQuad(
-          'paint',
-          toScene(frontNoseX - 60, 510, sign * (bodyW - 35)),
-          toScene(frontAxleX + 340, 555, sign * (bodyW - 12)),
-          toScene(frontAxleX + 340, 155, sign * bodyW),
-          toScene(frontNoseX + 18, 155, sign * (bodyW - 50))
-        );
-        addStudioQuad(
-          'paint',
-          toScene(frontAxleX + 340, 555, sign * (bodyW - 12)),
-          toScene(frontAxleX - 345, 575, sign * (bodyW - 14)),
-          toScene(frontAxleX - 345, 480, sign * bodyW),
-          toScene(frontAxleX + 340, 480, sign * bodyW)
-        );
-        // Rear quarter above & aft of rear arch
-        addStudioQuad(
-          'paint',
-          toScene(rearAxleX + 345, beltZ + 5, sign * (bodyW - 14)),
-          toScene(rearTailX + 110, 605, sign * (bodyW - 30)),
-          toScene(rearTailX + 10, 415, sign * (bodyW - 40)),
-          toScene(rearAxleX - 340, 485, sign * bodyW)
-        );
-        addStudioQuad(
-          'paint',
-          toScene(rearAxleX - 340, 485, sign * bodyW),
-          toScene(rearTailX + 10, 415, sign * (bodyW - 40)),
-          toScene(rearTailX - 15, 205, sign * (bodyW - 48)),
-          toScene(rearAxleX - 340, 185, sign * bodyW)
-        );
-        // Side door & quarter glass + fluted 205 C-pillar sail panel
-        addStudioQuad(
-          'glass',
-          toScene(L + 25, beltZ, sign * (bodyW - 14)),
-          toScene(hdr205.x, hdr205.z, sign * hdr205.y),
-          toScene(-160, roofZ, sign * (roofW + 4)),
-          toScene(-200, beltZ, sign * (bodyW - 8))
-        );
-        addStudioQuad(
-          'glass',
-          toScene(-200, beltZ, sign * (bodyW - 8)),
-          toScene(-160, roofZ, sign * (roofW + 4)),
-          toScene(rearAxleX + 55, roofZ - 6, sign * (roofW - 6)),
-          toScene(rearAxleX + 210, beltZ + 5, sign * (bodyW - 18))
-        );
-        addStudioQuad(
-          'paint',
-          toScene(rearAxleX + 210, beltZ + 5, sign * (bodyW - 18)),
-          toScene(rearAxleX + 55, roofZ - 6, sign * (roofW - 6)),
-          toScene(rearAxleX - 100, roofZ - 2, sign * (roofW - 8)),
-          toScene(rearTailX + 110, 605, sign * (bodyW - 30))
-        );
-        // Trapezoidal 205 headlamp + bumper foglamp + tail lamp
-        addStudioQuad(
-          'headlight',
-          toScene(frontNoseX - 12, 525, sign * 440),
-          toScene(frontNoseX - 42, 510, sign * (bodyW - 45)),
-          toScene(frontNoseX - 32, 410, sign * (bodyW - 40)),
-          toScene(frontNoseX - 2, 420, sign * 440)
-        );
-        addStudioQuad(
-          'indicator',
-          toScene(frontNoseX + 25, 270, sign * 590),
-          toScene(frontNoseX + 27, 270, sign * 435),
-          toScene(frontNoseX + 25, 195, sign * 435),
-          toScene(frontNoseX + 23, 195, sign * 590)
-        );
-        addStudioQuad(
-          'taillight',
-          toScene(rearTailX + 26, 575, sign * 710),
-          toScene(rearTailX + 20, 575, sign * 510),
-          toScene(rearTailX + 12, 425, sign * 510),
-          toScene(rearTailX + 16, 425, sign * 710)
-        );
-      }
-      // Front 3-slat grille + deep GTI front & rear bumpers + hatch roof spoiler
-      addStudioQuad(
-        'trim',
-        toScene(frontNoseX - 2, 525, 435),
-        toScene(frontNoseX - 2, 525, -435),
-        toScene(frontNoseX + 4, 415, -435),
-        toScene(frontNoseX + 4, 415, 435)
-      );
-      addStudioQuad(
-        'trim',
-        toScene(frontNoseX + 18, 415, bodyW - 42),
-        toScene(frontNoseX + 18, 415, -(bodyW - 42)),
-        toScene(frontNoseX + 22, 155, -(bodyW - 48)),
-        toScene(frontNoseX + 22, 155, bodyW - 48)
-      );
-      addStudioQuad(
-        'trim',
-        toScene(rearTailX + 10, 415, bodyW - 40),
-        toScene(rearTailX - 18, 205, bodyW - 48),
-        toScene(rearTailX - 18, 205, -(bodyW - 48)),
-        toScene(rearTailX + 10, 415, -(bodyW - 40))
-      );
-      addStudioQuad(
-        'trim',
-        toScene(rearAxleX - 100, roofZ + 12, roofW - 8),
-        toScene(rearAxleX - 100, roofZ + 12, -(roofW - 8)),
-        toScene(rearAxleX - 190, roofZ + 28, -(roofW - 14)),
-        toScene(rearAxleX - 190, roofZ + 28, roofW - 14)
-      );
-    }
-
     addWheelArch(frontAxleX, 170, 342, bodyW, ptsArchW, 'pts-lip', 14);
     addWheelArch(rearAxleX, 170, 342, bodyW, ptsArchW, 'pts-lip', 14);
 
@@ -2178,16 +1192,11 @@ export function buildVehicleWireframe(
       for (const sign of [1, -1]) {
         const fCenter = toScene(frontAxleX, 170, sign * 705);
         const rCenter = toScene(rearAxleX, 170, sign * 705);
-        if (isStudio && studio) {
-          addSolidMotorsportWheel(group, geometries, fCenter, tireR, rimR, wheelW, sign, true, studio);
-          addSolidMotorsportWheel(group, geometries, rCenter, tireR, rimR, wheelW, sign, false, studio);
-        } else {
-          const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
-          const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
-          geometries.push(fWheelGeo, rWheelGeo);
-          group.add(new THREE.LineSegments(fWheelGeo, wireMat));
-          group.add(new THREE.LineSegments(rWheelGeo, wireMat));
-        }
+        const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
+        const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
+        geometries.push(fWheelGeo, rWheelGeo);
+        group.add(new THREE.LineSegments(fWheelGeo, wireMat));
+        group.add(new THREE.LineSegments(rWheelGeo, wireMat));
       }
     }
   }
@@ -2268,11 +1277,6 @@ export function buildVehicleWireframe(
     addMirroredLoft(stations, {
       drawLongitudinalIndices: [0, 1, 2],
       drawStationIndices: [0, 2, 3, 5, 7],
-      glassStationRanges: [
-        [2, 3],
-        [4, 5],
-      ],
-      addRacingStripes: true,
     });
 
     // Signature Miata smiling oval mouth, pop-up lamps, curved sills & oval tail lamps
@@ -2353,97 +1357,6 @@ export function buildVehicleWireframe(
       { x: rearTailX + 45, z: 185, y: -(bodyW - 120) },
     ]);
 
-    // Studio solid-body side flanks, hardtop side glass, smiling front nose & oval tail lamps for Miata NA/NB
-    if (isStudioSolidBody && studio) {
-      const hdrMx = stations[3][2];
-      const sideMx: Pt3[][] = [
-        [
-          { x: frontAxleX - 335, z: 505, y: bodyW - 35 },
-          { x: frontAxleX - 335, z: 270, y: bodyW },
-          { x: frontAxleX - 335, z: 0, y: sillW },
-        ],
-        [
-          { x: L + 20, z: waistZ, y: bodyW - 48 },
-          { x: L, z: 280, y: bodyW - 8 },
-          { x: L - 35, z: 0, y: sillW + 10 },
-        ],
-        [
-          { x: -165, z: waistZ + 25, y: bodyW - 42 },
-          { x: -165, z: 280, y: bodyW - 6 },
-          { x: -165, z: 0, y: sillW },
-        ],
-        [
-          { x: rearAxleX + 335, z: waistZ + 32, y: bodyW - 40 },
-          { x: rearAxleX + 335, z: 290, y: bodyW - 4 },
-          { x: rearAxleX + 335, z: 0, y: sillW },
-        ],
-      ];
-      emitSmoothMirroredLoftMesh(sideMx, 0, sideMx.length - 1, studio.paint);
-
-      for (const sign of [1, -1]) {
-        // Front nose flank + rear quarter flank
-        addStudioQuad(
-          'paint',
-          toScene(frontNoseX - 135, 315, sign * (bodyW - 95)),
-          toScene(frontAxleX + 335, 475, sign * (bodyW - 22)),
-          toScene(frontAxleX + 335, 125, sign * (bodyW - 25)),
-          toScene(frontNoseX - 130, 115, sign * (bodyW - 95))
-        );
-        addStudioQuad(
-          'paint',
-          toScene(rearAxleX - 335, waistZ + 42, sign * (bodyW - 35)),
-          toScene(rearTailX + 115, 525, sign * (bodyW - 115)),
-          toScene(rearTailX + 45, 185, sign * (bodyW - 120)),
-          toScene(rearAxleX - 335, 165, sign * (bodyW - 25))
-        );
-        // Hardtop side glass + C-pillar sail
-        addStudioQuad(
-          'glass',
-          toScene(L + 20, waistZ, sign * (bodyW - 48)),
-          toScene(hdrMx.x, hdrMx.z, sign * hdrMx.y),
-          toScene(-45, roofZ - 4, sign * (roofW + 4)),
-          toScene(-65, waistZ + 12, sign * (bodyW - 45))
-        );
-        addStudioQuad(
-          'paint',
-          toScene(-65, waistZ + 12, sign * (bodyW - 45)),
-          toScene(-45, roofZ - 4, sign * (roofW + 4)),
-          toScene(-10, roofZ - 4, sign * (roofW + 6)),
-          toScene(rearAxleX + 180, waistZ + 32, sign * (bodyW - 45))
-        );
-        // Oval Miata tail lamp lens
-        addStudioQuad(
-          'taillight',
-          toScene(rearTailX + 30, 488, sign * 645),
-          toScene(rearTailX + 24, 488, sign * 395),
-          toScene(rearTailX + 24, 392, sign * 395),
-          toScene(rearTailX + 30, 392, sign * 645)
-        );
-      }
-      // Front bumper face + dark oval smiling radiator mouth + rear valance
-      addStudioQuad(
-        'paint',
-        toScene(frontNoseX - 45, 335, bodyW - 95),
-        toScene(frontNoseX - 45, 335, -(bodyW - 95)),
-        toScene(frontNoseX - 40, 120, -(bodyW - 95)),
-        toScene(frontNoseX - 40, 120, bodyW - 95)
-      );
-      addStudioQuad(
-        'trim',
-        toScene(frontNoseX - 10, 275, 290),
-        toScene(frontNoseX - 10, 275, -290),
-        toScene(frontNoseX - 12, 155, -290),
-        toScene(frontNoseX - 12, 155, 290)
-      );
-      addStudioQuad(
-        'paint',
-        toScene(rearTailX + 55, 540, bodyW - 115),
-        toScene(rearTailX + 45, 185, bodyW - 120),
-        toScene(rearTailX + 45, 185, -(bodyW - 120)),
-        toScene(rearTailX + 55, 540, -(bodyW - 115))
-      );
-    }
-
     addWheelArch(frontAxleX, 165, 342, bodyW - 15, archLipW, 'rolled', 14);
     addWheelArch(rearAxleX, 165, 342, bodyW - 15, archLipW, 'rolled', 14);
 
@@ -2454,16 +1367,11 @@ export function buildVehicleWireframe(
       for (const sign of [1, -1]) {
         const fCenter = toScene(frontAxleX, 165, sign * 715);
         const rCenter = toScene(rearAxleX, 165, sign * 715);
-        if (isStudio && studio) {
-          addSolidMotorsportWheel(group, geometries, fCenter, tireR, rimR, wheelW, sign, true, studio);
-          addSolidMotorsportWheel(group, geometries, rCenter, tireR, rimR, wheelW, sign, false, studio);
-        } else {
-          const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
-          const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
-          geometries.push(fWheelGeo, rWheelGeo);
-          group.add(new THREE.LineSegments(fWheelGeo, wireMat));
-          group.add(new THREE.LineSegments(rWheelGeo, wireMat));
-        }
+        const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
+        const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
+        geometries.push(fWheelGeo, rWheelGeo);
+        group.add(new THREE.LineSegments(fWheelGeo, wireMat));
+        group.add(new THREE.LineSegments(rWheelGeo, wireMat));
       }
     }
   }
@@ -2506,7 +1414,6 @@ export function buildVehicleWireframe(
     addMirroredLoft(noseStations, {
       drawLongitudinalIndices: [0, 1, 2],
       drawStationIndices: [0, 1, 2],
-      addRacingStripes: true,
     });
 
     // Nose intake mouth + side round 7" chrome headlamps + curved cycle wings + clamshell rear arches
@@ -2542,97 +1449,23 @@ export function buildVehicleWireframe(
         { x: rearTailX, z: 0, y: sign * rearTubW },
       ]);
 
-      // Studio Mode: Solid GRP/aluminium nose sides & cockpit tub flank panels
-      if (isStudioSolidBody) {
-        addStudioQuad(
-          'paint',
-          toScene(noseTipX - 65, noseZ - 30, sign * 195),
-          toScene(frontAxleX, noseZ + 65, sign * (tubW * 0.62)),
-          toScene(frontAxleX, 45, sign * (tubW * 0.62)),
-          toScene(noseTipX - 65, 95, sign * 185)
-        );
-        addStudioQuad(
-          'paint',
-          toScene(frontAxleX, noseZ + 65, sign * (tubW * 0.62)),
-          toScene(scuttleX, bodyTopZ, sign * tubW),
-          toScene(scuttleX, 0, sign * tubW),
-          toScene(frontAxleX, 45, sign * (tubW * 0.62))
-        );
-        addStudioQuad(
-          'paint',
-          toScene(scuttleX, bodyTopZ, sign * tubW),
-          toScene(scuttleX * 0.45, bodyTopZ - 115, sign * tubW),
-          toScene(scuttleX * 0.45, 0, sign * tubW),
-          toScene(scuttleX, 0, sign * tubW)
-        );
-        addStudioQuad(
-          'paint',
-          toScene(scuttleX * 0.45, bodyTopZ - 115, sign * tubW),
-          toScene(0, bodyTopZ, sign * tubW),
-          toScene(0, 0, sign * tubW),
-          toScene(scuttleX * 0.45, 0, sign * tubW)
-        );
-        addStudioQuad(
-          'paint',
-          toScene(0, bodyTopZ, sign * tubW),
-          toScene(rearTailX, bodyTopZ - 15, sign * rearTubW),
-          toScene(rearTailX, 0, sign * rearTubW),
-          toScene(0, 0, sign * tubW)
-        );
-      }
-
       // Windscreen frame
       const pScreenTop = toScene(scuttleX - 45, scuttleZ + 205, sign * 405);
       lineSegments.push([toScene(scuttleX, scuttleZ, sign * (tubW - 60)), pScreenTop]);
       if (sign === 1) {
         lineSegments.push([pScreenTop, toScene(scuttleX - 45, scuttleZ + 205, -405)]);
-        if (isStudioSolidBody) {
-          addStudioQuad(
-            'glass',
-            toScene(scuttleX, scuttleZ, tubW - 60),
-            toScene(scuttleX, scuttleZ, -(tubW - 60)),
-            toScene(scuttleX - 45, scuttleZ + 205, -405),
-            toScene(scuttleX - 45, scuttleZ + 205, 405)
-          );
-          // Rear boot top & rear transom panel + dark nose radiator intake
-          addStudioQuad(
-            'paint',
-            toScene(0, bodyTopZ, tubW),
-            toScene(0, bodyTopZ, -tubW),
-            toScene(rearTailX, bodyTopZ - 15, -rearTubW),
-            toScene(rearTailX, bodyTopZ - 15, rearTubW)
-          );
-          addStudioQuad(
-            'paint',
-            toScene(rearTailX, bodyTopZ - 15, rearTubW),
-            toScene(rearTailX, 0, rearTubW),
-            toScene(rearTailX, 0, -rearTubW),
-            toScene(rearTailX, bodyTopZ - 15, -rearTubW)
-          );
-          addStudioQuad(
-            'trim',
-            toScene(noseTipX - 4, 330, 145),
-            toScene(noseTipX - 4, 330, -145),
-            toScene(noseTipX - 12, 160, -145),
-            toScene(noseTipX - 12, 160, 145)
-          );
-        }
       }
 
       // Twin 7" pod headlamps on front nose sides
       const lampC = toScene(frontAxleX + 115, 445, sign * 395);
-      if (isStudioSolidBody && studio) {
-        addSolidLampPod(group, geometries, lampC, 82, 55, studio, false);
-      } else if (!isStudio) {
-        const lampGeo = makeHeadlampWireframe(lampC, 82, 55);
-        geometries.push(lampGeo);
-        group.add(new THREE.LineSegments(lampGeo, wireMat));
-      }
+      const lampGeo = makeHeadlampWireframe(lampC, 82, 55);
+      geometries.push(lampGeo);
+      group.add(new THREE.LineSegments(lampGeo, wireMat));
 
       // Curved front Cycle Wings hugging top 140° arc of each front wheel
       const cwInner: Pt3[] = [];
       const cwOuter: Pt3[] = [];
-      const cwSteps = isStudioSolidBody ? 18 : 10;
+      const cwSteps = 10;
       for (let i = 0; i <= cwSteps; i++) {
         const a = Math.PI * 0.12 + (i / cwSteps) * Math.PI * 0.76;
         const cx = frontAxleX + Math.cos(a) * 332;
@@ -2648,23 +1481,11 @@ export function buildVehicleWireframe(
           toScene(cwOuter[i].x, cwOuter[i].z, cwOuter[i].y),
         ]);
       }
-      if (isStudioSolidBody && studio) {
-        const cwGrid = cwInner.map((pt, idx) => [
-          toScene(pt.x, pt.z, pt.y),
-          toScene(cwOuter[idx].x, cwOuter[idx].z, cwOuter[idx].y),
-        ]);
-        const cwGeo = buildIndexedGridGeo(cwGrid, sign === -1);
-        geometries.push(cwGeo);
-        const cwMesh = new THREE.Mesh(cwGeo, studio.paint);
-        cwMesh.castShadow = studio.castShadow ?? true;
-        cwMesh.receiveShadow = true;
-        group.add(cwMesh);
-      }
 
       // Swept curved rear Clamshell Fenders hugging each rear tire
       const rcInner: Pt3[] = [];
       const rcOuter: Pt3[] = [];
-      const rcSteps = isStudioSolidBody ? 20 : 12;
+      const rcSteps = 12;
       for (let i = 0; i <= rcSteps; i++) {
         const a = -0.05 + (i / rcSteps) * (Math.PI + 0.1);
         const rx = rearAxleX + Math.cos(a) * 355;
@@ -2680,18 +1501,6 @@ export function buildVehicleWireframe(
           toScene(rcOuter[i].x, rcOuter[i].z, rcOuter[i].y),
         ]);
       }
-      if (isStudioSolidBody && studio) {
-        const rcGrid = rcInner.map((pt, idx) => [
-          toScene(pt.x, pt.z, pt.y),
-          toScene(rcOuter[idx].x, rcOuter[idx].z, rcOuter[idx].y),
-        ]);
-        const rcGeo = buildIndexedGridGeo(rcGrid, sign === -1);
-        geometries.push(rcGeo);
-        const rcMesh = new THREE.Mesh(rcGeo, studio.paint);
-        rcMesh.castShadow = studio.castShadow ?? true;
-        rcMesh.receiveShadow = true;
-        group.add(rcMesh);
-      }
     }
 
     if (showWheels) {
@@ -2701,58 +1510,20 @@ export function buildVehicleWireframe(
       for (const sign of [1, -1]) {
         const fCenter = toScene(frontAxleX, 170, sign * 720);
         const rCenter = toScene(rearAxleX, 170, sign * 720);
-        if (isStudio && studio) {
-          addSolidMotorsportWheel(group, geometries, fCenter, tireR, rimR, wheelW, sign, true, studio);
-          addSolidMotorsportWheel(group, geometries, rCenter, tireR, rimR, wheelW, sign, false, studio);
-        } else {
-          const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
-          const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
-          geometries.push(fWheelGeo, rWheelGeo);
-          group.add(new THREE.LineSegments(fWheelGeo, wireMat));
-          group.add(new THREE.LineSegments(rWheelGeo, wireMat));
-        }
+        const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
+        const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
+        geometries.push(fWheelGeo, rWheelGeo);
+        group.add(new THREE.LineSegments(fWheelGeo, wireMat));
+        group.add(new THREE.LineSegments(rWheelGeo, wireMat));
       }
     }
   }
 
-  if (lineSegments.length > 0 && (!isStudio || (studio?.showShutLines && !studio?.isBareShell))) {
+  if (lineSegments.length > 0) {
     const wireGeo = makeSegmentsGeo(lineSegments);
     geometries.push(wireGeo);
     const wireMesh = new THREE.LineSegments(wireGeo, wireMat);
     group.add(wireMesh);
-  }
-
-  if (isStudioSolidBody && studio) {
-    const bucketMaterials: Record<StudioBucket, THREE.Material | undefined> = {
-      paint: studio.paint,
-      glass: studio.glass,
-      trim: studio.trim,
-      chrome: studio.chrome,
-      headlight: studio.headlight,
-      taillight: studio.taillight,
-      indicator: studio.indicator ?? studio.taillight,
-      stripe: studio.stripe,
-    };
-    const cast = studio.castShadow ?? true;
-    for (const bucket of Object.keys(studioQuads) as StudioBucket[]) {
-      const quads = studioQuads[bucket];
-      const mat = bucketMaterials[bucket];
-      if (!mat || quads.length === 0) continue;
-      const vertices: number[] = [];
-      for (const [p0, p1, p2, p3] of quads) {
-        vertices.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
-        vertices.push(p0.x, p0.y, p0.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z);
-      }
-      const bGeo = new THREE.BufferGeometry();
-      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-      bGeo.computeVertexNormals();
-      geometries.push(bGeo);
-      const bMesh = new THREE.Mesh(bGeo, mat);
-      bMesh.castShadow = cast && bucket !== 'glass';
-      bMesh.receiveShadow = true;
-      if (bucket === 'glass') bMesh.renderOrder = 4;
-      group.add(bMesh);
-    }
   }
 
   if (quadSurfaces.length > 0 && panelOpacity > 0.005) {

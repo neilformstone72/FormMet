@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Download,
+  FileCode2,
   FilePlus2,
   Plus,
   Printer,
@@ -29,6 +30,7 @@ import {
   exportWishboneJigPDF,
   exportWishboneShopTicketPDF,
 } from '../utils/workshopFabExporters';
+import { exportWishboneJigStepIges } from '../utils/stepIgesExporter';
 import {
   generateWishboneJigCadQueryScript,
   generateWishboneJigOpenScadScript,
@@ -1154,6 +1156,26 @@ export const WishboneJigPanel: React.FC<WishboneJigPanelProps> = ({
                 className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
               >
                 OpenSCAD .scad
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => exportWishboneJigStepIges(input, result, unit, 'step')}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+                title="Export ISO 10303-21 STEP AP214 3D jig assembly (baseplate, pins & cut tubes)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                3D Jig STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => exportWishboneJigStepIges(input, result, unit, 'iges')}
+                className="inline-flex items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer"
+                title="Export IGES 5.3 3D jig assembly (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700 shrink-0" />
+                3D Jig IGES
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">

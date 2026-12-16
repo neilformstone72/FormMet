@@ -148,8 +148,9 @@ export function calculateCoiloverShockMount(input: CoiloverShockMountInput): Coi
   const droopStrokePct = 100 - bumpStrokePct;
 
   // Spring solid height (active coils + 2 closed/ground end coils)
+  // Concentric coilover spring compresses 1:1 with shock shaft travel from full-droop preload to static ride
   const springSolidHeightMm = (input.springActiveCoils + 2) * input.springWireDiaMm;
-  const rideSpringLengthMm = input.springFreeLengthMm - input.springPreloadMm - shockDroopUsedMm * 0.5;
+  const rideSpringLengthMm = input.springFreeLengthMm - input.springPreloadMm - shockDroopUsedMm;
   const springLengthAtFullBumpMm = rideSpringLengthMm - shockBumpUsedMm;
   const coilBindMarginMm = springLengthAtFullBumpMm - springSolidHeightMm;
 
@@ -503,8 +504,9 @@ export function calculateSteeringColumnUJoint(input: SteeringColumnUJointInput):
   }
 
   const maxJointAngleDeg = Math.max(joint1AngleDeg, joint2AngleDeg, joint3AngleDeg);
-  // Typical single Borgeson U-joint center-to-socket shoulder deduction ≈ 38 mm per joint (76 mm per shaft)
-  const deductPerShaftMm = Math.max(30, 82 - input.yokeSocketEngageMm * 0.4);
+  // Standard single Borgeson U-joint is ~82 mm OAL (41 mm center-to-mouth per end):
+  // Shaft cut length between two joint centers = C2C - 2 * (41 - yokeSocketEngageMm) = C2C - (82 - 2 * engage)
+  const deductPerShaftMm = Math.max(20, 82 - 2 * input.yokeSocketEngageMm);
   const upperShaftCutLenMm = Math.max(40, upperShaftC2CMm - deductPerShaftMm);
   const lowerShaftCutLenMm =
     input.jointConfig === '3-joint-heim-support' ? Math.max(40, lowerShaftC2CMm - deductPerShaftMm) : 0;

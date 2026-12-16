@@ -90,7 +90,11 @@ import {
   pushFlatPartToSheetNest,
   pushQuoteItemsToEstimator,
   pushTubeCutsToStockOptimizer,
+  createDefaultSheetNestConfig,
+  SheetNestPart,
 } from '../utils/workshopBridge';
+import { calculateSheetNesting, NestedSheetResult } from '../utils/sheetNestingMath';
+import { CncGcodeWorkspaceModal } from './CncGcodeWorkspaceModal';
 import { Jaw3DViewport } from './Jaw3DViewport';
 import {
   ExtendedToolKpiRow,
@@ -98,6 +102,7 @@ import {
   ExtendedToolSpecsPanel,
 } from './ToolMakingExtendedPanels';
 import { ToolMakingBlueprintView } from './ToolMakingBlueprints';
+import { ToolMakingEngineeringHub } from './ToolMakingEngineeringHub';
 import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import { WorkspaceErrorBoundary } from './WorkspaceErrorBoundary';
 import {
@@ -214,6 +219,29 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
   const [catalogCollapsed, setCatalogCollapsed] = useState(false);
   const [pinnedToolIds, setPinnedToolIds] = useState<ToolMakingToolId[]>(() => loadPinnedToolIds());
   const [checklists, setChecklists] = useState<ShopChecklistMap>(() => loadShopChecklists());
+  const [cncGcodeSheet, setCncGcodeSheet] = useState<NestedSheetResult | null>(null);
+  const [showCncGcodeModal, setShowCncGcodeModal] = useState(false);
+  const [cncMaterialInfo, setCncMaterialInfo] = useState<{ name: string; thicknessMm: number }>({
+    name: 'Mild Steel Plate',
+    thicknessMm: 8.0,
+  });
+
+  const handleOpenCncGcodeForPlates = (plates: Array<Omit<SheetNestPart, 'id'>>) => {
+    if (plates.length === 0) return;
+    const nestCfg = {
+      ...createDefaultSheetNestConfig(),
+      parts: plates.map((p, idx) => ({ ...p, id: `tool-plate-${idx}`, qty: p.qty ?? 1 })),
+    };
+    const nestRes = calculateSheetNesting(nestCfg);
+    if (nestRes.sheets.length > 0) {
+      setCncGcodeSheet(nestRes.sheets[0]);
+      setCncMaterialInfo({
+        name: plates[0].materialLabel ?? 'Mild Steel Plate',
+        thicknessMm: plates[0].thicknessMm ?? 8.0,
+      });
+      setShowCncGcodeModal(true);
+    }
+  };
 
   useEffect(() => {
     const syncChecklists = () => setChecklists(loadShopChecklists());
@@ -3849,6 +3877,9 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
             </div>
           </div>
 
+          {/* Toolmaker ISO 286-2 Limits, Die Clearances & Forming Shaft Engineering Hub */}
+          <ToolMakingEngineeringHub input={input} result={result} unit={unit} />
+
           {/* Pass-by-Pass Shim Thickness & Caliper Check Table (Broaching) */}
           {input.toolId === 'broaching-guide' && result.broachSummary && (
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -3978,15 +4009,26 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                       </button>
                     )}
                     {plateParts.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handlePush2DPlates}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer whitespace-nowrap"
-                        title="Send rectangular plate blanks from this BOM to 2D Sheet Nesting"
-                      >
-                        <Layers className="w-3.5 h-3.5" />
-                        Send Plates → 2D Nest ({plateParts.length})
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handlePush2DPlates}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer whitespace-nowrap"
+                          title="Send rectangular plate blanks from this BOM to 2D Sheet Nesting"
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          Send Plates → 2D Nest ({plateParts.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCncGcodeForPlates(plateParts)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded cursor-pointer whitespace-nowrap shadow-xs"
+                          title="Generate CNC Plasma or Laser G-Code (Mach3, LinuxCNC, GRBL, Torchmate) for these tool plates"
+                        >
+                          <Flame className="w-3.5 h-3.5 text-orange-400" />
+                          Burn Plates G-Code ({plateParts.length})
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -4228,6 +4270,18 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
           })()}
         </section>
       </div>
+
+      {showCncGcodeModal && cncGcodeSheet && (
+        <CncGcodeWorkspaceModal
+          isOpen={showCncGcodeModal}
+          onClose={() => setShowCncGcodeModal(false)}
+          activeSheet={cncGcodeSheet}
+          sheetIndex={0}
+          unit={unit}
+          materialName={cncMaterialInfo.name}
+          materialThicknessMm={cncMaterialInfo.thicknessMm}
+        />
+      )}
     </div>
   );
 };

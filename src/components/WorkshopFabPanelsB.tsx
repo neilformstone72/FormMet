@@ -4,6 +4,7 @@ import {
   Calculator,
   CheckCircle2,
   Download,
+  FileCode2,
   FilePlus2,
   FileSpreadsheet,
   HeartHandshake,
@@ -33,6 +34,10 @@ import {
   exportSquareToRoundPDF,
   exportWorkshopFabCSV,
 } from '../utils/workshopFabExporters';
+import {
+  exportChassisGussetStepIges,
+  exportSquareToRoundStepIges,
+} from '../utils/stepIgesExporter';
 import {
   pushFlatPartToSheetNest,
   pushQuoteItemsToEstimator,
@@ -292,6 +297,26 @@ export const SquareToRoundPanel: React.FC<SquareToRoundPanelProps> = ({
               >
                 <Printer className="w-3.5 h-3.5 text-emerald-600" />
                 Fit Page PDF
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => exportSquareToRoundStepIges(input, result, unit, 'step')}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+                title="Export ISO 10303-21 STEP AP214 3D faceted transition shell (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => exportSquareToRoundStepIges(input, result, unit, 'iges')}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer"
+                title="Export IGES 5.3 3D faceted transition shell (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -777,6 +802,26 @@ export const ChassisGussetPanel: React.FC<ChassisGussetPanelProps> = ({
               >
                 <Printer className="w-3.5 h-3.5 text-emerald-600" />
                 Fit Page PDF
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => exportChassisGussetStepIges(input, result, unit, 'step')}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer"
+                title="Export ISO 10303-21 STEP AP214 3D gusset solid with dimple holes and flange (.step)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                3D STEP
+              </button>
+              <button
+                type="button"
+                onClick={() => exportChassisGussetStepIges(input, result, unit, 'iges')}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer"
+                title="Export IGES 5.3 3D gusset solid (.igs)"
+              >
+                <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                3D IGES
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">

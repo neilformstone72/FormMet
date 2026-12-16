@@ -66,12 +66,15 @@ export function computeBaseSpringbackDeg(
   materialId: string
 ): number {
   const mat = getMaterialById(materialId);
-  const D = Math.max(1, outerDiameter);
+  const D = Math.max(1e-4, outerDiameter);
+  // Analytical elastic-plastic springback: dTheta / Theta = (sigma_y / E) * (Zp / Ze) * (2 * CLR / D)
+  // Thin-walled round tube plastic shape factor Zp / Ze = 4 / pi ≈ 1.2732
+  const shapeFactor = 4 / Math.PI;
   const elasticTerm =
     (mat.yieldMPa / (mat.elasticModulusGPa * 1000)) * ((2 * clr) / D);
   return Math.min(
     18,
-    Math.max(0.2, angleDeg * elasticTerm * 1.45 * mat.springbackFactor)
+    Math.max(0.2, angleDeg * elasticTerm * shapeFactor)
   );
 }
 

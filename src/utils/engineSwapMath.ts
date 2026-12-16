@@ -558,9 +558,18 @@ export function calculatePulleyBeltDrive(input: PulleyBeltDriveInput): PulleyBel
   const crank = nodes.find((p) => p.isCrank) ?? nodes[0];
   const n = nodes.length;
 
-  // Compute outer-tangent perimeter length for convex pulley polygon + circular arcs
+  // Determine polygon winding (+1 CCW, -1 CW) so external tangent angles are exact for 2-pulley and convex N-pulley drives
+  let signedArea2 = 0;
+  for (let i = 0; i < n; i++) {
+    const a = nodes[i];
+    const b = nodes[(i + 1) % n];
+    signedArea2 += a.xMm * b.yMm - b.xMm * a.yMm;
+  }
+  const windingDir = signedArea2 < 0 ? -1 : 1;
+
+  // Compute exact outer-tangent spans and external tangent direction angles
   let totalSpanMm = 0;
-  const edgeAngles: number[] = [];
+  const tangentAngles: number[] = [];
 
   for (let i = 0; i < n; i++) {
     const a = nodes[i];
@@ -572,20 +581,21 @@ export function calculatePulleyBeltDrive(input: PulleyBeltDriveInput): PulleyBel
     const clampedDiff = Math.max(-dist * 0.98, Math.min(dist * 0.98, rDiff));
     const tangentLen = Math.sqrt(Math.max(1, dist * dist - clampedDiff * clampedDiff));
     totalSpanMm += tangentLen;
-    edgeAngles.push(Math.atan2(dy, dx));
+    const centerAngle = Math.atan2(dy, dx);
+    const tangentOffset = Math.asin(clampedDiff / dist);
+    tangentAngles.push(centerAngle + windingDir * tangentOffset);
   }
 
-  // Approximate exterior turning angles at each pulley for wrap arc length
+  // Exact exterior turning angle between incoming and outgoing external tangents at each pulley
   let totalArcMm = 0;
   const wrapDegs: number[] = [];
   for (let i = 0; i < n; i++) {
-    const prevAngle = edgeAngles[(i - 1 + n) % n];
-    const nextAngle = edgeAngles[i];
-    let turn = nextAngle - prevAngle;
-    while (turn <= -Math.PI) turn += 2 * Math.PI;
-    while (turn > Math.PI) turn -= 2 * Math.PI;
-    const absTurn = Math.abs(turn);
-    const wrapRad = n === 2 ? Math.PI : Math.max(0.25, Math.min(Math.PI * 1.4, absTurn));
+    const prevAngle = tangentAngles[(i - 1 + n) % n];
+    const nextAngle = tangentAngles[i];
+    let wrapRad = windingDir * (nextAngle - prevAngle);
+    while (wrapRad < -1e-9) wrapRad += 2 * Math.PI;
+    while (wrapRad >= 2 * Math.PI - 1e-9) wrapRad -= 2 * Math.PI;
+    wrapRad = Math.max(0, wrapRad);
     const wrapDeg = (wrapRad * 180) / Math.PI;
     wrapDegs.push(wrapDeg);
     totalArcMm += (nodes[i].diaMm / 2) * wrapRad;

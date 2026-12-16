@@ -525,9 +525,9 @@ export function calculateWheelTubSweeper(input: WheelTubSweeperInput): WheelTubS
     180;
   const staticCamberRad = (input.staticCamberDeg * Math.PI) / 180;
 
-  // Camber shifts top of tire inward by R * sin(|camber|)
-  const camberInwardShiftBumpMm = tireRadiusMm * Math.sin(Math.abs(bumpCamberRad));
-  const camberInwardShiftStaticMm = tireRadiusMm * Math.sin(Math.abs(staticCamberRad));
+  // Negative camber tilts the top of the tire inward (+), positive camber tilts it outward (-)
+  const camberInwardShiftBumpMm = tireRadiusMm * Math.sin(-bumpCamberRad);
+  const camberInwardShiftStaticMm = tireRadiusMm * Math.sin(-staticCamberRad);
 
   // Steering sweep in plan view around kingpin pivot:
   // Pivot is located inward from wheel centerline by scrubRadiusMm (approx at hub center)

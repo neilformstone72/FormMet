@@ -4,6 +4,8 @@
 // ============================================================================
 
 import {
+  calculateChassisGusset,
+  calculateSquareToRound,
   createDefaultWorkshopFabState,
   CutListItem,
   FlatPoint2D,
@@ -40,6 +42,8 @@ export interface SheetNestPart {
   bendLines: SheetNestBendLine[];
 }
 
+export type KerfCompensationMode = 'centerline-offset' | 'controller-comp';
+
 export interface SheetNestConfig {
   sheetWidthMm: number;
   sheetHeightMm: number;
@@ -49,6 +53,11 @@ export interface SheetNestConfig {
   materialLabel: string;
   thicknessMm: number;
   parts: SheetNestPart[];
+  kerfCompensationMode?: KerfCompensationMode;
+  includeLeadIns?: boolean;
+  leadInLengthMm?: number;
+  pairGussets?: boolean;
+  cuttingSpeedMmMin?: number;
 }
 
 export function createDefaultSheetNestConfig(): SheetNestConfig {
@@ -60,6 +69,11 @@ export function createDefaultSheetNestConfig(): SheetNestConfig {
     allowRotate90: true,
     materialLabel: '2.0 mm Mild Steel / 4130 Sheet',
     thicknessMm: 2.0,
+    kerfCompensationMode: 'centerline-offset',
+    includeLeadIns: true,
+    leadInLengthMm: 4.0,
+    pairGussets: true,
+    cuttingSpeedMmMin: 1800,
     parts: [
       {
         id: 'nest_sample_gusset',
@@ -290,3 +304,70 @@ export function pushFlatPartToSheetNest(
   saveSheetNestConfig(nextCfg);
   return { totalPartsCount: nextCfg.parts.length };
 }
+
+export function autoCollectSavedWorkshopFabPartsToSheetNest(): {
+  addedCount: number;
+  totalPartsCount: number;
+  config: SheetNestConfig;
+} {
+  const raw = readRefsRaw();
+  const def = createDefaultWorkshopFabState();
+  const wf = (raw.workshopFab as Record<string, unknown> | undefined) ?? {};
+  const gussetIn = {
+    ...def.gusset,
+    ...((wf.gusset as Partial<typeof def.gusset> | undefined) ?? {}),
+  };
+  const s2rIn = {
+    ...def.squareToRound,
+    ...((wf.squareToRound as Partial<typeof def.squareToRound> | undefined) ?? {}),
+  };
+
+  const gussetRes = calculateChassisGusset(gussetIn);
+  const s2rRes = calculateSquareToRound(s2rIn);
+
+  const candidates: Array<Omit<SheetNestPart, 'id'>> = [
+    {
+      sourceTool: 'Chassis Gusset',
+      name: `${gussetIn.legAMm}×${gussetIn.legBMm}×${gussetIn.includedAngleDeg}° Gusset (${gussetRes.holes.length} holes)`,
+      qty: 4,
+      widthMm: gussetRes.blankWidthMm,
+      heightMm: gussetRes.blankHeightMm,
+      thicknessMm: gussetIn.thicknessMm,
+      materialLabel: `${gussetIn.thicknessMm}mm ${gussetIn.material}`,
+      outerOutline: gussetRes.outline,
+      holes: gussetRes.holes.map((h) => ({ x: h.x, y: h.y, diaMm: h.diaMm })),
+      bendLines: gussetRes.bendLine ? [gussetRes.bendLine] : [],
+    },
+    {
+      sourceTool: 'Square-to-Round',
+      name: `${s2rIn.rectLengthMm}×${s2rIn.rectWidthMm}→Ø${s2rIn.roundDiaMm} ${s2rIn.splitTwoHalves ? 'Half-Shell' : 'Wrap'}`,
+      qty: s2rRes.piecesToCut,
+      widthMm: s2rRes.blankWidthMm,
+      heightMm: s2rRes.blankHeightMm,
+      thicknessMm: s2rIn.thicknessMm,
+      materialLabel: `${s2rIn.thicknessMm}mm ${s2rIn.material}`,
+      outerOutline: s2rRes.outerOutline,
+      holes: [],
+      bendLines: s2rRes.bendLines.map((b) => ({ from: b.from, to: b.to })),
+    },
+  ];
+
+  const before = loadSheetNestConfig();
+  const existingKeys = new Set(before.parts.map((p) => `${p.sourceTool}::${p.name}`));
+  let addedCount = 0;
+
+  for (const cand of candidates) {
+    if (!existingKeys.has(`${cand.sourceTool}::${cand.name}`)) {
+      pushFlatPartToSheetNest(cand);
+      addedCount++;
+    }
+  }
+
+  const after = loadSheetNestConfig();
+  return {
+    addedCount,
+    totalPartsCount: after.parts.length,
+    config: after,
+  };
+}
+

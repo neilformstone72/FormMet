@@ -15,6 +15,7 @@ import {
   TubeBendResult,
   UnitSystem,
 } from '../types/engineering';
+import { analyzePressBrakeSequence } from './pressBrakeSequence';
 import { CarProfile } from './carProfileStorage';
 import { SavedProjectRecord } from './projectStorage';
 import { drawPolygon, drawPolyline, toMm } from './templatePdfExporters';
@@ -294,44 +295,6 @@ export function buildWorkshopBuildPacketPdf(
     });
 
     y += 24;
-
-    // Optional Concept Photo Studio Cover Image
-    if (carProfile?.conceptPhotoDataUrl) {
-      try {
-        const photoW = contentW;
-        const photoH = Math.min(64, photoW * 0.36);
-        doc.setFillColor(15, 23, 42);
-        doc.setDrawColor(148, 163, 184);
-        doc.setLineWidth(0.35);
-        doc.roundedRect(margin, y, photoW, photoH + 5.5, 1.4, 1.4, 'FD');
-
-        const imgFmt = carProfile.conceptPhotoDataUrl.startsWith('data:image/png')
-          ? 'PNG'
-          : 'JPEG';
-        doc.addImage(
-          carProfile.conceptPhotoDataUrl,
-          imgFmt,
-          margin + 0.8,
-          y + 0.8,
-          photoW - 1.6,
-          photoH - 1.2,
-          undefined,
-          'FAST'
-        );
-
-        doc.setFont('courier', 'normal');
-        doc.setFontSize(6.6);
-        doc.setTextColor(203, 213, 225);
-        doc.text(
-          carProfile.conceptPhotoCaption || `${carName} — Concept Studio Render`,
-          margin + 2.5,
-          y + photoH + 3.6
-        );
-        y += photoH + 9;
-      } catch {
-        // Ignore malformed image data URLs cleanly
-      }
-    }
 
     if (carProfile) {
       const hpPerTonne = Math.round(
@@ -1206,7 +1169,50 @@ export function buildWorkshopBuildPacketPdf(
             b.bendLineCenter.toFixed(shortDec),
           ]),
         });
-        y = getLastTableY(doc, y + 30) + 7;
+        y = getLastTableY(doc, y + 30) + 6;
+
+        // Press-Brake Bend Sequence & Tooling Clearance Schedule
+        const seqAnalysis = analyzePressBrakeSequence(
+          sheetInput,
+          sheetResult,
+          unit,
+          sheetInput.pressBrakeTooling
+        );
+        if (seqAnalysis.optimalSequence && seqAnalysis.optimalSequence.steps.length > 0) {
+          if (y > pageH - 46) {
+            y = startSectionPage('Press-Brake Bend Sequence');
+          }
+          const opt = seqAnalysis.optimalSequence;
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.2);
+          doc.setTextColor(15, 23, 42);
+          doc.text(
+            `Press-Brake Bend Sequence (${seqAnalysis.tooling.name}): ${opt.orderLabel}  [${opt.feasible ? 'PASS' : 'COLLISION CHECK'}]`,
+            margin,
+            y + 2
+          );
+          y += 4.5;
+          autoTable(doc, {
+            startY: y,
+            margin: { left: margin, right: margin, bottom: 16 },
+            theme: 'grid',
+            headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 6.5, fontStyle: 'bold', cellPadding: 1.2 },
+            bodyStyles: { fontSize: 6.5, font: 'courier', textColor: [15, 23, 42], cellPadding: 1.2 },
+            head: [['Hit', 'Bend', 'Operator Handling / Flip', 'BG Stop', 'Clearance / Status']],
+            body: opt.steps.map((st) => [
+              `#${st.stepNumber}`,
+              `${st.bendLabel} (${st.bendAngleDeg.toFixed(0)}° ${st.direction.toUpperCase()})`,
+              st.operatorInstruction,
+              st.backgaugeStopMm !== null
+                ? `${(unit === 'in' ? st.backgaugeStopMm / 25.4 : st.backgaugeStopMm).toFixed(shortDec)} ${unit}${st.backgaugeReachable ? '' : ' (Chk)'}`
+                : 'Scribe',
+              st.collides
+                ? `CLASH: ${st.collisionSummary}`
+                : `CLEAR (${(unit === 'in' ? st.minClearanceMm / 25.4 : st.minClearanceMm).toFixed(shortDec)} ${unit})`,
+            ]),
+          });
+          y = getLastTableY(doc, y + 26) + 7;
+        }
       }
     }
 

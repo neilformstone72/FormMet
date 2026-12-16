@@ -5,6 +5,8 @@ export const CAM_DXF_LAYER_NAMES = {
   CENTERLINES: '1_CENTERLINES',
   DIMENSIONS: '2_DIMENSIONS',
   TEXT: '3_TEXT',
+  NOMINAL_REF: '4_NOMINAL_REF',
+  LEAD_INS: '5_LEAD_INS',
 } as const;
 
 export const CAM_DXF_LAYER_COLORS = {
@@ -12,6 +14,8 @@ export const CAM_DXF_LAYER_COLORS = {
   CENTERLINES: 2,  // Yellow
   DIMENSIONS: 30,  // Orange / Amber
   TEXT: 3,         // Green
+  NOMINAL_REF: 8,  // Dark Gray (Nominal part reference when kerf offset applied)
+  LEAD_INS: 6,     // Magenta (CNC laser/plasma pierce & lead-in paths)
 } as const;
 
 export interface StandardCamDxfLayers {
@@ -59,4 +63,10 @@ export const STANDARD_CAM_DXF_HEADER_LAYERS: Array<{ name: string; color: number
   { name: CAM_DXF_LAYER_NAMES.CENTERLINES, color: CAM_DXF_LAYER_COLORS.CENTERLINES },
   { name: CAM_DXF_LAYER_NAMES.DIMENSIONS, color: CAM_DXF_LAYER_COLORS.DIMENSIONS },
   { name: CAM_DXF_LAYER_NAMES.TEXT, color: CAM_DXF_LAYER_COLORS.TEXT },
+];
+
+export const NESTING_CAM_DXF_HEADER_LAYERS: Array<{ name: string; color: number }> = [
+  ...STANDARD_CAM_DXF_HEADER_LAYERS,
+  { name: CAM_DXF_LAYER_NAMES.NOMINAL_REF, color: CAM_DXF_LAYER_COLORS.NOMINAL_REF },
+  { name: CAM_DXF_LAYER_NAMES.LEAD_INS, color: CAM_DXF_LAYER_COLORS.LEAD_INS },
 ];

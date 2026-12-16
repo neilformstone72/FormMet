@@ -631,7 +631,7 @@ export function calculateWeldingSettings(input: WeldingInput): WeldingResult {
 
   const cupNozzleLabel =
     input.process === 'tig'
-      ? `#${cup} Cup (${(cup * 1.6).toFixed(1)} mm bore) · ${input.useGasLens ? 'Gas Lens' : 'Standard Collet'}`
+      ? `#${cup} Cup (${(cup * 1.5875).toFixed(1)} mm bore) · ${input.useGasLens ? 'Gas Lens' : 'Standard Collet'}`
       : `${cup <= 5 ? '1/2" (12.7 mm)' : cup <= 7 ? '5/8" (15.9 mm)' : '3/4" (19.0 mm)'} Nozzle Bore`;
 
   const tigMaxStickoutMm = Number(

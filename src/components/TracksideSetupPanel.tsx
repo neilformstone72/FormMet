@@ -34,13 +34,25 @@ import {
   deleteSetupLogRecord,
   exportBumpSteerCSV,
   exportBumpSteerPDF,
+  exportMsukNcr2026PDF,
   exportScrutineeringSignOffPDF,
   exportTracksideSetupSheetPDF,
+  loadMsukNcrAudit,
   loadScrutineeringPack,
   loadSetupLogsForCar,
+  saveMsukNcrAudit,
   saveScrutineeringPack,
   saveSetupLogRecord,
 } from '../utils/tracksideSetupExporters';
+import {
+  createDefaultMsukNcrAuditInput,
+  evaluateMsukNcr2026,
+  MsukComplianceSection,
+  MsukDiscipline,
+  MsukExtinguisherType,
+  MsukHarnessBoltSpec,
+  MsukNcrAuditInput,
+} from '../utils/msukNcrCompliance';
 
 // ============================================================================
 // REF 32: TRACKSIDE CORNER-WEIGHT & ALIGNMENT SETUP SHEET
@@ -720,21 +732,34 @@ export const ScrutineeringSignOffPanel: React.FC<{
   activeCarProfile: CarProfile;
   fiaHarness?: FiaHarnessInput;
   torqueSpecSummary?: ScrutineeringTorqueBridge;
-}> = ({ unit, activeCarProfile, fiaHarness, torqueSpecSummary }) => {
+  cageAuditBridge?: Partial<MsukNcrAuditInput>;
+}> = ({ unit, activeCarProfile, fiaHarness, torqueSpecSummary, cageAuditBridge }) => {
   const [pack, setPack] = useState<ScrutineeringPackState>(() =>
     loadScrutineeringPack(activeCarProfile.id)
+  );
+  const [msukInput, setMsukInput] = useState<MsukNcrAuditInput>(() =>
+    loadMsukNcrAudit(activeCarProfile)
   );
   const [syncedFlash, setSyncedFlash] = useState(false);
 
   useEffect(() => {
     setPack(loadScrutineeringPack(activeCarProfile.id));
+    setMsukInput(loadMsukNcrAudit(activeCarProfile));
   }, [activeCarProfile.id]);
 
   useEffect(() => {
     saveScrutineeringPack(pack);
   }, [pack]);
 
+  useEffect(() => {
+    saveMsukNcrAudit(activeCarProfile.id, msukInput);
+  }, [activeCarProfile.id, msukInput]);
+
+  const msukReport = useMemo(() => evaluateMsukNcr2026(msukInput), [msukInput]);
+
   const handlePullTorqueAndFia = () => {
+    const harnessRes = fiaHarness ? calculateFiaHarness(fiaHarness) : null;
+
     setPack((prev) => {
       let nextTorqueItems = [...prev.torqueItems];
       if (torqueSpecSummary) {
@@ -756,8 +781,7 @@ export const ScrutineeringSignOffPanel: React.FC<{
       }
 
       let nextSafetyItems = [...prev.safetyItems];
-      if (fiaHarness) {
-        const harnessRes = calculateFiaHarness(fiaHarness);
+      if (fiaHarness && harnessRes) {
         const isPass =
           harnessRes.shoulderStatus.startsWith('FIA') &&
           harnessRes.lapStatus.startsWith('FIA') &&
@@ -779,6 +803,20 @@ export const ScrutineeringSignOffPanel: React.FC<{
         safetyItems: nextSafetyItems,
       };
     });
+
+    setMsukInput((prev) => ({
+      ...prev,
+      vehicleName: activeCarProfile.name,
+      engineCapacityCc: activeCarProfile.engineDisplacementCc || prev.engineCapacityCc,
+      ...(cageAuditBridge ?? {}),
+      ...(harnessRes && fiaHarness
+        ? {
+            harnessShoulderAngleDeg: Number((-harnessRes.shoulderAngleDeg).toFixed(1)),
+            harnessLapAngleDeg: fiaHarness.lapBeltAngleDeg,
+          }
+        : {}),
+    }));
+
     setSyncedFlash(true);
     setTimeout(() => setSyncedFlash(false), 2000);
   };
@@ -802,23 +840,29 @@ export const ScrutineeringSignOffPanel: React.FC<{
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {(torqueSpecSummary || fiaHarness) && (
-            <button
-              type="button"
-              onClick={handlePullTorqueAndFia}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
-            >
-              {syncedFlash ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Sliders className="w-3.5 h-3.5" />}
-              {syncedFlash ? 'Pulled Torque & FIA!' : 'Pull Torque Spec & FIA'}
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => setPack(createDefaultScrutineeringPack(activeCarProfile.id))}
+            onClick={handlePullTorqueAndFia}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+          >
+            {syncedFlash ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Sliders className="w-3.5 h-3.5" />}
+            {syncedFlash ? 'Synced Car, Cage & Harness!' : 'Pull Car, Cage, Harness & Torque'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPack(createDefaultScrutineeringPack(activeCarProfile.id));
+              setMsukInput(
+                createDefaultMsukNcrAuditInput(
+                  activeCarProfile.engineDisplacementCc || 1998,
+                  activeCarProfile.name
+                )
+              );
+            }}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Reset Checklist
+            Reset Checklists
           </button>
           <button
             type="button"
@@ -1140,6 +1184,602 @@ export const ScrutineeringSignOffPanel: React.FC<{
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Motorsport UK NCR 2026 Edition 5 Compliance Checker (Chapter 7) */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+              Motorsport UK NCR 2026 Edition 5 — Chapter 7 Scrutineering Audit
+            </h3>
+            <p className="text-[11px] text-slate-300 mt-0.5">
+              Verified Ch.7 thresholds: App.3/13 ROPS (350 N/mm² yield, 45×2.5 mm, ≥3×D CLR, ≥30° backstay), App.5 Electrical/Rain Light, App.6 Fire, App.7 Harness/Seat, Oil Catch &amp; Tow Eyes.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`text-xs font-mono font-bold px-2.5 py-1 rounded border ${
+                msukReport.overallVerdict === 'SCRUTINEERING READY'
+                  ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
+                  : msukReport.overallVerdict === 'ADVISORIES TO VERIFY'
+                    ? 'bg-amber-950/60 border-amber-500/60 text-amber-300'
+                    : 'bg-rose-950/60 border-rose-500/60 text-rose-300'
+              }`}
+            >
+              {msukReport.overallVerdict} · {msukReport.passCount}P / {msukReport.warnCount}A / {msukReport.failCount}F
+            </span>
+            <button
+              type="button"
+              onClick={() => exportMsukNcr2026PDF(activeCarProfile, msukInput, msukReport)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-900 bg-white hover:bg-slate-100 rounded cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Export NCR 2026 Audit PDF
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Chapter 7 Vehicle Spec Inputs */}
+        <div className="p-3.5 bg-slate-50 border-b border-slate-200 space-y-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+            <label className="block sm:col-span-2">
+              <span className="text-[10.5px] font-semibold text-slate-600">Discipline</span>
+              <select
+                value={msukInput.discipline}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, discipline: e.target.value as MsukDiscipline })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="circuit-race">Circuit Race (App.3/5/6/7)</option>
+                <option value="stage-rally">Stage Rally (App.3/5/6/7)</option>
+                <option value="sprint-hillclimb">Sprint / Hillclimb</option>
+                <option value="club-track">Clubman / Track</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[10.5px] font-semibold text-slate-600">Engine (cc)</span>
+              <input
+                type="number"
+                value={msukInput.engineCapacityCc}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, engineCapacityCc: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10.5px] font-semibold text-slate-600">Catch Tank (L)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.catchTankLitres}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, catchTankLitres: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+              />
+            </label>
+            <div className="flex flex-col justify-end gap-1 pb-0.5">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={msukInput.fhrInUse}
+                  onChange={(e) => setMsukInput({ ...msukInput, fhrInUse: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                FHR / HANS Active
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={msukInput.catchTankTranslucent}
+                  onChange={(e) =>
+                    setMsukInput({ ...msukInput, catchTankTranslucent: e.target.checked })
+                  }
+                  className="rounded border-slate-300"
+                />
+                Translucent Catch Tank
+              </label>
+            </div>
+            <div className="flex flex-col justify-end gap-1 pb-0.5">
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={msukInput.hasRopsCertificateOrHomologation}
+                  onChange={(e) =>
+                    setMsukInput({
+                      ...msukInput,
+                      hasRopsCertificateOrHomologation: e.target.checked,
+                    })
+                  }
+                  className="rounded border-slate-300"
+                />
+                FIA/ASN ROPS Cert
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={msukInput.dualThrottleReturnSprings}
+                  onChange={(e) =>
+                    setMsukInput({ ...msukInput, dualThrottleReturnSprings: e.target.checked })
+                  }
+                  className="rounded border-slate-300"
+                />
+                Dual Throttle Springs
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-2 border-t border-slate-200">
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Primary OD (mm)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.primaryTubeOdMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, primaryTubeOdMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Prim Wall (mm)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.primaryTubeWallMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, primaryTubeWallMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Sec OD (mm)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.secondaryTubeOdMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, secondaryTubeOdMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Sec Wall (mm)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.secondaryTubeWallMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, secondaryTubeWallMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Yield (N/mm²)</span>
+              <input
+                type="number"
+                step="5"
+                value={msukInput.tubeMinYieldMPa}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, tubeMinYieldMPa: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Min CLR (×D)</span>
+              <input
+                type="number"
+                step="0.1"
+                value={msukInput.minBendClrRatio}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, minBendClrRatio: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Max Oval (%)</span>
+              <input
+                type="number"
+                step="0.5"
+                value={msukInput.maxOvalizationPct}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, maxOvalizationPct: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Backstay (°)</span>
+              <input
+                type="number"
+                step="1"
+                value={msukInput.backstayAngleDeg}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, backstayAngleDeg: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[11px] text-slate-700">
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.isUnalloyedCds}
+                onChange={(e) => setMsukInput({ ...msukInput, isUnalloyedCds: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Unalloyed CDS (≤0.3% C)
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.hasMainHoop}
+                onChange={(e) => setMsukInput({ ...msukInput, hasMainHoop: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Main Hoop
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.hasDiagonal}
+                onChange={(e) => setMsukInput({ ...msukInput, hasDiagonal: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Diagonal Brace
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.hasRoofBrace}
+                onChange={(e) => setMsukInput({ ...msukInput, hasRoofBrace: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Roof Brace
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.hasDoorBars}
+                onChange={(e) => setMsukInput({ ...msukInput, hasDoorBars: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              Door Bars
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.ropsPaddingFitted}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, ropsPaddingFitted: e.target.checked })
+                }
+                className="rounded border-slate-300"
+              />
+              ROPS Padding Fitted
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-2 border-t border-slate-200">
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Main Plate (cm²)</span>
+              <input
+                type="number"
+                value={msukInput.mainFootplateAreaCm2}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, mainFootplateAreaCm2: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Plate Thick (mm)</span>
+              <input
+                type="number"
+                step="0.5"
+                value={msukInput.footplateThickMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, footplateThickMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">M8 Bolts/Leg</span>
+              <input
+                type="number"
+                value={msukInput.footplateBoltsPerLeg}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, footplateBoltsPerLeg: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Stay Plate (cm²)</span>
+              <input
+                type="number"
+                value={msukInput.backstayPlateAreaCm2}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, backstayPlateAreaCm2: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Shoulder (°)</span>
+              <input
+                type="number"
+                step="1"
+                value={msukInput.harnessShoulderAngleDeg}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    harnessShoulderAngleDeg: Number(e.target.value) || 0,
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Seat Area (cm²)</span>
+              <input
+                type="number"
+                value={msukInput.seatMountAreaCm2}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, seatMountAreaCm2: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="text-[10px] font-semibold text-slate-600">Harness Anchor Bolts</span>
+              <select
+                value={msukInput.harnessBoltSpec}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    harnessBoltSpec: e.target.value as MsukHarnessBoltSpec,
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+              >
+                <option value="7/16-unf">7/16" UNF Seat Belt Spec</option>
+                <option value="m12-8.8">M12 Grade 8.8</option>
+                <option value="fia-mfr">FIA Mfr Supplied Anchor</option>
+                <option value="non-compliant">Smaller / Unmarked Bolt</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 pt-2 border-t border-slate-200">
+            <label className="block sm:col-span-2">
+              <span className="text-[10px] font-semibold text-slate-600">Fire Extinguisher</span>
+              <select
+                value={msukInput.extinguisherType}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    extinguisherType: e.target.value as MsukExtinguisherType,
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+              >
+                <option value="plumbed-fia-8865">Plumbed FIA 8865-2015 / 8876</option>
+                <option value="plumbed-list16-52">Plumbed List 16 / List 52</option>
+                <option value="handheld-2.4l-afff">Handheld ≥ 2.4 L AFFF</option>
+                <option value="handheld-2.0kg-powder">Handheld ≥ 2.0 kg Powder/Gas</option>
+                <option value="none">None Fitted</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Ext Service (mo)</span>
+              <input
+                type="number"
+                value={msukInput.extinguisherServiceMonthsAgo}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    extinguisherServiceMonthsAgo: Number(e.target.value) || 0,
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Rain Light</span>
+              <select
+                value={msukInput.rainLightType}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    rainLightType: e.target.value as MsukNcrAuditInput['rainLightType'],
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+              >
+                <option value="fia-8874-led">FIA 8874 LED</option>
+                <option value="21w-filament">≥ 21W Bulb</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Rain Area (cm²)</span>
+              <input
+                type="number"
+                value={msukInput.rainLightAreaCm2}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, rainLightAreaCm2: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Rain CL Off (mm)</span>
+              <input
+                type="number"
+                value={msukInput.rainLightCenterOffsetMm}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    rainLightCenterOffsetMm: Number(e.target.value) || 0,
+                  })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Front Tow ID (mm)</span>
+              <input
+                type="number"
+                value={msukInput.frontTowEyeIdMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, frontTowEyeIdMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[10px] font-semibold text-slate-600">Rear Tow ID (mm)</span>
+              <input
+                type="number"
+                value={msukInput.rearTowEyeIdMm}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, rearTowEyeIdMm: Number(e.target.value) || 0 })
+                }
+                className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-mono"
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-[11px] text-slate-700">
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.masterSwitchIsolatesAllExceptExtinguisher}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    masterSwitchIsolatesAllExceptExtinguisher: e.target.checked,
+                  })
+                }
+                className="rounded border-slate-300"
+              />
+              Kill Switch Isolates All (Except Fire)
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <span>Triangle Base (cm):</span>
+              <input
+                type="number"
+                value={msukInput.masterSwitchTriangleBaseCm}
+                onChange={(e) =>
+                  setMsukInput({
+                    ...msukInput,
+                    masterSwitchTriangleBaseCm: Number(e.target.value) || 0,
+                  })
+                }
+                className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-mono"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.rainLightEuLens}
+                onChange={(e) => setMsukInput({ ...msukInput, rainLightEuLens: e.target.checked })}
+                className="rounded border-slate-300"
+              />
+              EU Rain Lens
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.rainLightDualSymmetric}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, rainLightDualSymmetric: e.target.checked })
+                }
+                className="rounded border-slate-300"
+              />
+              Dual Symmetric Rain Lights
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={msukInput.towEyesContrastingMarked}
+                onChange={(e) =>
+                  setMsukInput({ ...msukInput, towEyesContrastingMarked: e.target.checked })
+                }
+                className="rounded border-slate-300"
+              />
+              Contrasting TOW Markings
+            </label>
+          </div>
+        </div>
+
+        {/* Grouped Chapter 7 Clause Table */}
+        <div className="divide-y divide-slate-200">
+          {(
+            [
+              'ROPS / Rollcage',
+              'Seats & Harnesses',
+              'Electrical & Rain Light',
+              'Fire Suppression',
+              'Towing & Fluid Systems',
+            ] as MsukComplianceSection[]
+          ).map((sec) => {
+            const secClauses = msukReport.clauses.filter((c) => c.section === sec);
+            return (
+              <div key={sec}>
+                <div className="px-3.5 py-1.5 bg-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                  {sec}
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {secClauses.map((cl) => (
+                    <div
+                      key={cl.id}
+                      className="px-3.5 py-2.5 grid grid-cols-1 md:grid-cols-12 gap-2 items-start text-xs"
+                    >
+                      <div className="md:col-span-4 min-w-0">
+                        <div className="font-mono text-[10.5px] font-semibold text-blue-700">
+                          {cl.clauseRef}
+                        </div>
+                        <div className="font-semibold text-slate-900">{cl.title}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">Req: {cl.requirement}</div>
+                      </div>
+                      <div className="md:col-span-3 font-mono text-[11px] text-slate-800 bg-slate-50 border border-slate-200 rounded px-2 py-1">
+                        {cl.measured}
+                      </div>
+                      <div className="md:col-span-4 text-[11px] text-slate-600">{cl.detail}</div>
+                      <div className="md:col-span-1 flex md:justify-end">
+                        <span
+                          className={`text-[10.5px] font-mono font-bold px-2 py-0.5 rounded border ${
+                            cl.status === 'pass'
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                              : cl.status === 'warn'
+                                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                : 'bg-rose-50 border-rose-300 text-rose-800'
+                          }`}
+                        >
+                          {cl.status === 'warn' ? 'ADVISORY' : cl.status.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

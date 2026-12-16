@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBracketStepIgesString,
   buildCageStepIgesString,
+  buildChassisGussetStepIgesString,
   buildJointStepIgesString,
+  buildPanelFormingStepIgesString,
   buildRollingStepIgesString,
   buildSheetStepIgesString,
+  buildShrinkStretchStepIgesString,
+  buildSquareToRoundStepIgesString,
   buildTubeStepIgesString,
+  buildWishboneJigStepIgesString,
 } from '../stepIgesExporter';
 import { calculateTubeBend } from '../tubeBendMath';
 import { calculateCageAssembly } from '../cageAssemblyMath';
@@ -20,6 +25,20 @@ import {
   calculatePlateRoll,
   createDefaultPlateRollInput,
 } from '../plateRollMath';
+import {
+  calculatePanelForming,
+  createDefaultPanelFormingInput,
+} from '../panelFormingMath';
+import {
+  calculateShrinkStretch,
+  createDefaultShrinkStretchInput,
+} from '../shrinkStretchMath';
+import {
+  calculateChassisGusset,
+  calculateSquareToRound,
+  calculateWishboneJig,
+  createDefaultWorkshopFabState,
+} from '../workshopFabMath';
 import {
   BracketType,
   JointProfileInput,
@@ -408,5 +427,79 @@ describe('Native 3D STEP AP214 & IGES 5.3 CAD Exporter', () => {
     expect(coneIges.filename).toBe('rolled-cone-3d.igs');
     assertValidIges53(coneIges.content, 'mm');
     expect(coneIges.content).toContain('128,');
+  });
+
+  it('exports panel forming (bead-roll, dimple-die, joggle-lap) in valid STEP AP214 and IGES 5.3 across mm and in', () => {
+    for (const mode of ['bead-roll', 'dimple-die', 'joggle-lap'] as const) {
+      const unit: UnitSystem = mode === 'dimple-die' ? 'in' : 'mm';
+      const input = { ...createDefaultPanelFormingInput(unit), mode };
+      const res = calculatePanelForming(input, unit);
+
+      const step = buildPanelFormingStepIgesString(input, res, unit, 'step');
+      expect(step.filename).toBe(`panel-${mode}-3d.step`);
+      assertValidStepAp214(step.content, unit);
+      if (mode === 'dimple-die') {
+        expect(step.content).toContain('CONICAL_SURFACE(');
+        expect(step.content).toContain('CYLINDRICAL_SURFACE(');
+      }
+
+      const iges = buildPanelFormingStepIgesString(input, res, unit, 'iges');
+      expect(iges.filename).toBe(`panel-${mode}-3d.igs`);
+      assertValidIges53(iges.content, unit);
+    }
+  });
+
+  it('exports curved shrink & stretch profiles (L-angle & U-channel S-curve) in valid STEP AP214 and IGES 5.3', () => {
+    const lAngleIn = { ...createDefaultShrinkStretchInput('in'), mode: 'shrink' as const, sectionType: 'l-angle' as const };
+    const lRes = calculateShrinkStretch(lAngleIn, 'in');
+    assertValidStepAp214(buildShrinkStretchStepIgesString(lAngleIn, lRes, 'in', 'step').content, 'in');
+    assertValidIges53(buildShrinkStretchStepIgesString(lAngleIn, lRes, 'in', 'iges').content, 'in');
+
+    const uCurveMm = {
+      ...createDefaultShrinkStretchInput('mm'),
+      mode: 's-curve' as const,
+      sectionType: 'u-channel' as const,
+    };
+    const uRes = calculateShrinkStretch(uCurveMm, 'mm');
+    const step = buildShrinkStretchStepIgesString(uCurveMm, uRes, 'mm', 'step');
+    expect(step.filename).toContain('shrink-stretch-u-channel-s-curve-3d.step');
+    assertValidStepAp214(step.content, 'mm');
+    assertValidIges53(buildShrinkStretchStepIgesString(uCurveMm, uRes, 'mm', 'iges').content, 'mm');
+  });
+
+  it('exports Wishbone Jig, Square-to-Round transition, and Chassis Gusset in valid STEP AP214 and IGES 5.3', () => {
+    const fab = createDefaultWorkshopFabState();
+
+    // 1. Wishbone & 4-Link Jig (a-arm + straight-link)
+    for (const mode of ['a-arm-wishbone', 'straight-link'] as const) {
+      const wInput = { ...fab.wishbone, mode };
+      const wRes = calculateWishboneJig(wInput);
+      const unit: UnitSystem = mode === 'straight-link' ? 'in' : 'mm';
+      const wStep = buildWishboneJigStepIgesString(wInput, wRes, unit, 'step');
+      assertValidStepAp214(wStep.content, unit);
+      expect(wStep.content).toContain('CYLINDRICAL_SURFACE(');
+      assertValidIges53(buildWishboneJigStepIgesString(wInput, wRes, unit, 'iges').content, unit);
+    }
+
+    // 2. Square-to-Round (two halves + single wrap)
+    for (const splitTwoHalves of [true, false]) {
+      const sInput = { ...fab.squareToRound, splitTwoHalves };
+      const sRes = calculateSquareToRound(sInput);
+      const unit: UnitSystem = splitTwoHalves ? 'mm' : 'in';
+      const sStep = buildSquareToRoundStepIgesString(sInput, sRes, unit, 'step');
+      assertValidStepAp214(sStep.content, unit);
+      assertValidIges53(buildSquareToRoundStepIgesString(sInput, sRes, unit, 'iges').content, unit);
+    }
+
+    // 3. Chassis Gusset (flat + 90-deg stiffening flange)
+    for (const addStiffeningFlange of [false, true]) {
+      const gInput = { ...fab.gusset, addStiffeningFlange };
+      const gRes = calculateChassisGusset(gInput);
+      const unit: UnitSystem = addStiffeningFlange ? 'in' : 'mm';
+      const gStep = buildChassisGussetStepIgesString(gInput, gRes, unit, 'step');
+      assertValidStepAp214(gStep.content, unit);
+      expect(gStep.content).toContain('CYLINDRICAL_SURFACE(');
+      assertValidIges53(buildChassisGussetStepIgesString(gInput, gRes, unit, 'iges').content, unit);
+    }
   });
 });

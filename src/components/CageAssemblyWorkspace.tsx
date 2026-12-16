@@ -116,6 +116,12 @@ import { EngineeringAssumptionTable } from './EngineeringAssumptionTable';
 import { EngineeringAssumptionRow } from '../types/engineering';
 import { pushQuoteItemsToEstimator } from '../utils/workshopBridge';
 import { WorkspaceErrorBoundary } from './WorkspaceErrorBoundary';
+import { CockpitErgoAuditPanel } from './CockpitErgoAuditPanel';
+import {
+  CockpitErgoInput,
+  createDefaultCockpitErgoInput,
+  evaluateCockpitErgonomics,
+} from '../utils/cockpitErgoMath';
 import {
   clearChecklistScope,
   countCheckedInScope,
@@ -188,6 +194,19 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   );
   const [cageQuoteSent, setCageQuoteSent] = useState(false);
   const [assumptionsVerified, setAssumptionsVerified] = useState(false);
+  const [showDriverErgo, setShowDriverErgo] = useState(false);
+  const [cockpitErgoInput, setCockpitErgoInput] = useState<CockpitErgoInput>(() =>
+    createDefaultCockpitErgoInput(input.templateId, input.dimensions, unit)
+  );
+
+  useEffect(() => {
+    setCockpitErgoInput(createDefaultCockpitErgoInput(input.templateId, input.dimensions, unit));
+  }, [input.templateId]);
+
+  const cockpitErgoReport = useMemo(
+    () => evaluateCockpitErgonomics(cockpitErgoInput, result, input.dimensions, unit),
+    [cockpitErgoInput, result, input.dimensions, unit]
+  );
 
   const cutScope = `cage-cutlist:${input.templateId}`;
   const toggleCutMember = (memberId: string) => {
@@ -566,15 +585,14 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     rebuildFromDims(nextTemplate, input.dimensions);
   };
 
-  const applyRulebookTubeSpecs = (targetRule: 'fia-appj' | 'scca') => {
-    const nextPrimary =
-      targetRule === 'fia-appj'
-        ? createDefaultFiaPrimarySpec(unit)
-        : createDefaultPrimarySpec(unit);
-    const nextSecondary =
-      targetRule === 'fia-appj'
-        ? createDefaultFiaSecondarySpec(unit)
-        : createDefaultSecondarySpec(unit);
+  const applyRulebookTubeSpecs = (targetRule: 'fia-appj' | 'msuk-ncr-2026' | 'scca') => {
+    const isFiaOrMsuk = targetRule === 'fia-appj' || targetRule === 'msuk-ncr-2026';
+    const nextPrimary = isFiaOrMsuk
+      ? createDefaultFiaPrimarySpec(unit)
+      : createDefaultPrimarySpec(unit);
+    const nextSecondary = isFiaOrMsuk
+      ? createDefaultFiaSecondarySpec(unit)
+      : createDefaultSecondarySpec(unit);
     const allProfiles = [...toolingProfiles, ...DEFAULT_TOOLING_PROFILES];
     const pProf = allProfiles.find((p) => p.id === nextPrimary.toolingProfileId);
     const sProf = allProfiles.find((p) => p.id === nextSecondary.toolingProfileId);
@@ -1415,6 +1433,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   }
                   className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
                 >
+                  <option value="msuk-ncr-2026">Motorsport UK NCR 2026 Ed.5 (Ch.7 App.3)</option>
                   <option value="fia-appj">FIA Appendix J (Art. 253 — Intl)</option>
                   <option value="scca">SCCA / NASA GCR (USA)</option>
                   <option value="nhra">NHRA Drag (USA)</option>
@@ -1438,23 +1457,33 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
             </div>
             {input.templateId !== 'locost-chassis' &&
               input.templateId !== 'haynes-roadster' &&
-              (input.ruleStandard === 'fia-appj' || input.ruleStandard === 'scca') && (
+              (input.ruleStandard === 'fia-appj' ||
+                input.ruleStandard === 'msuk-ncr-2026' ||
+                input.ruleStandard === 'scca') && (
                 <button
                   type="button"
                   onClick={() =>
                     applyRulebookTubeSpecs(
-                      input.ruleStandard === 'fia-appj' ? 'fia-appj' : 'scca'
+                      input.ruleStandard === 'msuk-ncr-2026'
+                        ? 'msuk-ncr-2026'
+                        : input.ruleStandard === 'fia-appj'
+                          ? 'fia-appj'
+                          : 'scca'
                     )
                   }
                   className="w-full px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
                 >
-                  {input.ruleStandard === 'fia-appj'
+                  {input.ruleStandard === 'msuk-ncr-2026'
                     ? unit === 'in'
-                      ? 'Apply FIA Art. 253 Tubes (1.772"×.098" / 1.575"×.079" CDS)'
-                      : 'Apply FIA Art. 253 Tubes (45×2.5 / 40×2.0 mm CDS)'
-                    : unit === 'in'
-                      ? 'Apply SCCA/NASA Tubes (1.75"×.120" / 1.50"×.095" 4130)'
-                      : 'Apply SCCA/NASA Tubes (44.5×3.05 / 38.1×2.41 mm 4130)'}
+                      ? 'Apply NCR 2026 Tubes (1.772"×.098" / 1.575"×.079" CDS E355)'
+                      : 'Apply NCR 2026 Tubes (45×2.5 / 40×2.0 mm CDS E355)'
+                    : input.ruleStandard === 'fia-appj'
+                      ? unit === 'in'
+                        ? 'Apply FIA Art. 253 Tubes (1.772"×.098" / 1.575"×.079" CDS)'
+                        : 'Apply FIA Art. 253 Tubes (45×2.5 / 40×2.0 mm CDS)'
+                      : unit === 'in'
+                        ? 'Apply SCCA/NASA Tubes (1.75"×.120" / 1.50"×.095" 4130)'
+                        : 'Apply SCCA/NASA Tubes (44.5×3.05 / 38.1×2.41 mm 4130)'}
                 </button>
               )}
 
@@ -3266,6 +3295,10 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   escortDrivelineAngle={input.escortDrivelineAngle}
                   onApplySuggestedSolution={handleApplySuggestedSolution}
                   onApplyAllSuggestedSolutions={handleApplyAllSuggestedSolutions}
+                  cockpitErgoInput={cockpitErgoInput}
+                  cockpitErgoReport={cockpitErgoReport}
+                  showDriverErgo={showDriverErgo}
+                  onToggleDriverErgo={() => setShowDriverErgo((v) => !v)}
                 />
               </WorkspaceErrorBoundary>
 
@@ -3507,6 +3540,19 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   </div>
                 </div>
               )}
+
+              <CockpitErgoAuditPanel
+                ergoInput={cockpitErgoInput}
+                onChange={setCockpitErgoInput}
+                report={cockpitErgoReport}
+                showDriverErgo={showDriverErgo}
+                onToggleDriverErgo={() => setShowDriverErgo((v) => !v)}
+                onResetDefaults={() =>
+                  setCockpitErgoInput(
+                    createDefaultCockpitErgoInput(input.templateId, input.dimensions, unit)
+                  )
+                }
+              />
             </div>
           )}
 
@@ -4061,15 +4107,17 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-slate-900">
-                      {input.ruleStandard === 'fia-appj'
-                        ? 'FIA APPENDIX J (ART. 253)'
-                        : input.ruleStandard === 'scca'
-                          ? 'SCCA / NASA GCR (USA)'
-                          : input.ruleStandard === 'nhra'
-                            ? 'NHRA DRAG (USA)'
-                            : input.ruleStandard === 'ultra4'
-                              ? 'ULTRA4 OFF-ROAD'
-                              : 'CUSTOM FRAME'}{' '}
+                      {input.ruleStandard === 'msuk-ncr-2026'
+                        ? 'MOTORSPORT UK NCR 2026 ED.5'
+                        : input.ruleStandard === 'fia-appj'
+                          ? 'FIA APPENDIX J (ART. 253)'
+                          : input.ruleStandard === 'scca'
+                            ? 'SCCA / NASA GCR (USA)'
+                            : input.ruleStandard === 'nhra'
+                              ? 'NHRA DRAG (USA)'
+                              : input.ruleStandard === 'ultra4'
+                                ? 'ULTRA4 OFF-ROAD'
+                                : 'CUSTOM FRAME'}{' '}
                       Structural Compliance Audit
                     </h2>
                     <div className="flex items-center gap-2">

@@ -76,10 +76,6 @@ export interface CarProfile {
   // Linked Workshop Projects & Quote Summary
   linkedProjectIds?: string[];
   lastQuoteSummary?: CarQuoteSummary;
-
-  // Optional zero-API Concept Photo Studio render for Build Packet PDF cover
-  conceptPhotoDataUrl?: string;
-  conceptPhotoCaption?: string;
 }
 
 export interface CarProfilePreset {

@@ -179,9 +179,11 @@ export function calculatePanelForming(
   const bellDiaMm = holeDiaMm + 2 * flangeRunMm + 2 * tMm;
   const clearDiaMm = Math.max(4, holeDiaMm - 2 * tMm * Math.cos(flareRad));
 
-  // Circumferential / radial forming strain at flare transition
+  // Exact geometric hole-flanging circumferential hoop strain:
+  // Slant length L = h / sin(alpha) vs horizontal run h / tan(alpha) => radial expansion delta_r = h * tan(alpha / 2)
+  // Hoop strain epsilon_theta = (delta_r / r0) = (2 * h * tan(alpha / 2)) / D0
   const dimpleHoopStrainPct =
-    ((dimpleDepthMm * Math.tan(flareRad)) / Math.max(4, holeDiaMm * 0.42)) * 28;
+    ((2 * dimpleDepthMm * Math.tan(flareRad / 2)) / Math.max(4, holeDiaMm)) * 100;
   const safeStrainLimitPct = getSafeElongationLimitPct(category, grade);
 
   // Hydraulic press tonnage per dimple (circumferential bend + draw force)

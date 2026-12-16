@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Archive,
   BookOpen,
   Camera,
   Download,
@@ -50,6 +51,7 @@ import {
   exportPanelFormingCAD,
   exportPanelFormingCSV,
   exportPanelFormingFlatSVG,
+  exportPanelFormingStepIges,
   exportPanelFormingTemplatePDF,
   exportRollingCAD,
   exportRollingCSV,
@@ -63,6 +65,7 @@ import {
   exportShrinkStretchCAD,
   exportShrinkStretchCSV,
   exportShrinkStretchFlatSVG,
+  exportShrinkStretchStepIges,
   exportShrinkStretchTemplatePDF,
   exportToolMakingAI,
   exportToolMakingBlueprintSVG,
@@ -139,6 +142,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     DEFAULT_WORKSHOP_PACKET_SECTIONS
   );
   const [packetExporting, setPacketExporting] = useState(false);
+  const [zipExporting, setZipExporting] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -156,6 +160,40 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   const selectedPacketCount = Object.values(packetSections).filter(Boolean).length;
+
+  const handleExportCompleteZip = () => {
+    setZipExporting(true);
+    void Promise.all([
+      import('../utils/carBuildPackExporter'),
+      import('../utils/carProfileStorage'),
+    ])
+      .then(([{ exportCompleteCarBuildPackZip }, { createCarProfileFromPreset }]) => {
+        const targetCar =
+          activeCarProfile ?? createCarProfileFromPreset('escort-mk2-gr4-tarmac');
+        exportCompleteCarBuildPackZip(targetCar, linkedProjects ?? [], {
+          unit,
+          sheetInput,
+          sheetResult,
+          rollingInput,
+          rollingResult,
+          shrinkStretchInput,
+          shrinkStretchResult,
+          panelFormingInput,
+          panelFormingResult,
+          bracketInput,
+          bracketResult,
+          tubeInput,
+          tubeResult,
+          jointInput,
+          jointResult,
+          cageInput,
+          cageResult,
+        });
+      })
+      .finally(() => {
+        setZipExporting(false);
+      });
+  };
 
   const handleExportWorkshopPacket = () => {
     if (selectedPacketCount === 0) return;
@@ -279,19 +317,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <span className="text-[11px] text-slate-500">
                 Includes vector drawings, scale bars, and page numbering ({unit === 'in' ? 'US Letter' : 'A4'}).
               </span>
-              <button
-                type="button"
-                disabled={selectedPacketCount === 0 || packetExporting}
-                onClick={handleExportWorkshopPacket}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                {packetExporting ? 'Building PDF…' : 'Download Build Packet PDF'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={zipExporting}
+                  onClick={handleExportCompleteZip}
+                  title="Download a single organised .ZIP containing Dossier, JSON Manifest, Build Packet PDF, Kerf-Compensated Nested DXFs, 2D Flat DXFs, 3D STEP Solids, and Parametric CAD Scripts"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Archive className="w-3.5 h-3.5" />
+                  {zipExporting ? 'Packaging .ZIP…' : 'Complete Build Pack (.ZIP)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedPacketCount === 0 || packetExporting}
+                  onClick={handleExportWorkshopPacket}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                  {packetExporting ? 'Building PDF…' : 'Build Packet PDF'}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -642,6 +692,38 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() =>
+                    exportShrinkStretchStepIges(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      'step'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export ISO 10303-21 STEP AP214 3D curved profile solid (.step)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                  3D STEP
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportShrinkStretchStepIges(
+                      shrinkStretchInput,
+                      shrinkStretchResult,
+                      unit,
+                      'iges'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export IGES 5.3 3D NURBS curved profile (.igs)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                  3D IGES
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
                     exportShrinkStretchCSV(
                       shrinkStretchInput,
                       shrinkStretchResult,
@@ -794,6 +876,38 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 >
                   <FileCode2 className="w-3.5 h-3.5 text-emerald-700" />
                   3D DWG
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingStepIges(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      'step'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export ISO 10303-21 STEP AP214 3D formed panel solid (.step)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-teal-700" />
+                  3D STEP
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportPanelFormingStepIges(
+                      panelFormingInput,
+                      panelFormingResult,
+                      unit,
+                      'iges'
+                    )
+                  }
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 rounded-md cursor-pointer whitespace-nowrap"
+                  title="Export IGES 5.3 3D NURBS formed panel (.igs)"
+                >
+                  <FileCode2 className="w-3.5 h-3.5 text-cyan-700" />
+                  3D IGES
                 </button>
                 <button
                   type="button"

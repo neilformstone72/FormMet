@@ -84,6 +84,7 @@ export interface SheetBendInput {
   flanges: SheetFlangeSegment[];
   toolingProfileId?: string;
   springbackScale?: number;
+  pressBrakeTooling?: PressBrakeToolingConfig;
 }
 
 export interface ComputedBendDetail {
@@ -133,6 +134,110 @@ export interface SheetBendResult {
   formedInnerProfile: Array<{ x: number; y: number }>;
   formedOuterProfile: Array<{ x: number; y: number }>;
   formedNeutralProfile: Array<{ x: number; y: number }>;
+  warnings: string[];
+}
+
+export type PressBrakePunchPresetId =
+  | 'straight-standard'
+  | 'gooseneck-deep'
+  | 'acute-narrow'
+  | 'custom';
+
+export interface PressBrakeToolingConfig {
+  presetId: PressBrakePunchPresetId;
+  name: string;
+  punchHeightMm: number; // Ram-to-tip height (clearance under upper beam)
+  punchTipWidthMm: number; // Nose tip width
+  punchTipAngleDeg: number; // Included tip angle (e.g. 88°, 30°)
+  punchBodyWidthMm: number; // Upper shank width
+  gooseneckDepthMm: number; // Cutout relief depth on -X (front/operator) side (0 for straight punch)
+  gooseneckHeightMm: number; // Vertical height of relief window
+  gooseneckReliefStartMm: number; // Height above tip where gooseneck recess starts
+  ramBeamThicknessMm: number; // Upper ram clamp bar thickness
+  dieHeightMm: number; // V-die block height above lower bed
+  dieWidthMm: number; // Total die rail outer width
+  dieIncludedAngleDeg: number; // Included V-groove angle (e.g. 88° or 30°)
+  backgaugeMinFlangeMm: number; // Minimum gauge stop overhang past V-die shoulder
+  backgaugeReachMm: number; // Maximum rear X-axis backgauge travel from die center
+  allowPartFlip: boolean; // Allow operator to spin/flip part between hits
+}
+
+export type PressBrakeCollisionTarget =
+  | 'punch-body'
+  | 'upper-ram'
+  | 'die-block'
+  | 'lower-bed'
+  | 'self-overlap'
+  | 'backgauge';
+
+export type PressBrakeHandAction =
+  | 'initial'
+  | 'keep-orientation'
+  | 'flip-end-for-end'
+  | 'flip-upside-down'
+  | 'flip-and-spin';
+
+export interface PressBrakeStationPolygon {
+  role: 'punch' | 'ram' | 'die-left' | 'die-right' | 'bed' | 'sheet' | 'backgauge';
+  points: Array<{ x: number; y: number }>;
+}
+
+export interface PressBrakeBendStep {
+  stepNumber: number; // 1-indexed execution order
+  bendIndex: number; // 0-indexed bend ID in input.flanges
+  bendLabel: string; // e.g. "B2"
+  bendAngleDeg: number;
+  direction: 'up' | 'down';
+  feedSide: 'backgauge-right' | 'backgauge-left';
+  handAction: PressBrakeHandAction;
+  operatorInstruction: string;
+  collides: boolean;
+  collisionTargets: PressBrakeCollisionTarget[];
+  collisionSummary: string;
+  minClearanceMm: number;
+  backgaugeStopMm: number | null;
+  backgaugeReachable: boolean;
+  backgaugeNote: string;
+  /** Exact 2D station snapshot in mm centered at V-die top (0,0) for SVG simulator */
+  stationGeometry: {
+    punchPoly: Array<{ x: number; y: number }>;
+    ramPoly: Array<{ x: number; y: number }>;
+    dieLeftPoly: Array<{ x: number; y: number }>;
+    dieRightPoly: Array<{ x: number; y: number }>;
+    bedPoly: Array<{ x: number; y: number }>;
+    backgaugePoly: Array<{ x: number; y: number }> | null;
+    sheetQuads: Array<{
+      points: Array<{ x: number; y: number }>;
+      colliding: boolean;
+      isActiveBend: boolean;
+    }>;
+    collisionPoints: Array<{ x: number; y: number }>;
+    punchTipY: number;
+    usedVDieMm: number;
+  };
+}
+
+export interface PressBrakeSequenceOption {
+  id: string;
+  label: string;
+  orderIndices: number[];
+  orderLabel: string; // e.g. "B2 → B1 → B3"
+  feasible: boolean;
+  collisionCount: number;
+  handFlipCount: number;
+  backgaugeIssuesCount: number;
+  minClearanceMm: number;
+  steps: PressBrakeBendStep[];
+  summaryNote: string;
+}
+
+export interface PressBrakeSequenceAnalysis {
+  tooling: PressBrakeToolingConfig;
+  usedVDieMm: number;
+  bendCount: number;
+  optimalSequence: PressBrakeSequenceOption | null;
+  alternatives: PressBrakeSequenceOption[];
+  searchedPermutations: number;
   warnings: string[];
 }
 
@@ -195,6 +300,9 @@ export interface TubeToolingProfile {
   baseOffsetDeg?: number; // Constant pre-load / die-slack springback offset in degrees
   materialId?: string; // Alloy associated with this calibrated springback curve
   testBends?: Array<{ targetDeg: number; pulledDeg: number }>;
+  manufacturer?: 'JD2' | 'Pro-Tools' | 'Baileigh' | 'Rogue Fab' | 'FIA / European' | 'Mittler Bros' | 'Custom';
+  tubeOdMm?: number;
+  tubeShape?: 'round' | 'square';
   notes?: string;
 }
 
@@ -530,7 +638,7 @@ export type CageTemplateId =
   | 'escort-gr4'
   | 'locost-chassis';
 
-export type CageRuleStandard = 'scca' | 'fia-appj' | 'nhra' | 'ultra4' | 'custom';
+export type CageRuleStandard = 'msuk-ncr-2026' | 'scca' | 'fia-appj' | 'nhra' | 'ultra4' | 'custom';
 
 export type EscortRearSpringType =
   | 'coilover-4link'
@@ -758,7 +866,7 @@ export type WeldJointSeverity = 'optimal' | 'caution' | 'alert';
 
 export interface SuggestedSolutionPatch {
   ruleStandard?: CageRuleStandard;
-  applyRulebookTubeSpecs?: 'fia-appj' | 'scca';
+  applyRulebookTubeSpecs?: 'fia-appj' | 'msuk-ncr-2026' | 'scca';
   upgradeSecondaryToFia?: boolean;
   upgradePrimaryToMinSpec?: { minOdMm: number; minWallMm: number };
   upgradePrimaryMaterialToCds?: boolean;

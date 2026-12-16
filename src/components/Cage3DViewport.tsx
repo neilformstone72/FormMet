@@ -20,6 +20,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
+  User,
   Wrench,
   X,
 } from 'lucide-react';
@@ -72,6 +73,8 @@ import {
   VehicleWireframeModel,
 } from '../utils/vehicleWireframes';
 import { buildVehicleInternalPanels3D } from '../utils/vehicleInternalPanels3d';
+import { CockpitErgoInput, CockpitErgoReport } from '../utils/cockpitErgoMath';
+import { buildCockpitErgo3D } from '../utils/cockpitErgo3d';
 
 interface Cage3DViewportProps {
   result: CageAssemblyResult;
@@ -107,6 +110,10 @@ interface Cage3DViewportProps {
   escortDrivelineAngle?: EscortDrivelineAngleType;
   onApplySuggestedSolution?: (action: SuggestedSolutionAction) => void;
   onApplyAllSuggestedSolutions?: (actions: SuggestedSolutionAction[]) => void;
+  cockpitErgoInput?: CockpitErgoInput;
+  cockpitErgoReport?: CockpitErgoReport;
+  showDriverErgo?: boolean;
+  onToggleDriverErgo?: () => void;
 }
 
 type FutureVisibility = 'ghost' | 'solid' | 'hidden';
@@ -171,6 +178,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   escortDrivelineAngle,
   onApplySuggestedSolution,
   onApplyAllSuggestedSolutions,
+  cockpitErgoInput,
+  cockpitErgoReport,
+  showDriverErgo = false,
+  onToggleDriverErgo,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [explodePct, setExplodePct] = useState(0);
@@ -240,7 +251,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       propshaftSpec?: EscortPropshaftSpecType,
       drivelineAngle?: EscortDrivelineAngleType,
       internalVis?: boolean,
-      internalZonesArg?: { engineBay: boolean; cabin: boolean; boot: boolean }
+      internalZonesArg?: { engineBay: boolean; cabin: boolean; boot: boolean },
+      driverErgoVis?: boolean,
+      ergoReportArg?: CockpitErgoReport,
+      wheelDiaMmArg?: number
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -662,7 +676,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         engineBay: true,
         cabin: true,
         boot: true,
-      }
+      },
+      driverErgoVis = false,
+      ergoReportArg?: CockpitErgoReport,
+      wheelDiaMmArg = 350
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -1096,6 +1113,19 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         disposableMats.push(...internalScene.materials);
       }
 
+      if (driverErgoVis && ergoReportArg) {
+        const ergoGroup = buildCockpitErgo3D({
+          report: ergoReportArg,
+          wheelDiaMm: wheelDiaMmArg,
+          rideHeightMm,
+          isSoftwareGl,
+          toSceneVec,
+          disposableGeos,
+          disposableMats,
+        });
+        cageRoot.add(ergoGroup);
+      }
+
       applyExplodePositions(currentExplode);
       requestRender();
     };
@@ -1271,7 +1301,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       escortPropshaftSpec,
       escortDrivelineAngle,
       showInternalPanels,
-      internalZones
+      internalZones,
+      showDriverErgo,
+      cockpitErgoReport,
+      cockpitErgoInput?.wheelDiaMm
     );
   }, [
     result,
@@ -1300,6 +1333,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     escortDrivelineAngle,
     showInternalPanels,
     internalZones,
+    showDriverErgo,
+    cockpitErgoReport,
+    cockpitErgoInput?.wheelDiaMm,
   ]);
 
   useEffect(() => {
@@ -1515,6 +1551,24 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-slate-500 border border-slate-300/70 inline-block" />
               Internal Steel
+            </span>
+          )}
+          {showDriverErgo && cockpitErgoReport && (
+            <span className="inline-flex items-center gap-1.5 text-sky-300">
+              <span
+                className={`w-2.5 h-2.5 rounded-full inline-block ${
+                  cockpitErgoReport.overallStatus === 'clear'
+                    ? 'bg-emerald-400'
+                    : cockpitErgoReport.overallStatus === 'tight'
+                      ? 'bg-amber-400'
+                      : 'bg-red-500'
+                }`}
+              />
+              Driver &amp; Broomstick (
+              {cockpitErgoReport.broomstickMarginMm !== null
+                ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)} mm`
+                : `Min ${cockpitErgoReport.minClearanceMm.toFixed(0)} mm`}
+              )
             </span>
           )}
           {!kitSpec && showWeldHeatmap && (
@@ -1900,6 +1954,32 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                 ({unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`})
               </span>
             </button>
+
+            {/* 3D Driver Ergonomics & Broomstick Toggle */}
+            {onToggleDriverErgo && cockpitErgoReport && (
+              <button
+                type="button"
+                onClick={onToggleDriverErgo}
+                title="Toggle 3D SAE J1100 occupant mannequin, 50 mm helmet safety halo, steering wheel reach, and FIA/MSUK broomstick plane"
+                className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 transition-colors ${
+                  showDriverErgo
+                    ? cockpitErgoReport.overallStatus === 'clash'
+                      ? 'bg-red-600 text-white'
+                      : cockpitErgoReport.overallStatus === 'tight'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-emerald-600 text-white'
+                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>Driver Ergo</span>
+                <span className="font-mono text-[10px] opacity-90">
+                  {cockpitErgoReport.broomstickMarginMm !== null
+                    ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)}mm`
+                    : `${cockpitErgoReport.minClearanceMm.toFixed(0)}mm`}
+                </span>
+              </button>
+            )}
 
             {/* Explode Slider */}
             <label className="flex items-center gap-2 border-r border-slate-700 pr-2 cursor-pointer">

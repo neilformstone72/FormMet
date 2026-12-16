@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
-  Camera,
   Car,
   Check,
   Copy,
@@ -53,7 +52,7 @@ interface CarProfileModalProps {
   onAssignProjectToCar?: (projectId: string, carId: string | undefined) => void;
   onAttachActiveQuote?: (carId: string) => void;
   onExportWorkshopPacket?: (profile: CarProfile) => void;
-  onOpenPhotoStudio?: () => void;
+  onExportCompleteBuildPackZip?: (profile: CarProfile) => void;
 }
 
 export const CarProfileModal: React.FC<CarProfileModalProps> = ({
@@ -74,7 +73,7 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
   onAssignProjectToCar,
   onAttachActiveQuote,
   onExportWorkshopPacket,
-  onOpenPhotoStudio,
+  onExportCompleteBuildPackZip,
 }) => {
   const [tab, setTab] = useState<'edit' | 'garage'>('edit');
   const [draft, setDraft] = useState<CarProfile>(activeProfile);
@@ -1036,20 +1035,6 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                 Workshop Packet PDF
               </button>
             )}
-            {onOpenPhotoStudio && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenPhotoStudio();
-                }}
-                title="Open zero-API 3D Concept Photo Studio to render this car or set a Build Packet cover photo"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Camera className="w-3.5 h-3.5 text-blue-600" />
-                {draft.conceptPhotoDataUrl ? 'Concept Photo (Saved)' : 'Concept Photo Studio'}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => downloadCarProfileFile(draft)}
@@ -1075,6 +1060,10 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
             <button
               type="button"
               onClick={() => {
+                if (onExportCompleteBuildPackZip) {
+                  onExportCompleteBuildPackZip(draft);
+                  return;
+                }
                 void import('../utils/carBuildPackExporter').then(
                   ({ exportOneClickCarBuildPack }) => {
                     exportOneClickCarBuildPack(
@@ -1084,11 +1073,11 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                   }
                 );
               }}
-              title="Download One-Click Car Build Dossier (Print HTML/PDF) + Complete Bundle JSON with embedded CadQuery & OpenSCAD hardware scripts"
+              title="Download One-Click Complete Car Build Pack (.ZIP) containing Dossier HTML, JSON Manifest, Build Packet PDF, Nested Kerf-Compensated DXFs, 3D STEP solids & CadQuery/OpenSCAD scripts"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-amber-400" />
-              One-Click Build Pack
+              One-Click Build Pack (.ZIP)
             </button>
           </div>
 

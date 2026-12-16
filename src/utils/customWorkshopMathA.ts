@@ -773,16 +773,15 @@ export function calculateIntakePlenum(input: IntakePlenumInput): IntakePlenumRes
   const tempK = input.intakeAirTempC + 273.15;
   const speedOfSoundMs = Math.sqrt(1.4 * 287.05 * tempK);
 
-  // Effective acoustic reflective wave tuning (Blair / Vizard reflective organ-pipe equation):
-  // Effective valve-closed reflection window theta_eff ≈ 720 - camDuration_deg (approx 360-480 deg)
-  // Using standard reflective wave timing:
-  // L_eff (m) = (theta_pulse_deg * c) / (12 * N_rpm * harmonicOrder)
-  // where theta_pulse_deg accounts for effective intake event (720 - 0.5 * camDur - 90 ≈ 485°)
+  // Effective acoustic reflective wave tuning (Blair / Vizard quarter-wave organ-pipe equation):
+  // A closed-valve / open-plenum runner reflects a positive-to-positive wave in period T = 4*L / c.
+  // Equating harmonicOrder * (4*L / c) = effectivePulseDeg / (6 * N_rpm) gives:
+  // L_eff (m) = (effectivePulseDeg * c) / (24 * N_rpm * harmonicOrder)
   const effectivePulseDeg = Math.max(320, Math.min(540, 620 - input.camAdvertisedDurationDeg * 0.48));
   const rpmPower = Math.max(2500, input.targetPeakPowerRpm);
 
   const calcLenForHarmonic = (h: number, rpm: number) => {
-    const lMeters = (effectivePulseDeg * speedOfSoundMs) / (12 * rpm * h);
+    const lMeters = (effectivePulseDeg * speedOfSoundMs) / (24 * rpm * h);
     return lMeters * 1000;
   };
 

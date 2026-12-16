@@ -182,11 +182,13 @@ export function calculateSheetBend(
     // Stretch delta relative to inside mold sum vs neutral axis
     const stretchDelta = bendAllowance - bendAngleDeg * DEG2RAD * ri;
 
-    // Elastic springback approximation (Gardiner / Queener formula simplified)
-    // deltaTheta / theta ~ 3 * (yield / E) * (R_n / T)
-    const elasticRatio = (yieldMPa / (modulusGPa * 1000)) * (neutralRadius / T);
+    // Exact Gardiner (1957) plane-strain elastic-plastic pure bending springback:
+    // E' = E / (1 - nu^2) with nu = 0.30; x = (sigma_y * R_n) / (E' * T); Ks = 1 - 3x + 4x^3
+    const planeStrainModulusMPa = (modulusGPa * 1000) / (1 - 0.3 * 0.3);
+    const gardinerX = Math.min(0.49, (yieldMPa * neutralRadius) / (planeStrainModulusMPa * T));
+    const gardinerKs = Math.max(0.25, 1 - 3 * gardinerX + 4 * Math.pow(gardinerX, 3));
     const sheetSbScale = Math.max(0.1, Math.min(5, input.springbackScale ?? 1.0));
-    let springbackDeg = bendAngleDeg * (3 * elasticRatio) * (input.materialId === 'custom' ? 1.2 : mat.springbackFactor * 0.85) * sheetSbScale;
+    let springbackDeg = bendAngleDeg * (1 / gardinerKs - 1) * sheetSbScale;
     if (input.process === 'bottom') springbackDeg *= 0.45;
     if (input.process === 'coin') springbackDeg *= 0.15;
     springbackDeg = Math.min(18, Math.max(0.1, springbackDeg));
@@ -388,7 +390,7 @@ export function calculateSheetBend(
 
   if (input.process === 'air' && usedVDie > 0) {
     const naturalRi = 0.16 * usedVDie;
-    if (Math.abs(baseInsideRadius - naturalRi) / Math.max(0.1, naturalRi) > 0.35) {
+    if (Math.abs(baseInsideRadius - naturalRi) / Math.max(1e-4, naturalRi) > 0.35) {
       warnings.push(
         `Air bending with V=${usedVDie.toFixed(2)} ${unit} naturally forms Ri ≈ ${naturalRi.toFixed(2)} ${unit} (current Ri=${baseInsideRadius.toFixed(2)} ${unit}).`
       );

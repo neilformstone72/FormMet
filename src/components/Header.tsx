@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  Camera,
   Car,
   Check,
   ChevronDown,
@@ -43,7 +42,6 @@ interface HeaderProps {
   canRedo?: boolean;
   onUndo?: () => void;
   onRedo?: () => void;
-  onOpenPhotoStudio?: () => void;
 }
 
 interface NavGroupItem {
@@ -133,7 +131,6 @@ export const Header: React.FC<HeaderProps> = ({
   canRedo = false,
   onUndo,
   onRedo,
-  onOpenPhotoStudio,
 }) => {
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -567,17 +564,6 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <span>Save As…</span>
           </button>
-          {onOpenPhotoStudio && (
-            <button
-              type="button"
-              onClick={onOpenPhotoStudio}
-              title="Open zero-API 3D Concept Photo Studio for cars, rollcages & fabricated parts"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-800 hover:text-blue-700 bg-slate-100 hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Camera className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <span className="hidden xl:inline">Studio</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={onOpenExport}

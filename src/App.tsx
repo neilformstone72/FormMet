@@ -32,12 +32,6 @@ const QuickSearchModal = lazy(() =>
     default: m.QuickSearchModal,
   }))
 );
-const PhotoStudioModal = lazy(() =>
-  import('./components/PhotoStudioModal').then((m) => ({
-    default: m.PhotoStudioModal,
-  }))
-);
-import type { StudioSubjectId } from './utils/photoStudioBuilders';
 
 const CageAssemblyWorkspace = lazy(() =>
   import('./components/CageAssemblyWorkspace').then((m) => ({
@@ -154,6 +148,7 @@ import {
   createDefaultBracketInput,
 } from './utils/bracketDesignMath';
 import { calculateCageAssembly } from './utils/cageAssemblyMath';
+import { extractMsukCageMetrics } from './utils/msukNcrCompliance';
 import {
   buildCageGeometryFromTemplate,
   createDefaultCageDimensions,
@@ -706,27 +701,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialActive.activeTab);
   const [unit, setUnit] = useState<UnitSystem>(initialActive.unit);
   const [exportOpen, setExportOpen] = useState(false);
-  const [photoStudioOpen, setPhotoStudioOpen] = useState(false);
-  const [photoStudioSubject, setPhotoStudioSubject] = useState<StudioSubjectId>('car-concept');
-
-  const openPhotoStudioForTab = (explicitSubject?: StudioSubjectId) => {
-    if (explicitSubject) {
-      setPhotoStudioSubject(explicitSubject);
-    } else if (activeTab === 'tube') {
-      setPhotoStudioSubject('tube');
-    } else if (activeTab === 'brackets') {
-      setPhotoStudioSubject('bracket');
-    } else if (activeTab === 'sheet') {
-      setPhotoStudioSubject('sheet');
-    } else if (activeTab === 'rolling') {
-      setPhotoStudioSubject('rolling');
-    } else if (activeTab === 'cage') {
-      setPhotoStudioSubject('car-concept');
-    } else {
-      setPhotoStudioSubject('car-concept');
-    }
-    setPhotoStudioOpen(true);
-  };
   const [escortSamplesOpen, setEscortSamplesOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [projectsModalMode, setProjectsModalMode] = useState<ProjectsModalMode | null>(null);
@@ -1421,7 +1395,7 @@ export default function App() {
     setUnit(nextUnit);
   };
 
-  const computeAllWorkspaces = exportOpen || photoStudioOpen || carProfileOpen;
+  const computeAllWorkspaces = exportOpen || carProfileOpen;
   const sheetResult = useMemo(
     () => (activeTab === 'sheet' || computeAllWorkspaces ? calculateSheetBend(sheetInput, unit) : null),
     [activeTab, computeAllWorkspaces, sheetInput, unit]
@@ -2445,10 +2419,29 @@ export default function App() {
       return;
     }
     if (target.action === 'export-one-click-build-pack') {
-      void import('./utils/carBuildPackExporter').then(({ exportOneClickCarBuildPack }) => {
-        exportOneClickCarBuildPack(
+      void import('./utils/carBuildPackExporter').then(({ exportCompleteCarBuildPackZip }) => {
+        exportCompleteCarBuildPackZip(
           activeCarProfile,
-          projects.filter((p) => p.carProfileId === activeCarProfile.id)
+          projects.filter((p) => p.carProfileId === activeCarProfile.id),
+          {
+            unit,
+            sheetInput,
+            sheetResult: sheetResult ?? undefined,
+            rollingInput,
+            rollingResult: rollingResult ?? undefined,
+            shrinkStretchInput,
+            shrinkStretchResult: shrinkStretchResult ?? undefined,
+            panelFormingInput,
+            panelFormingResult: panelFormingResult ?? undefined,
+            bracketInput,
+            bracketResult: bracketResult ?? undefined,
+            tubeInput,
+            tubeResult: tubeResult ?? undefined,
+            jointInput,
+            jointResult: jointResult ?? undefined,
+            cageInput,
+            cageResult: cageResult ?? undefined,
+          }
         );
       });
       return;
@@ -2521,7 +2514,6 @@ export default function App() {
         canRedo={canRedo}
         onUndo={() => handleUndo(false)}
         onRedo={() => handleRedo(false)}
-        onOpenPhotoStudio={() => openPhotoStudioForTab()}
       />
 
       <main className="flex-1 print-full">
@@ -2914,6 +2906,7 @@ export default function App() {
             onSyncCarProfile={() => handleSyncCarToAll(activeCarProfile)}
             requestedRefTool={requestedRefTool}
             cageCutLengthsMm={cageCutLengthsMm}
+            cageAuditBridge={extractMsukCageMetrics(cageInput, cageResult, unit)}
             torqueSpecSummary={(() => {
               const res = calculateFastenerTorque(torqueInput);
               return {
@@ -3098,36 +3091,35 @@ export default function App() {
                 }
               );
             }}
-            onOpenPhotoStudio={() => openPhotoStudioForTab('car-concept')}
-          />
-        </Suspense>
-      )}
-
-      {photoStudioOpen && (
-        <Suspense fallback={null}>
-          <PhotoStudioModal
-            isOpen={photoStudioOpen}
-            onClose={() => setPhotoStudioOpen(false)}
-            initialSubject={photoStudioSubject}
-            unit={unit}
-            carProfile={activeCarProfile}
-            onSaveCoverPhoto={(dataUrl, caption) => {
-              handleUpdateCarProfile({
-                ...activeCarProfile,
-                conceptPhotoDataUrl: dataUrl,
-                conceptPhotoCaption: caption,
-              });
+            onExportCompleteBuildPackZip={(profile) => {
+              void import('./utils/carBuildPackExporter').then(
+                ({ exportCompleteCarBuildPackZip }) => {
+                  exportCompleteCarBuildPackZip(
+                    profile,
+                    projects.filter((p) => p.carProfileId === profile.id),
+                    {
+                      unit,
+                      sheetInput,
+                      sheetResult: sheetResult ?? undefined,
+                      rollingInput,
+                      rollingResult: rollingResult ?? undefined,
+                      shrinkStretchInput,
+                      shrinkStretchResult: shrinkStretchResult ?? undefined,
+                      panelFormingInput,
+                      panelFormingResult: panelFormingResult ?? undefined,
+                      bracketInput,
+                      bracketResult: bracketResult ?? undefined,
+                      tubeInput,
+                      tubeResult: tubeResult ?? undefined,
+                      jointInput,
+                      jointResult: jointResult ?? undefined,
+                      cageInput,
+                      cageResult: cageResult ?? undefined,
+                    }
+                  );
+                }
+              );
             }}
-            cageInput={cageInput}
-            cageResult={cageResult ?? undefined}
-            tubeInput={tubeInput}
-            tubeResult={tubeResult ?? undefined}
-            bracketInput={bracketInput}
-            bracketResult={bracketResult ?? undefined}
-            sheetInput={sheetInput}
-            sheetResult={sheetResult ?? undefined}
-            rollingInput={rollingInput}
-            rollingResult={rollingResult ?? undefined}
           />
         </Suspense>
       )}

@@ -12,6 +12,11 @@ import {
   SetupSessionRecord,
 } from './tracksideSetupMath';
 import { safeStorageSetJson } from './safeStorage';
+import {
+  createDefaultMsukNcrAuditInput,
+  MsukNcrAuditInput,
+  MsukNcrAuditReport,
+} from './msukNcrCompliance';
 
 const SETUP_STORE_KEY = 'formmet.tracksideSetupLogs.v1';
 const SCRUTINEERING_STORAGE_KEY = 'formmet.scrutineeringPack.v1';
@@ -295,4 +300,106 @@ export function exportScrutineeringSignOffPDF(
   doc.text(`Chief Mechanic / Driver Sign-Off: ${pack.inspectorName}    Signature: _____________________    Date: _____________`, 14, Math.min(280, y2 + 12));
 
   doc.save(`formmetal-scrutineering-${car.chassisNo || 'car'}.pdf`);
+}
+
+const MSUK_NCR_STORAGE_KEY = 'formmet.msukNcr2026.v1';
+
+export function loadMsukNcrAudit(car: CarProfile): MsukNcrAuditInput {
+  const def = createDefaultMsukNcrAuditInput(car.engineDisplacementCc || 1998, car.name);
+  try {
+    const raw = window.localStorage.getItem(MSUK_NCR_STORAGE_KEY);
+    if (!raw) return def;
+    const map = JSON.parse(raw) as Record<string, MsukNcrAuditInput>;
+    if (map && map[car.id]) {
+      return { ...def, ...map[car.id], vehicleName: map[car.id].vehicleName || car.name };
+    }
+    return def;
+  } catch {
+    return def;
+  }
+}
+
+export function saveMsukNcrAudit(carId: string, input: MsukNcrAuditInput): void {
+  try {
+    const raw = window.localStorage.getItem(MSUK_NCR_STORAGE_KEY);
+    const map: Record<string, MsukNcrAuditInput> = raw ? JSON.parse(raw) : {};
+    map[carId] = input;
+    safeStorageSetJson(MSUK_NCR_STORAGE_KEY, map, 'MSUK NCR 2026 compliance audit');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function buildMsukNcr2026Pdf(
+  car: CarProfile,
+  auditInput: MsukNcrAuditInput,
+  report: MsukNcrAuditReport
+): jsPDF {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 210, 24, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text('MOTORSPORT UK NCR 2026 EDITION 5 — SCRUTINEERING AUDIT', 14, 10);
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(
+    `${auditInput.vehicleName || car.name} (${car.chassisNo || 'N/A'})  |  ${report.discipline.toUpperCase()}  |  ${auditInput.engineCapacityCc} cc  |  FHR: ${auditInput.fhrInUse ? 'YES' : 'NO'}`,
+    14,
+    16.5
+  );
+  doc.text(
+    `VERDICT: ${report.overallVerdict}   (${report.passCount} PASS / ${report.warnCount} ADVISORY / ${report.failCount} FAIL)`,
+    14,
+    21.5
+  );
+
+  autoTable(doc, {
+    startY: 29,
+    head: [['Clause / Ch.7 Ref', 'Compliance Requirement', 'Measured / Fitted Spec', 'Status']],
+    body: report.clauses.map((c) => [
+      `${c.section}\n${c.clauseRef}`,
+      `${c.title}\nReq: ${c.requirement}`,
+      `${c.measured}\n${c.detail}`,
+      c.status.toUpperCase(),
+    ]),
+    margin: { left: 14, right: 14 },
+    styles: { fontSize: 7.4, cellPadding: 2, overflow: 'linebreak' },
+    headStyles: { fillColor: [30, 58, 138] },
+    columnStyles: {
+      0: { cellWidth: 34, font: 'courier', fontSize: 7 },
+      1: { cellWidth: 54 },
+      2: { cellWidth: 70 },
+      3: { cellWidth: 20, halign: 'center', fontStyle: 'bold' },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 3) {
+        const val = String(data.cell.raw ?? '');
+        if (val === 'PASS') data.cell.styles.textColor = [5, 150, 105];
+        else if (val === 'WARN') data.cell.styles.textColor = [180, 83, 9];
+        else if (val === 'FAIL') data.cell.styles.textColor = [220, 38, 38];
+      }
+    },
+  });
+
+  const yFinal = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 255;
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.text(
+    `Reference: Motorsport UK NCR 2026 Edition 5 Chapter 7 (App.3 ROPS, App.4/Tech, App.5 Electrical, App.6 Fire, App.7 Seats/Harnesses). Verify event/championship SRs.`,
+    14,
+    Math.min(282, yFinal + 8)
+  );
+  return doc;
+}
+
+export function exportMsukNcr2026PDF(
+  car: CarProfile,
+  auditInput: MsukNcrAuditInput,
+  report: MsukNcrAuditReport
+): void {
+  const doc = buildMsukNcr2026Pdf(car, auditInput, report);
+  doc.save(`formmetal-msuk-ncr2026-${car.chassisNo || 'audit'}.pdf`);
 }

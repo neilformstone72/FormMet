@@ -4689,7 +4689,7 @@ export function calculateExtendedToolMaking(
     const centerShiftTravelMm = Number((maxCenterHeightFromApex - minCenterHeightFromApex).toFixed(2));
     const saddleMouthW = Number((maxTubeOd * cosHalfV * 1.18).toFixed(1));
     const apexReliefSlotW = Number(Math.max(4.0, Math.min(minTubeOd * 0.42, 12.0)).toFixed(1));
-    const minContactWidth = Number((minTubeOd * sinHalfV).toFixed(1));
+    const minContactWidth = Number((minTubeOd * cosHalfV).toFixed(1));
 
     // Protractor scale & circumferential wrap-arc lookup
     const degTickSpacingMm = Number(((Math.PI * dialDia) / 360).toFixed(3));

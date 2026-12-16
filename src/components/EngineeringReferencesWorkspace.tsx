@@ -33,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { UnitSystem } from '../types/engineering';
+import { MsukNcrAuditInput } from '../utils/msukNcrCompliance';
 import { safeStorageSetJson } from '../utils/safeStorage';
 import {
   createDefaultEngineeringRefState,
@@ -301,6 +302,7 @@ interface EngineeringReferencesWorkspaceProps {
   onSyncCarProfile: () => void;
   requestedRefTool?: { toolId: string; seq: number } | null;
   cageCutLengthsMm?: Array<{ label: string; lengthMm: number }>;
+  cageAuditBridge?: Partial<MsukNcrAuditInput>;
   torqueSpecSummary?: ScrutineeringTorqueBridge;
 }
 
@@ -983,6 +985,7 @@ export const EngineeringReferencesWorkspace: React.FC<
   onSyncCarProfile,
   requestedRefTool,
   cageCutLengthsMm,
+  cageAuditBridge,
   torqueSpecSummary,
 }) => {
   const [state, setState] = useState<CombinedRefWorkspaceState>(loadSavedCombinedState);
@@ -1944,6 +1947,7 @@ export const EngineeringReferencesWorkspace: React.FC<
           activeCarProfile={activeCarProfile}
           fiaHarness={state.raceRally.fiaHarness}
           torqueSpecSummary={torqueSpecSummary}
+          cageAuditBridge={cageAuditBridge}
         />
       )}
 
