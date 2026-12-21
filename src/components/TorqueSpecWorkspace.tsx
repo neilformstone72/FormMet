@@ -32,6 +32,7 @@ import {
 } from '../utils/fastenerTorqueMath';
 import { buildTorqueEquations } from '../utils/equationsCatalog';
 import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
+import { BoltGripEngagementPanel } from './BoltGripEngagementPanel';
 
 interface TorqueSpecWorkspaceProps {
   unit: UnitSystem;
@@ -48,6 +49,7 @@ export const TorqueSpecWorkspace: React.FC<TorqueSpecWorkspaceProps> = ({
   onChange,
   onReset,
 }) => {
+  const [activeSubMode, setActiveSubMode] = useState<'torque' | 'grip-shear'>('torque');
   const [matrixSearch, setMatrixSearch] = useState('');
   const [presetCategory, setPresetCategory] = useState<'all' | MotorsportPresetCategory>('all');
   const [matrixShowAngle, setMatrixShowAngle] = useState(true);
@@ -296,6 +298,44 @@ export const TorqueSpecWorkspace: React.FC<TorqueSpecWorkspaceProps> = ({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Torque workspace mode"
+          className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 gap-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubMode === 'torque'}
+            onClick={() => setActiveSubMode('torque')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeSubMode === 'torque'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Torque &amp; Preload Lookup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubMode === 'grip-shear'}
+            onClick={() => setActiveSubMode('grip-shear')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeSubMode === 'grip-shear'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Bolt Grip, Shear Plane &amp; Thread Engagement
+          </button>
+        </div>
+      </div>
+
+      {activeSubMode === 'grip-shear' ? (
+        <BoltGripEngagementPanel unit={unit} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Configurator Sidebar */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -1136,6 +1176,7 @@ export const TorqueSpecWorkspace: React.FC<TorqueSpecWorkspaceProps> = ({
           />
         </div>
       </div>
+      )}
     </div>
   );
 };

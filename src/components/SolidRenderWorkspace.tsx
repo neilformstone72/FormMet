@@ -1,0 +1,1272 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  Camera,
+  Download,
+  FileCheck2,
+  Grid,
+  Pause,
+  Play,
+  RotateCcw,
+  SlidersHorizontal,
+  Wrench,
+  X,
+} from 'lucide-react';
+import {
+  CageAssemblyInput,
+  CageAssemblyResult,
+  ComputedCageMember,
+  UnitSystem,
+} from '../types/engineering';
+import {
+  calculateVehicleClearance,
+  getDefaultVehicleForTemplate,
+  VEHICLE_WIREFRAME_OPTIONS,
+  VehicleWireframeModel,
+} from '../utils/vehicleWireframes';
+import {
+  RS200_LIVERY_OPTIONS,
+  Rs200LiveryId,
+} from '../utils/rs200SolidRenderer3d';
+import {
+  buildShowroomScene,
+  ShowroomBodyMode,
+  ShowroomCageFinish,
+  ShowroomSceneAssets,
+  ShowroomStudioPreset,
+} from '../utils/solidShowroomBuilder';
+import {
+  auditDxfContent,
+  buildCageCutListCsv,
+  buildCageOrthographicDxf,
+  buildUnifiedStudioPacketZip,
+} from '../utils/dxfAuditAndPacket';
+
+type CameraAngleId =
+  | 'front-3q'
+  | 'rear-3q'
+  | 'side'
+  | 'front'
+  | 'rear'
+  | 'top'
+  | 'low';
+
+type ClipAxis = 'off' | 'x' | 'y' | 'z';
+
+interface CameraPresetMeta {
+  id: CameraAngleId;
+  label: string;
+  keyHint: string;
+  dir: [number, number, number];
+  distMul: number;
+  targetOffsetY?: number;
+}
+
+const CAMERA_PRESETS: CameraPresetMeta[] = [
+  { id: 'front-3q', label: 'Front 3/4', keyHint: '1', dir: [0.76, 0.24, 0.61], distMul: 2.32 },
+  { id: 'rear-3q', label: 'Rear 3/4', keyHint: '2', dir: [-0.78, 0.2, 0.59], distMul: 2.28 },
+  { id: 'side', label: 'Side', keyHint: '3', dir: [0.02, 0.08, 1.0], distMul: 2.52 },
+  { id: 'front', label: 'Front', keyHint: '4', dir: [1.0, 0.14, 0.04], distMul: 2.18 },
+  { id: 'rear', label: 'Rear', keyHint: '5', dir: [-1.0, 0.15, 0.02], distMul: 2.18 },
+  { id: 'top', label: 'Top', keyHint: '6', dir: [0.08, 1.0, 0.16], distMul: 2.65 },
+  {
+    id: 'low',
+    label: 'Low',
+    keyHint: '7',
+    dir: [0.82, 0.04, 0.57],
+    distMul: 2.1,
+    targetOffsetY: -120,
+  },
+];
+
+const STUDIO_CONFIG: Record<
+  ShowroomStudioPreset,
+  {
+    label: string;
+    bg: number;
+    floor: number;
+    floorRoughness: number;
+    floorMetalness: number;
+    gridMajor: number;
+    gridMinor: number;
+    hemiSky: number;
+    hemiGround: number;
+    hemiIntensity: number;
+    keyColor: number;
+    keyIntensity: number;
+    fillColor: number;
+    fillIntensity: number;
+    rimColor: number;
+    rimIntensity: number;
+    exposure: number;
+    isLight: boolean;
+  }
+> = {
+  'dark-cyclorama': {
+    label: 'Dark',
+    bg: 0x131b2b,
+    floor: 0x192233,
+    floorRoughness: 0.42,
+    floorMetalness: 0.18,
+    gridMajor: 0x334155,
+    gridMinor: 0x1e293b,
+    hemiSky: 0xdbeafe,
+    hemiGround: 0x1e293b,
+    hemiIntensity: 1.05,
+    keyColor: 0xfff8ee,
+    keyIntensity: 2.25,
+    fillColor: 0xbfdbfe,
+    fillIntensity: 0.72,
+    rimColor: 0x93c5fd,
+    rimIntensity: 1.15,
+    exposure: 1.2,
+    isLight: false,
+  },
+  'light-studio': {
+    label: 'Light',
+    bg: 0xdce2ec,
+    floor: 0xcfd6e2,
+    floorRoughness: 0.52,
+    floorMetalness: 0.06,
+    gridMajor: 0x94a3b8,
+    gridMinor: 0xb6c0cf,
+    hemiSky: 0xffffff,
+    hemiGround: 0x94a3b8,
+    hemiIntensity: 1.18,
+    keyColor: 0xfffbf4,
+    keyIntensity: 1.9,
+    fillColor: 0xe2e8f0,
+    fillIntensity: 0.85,
+    rimColor: 0xffffff,
+    rimIntensity: 0.85,
+    exposure: 1.05,
+    isLight: true,
+  },
+  'pit-bay': {
+    label: 'Pit Bay',
+    bg: 0x1c1e22,
+    floor: 0x26292f,
+    floorRoughness: 0.68,
+    floorMetalness: 0.08,
+    gridMajor: 0x52525b,
+    gridMinor: 0x33373d,
+    hemiSky: 0xfef3c7,
+    hemiGround: 0x27272a,
+    hemiIntensity: 0.92,
+    keyColor: 0xffeed6,
+    keyIntensity: 2.3,
+    fillColor: 0xcbd5e1,
+    fillIntensity: 0.65,
+    rimColor: 0xfde68a,
+    rimIntensity: 0.85,
+    exposure: 1.18,
+    isLight: false,
+  },
+};
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      const r = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+      return /swiftshader|llvmpipe|software|mesa|basic render/i.test(r);
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function triggerBlobDownload(data: Uint8Array | string, filename: string, mime: string) {
+  const payload: BlobPart =
+    typeof data === 'string'
+      ? data
+      : data.slice().buffer;
+  const blob = new Blob([payload], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface SolidRenderWorkspaceProps {
+  unit: UnitSystem;
+  cageInput: CageAssemblyInput;
+  cageResult: CageAssemblyResult;
+  onOpenCageWorkspace: () => void;
+}
+
+export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
+  unit,
+  cageInput,
+  cageResult,
+  onOpenCageWorkspace,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [vehicleModel, setVehicleModel] = useState<VehicleWireframeModel>(() =>
+    getDefaultVehicleForTemplate(cageInput.templateId)
+  );
+  const [bodyMode, setBodyMode] = useState<ShowroomBodyMode>('solid');
+  const [livery, setLivery] = useState<Rs200LiveryId>('rally-livery');
+  const [cageFinish, setCageFinish] = useState<ShowroomCageFinish>('chromoly');
+  const [studioPreset, setStudioPreset] = useState<ShowroomStudioPreset>('dark-cyclorama');
+  const [activeAngle, setActiveAngle] = useState<CameraAngleId>('rear-3q');
+  const [turntable, setTurntable] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
+
+  // Inspection & export controls (Priority 3 & 4)
+  const [inspectOpen, setInspectOpen] = useState(false);
+  const [highlightClearance, setHighlightClearance] = useState(false);
+  const [explodePct, setExplodePct] = useState(0);
+  const [clipAxis, setClipAxis] = useState<ClipAxis>('off');
+  const [clipOffset, setClipOffset] = useState(0);
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [packetNotice, setPacketNotice] = useState<string | null>(null);
+
+  const [contextLost, setContextLost] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
+
+  useEffect(() => {
+    setVehicleModel(getDefaultVehicleForTemplate(cageInput.templateId));
+  }, [cageInput.templateId]);
+
+  const activeVehicleMeta = useMemo(
+    () =>
+      VEHICLE_WIREFRAME_OPTIONS.find((v) => v.id === vehicleModel) ??
+      VEHICLE_WIREFRAME_OPTIONS[0],
+    [vehicleModel]
+  );
+
+  const unitScale = unit === 'in' ? 25.4 : 1;
+
+  // Live exact clearance calculation between active car profile & cage assembly
+  const clearanceReport = useMemo(
+    () =>
+      calculateVehicleClearance(
+        vehicleModel,
+        cageInput.dimensions,
+        cageResult.members,
+        unitScale,
+        unit
+      ),
+    [vehicleModel, cageInput.dimensions, cageResult.members, unitScale, unit]
+  );
+
+  // Map target tube tokens in clearanceReport back to cage member codes for 3D highlighting
+  const clearanceStatusByCode = useMemo(() => {
+    const map: Record<string, 'clear' | 'tight' | 'interference'> = {};
+    const rank = { clear: 0, tight: 1, interference: 2 };
+    for (const z of clearanceReport.zones) {
+      for (const m of cageResult.members) {
+        const codeUpper = m.spec.code.toUpperCase();
+        if (
+          z.targetTube.toUpperCase().includes(codeUpper) ||
+          z.zone.toUpperCase().includes(codeUpper)
+        ) {
+          const prev = map[codeUpper];
+          if (!prev || rank[z.status] > rank[prev]) {
+            map[codeUpper] = z.status;
+          }
+        }
+      }
+    }
+    return map;
+  }, [clearanceReport, cageResult.members]);
+
+  // Live DXF audit summary (instant quality readout inside Inspect panel)
+  const liveDxfAudit = useMemo(() => {
+    const dxf = buildCageOrthographicDxf(
+      cageResult,
+      unit,
+      cageInput.projectName || 'Cage Assembly',
+      activeVehicleMeta.name
+    );
+    return auditDxfContent(dxf, unit);
+  }, [cageResult, unit, cageInput.projectName, activeVehicleMeta.name]);
+
+  const selectedMember: ComputedCageMember | null = useMemo(
+    () =>
+      selectedMemberId
+        ? cageResult.members.find((m) => m.spec.id === selectedMemberId) ?? null
+        : null,
+    [selectedMemberId, cageResult.members]
+  );
+
+  const specLine = useMemo(() => {
+    const isRs200 = vehicleModel === 'rs200-groupb';
+    const wbMm = isRs200
+      ? 2530
+      : Math.round((cageInput.dimensions.cabinLength + 1150) * unitScale);
+    const widthMm = isRs200
+      ? 1763
+      : Math.round(cageInput.dimensions.width * unitScale);
+    const heightMm = isRs200
+      ? 1321
+      : Math.round((cageInput.dimensions.height + 150) * unitScale);
+    return isRs200
+      ? `3,998 × 1,763 × 1,321 mm · WB 2,530 mm · Track 1,502 / 1,497 mm · ${cageResult.members.length} tubes`
+      : `${widthMm} W × ${heightMm} H mm · Span ${wbMm} mm · ${cageResult.members.length} tubes`;
+  }, [cageInput.dimensions, cageResult.members.length, unitScale, vehicleModel]);
+
+  const apiRef = useRef<{
+    rebuild: (opts: {
+      vehicleModel: VehicleWireframeModel;
+      bodyMode: ShowroomBodyMode;
+      livery: Rs200LiveryId;
+      cageFinish: ShowroomCageFinish;
+      cageInput: CageAssemblyInput;
+      cageResult: CageAssemblyResult;
+      unit: UnitSystem;
+      highlightClearance: boolean;
+      clearanceStatusByCode: Record<string, 'clear' | 'tight' | 'interference'>;
+      selectedMemberId: string | null;
+      explodePct: number;
+      clipAxis: ClipAxis;
+      clipOffset: number;
+    }) => void;
+    applyStudio: (preset: ShowroomStudioPreset, gridVis: boolean) => void;
+    applyExplode: (pct: number) => void;
+    applyClip: (axis: ClipAxis, offsetMm: number) => void;
+    setAngle: (id: CameraAngleId, immediate?: boolean) => void;
+    setTurntable: (enabled: boolean) => void;
+    snapshot: () => void;
+  } | null>(null);
+
+  const onSelectMemberRef = useRef(setSelectedMemberId);
+  onSelectMemberRef.current = setSelectedMemberId;
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareWebGL();
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
+    } catch {
+      setWebglFailed(true);
+      return;
+    }
+
+    const width = Math.max(320, container.clientWidth);
+    const height = Math.max(320, container.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = STUDIO_CONFIG['dark-cyclorama'].exposure;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true;
+
+    const canvas = renderer.domElement;
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    container.appendChild(canvas);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => setContextLost(false);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(STUDIO_CONFIG['dark-cyclorama'].bg);
+    scene.fog = new THREE.FogExp2(STUDIO_CONFIG['dark-cyclorama'].bg, 0.000085);
+
+    const camera = new THREE.PerspectiveCamera(36, width / height, 20, 35000);
+    camera.position.set(-3400, 1280, 2650);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    pmrem.dispose();
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.05);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff8ee, 2.25);
+    keyLight.position.set(2800, 3900, 2400);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 400;
+    keyLight.shadow.camera.far = 11000;
+    const d = 2800;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.normalBias = 0.03;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xbfdbfe, 0.72);
+    fillLight.position.set(-2200, 1700, 3000);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.15);
+    rimLight.position.set(-3200, 1900, -2600);
+    scene.add(rimLight);
+
+    const floorGeo = new THREE.CircleGeometry(18000, 64);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: STUDIO_CONFIG['dark-cyclorama'].floor,
+      roughness: STUDIO_CONFIG['dark-cyclorama'].floorRoughness,
+      metalness: STUDIO_CONFIG['dark-cyclorama'].floorMetalness,
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.y = -2;
+    floorMesh.receiveShadow = !isSoftwareGl;
+    scene.add(floorMesh);
+
+    let gridHelper = new THREE.GridHelper(
+      8000,
+      32,
+      STUDIO_CONFIG['dark-cyclorama'].gridMajor,
+      STUDIO_CONFIG['dark-cyclorama'].gridMinor
+    );
+    gridHelper.position.y = 0.5;
+    scene.add(gridHelper);
+
+    const ringGeo = new THREE.RingGeometry(2460, 2500, 96);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x3b82f6,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+    });
+    const plinthRing = new THREE.Mesh(ringGeo, ringMat);
+    plinthRing.position.set(200, 0.8, 0);
+    scene.add(plinthRing);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.rotateSpeed = 0.85;
+    controls.zoomSpeed = 1.05;
+    controls.panSpeed = 0.7;
+    controls.minDistance = 1200;
+    controls.maxDistance = 11500;
+    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.autoRotateSpeed = 0.85;
+    controls.target.set(200, 580, 0);
+    controls.update();
+
+    let currentAssets: ShowroomSceneAssets | null = null;
+    let modelCenter = new THREE.Vector3(200, 580, 0);
+    let modelRadius = 2150;
+    let camAnimating = false;
+    const camGoalPos = new THREE.Vector3();
+    const camGoalTarget = new THREE.Vector3();
+
+    const stopAnimOnUser = () => {
+      camAnimating = false;
+    };
+    controls.addEventListener('start', stopAnimOnUser);
+
+    // Click-to-inspect tube raycaster (distinguishes click vs orbit drag)
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    const onPointerDown = (e: PointerEvent) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
+      if (!currentAssets || currentAssets.clickableMeshes.length === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(currentAssets.clickableMeshes, false);
+      if (hits.length > 0 && hits[0].object.userData.memberId) {
+        onSelectMemberRef.current(String(hits[0].object.userData.memberId));
+      } else {
+        onSelectMemberRef.current(null);
+      }
+    };
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerup', onPointerUp);
+
+    const makeClipPlane = (axis: ClipAxis, offsetMm: number): THREE.Plane | null => {
+      if (axis === 'off') return null;
+      if (axis === 'x') return new THREE.Plane(new THREE.Vector3(-1, 0, 0), offsetMm);
+      if (axis === 'y') return new THREE.Plane(new THREE.Vector3(0, 0, -1), offsetMm);
+      return new THREE.Plane(new THREE.Vector3(0, -1, 0), offsetMm);
+    };
+
+    const setAngle = (id: CameraAngleId, immediate = false) => {
+      const preset = CAMERA_PRESETS.find((p) => p.id === id) ?? CAMERA_PRESETS[0];
+      const dir = new THREE.Vector3(preset.dir[0], preset.dir[1], preset.dir[2]).normalize();
+      const dist = modelRadius * preset.distMul;
+      camGoalTarget.copy(modelCenter);
+      if (preset.targetOffsetY) {
+        camGoalTarget.y = Math.max(220, camGoalTarget.y + preset.targetOffsetY);
+      }
+      camGoalPos.copy(camGoalTarget).addScaledVector(dir, dist);
+      if (camGoalPos.y < 180) camGoalPos.y = 180;
+
+      if (immediate) {
+        camera.position.copy(camGoalPos);
+        controls.target.copy(camGoalTarget);
+        controls.update();
+        camAnimating = false;
+      } else {
+        camAnimating = true;
+      }
+    };
+
+    const rebuild = (opts: {
+      vehicleModel: VehicleWireframeModel;
+      bodyMode: ShowroomBodyMode;
+      livery: Rs200LiveryId;
+      cageFinish: ShowroomCageFinish;
+      cageInput: CageAssemblyInput;
+      cageResult: CageAssemblyResult;
+      unit: UnitSystem;
+      highlightClearance: boolean;
+      clearanceStatusByCode: Record<string, 'clear' | 'tight' | 'interference'>;
+      selectedMemberId: string | null;
+      explodePct: number;
+      clipAxis: ClipAxis;
+      clipOffset: number;
+    }) => {
+      const isFirst = currentAssets === null;
+      if (currentAssets) {
+        scene.remove(currentAssets.root);
+        currentAssets.dispose();
+        currentAssets = null;
+      }
+      const next = buildShowroomScene({
+        vehicleModel: opts.vehicleModel,
+        dims: opts.cageInput.dimensions,
+        unit: opts.unit,
+        templateId: opts.cageInput.templateId,
+        cageResult: opts.cageResult,
+        cageNodes: opts.cageInput.nodes,
+        bodyMode: opts.bodyMode,
+        livery: opts.livery,
+        cageFinish: opts.cageFinish,
+        showFloorShadow: true,
+        isSoftwareGl,
+        maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+        highlightClearance: opts.highlightClearance,
+        clearanceStatusByCode: opts.clearanceStatusByCode,
+        selectedMemberId: opts.selectedMemberId,
+      });
+      next.applyExplode(opts.explodePct);
+      next.setClippingPlane(makeClipPlane(opts.clipAxis, opts.clipOffset));
+      scene.add(next.root);
+      currentAssets = next;
+      modelCenter.copy(next.center);
+      modelRadius = next.radius;
+      plinthRing.position.set(next.center.x, 0.8, next.center.z);
+      if (isFirst) setAngle('rear-3q', true);
+    };
+
+    const applyStudio = (preset: ShowroomStudioPreset, gridVis: boolean) => {
+      const cfg = STUDIO_CONFIG[preset];
+      (scene.background as THREE.Color).setHex(cfg.bg);
+      if (scene.fog instanceof THREE.FogExp2) scene.fog.color.setHex(cfg.bg);
+      floorMat.color.setHex(cfg.floor);
+      floorMat.roughness = cfg.floorRoughness;
+      floorMat.metalness = cfg.floorMetalness;
+      hemiLight.color.setHex(cfg.hemiSky);
+      hemiLight.groundColor.setHex(cfg.hemiGround);
+      hemiLight.intensity = cfg.hemiIntensity;
+      keyLight.color.setHex(cfg.keyColor);
+      keyLight.intensity = cfg.keyIntensity;
+      fillLight.color.setHex(cfg.fillColor);
+      fillLight.intensity = cfg.fillIntensity;
+      rimLight.color.setHex(cfg.rimColor);
+      rimLight.intensity = cfg.rimIntensity;
+      renderer.toneMappingExposure = cfg.exposure;
+      ringMat.color.setHex(cfg.isLight ? 0x1e3a8a : 0x3b82f6);
+      ringMat.opacity = cfg.isLight ? 0.18 : 0.24;
+
+      scene.remove(gridHelper);
+      gridHelper.geometry.dispose();
+      (gridHelper.material as THREE.Material).dispose();
+      gridHelper = new THREE.GridHelper(8000, 32, cfg.gridMajor, cfg.gridMinor);
+      gridHelper.position.y = 0.5;
+      gridHelper.visible = gridVis;
+      scene.add(gridHelper);
+    };
+
+    const snapshot = () => {
+      renderer.render(scene, camera);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `${vehicleModel}-solid-render.jpg`;
+      a.click();
+    };
+
+    apiRef.current = {
+      rebuild,
+      applyStudio,
+      applyExplode: (pct: number) => currentAssets?.applyExplode(pct),
+      applyClip: (axis: ClipAxis, offsetMm: number) =>
+        currentAssets?.setClippingPlane(makeClipPlane(axis, offsetMm)),
+      setAngle,
+      setTurntable: (enabled: boolean) => {
+        controls.autoRotate = enabled;
+      },
+      snapshot,
+    };
+
+    rebuild({
+      vehicleModel,
+      bodyMode,
+      livery,
+      cageFinish,
+      cageInput,
+      cageResult,
+      unit,
+      highlightClearance,
+      clearanceStatusByCode,
+      selectedMemberId,
+      explodePct,
+      clipAxis,
+      clipOffset,
+    });
+    applyStudio(studioPreset, showGrid);
+
+    const ro = new ResizeObserver(() => {
+      const w = Math.max(320, container.clientWidth);
+      const h = Math.max(320, container.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    ro.observe(container);
+
+    let rafId = 0;
+    let lastT = performance.now();
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+
+      if (camAnimating) {
+        const k = 1 - Math.exp(-7.5 * dt);
+        camera.position.lerp(camGoalPos, k);
+        controls.target.lerp(camGoalTarget, k);
+        if (
+          camera.position.distanceTo(camGoalPos) < 8 &&
+          controls.target.distanceTo(camGoalTarget) < 8
+        ) {
+          camera.position.copy(camGoalPos);
+          controls.target.copy(camGoalTarget);
+          camAnimating = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro.disconnect();
+      controls.removeEventListener('start', stopAnimOnUser);
+      controls.dispose();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      if (currentAssets) currentAssets.dispose();
+      floorGeo.dispose();
+      floorMat.dispose();
+      gridHelper.geometry.dispose();
+      (gridHelper.material as THREE.Material).dispose();
+      ringGeo.dispose();
+      ringMat.dispose();
+      envTex.dispose();
+      renderer.dispose();
+      if (canvas.parentNode === container) container.removeChild(canvas);
+      apiRef.current = null;
+    };
+    // Mount once; updates stream via dedicated effects below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    apiRef.current?.rebuild({
+      vehicleModel,
+      bodyMode,
+      livery,
+      cageFinish,
+      cageInput,
+      cageResult,
+      unit,
+      highlightClearance,
+      clearanceStatusByCode,
+      selectedMemberId,
+      explodePct,
+      clipAxis,
+      clipOffset,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    vehicleModel,
+    bodyMode,
+    livery,
+    cageFinish,
+    cageInput,
+    cageResult,
+    unit,
+    highlightClearance,
+    clearanceStatusByCode,
+    selectedMemberId,
+  ]);
+
+  useEffect(() => {
+    apiRef.current?.applyExplode(explodePct);
+  }, [explodePct]);
+
+  useEffect(() => {
+    apiRef.current?.applyClip(clipAxis, clipOffset);
+  }, [clipAxis, clipOffset]);
+
+  useEffect(() => {
+    apiRef.current?.applyStudio(studioPreset, showGrid);
+  }, [studioPreset, showGrid]);
+
+  useEffect(() => {
+    apiRef.current?.setTurntable(turntable);
+  }, [turntable]);
+
+  const handleSelectAngle = (id: CameraAngleId) => {
+    setActiveAngle(id);
+    apiRef.current?.setAngle(id);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const match = CAMERA_PRESETS.find((p) => p.keyHint === e.key);
+      if (match) {
+        e.preventDefault();
+        handleSelectAngle(match.id);
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        setTurntable(false);
+        setExplodePct(0);
+        setClipAxis('off');
+        handleSelectAngle('rear-3q');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleExportPacket = () => {
+    const pkg = buildUnifiedStudioPacketZip({
+      cageInput,
+      cageResult,
+      unit,
+      vehicleModel,
+      vehicleName: activeVehicleMeta.name,
+      clearanceReport,
+    });
+    triggerBlobDownload(pkg.zipBytes, pkg.filename, 'application/zip');
+    setPacketNotice(
+      `Exported ${pkg.fileCount} files · DXF ${pkg.audit.passed ? 'Pass' : 'Check issues'} (${pkg.audit.entityCount} entities)`
+    );
+    window.setTimeout(() => setPacketNotice(null), 5000);
+  };
+
+  const handleExportCutList = () => {
+    const csv = buildCageCutListCsv(cageResult, unit);
+    const slug = (cageInput.projectName || 'cage').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    triggerBlobDownload(csv, `${slug}-cut-list.csv`, 'text/csv;charset=utf-8');
+  };
+
+  const clipBounds = useMemo(() => {
+    if (clipAxis === 'x') return { min: -1800, max: 2300, step: 25 };
+    if (clipAxis === 'y') return { min: -920, max: 920, step: 15 };
+    return { min: 0, max: 1450, step: 15 };
+  }, [clipAxis]);
+
+  const isLight = STUDIO_CONFIG[studioPreset].isLight;
+  const hudPanelCls = isLight
+    ? 'bg-white/88 border-slate-300/80 text-slate-900'
+    : 'bg-slate-950/78 border-white/10 text-slate-100';
+  const hudMutedCls = isLight ? 'text-slate-600' : 'text-slate-400';
+  const btnInactiveCls = isLight
+    ? 'text-slate-700 hover:bg-slate-200/80'
+    : 'text-slate-300 hover:bg-slate-800/80';
+  const btnActiveCls = isLight ? 'bg-slate-900 text-white' : 'bg-sky-600 text-white';
+
+  const flaggedCount = clearanceReport.zones.filter((z) => z.status !== 'clear').length;
+
+  return (
+    <div className="relative w-full h-[calc(100vh-84px)] min-h-[600px] overflow-hidden select-none bg-[#131b2b]">
+      <div ref={mountRef} className="w-full h-full" />
+
+      {(webglFailed || contextLost) && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/95 p-8 text-center text-slate-100">
+          {vehicleModel === 'rs200-groupb' && (
+            <img
+              src="/assets/aistudio/image_e456040c.png"
+              alt="1986 Ford RS200 Evolution rear three-quarter reference"
+              referrerPolicy="no-referrer"
+              className="mb-5 max-h-72 rounded-lg border border-slate-700 object-contain"
+            />
+          )}
+          <h2 className="text-lg font-semibold">
+            {contextLost ? '3D graphics context paused' : 'WebGL 3D view unavailable'}
+          </h2>
+          <p className="mt-1 max-w-md text-sm text-slate-400">
+            {contextLost
+              ? 'Your browser reset the graphics context. Wait a moment or reload to resume.'
+              : 'Hardware or software WebGL could not be initialized in this browser.'}
+          </p>
+        </div>
+      )}
+
+      {/* Top-Left Identity & Exact Dimensional Summary */}
+      <div className="pointer-events-none absolute top-4 left-4 z-10 max-w-xl">
+        <div className={`pointer-events-auto rounded-lg border px-4 py-2.5 backdrop-blur-sm ${hudPanelCls}`}>
+          <h1 className="text-base font-semibold tracking-tight leading-snug">
+            {activeVehicleMeta.name}
+          </h1>
+          <div className={`mt-0.5 flex flex-wrap items-center gap-x-2 text-xs tabular-nums ${hudMutedCls}`}>
+            <span>{cageInput.projectName || 'Active Cage Assembly'}</span>
+            <span aria-hidden="true">·</span>
+            <span>{specLine}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Top-Right Compact Showroom & Inspection Toolbar */}
+      <div className="absolute top-4 right-4 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[calc(100%-340px)]">
+        <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 backdrop-blur-sm ${hudPanelCls}`}>
+          <select
+            value={vehicleModel}
+            onChange={(e) => setVehicleModel(e.target.value as VehicleWireframeModel)}
+            aria-label="Vehicle profile"
+            className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+              isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+            }`}
+          >
+            {VEHICLE_WIREFRAME_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.name}
+              </option>
+            ))}
+          </select>
+
+          <div className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}>
+            {(
+              [
+                { id: 'solid', label: 'Solid' },
+                { id: 'xray', label: 'X-Ray' },
+                { id: 'cage-only', label: 'Cage' },
+                { id: 'body-only', label: 'Body' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setBodyMode(m.id)}
+                className={`px-2 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  bodyMode === m.id ? btnActiveCls : btnInactiveCls
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {bodyMode !== 'cage-only' && (
+            <select
+              value={livery}
+              onChange={(e) => setLivery(e.target.value as Rs200LiveryId)}
+              aria-label="Paint or livery finish"
+              className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+                isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+              }`}
+            >
+              {RS200_LIVERY_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {vehicleModel === 'rs200-groupb'
+                    ? opt.label
+                    : opt.id === 'rally-livery'
+                      ? 'Pearl White'
+                      : opt.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {bodyMode !== 'body-only' && (
+            <select
+              value={cageFinish}
+              onChange={(e) => setCageFinish(e.target.value as ShowroomCageFinish)}
+              aria-label="Roll cage tube finish"
+              className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+                isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+              }`}
+            >
+              <option value="chromoly">Satin Steel</option>
+              <option value="amber">Safety Amber</option>
+              <option value="cobalt">Works Blue</option>
+            </select>
+          )}
+
+          <div className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}>
+            {(['dark-cyclorama', 'light-studio', 'pit-bay'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setStudioPreset(p)}
+                className={`px-2 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  studioPreset === p ? btnActiveCls : btnInactiveCls
+                }`}
+              >
+                {STUDIO_CONFIG[p].label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setInspectOpen((v) => !v)}
+            title="Open live clearance, explode, cross-section, and DXF audit packet drawer"
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              inspectOpen ? btnActiveCls : btnInactiveCls
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Inspect & Export</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTurntable((v) => !v)}
+            title="Toggle turntable auto-rotation"
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+              turntable ? btnActiveCls : btnInactiveCls
+            }`}
+          >
+            {turntable ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            <span>Turntable</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowGrid((v) => !v)}
+            title="Toggle studio floor grid"
+            className={`p-1.5 rounded cursor-pointer transition-colors shrink-0 ${
+              showGrid ? btnActiveCls : btnInactiveCls
+            }`}
+          >
+            <Grid className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => apiRef.current?.snapshot()}
+            title="Save JPEG snapshot of current angle"
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${btnInactiveCls}`}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            <span>Snapshot</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCageWorkspace}
+            title="Return to Cage Assembly engineering workbook"
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${btnInactiveCls}`}
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>Edit Cage</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Collapsible Left Inspection & DXF Build Packet Drawer */}
+      {inspectOpen && (
+        <aside
+          className={`absolute top-24 left-4 z-10 w-80 max-h-[calc(100%-175px)] overflow-y-auto rounded-lg border p-4 backdrop-blur-sm space-y-4 ${hudPanelCls}`}
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Inspection & Exports</h2>
+            <button
+              type="button"
+              onClick={() => setInspectOpen(false)}
+              className={`p-1 rounded cursor-pointer ${btnInactiveCls}`}
+              aria-label="Close inspection panel"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* 1. Live Clearance Highlights */}
+          <div className={`border-t pt-3 space-y-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium">Clearance Highlights</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setHighlightClearance((v) => !v);
+                  if (!highlightClearance && bodyMode === 'solid') setBodyMode('xray');
+                }}
+                className={`px-2 py-0.5 text-xs font-medium rounded cursor-pointer ${
+                  highlightClearance ? btnActiveCls : btnInactiveCls
+                }`}
+              >
+                {highlightClearance ? 'On' : 'Off'}
+              </button>
+            </div>
+            <div className={`text-xs tabular-nums ${hudMutedCls}`}>
+              Status: {clearanceReport.overallStatus.toUpperCase()} · Min {clearanceReport.minClearanceMm.toFixed(1)} mm · {flaggedCount} flagged
+            </div>
+            <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+              {clearanceReport.zones.map((z) => (
+                <div
+                  key={`${z.zone}-${z.targetTube}`}
+                  className="flex items-center justify-between text-[11px] tabular-nums"
+                >
+                  <span className="truncate pr-2">{z.zone}</span>
+                  <span
+                    className={
+                      z.status === 'interference'
+                        ? 'text-red-500 font-medium shrink-0'
+                        : z.status === 'tight'
+                          ? 'text-amber-500 font-medium shrink-0'
+                          : isLight
+                            ? 'text-emerald-700 shrink-0'
+                            : 'text-emerald-400 shrink-0'
+                    }
+                  >
+                    {z.clearanceMm.toFixed(0)} mm ({z.status})
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Interactive Tube Explode Slider */}
+          <div className={`border-t pt-3 space-y-1.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium">Tube Explode</span>
+              <span className={`tabular-nums ${hudMutedCls}`}>{explodePct}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={explodePct}
+              onChange={(e) => setExplodePct(Number(e.target.value))}
+              className="w-full accent-sky-500 cursor-pointer"
+            />
+          </div>
+
+          {/* 3. Cross-Section Clip Plane */}
+          <div className={`border-t pt-3 space-y-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="text-xs font-medium">Section Clip Plane</div>
+            <div className="grid grid-cols-4 gap-1">
+              {(
+                [
+                  { id: 'off', label: 'Off' },
+                  { id: 'x', label: 'Length' },
+                  { id: 'y', label: 'Width' },
+                  { id: 'z', label: 'Height' },
+                ] as const
+              ).map((ax) => (
+                <button
+                  key={ax.id}
+                  type="button"
+                  onClick={() => {
+                    setClipAxis(ax.id);
+                    setClipOffset(ax.id === 'z' ? 920 : ax.id === 'x' ? 400 : 0);
+                  }}
+                  className={`px-1.5 py-1 text-xs font-medium rounded cursor-pointer ${
+                    clipAxis === ax.id ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  {ax.label}
+                </button>
+              ))}
+            </div>
+            {clipAxis !== 'off' && (
+              <div className="space-y-1">
+                <div className={`flex justify-between text-[11px] tabular-nums ${hudMutedCls}`}>
+                  <span>Cut plane offset</span>
+                  <span>{clipOffset} mm</span>
+                </div>
+                <input
+                  type="range"
+                  min={clipBounds.min}
+                  max={clipBounds.max}
+                  step={clipBounds.step}
+                  value={clipOffset}
+                  onChange={(e) => setClipOffset(Number(e.target.value))}
+                  className="w-full accent-sky-500 cursor-pointer"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* 4. DXF Layer & Geometry Audit + Unified Build Packet */}
+          <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="flex items-center gap-1.5 text-xs font-medium">
+              <FileCheck2 className="w-3.5 h-3.5 text-sky-400" />
+              <span>DXF Audit & Build Packet</span>
+            </div>
+            <div className={`text-[11px] leading-relaxed tabular-nums ${hudMutedCls}`}>
+              Audit: <strong className={liveDxfAudit.passed ? 'text-emerald-400' : 'text-red-400'}>
+                {liveDxfAudit.passed ? 'Pass' : 'Review'}
+              </strong>{' '}
+              · {liveDxfAudit.entityCount} entities · {liveDxfAudit.zeroLengthLines} degenerate ·{' '}
+              {liveDxfAudit.missingStandardLayers.length === 0
+                ? 'All 4 CAM layers verified'
+                : `${liveDxfAudit.missingStandardLayers.length} missing layer(s)`}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={handleExportPacket}
+                className="flex items-center justify-center gap-1.5 w-full px-3 py-1.5 text-xs font-medium rounded-md bg-sky-600 text-white hover:bg-sky-500 cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Build Packet (.zip)</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportCutList}
+                className={`flex items-center justify-center gap-1.5 w-full px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer transition-colors ${
+                  isLight
+                    ? 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                    : 'border-white/15 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Cut-List (.csv)</span>
+              </button>
+            </div>
+            {packetNotice && (
+              <div className="text-[11px] text-emerald-400 font-medium">{packetNotice}</div>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {/* Selected Cage Tube Inspector Card (click any tube in 3D!) */}
+      {selectedMember && (
+        <div
+          className={`absolute bottom-20 right-4 z-10 w-72 rounded-lg border p-3.5 backdrop-blur-sm ${hudPanelCls}`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold">
+                {selectedMember.spec.code} · {selectedMember.spec.name}
+              </div>
+              <div className={`text-[11px] tabular-nums ${hudMutedCls}`}>
+                {selectedMember.spec.outerDiameter.toFixed(1)} × {selectedMember.spec.wallThickness.toFixed(2)} {unit} · Step {selectedMember.spec.stepOrder}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedMemberId(null)}
+              className={`p-0.5 rounded cursor-pointer ${btnInactiveCls}`}
+              aria-label="Clear selected tube"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className={`mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] tabular-nums border-t pt-2 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <span className={hudMutedCls}>Cut length</span>
+            <span className="text-right font-medium">{selectedMember.cutLength.toFixed(1)} {unit}</span>
+            <span className={hudMutedCls}>Centerline</span>
+            <span className="text-right">{selectedMember.centerlineLength.toFixed(1)} {unit}</span>
+            <span className={hudMutedCls}>Bends</span>
+            <span className="text-right">{selectedMember.bends.length}</span>
+            <span className={hudMutedCls}>Start / End cope</span>
+            <span className="text-right">
+              {selectedMember.startCope ? `${selectedMember.startCope.intersectionAngleDeg.toFixed(1)}°` : '—'}
+              {' / '}
+              {selectedMember.endCope ? `${selectedMember.endCope.intersectionAngleDeg.toFixed(1)}°` : '—'}
+            </span>
+            <span className={hudMutedCls}>Clocking</span>
+            <span className="text-right">{selectedMember.endBRotationDeg.toFixed(1)}°</span>
+            <span className={hudMutedCls}>Mass</span>
+            <span className="text-right">{selectedMember.weightKg.toFixed(2)} kg</span>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Center Multi-Angle Camera Switcher */}
+      <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] overflow-x-auto">
+        <div className={`flex items-center gap-1 rounded-lg border p-1 backdrop-blur-sm ${hudPanelCls}`}>
+          {CAMERA_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleSelectAngle(preset.id)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                activeAngle === preset.id ? btnActiveCls : btnInactiveCls
+              }`}
+              title={`${preset.label} camera view (key ${preset.keyHint})`}
+            >
+              {preset.label}
+            </button>
+          ))}
+          <div className={`mx-1 h-4 w-px ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => {
+              setTurntable(false);
+              setExplodePct(0);
+              setClipAxis('off');
+              handleSelectAngle('rear-3q');
+            }}
+            title="Reset camera, explode, and section clip (key R)"
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 ${btnInactiveCls}`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom-Left Quiet Controls Hint */}
+      <div className={`pointer-events-none hidden lg:block absolute bottom-5 left-4 z-10 text-xs ${hudMutedCls}`}>
+        Drag to orbit · Scroll to zoom · Click any tube to inspect · Keys 1–7 views
+      </div>
+    </div>
+  );
+};

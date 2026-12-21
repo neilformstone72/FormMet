@@ -5,20 +5,27 @@ export type WorkspaceTab =
   | 'rolling'
   | 'shrink-stretch'
   | 'panel-forming'
+  | 'coachbuilding'
+  | 'festive-fab'
+  | 'hydroforming'
   | 'brackets'
   | 'fab-tools'
   | 'tube'
   | 'joint'
   | 'cage'
+  | 'solid-studio'
   | 'tool-making'
   | 'materials'
   | 'torque'
   | 'welding'
   | 'drilling'
+  | 'lathe-turning'
+  | 'shop-geometry'
   | 'wiring'
   | 'suspension'
   | 'transmission'
   | 'clever-techniques'
+  | 'coffee-arcade'
   | 'engineering-ref';
 
 export interface MaterialSpec {
@@ -637,7 +644,8 @@ export type CageTemplateId =
   | 'spec-miata'
   | 'haynes-roadster'
   | 'escort-gr4'
-  | 'locost-chassis';
+  | 'locost-chassis'
+  | 'rs200-spaceframe';
 
 export type CageRuleStandard = 'msuk-ncr-2026' | 'scca' | 'fia-appj' | 'nhra' | 'ultra4' | 'custom';
 
@@ -1542,8 +1550,13 @@ export type ExtendedToolMakingId =
   | 'power-hacksaw'
   | 'mini-lathe'
   | 'mini-mill'
+  | 'benchtop-vertical-mill'
   | 'tube-beader'
   | 'sheet-punch-crimper'
+  | 'matched-bending-seamers'
+  | 'panel-slappers-dollies'
+  | 'cleco-edge-pliers'
+  | 'fluting-shrinking-pliers'
   | 'tube-saddle-protractor'
   | 'connector-pin-tool'
   | 'cardboard-cad-template';
@@ -1558,6 +1571,10 @@ export type ToolMakingToolId =
   | 'ring-roller'
   | 'english-wheel'
   | 'tube-notcher'
+  | 'emergency-spanner-maker'
+  | 'everyday-bench-jigs'
+  | 'floor-tool-post'
+  | 'drop-on-cnc-plasma'
   | ExtendedToolMakingId;
 
 export type JawToolAction = 'shrink' | 'stretch' | 'paired-set';
@@ -2268,6 +2285,9 @@ export interface DrillSpeedInput {
   coolantMode: DrillCoolantType;
   machineMinRpm: number;
   machineMaxRpm: number;
+  activeMode?: 'speeds-feeds' | 'sharpening-jig' | 'chain-drilling' | 'thread-repair' | 'chain-indexing';
+  sharpening?: import('../utils/drillSharpeningMath').DrillSharpeningInput;
+  chainDrilling?: import('../utils/chainDrillingMath').ChainDrillingInput;
 }
 
 export interface DrillSpeedResult {

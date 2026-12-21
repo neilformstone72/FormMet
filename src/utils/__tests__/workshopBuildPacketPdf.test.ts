@@ -191,4 +191,52 @@ describe('Printable Workshop Build Packet PDF Generator', () => {
     expect(minimalDoc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
     expect(minimalDoc.output().startsWith('%PDF-')).toBe(true);
   });
+
+  it('produces zero jsPDF-AutoTable page width overflow warnings in metric and US Letter modes', () => {
+    const warnings: string[] = [];
+    const origLog = console.log;
+    const origWarn = console.warn;
+    const origErr = console.error;
+    console.log = (...args: unknown[]) => {
+      const msg = args.map(String).join(' ');
+      if (msg.includes('could not fit page')) warnings.push(msg);
+    };
+    console.warn = (...args: unknown[]) => {
+      const msg = args.map(String).join(' ');
+      if (msg.includes('could not fit page')) warnings.push(msg);
+    };
+    console.error = (...args: unknown[]) => {
+      const msg = args.map(String).join(' ');
+      if (msg.includes('could not fit page')) warnings.push(msg);
+    };
+    try {
+      for (const u of ['mm', 'in'] as const) {
+        const payload = buildFullPayload(u);
+        for (const key of Object.keys(DEFAULT_WORKSHOP_PACKET_SECTIONS) as Array<
+          keyof typeof DEFAULT_WORKSHOP_PACKET_SECTIONS
+        >) {
+          const single = {
+            coverAndVehicleSpec: false,
+            cageCutListAndNesting: false,
+            tubeBendChart: false,
+            jointCopeWrap: false,
+            bracketDrawing: false,
+            sheetAndRolling: false,
+            signOffChecklist: false,
+            [key]: true,
+          };
+          const before = warnings.length;
+          buildWorkshopBuildPacketPdf(payload, single);
+          if (warnings.length > before) {
+            warnings[warnings.length - 1] = `[${u}:${key}] ${warnings[warnings.length - 1]}`;
+          }
+        }
+      }
+    } finally {
+      console.log = origLog;
+      console.warn = origWarn;
+      console.error = origErr;
+    }
+    expect(warnings).toEqual([]);
+  });
 });

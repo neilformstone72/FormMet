@@ -14,7 +14,7 @@ import {
 import { getMaterialById } from '../data/materials';
 import { RotaryDieCompleteAnalysis } from './rotaryDieSpringbackMath';
 import { CncGcodeConfig, CncGcodeOutput } from './cncGcodePostProcessor';
-import {
+import type {
   FormingShaftAuditResult,
   FrameStructuralAuditResult,
   Iso286FitResult,
@@ -520,7 +520,7 @@ export function buildToolMakingEngineeringEquations(
       formula: 'F_flat = π · D · t · τ_u   |   F_sheared = F_flat · (p·t) / (p·t + h_shear)',
       substitution: `Perim ${fmt(punch.cutPerimeterMm * s, 2)} ${u} × τ_u ${punch.alloy.shearStrengthMPa} MPa · Clearance ${punch.alloy.clearancePerSidePct}%/side (${fmt(punch.clearancePerSideMm * s, d)} ${u})`,
       resultDisplay: `${punch.shearedForceKN} kN (${punch.shearedForceUsTons} US Tons) · Stripper ${punch.stripperForceKN} kN`,
-      standard: 'SME Die Design Handbook / Machinery’s Handbook',
+      standard: 'SME Die Design Handbook',
       classification: 'analytical',
     },
     {

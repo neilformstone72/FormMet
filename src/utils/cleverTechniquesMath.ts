@@ -1,6 +1,5 @@
 import { UnitSystem, WorkspaceTab } from '../types/engineering';
 import { VerifiedEquationItem } from './equationsCatalog';
-import { generateTemplatePDF } from './templatePdfExporters';
 
 export type CleverCategoryId =
   | 'sheet-forming'
@@ -1000,9 +999,10 @@ export function exportPaperWrapIndexingPdf(result: PaperWrapResult, unit: UnitSy
   const fmtVal = (mm: number) =>
     unit === 'in' ? `${(mm / 25.4).toFixed(3)} in` : `${mm.toFixed(2)} mm`;
 
-  generateTemplatePDF({
-    filename: `paper-wrap-index-OD${result.outerDiameterMm.toFixed(1)}mm-${result.divisions}div.pdf`,
-    title: `1:1 PAPER-WRAP INDEXING STRIP — OD ${fmtVal(result.outerDiameterMm)} × ${result.divisions} DIVISIONS`,
+  void import('./templatePdfExporters').then(({ generateTemplatePDF }) => {
+    generateTemplatePDF({
+      filename: `paper-wrap-index-OD${result.outerDiameterMm.toFixed(1)}mm-${result.divisions}div.pdf`,
+      title: `1:1 PAPER-WRAP INDEXING STRIP — OD ${fmtVal(result.outerDiameterMm)} × ${result.divisions} DIVISIONS`,
     specLines: [
       `Target OD: ${fmtVal(result.outerDiameterMm)} | Paper Thickness: ${result.paperThicknessMm.toFixed(2)} mm | Wrap Length C = pi*(D+t): ${fmtVal(result.effectiveCircumferenceMm)}`,
       `Divisions: ${result.divisions} (${result.angleStepDeg.toFixed(2)} deg/step) | Pitch: ${fmtVal(result.divisionPitchMm)} | Caliper Chord Check: ${fmtVal(result.caliperCheckChordMm)}`,
@@ -1086,6 +1086,7 @@ export function exportPaperWrapIndexingPdf(result: PaperWrapResult, unit: UnitSy
       doc.text('OVERLAP', sx + circW + tabW / 2, sy + h / 2 - 1, { align: 'center' });
       doc.text('TAPE TAB', sx + circW + tabW / 2, sy + h / 2 + 3, { align: 'center' });
     },
+  });
   });
 }
 

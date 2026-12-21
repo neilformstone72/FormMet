@@ -1,129 +1,213 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import type { ProjectsModalMode } from './components/ProjectsModal';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
+import type { CoachbuildingWorkspaceState } from './components/CoachbuildingWorkspace';
+import type { FestiveMetalcraftWorkspaceState } from './components/FestiveMetalcraftWorkspace';
+import type { HydroformingWorkspaceState } from './components/HydroformingWorkspace';
+import type { ShopGeometryWorkspaceState } from './components/ShopGeometryWorkspace';
+import {
+  createDefaultCompoundCurveInput,
+  createDefaultEdgeSeamInput,
+} from './utils/coachbuildingMath';
+import { createDefaultPunchingDieInput } from './utils/punchingDieMath';
+import {
+  createDefaultFoldedStarInput,
+  createDefaultPunchedBaubleInput,
+  createDefaultSlottedTreeInput,
+} from './utils/festiveMetalcraftMath';
+import {
+  createDefaultCavityDieHydroInput,
+  createDefaultExhaustConeHydroInput,
+  createDefaultPillowDomeHydroInput,
+} from './utils/hydroformingMath';
+import {
+  createDefaultCircleCenterInput,
+  createDefaultDiagonalRuleInput,
+  createDefaultDividerPcdInput,
+  createDefaultStringEllipseInput,
+  createDefaultTrilaterationInput,
+  createDefaultTubeReverseInput,
+} from './utils/shopGeometryMath';
+import {
+  createDefaultLatheTurningInput,
+  LatheTurningInput,
+} from './utils/latheTurningMath';
 import type { MotorsportFabToolId } from './components/MotorsportFabWorkspace';
 import type { QuickSearchTarget } from './data/quickSearchItems';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary';
 
-const AboutModal = lazy(() =>
+function lazyWithRetry<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await loader();
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+      try {
+        return await loader();
+      } catch {
+        await new Promise((r) => setTimeout(r, 600));
+        return await loader();
+      }
+    }
+  });
+}
+
+const AboutModal = lazyWithRetry(() =>
   import('./components/AboutModal').then((m) => ({ default: m.AboutModal }))
 );
-const EscortSamplesModal = lazy(() =>
+const EscortSamplesModal = lazyWithRetry(() =>
   import('./components/EscortSamplesModal').then((m) => ({
     default: m.EscortSamplesModal,
   }))
 );
-const ExportModal = lazy(() =>
+const ExportModal = lazyWithRetry(() =>
   import('./components/ExportModal').then((m) => ({ default: m.ExportModal }))
 );
-const ProjectsModal = lazy(() =>
+const ProjectsModal = lazyWithRetry(() =>
   import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal }))
 );
-const SaveFileAsModal = lazy(() =>
+const SaveFileAsModal = lazyWithRetry(() =>
   import('./components/SaveFileAsModal').then((m) => ({ default: m.SaveFileAsModal }))
 );
-const CarProfileModal = lazy(() =>
+const CarProfileModal = lazyWithRetry(() =>
   import('./components/CarProfileModal').then((m) => ({ default: m.CarProfileModal }))
 );
-const ShopMachineLibraryModal = lazy(() =>
+const ShopMachineLibraryModal = lazyWithRetry(() =>
   import('./components/ShopMachineLibraryModal').then((m) => ({
     default: m.ShopMachineLibraryModal,
   }))
 );
-const QuickSearchModal = lazy(() =>
+const QuickSearchModal = lazyWithRetry(() =>
   import('./components/QuickSearchModal').then((m) => ({
     default: m.QuickSearchModal,
   }))
 );
 
-const CageAssemblyWorkspace = lazy(() =>
+const CageAssemblyWorkspace = lazyWithRetry(() =>
   import('./components/CageAssemblyWorkspace').then((m) => ({
     default: m.CageAssemblyWorkspace,
   }))
 );
-const JointProfilingWorkspace = lazy(() =>
+const JointProfilingWorkspace = lazyWithRetry(() =>
   import('./components/JointProfilingWorkspace').then((m) => ({
     default: m.JointProfilingWorkspace,
   }))
 );
-const MaterialSpecView = lazy(() =>
+const MaterialSpecView = lazyWithRetry(() =>
   import('./components/MaterialSpecView').then((m) => ({
     default: m.MaterialSpecView,
   }))
 );
-const PanelFormingWorkspace = lazy(() =>
+const PanelFormingWorkspace = lazyWithRetry(() =>
   import('./components/PanelFormingWorkspace').then((m) => ({
     default: m.PanelFormingWorkspace,
   }))
 );
-const PlateRollingWorkspace = lazy(() =>
+const PlateRollingWorkspace = lazyWithRetry(() =>
   import('./components/PlateRollingWorkspace').then((m) => ({
     default: m.PlateRollingWorkspace,
   }))
 );
-const ShrinkStretchWorkspace = lazy(() =>
+const ShrinkStretchWorkspace = lazyWithRetry(() =>
   import('./components/ShrinkStretchWorkspace').then((m) => ({
     default: m.ShrinkStretchWorkspace,
   }))
 );
-const ToolMakingWorkspace = lazy(() =>
+const ToolMakingWorkspace = lazyWithRetry(() =>
   import('./components/ToolMakingWorkspace').then((m) => ({
     default: m.ToolMakingWorkspace,
   }))
 );
-const TorqueSpecWorkspace = lazy(() =>
+const SolidRenderWorkspace = lazyWithRetry(() =>
+  import('./components/SolidRenderWorkspace').then((m) => ({
+    default: m.SolidRenderWorkspace,
+  }))
+);
+const TorqueSpecWorkspace = lazyWithRetry(() =>
   import('./components/TorqueSpecWorkspace').then((m) => ({
     default: m.TorqueSpecWorkspace,
   }))
 );
-const TubeBendingWorkspace = lazy(() =>
+const TubeBendingWorkspace = lazyWithRetry(() =>
   import('./components/TubeBendingWorkspace').then((m) => ({
     default: m.TubeBendingWorkspace,
   }))
 );
-const WeldingWorkspace = lazy(() =>
+const WeldingWorkspace = lazyWithRetry(() =>
   import('./components/WeldingWorkspace').then((m) => ({
     default: m.WeldingWorkspace,
   }))
 );
-const DrillingWorkspace = lazy(() =>
+const DrillingWorkspace = lazyWithRetry(() =>
   import('./components/DrillingWorkspace').then((m) => ({
     default: m.DrillingWorkspace,
   }))
 );
-const WiringWorkspace = lazy(() =>
+const WiringWorkspace = lazyWithRetry(() =>
   import('./components/WiringWorkspace').then((m) => ({
     default: m.WiringWorkspace,
   }))
 );
-const SuspensionWorkspace = lazy(() =>
+const SuspensionWorkspace = lazyWithRetry(() =>
   import('./components/SuspensionWorkspace').then((m) => ({
     default: m.SuspensionWorkspace,
   }))
 );
-const TransmissionWorkspace = lazy(() =>
+const TransmissionWorkspace = lazyWithRetry(() =>
   import('./components/TransmissionWorkspace').then((m) => ({
     default: m.TransmissionWorkspace,
   }))
 );
-const BracketDesignWorkspace = lazy(() =>
+const BracketDesignWorkspace = lazyWithRetry(() =>
   import('./components/BracketDesignWorkspace').then((m) => ({
     default: m.BracketDesignWorkspace,
   }))
 );
-const MotorsportFabWorkspace = lazy(() =>
+const MotorsportFabWorkspace = lazyWithRetry(() =>
   import('./components/MotorsportFabWorkspace').then((m) => ({
     default: m.MotorsportFabWorkspace,
   }))
 );
-const EngineeringReferencesWorkspace = lazy(() =>
+const EngineeringReferencesWorkspace = lazyWithRetry(() =>
   import('./components/EngineeringReferencesWorkspace').then((m) => ({
     default: m.EngineeringReferencesWorkspace,
   }))
 );
-const CleverTechniquesWorkspace = lazy(() =>
+const CoffeeArcadeWorkspace = lazyWithRetry(() =>
+  import('./components/CoffeeArcadeWorkspace').then((m) => ({
+    default: m.CoffeeArcadeWorkspace,
+  }))
+);
+const LatheTurningWorkspace = lazyWithRetry(() =>
+  import('./components/LatheTurningWorkspace').then((m) => ({
+    default: m.LatheTurningWorkspace,
+  }))
+);
+const CoachbuildingWorkspace = lazyWithRetry(() =>
+  import('./components/CoachbuildingWorkspace').then((m) => ({
+    default: m.CoachbuildingWorkspace,
+  }))
+);
+const FestiveMetalcraftWorkspace = lazyWithRetry(() =>
+  import('./components/FestiveMetalcraftWorkspace').then((m) => ({
+    default: m.FestiveMetalcraftWorkspace,
+  }))
+);
+const HydroformingWorkspace = lazyWithRetry(() =>
+  import('./components/HydroformingWorkspace').then((m) => ({
+    default: m.HydroformingWorkspace,
+  }))
+);
+const ShopGeometryWorkspace = lazyWithRetry(() =>
+  import('./components/ShopGeometryWorkspace').then((m) => ({
+    default: m.ShopGeometryWorkspace,
+  }))
+);
+const CleverTechniquesWorkspace = lazyWithRetry(() =>
   import('./components/CleverTechniquesWorkspace').then((m) => ({
     default: m.CleverTechniquesWorkspace,
   }))
@@ -175,6 +259,8 @@ import {
   createDefaultMiataDomSpec,
   createDefaultPeugeot205Dimensions,
   createDefaultPrimarySpec,
+  createDefaultRs200Dimensions,
+  createDefaultRs200SquareSpec,
   createDefaultSecondarySpec,
   createDefaultSpecMiataDimensions,
 } from './utils/cageTemplates';
@@ -284,12 +370,173 @@ interface SavedWorkspaceState {
   torqueInput?: FastenerTorqueInput;
   weldingInput?: WeldingInput;
   drillInput?: DrillSpeedInput;
+  latheTurningInput?: LatheTurningInput;
+  coachbuildingState?: CoachbuildingWorkspaceState;
+  festiveState?: FestiveMetalcraftWorkspaceState;
+  hydroformingState?: HydroformingWorkspaceState;
+  shopGeometryState?: ShopGeometryWorkspaceState;
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
   transmissionInput?: TransmissionWorkspaceInput;
   tubeInput?: TubeBendInput;
   jointInput?: JointProfileInput;
   cageInput?: CageAssemblyInput;
+}
+
+function createDefaultCoachbuildingState(): CoachbuildingWorkspaceState {
+  return {
+    mode: 'compound-curve',
+    curveInput: createDefaultCompoundCurveInput(),
+    seamInput: createDefaultEdgeSeamInput(),
+    punchInput: createDefaultPunchingDieInput(),
+  };
+}
+
+function normalizeCoachbuildingState(
+  saved?: Partial<CoachbuildingWorkspaceState>
+): CoachbuildingWorkspaceState {
+  const base = createDefaultCoachbuildingState();
+  if (!saved || typeof saved !== 'object') return base;
+  return {
+    mode:
+      saved.mode === 'edge-seams' || saved.mode === 'punching-dies'
+        ? saved.mode
+        : 'compound-curve',
+    curveInput: saved.curveInput
+      ? { ...base.curveInput, ...saved.curveInput }
+      : base.curveInput,
+    seamInput: saved.seamInput
+      ? { ...base.seamInput, ...saved.seamInput }
+      : base.seamInput,
+    punchInput: saved.punchInput
+      ? { ...base.punchInput, ...saved.punchInput }
+      : base.punchInput,
+  };
+}
+
+function createDefaultFestiveState(): FestiveMetalcraftWorkspaceState {
+  return {
+    mode: 'folded-star',
+    starInput: createDefaultFoldedStarInput(),
+    treeInput: createDefaultSlottedTreeInput(),
+    baubleInput: createDefaultPunchedBaubleInput(),
+  };
+}
+
+function normalizeFestiveState(
+  saved?: Partial<FestiveMetalcraftWorkspaceState>
+): FestiveMetalcraftWorkspaceState {
+  const base = createDefaultFestiveState();
+  if (!saved || typeof saved !== 'object') return base;
+  return {
+    mode:
+      saved.mode === 'slotted-tree' || saved.mode === 'punched-bauble'
+        ? saved.mode
+        : 'folded-star',
+    starInput: saved.starInput
+      ? { ...base.starInput, ...saved.starInput }
+      : base.starInput,
+    treeInput: saved.treeInput
+      ? { ...base.treeInput, ...saved.treeInput }
+      : base.treeInput,
+    baubleInput: saved.baubleInput
+      ? { ...base.baubleInput, ...saved.baubleInput }
+      : base.baubleInput,
+  };
+}
+
+function createDefaultHydroformingState(): HydroformingWorkspaceState {
+  return {
+    mode: 'exhaust-cone',
+    coneInput: createDefaultExhaustConeHydroInput(),
+    pillowInput: createDefaultPillowDomeHydroInput(),
+    cavityInput: createDefaultCavityDieHydroInput(),
+  };
+}
+
+function normalizeHydroformingState(
+  saved?: Partial<HydroformingWorkspaceState>
+): HydroformingWorkspaceState {
+  const base = createDefaultHydroformingState();
+  if (!saved || typeof saved !== 'object') return base;
+  return {
+    mode:
+      saved.mode === 'pillow-dome' || saved.mode === 'cavity-die'
+        ? saved.mode
+        : 'exhaust-cone',
+    coneInput: saved.coneInput
+      ? { ...base.coneInput, ...saved.coneInput }
+      : base.coneInput,
+    pillowInput: saved.pillowInput
+      ? { ...base.pillowInput, ...saved.pillowInput }
+      : base.pillowInput,
+    cavityInput: saved.cavityInput
+      ? { ...base.cavityInput, ...saved.cavityInput }
+      : base.cavityInput,
+  };
+}
+
+function createDefaultShopGeometryState(): ShopGeometryWorkspaceState {
+  return {
+    mode: 'circle-center',
+    circleInput: createDefaultCircleCenterInput(),
+    trilatInput: createDefaultTrilaterationInput(),
+    diagInput: createDefaultDiagonalRuleInput(),
+    ellipseInput: createDefaultStringEllipseInput(),
+    pcdInput: createDefaultDividerPcdInput(),
+    tubeInput: createDefaultTubeReverseInput(),
+  };
+}
+
+function normalizeShopGeometryState(
+  saved?: Partial<ShopGeometryWorkspaceState>
+): ShopGeometryWorkspaceState {
+  const base = createDefaultShopGeometryState();
+  if (!saved || typeof saved !== 'object') return base;
+  const validMode =
+    saved.mode === 'trilateration' ||
+    saved.mode === 'diagonal-rule' ||
+    saved.mode === 'string-ellipse' ||
+    saved.mode === 'divider-pcd' ||
+    saved.mode === 'tube-reverse' ||
+    saved.mode === 'compound-mitre' ||
+    saved.mode === 'check-gauges'
+      ? saved.mode
+      : 'circle-center';
+  return {
+    mode: validMode,
+    circleInput: saved.circleInput
+      ? { ...base.circleInput, ...saved.circleInput }
+      : base.circleInput,
+    trilatInput: saved.trilatInput
+      ? {
+          ...base.trilatInput,
+          ...saved.trilatInput,
+          holes: Array.isArray(saved.trilatInput.holes)
+            ? saved.trilatInput.holes
+            : base.trilatInput.holes,
+        }
+      : base.trilatInput,
+    diagInput: saved.diagInput
+      ? { ...base.diagInput, ...saved.diagInput }
+      : base.diagInput,
+    ellipseInput: saved.ellipseInput
+      ? { ...base.ellipseInput, ...saved.ellipseInput }
+      : base.ellipseInput,
+    pcdInput: saved.pcdInput
+      ? { ...base.pcdInput, ...saved.pcdInput }
+      : base.pcdInput,
+    tubeInput: saved.tubeInput
+      ? { ...base.tubeInput, ...saved.tubeInput }
+      : base.tubeInput,
+    compoundInput: saved.compoundInput,
+    checkGaugeInput: saved.checkGaugeInput,
+  };
+}
+
+function normalizeLatheTurningInput(saved?: Partial<LatheTurningInput>): LatheTurningInput {
+  const base = createDefaultLatheTurningInput();
+  return saved && typeof saved === 'object' ? { ...base, ...saved } : base;
 }
 
 function loadSavedWorkspace(): SavedWorkspaceState {
@@ -569,6 +816,10 @@ function createCageInputForTemplate(
     secondarySpec = createDefaultLocostSquareSpec(unit);
     kitSpec = createDefaultLocostKitSpec(unit);
     sClr = 65;
+  } else if (templateId === 'rs200-spaceframe') {
+    dims = createDefaultRs200Dimensions(unit);
+    secondarySpec = createDefaultRs200SquareSpec(unit);
+    sClr = 65;
   } else if (templateId === 'fia-6pt' || templateId === 'street-4pt') {
     dims = createDefaultCageDimensions(unit);
   } else if (templateId === 'scca-6pt' || templateId === 'offroad-buggy') {
@@ -653,6 +904,11 @@ function bootstrapProjectsState(): {
       })(),
       weldingInput: proj.weldingInput ?? createDefaultWeldingInput(),
       drillInput: proj.drillInput ?? createDefaultDrillInput(),
+      latheTurningInput: normalizeLatheTurningInput(proj.latheTurningInput),
+      coachbuildingState: normalizeCoachbuildingState(proj.coachbuildingState),
+      festiveState: normalizeFestiveState(proj.festiveState),
+      hydroformingState: normalizeHydroformingState(proj.hydroformingState),
+      shopGeometryState: normalizeShopGeometryState(proj.shopGeometryState),
       wireInput: proj.wireInput ?? createDefaultWireInput(),
       suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
       transmissionInput: proj.transmissionInput ?? createDefaultTransmissionInput(),
@@ -687,6 +943,11 @@ function bootstrapProjectsState(): {
       legacy.toolMakingInput ?? createDefaultToolMakingInput(initialUnit),
     weldingInput: legacy.weldingInput ?? createDefaultWeldingInput(),
     drillInput: legacy.drillInput ?? createDefaultDrillInput(),
+    latheTurningInput: normalizeLatheTurningInput(legacy.latheTurningInput),
+    coachbuildingState: normalizeCoachbuildingState(legacy.coachbuildingState),
+    festiveState: normalizeFestiveState(legacy.festiveState),
+    hydroformingState: normalizeHydroformingState(legacy.hydroformingState),
+    shopGeometryState: normalizeShopGeometryState(legacy.shopGeometryState),
     wireInput: legacy.wireInput ?? createDefaultWireInput(),
     suspensionInput: legacy.suspensionInput ?? createDefaultSuspensionInput(),
     transmissionInput: legacy.transmissionInput ?? createDefaultTransmissionInput(),
@@ -795,6 +1056,31 @@ export default function App() {
     const legacy = loadSavedWorkspace();
     return legacy.drillInput ?? createDefaultDrillInput();
   });
+  const [latheTurningInput, setLatheTurningInput] = useState<LatheTurningInput>(() => {
+    if (initialActive.latheTurningInput) return normalizeLatheTurningInput(initialActive.latheTurningInput);
+    const legacy = loadSavedWorkspace();
+    return normalizeLatheTurningInput(legacy.latheTurningInput);
+  });
+  const [coachbuildingState, setCoachbuildingState] = useState<CoachbuildingWorkspaceState>(() => {
+    if (initialActive.coachbuildingState) return normalizeCoachbuildingState(initialActive.coachbuildingState);
+    const legacy = loadSavedWorkspace();
+    return normalizeCoachbuildingState(legacy.coachbuildingState);
+  });
+  const [festiveState, setFestiveState] = useState<FestiveMetalcraftWorkspaceState>(() => {
+    if (initialActive.festiveState) return normalizeFestiveState(initialActive.festiveState);
+    const legacy = loadSavedWorkspace();
+    return normalizeFestiveState(legacy.festiveState);
+  });
+  const [hydroformingState, setHydroformingState] = useState<HydroformingWorkspaceState>(() => {
+    if (initialActive.hydroformingState) return normalizeHydroformingState(initialActive.hydroformingState);
+    const legacy = loadSavedWorkspace();
+    return normalizeHydroformingState(legacy.hydroformingState);
+  });
+  const [shopGeometryState, setShopGeometryState] = useState<ShopGeometryWorkspaceState>(() => {
+    if (initialActive.shopGeometryState) return normalizeShopGeometryState(initialActive.shopGeometryState);
+    const legacy = loadSavedWorkspace();
+    return normalizeShopGeometryState(legacy.shopGeometryState);
+  });
   const [wireInput, setWireInput] = useState<WireSpecInput>(() => {
     if (initialActive.wireInput) return initialActive.wireInput;
     const legacy = loadSavedWorkspace();
@@ -833,6 +1119,12 @@ export default function App() {
         return shrinkStretchInput;
       case 'panel-forming':
         return panelFormingInput;
+      case 'coachbuilding':
+        return coachbuildingState;
+      case 'festive-fab':
+        return festiveState;
+      case 'hydroforming':
+        return hydroformingState;
       case 'brackets':
         return bracketInput;
       case 'tool-making':
@@ -843,6 +1135,10 @@ export default function App() {
         return weldingInput;
       case 'drilling':
         return drillInput;
+      case 'lathe-turning':
+        return latheTurningInput;
+      case 'shop-geometry':
+        return shopGeometryState;
       case 'wiring':
         return wireInput;
       case 'suspension':
@@ -874,6 +1170,15 @@ export default function App() {
       case 'panel-forming':
         setPanelFormingInput(value as PanelFormingInput);
         break;
+      case 'coachbuilding':
+        setCoachbuildingState(value as CoachbuildingWorkspaceState);
+        break;
+      case 'festive-fab':
+        setFestiveState(value as FestiveMetalcraftWorkspaceState);
+        break;
+      case 'hydroforming':
+        setHydroformingState(value as HydroformingWorkspaceState);
+        break;
       case 'brackets':
         setBracketInput(value as BracketDesignInput);
         break;
@@ -888,6 +1193,12 @@ export default function App() {
         break;
       case 'drilling':
         setDrillInput(value as DrillSpeedInput);
+        break;
+      case 'lathe-turning':
+        setLatheTurningInput(value as LatheTurningInput);
+        break;
+      case 'shop-geometry':
+        setShopGeometryState(value as ShopGeometryWorkspaceState);
         break;
       case 'wiring':
         setWireInput(value as WireSpecInput);
@@ -1106,64 +1417,118 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    safeStorageSet(
-      STORAGE_KEY,
-      JSON.stringify({
-        activeTab,
-        unit,
-        sheetInput,
-        rollingInput,
-        shrinkStretchInput,
-        panelFormingInput,
-        bracketInput,
-        toolMakingInput,
-        torqueInput,
-        weldingInput,
-        drillInput,
-        wireInput,
-        suspensionInput,
-        transmissionInput,
-        tubeInput,
-        jointInput,
-        cageInput,
-      }),
-      'active workspace draft'
-    );
+  const persistTimerRef = useRef<number | null>(null);
+  const pendingPersistFnRef = useRef<(() => void) | null>(null);
 
-    const now = new Date().toISOString();
-    setProjects((prev) => {
-      const idx = prev.findIndex((p) => p.id === activeProjectId);
-      if (idx === -1) return prev;
-      const next = prev.map((p) =>
-        p.id === activeProjectId
-          ? {
-              ...p,
-              updatedAt: now,
-              activeTab,
-              unit,
-              sheetInput,
-              rollingInput,
-              shrinkStretchInput,
-              panelFormingInput,
-              bracketInput,
-              toolMakingInput,
-              torqueInput,
-              weldingInput,
-              drillInput,
-              wireInput,
-              suspensionInput,
-              transmissionInput,
-              tubeInput,
-              jointInput,
-              cageInput,
-            }
-          : p
+  useEffect(() => {
+    const flushPersist = () => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+        pendingPersistFnRef.current?.();
+        pendingPersistFnRef.current = null;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPersist();
+    };
+    window.addEventListener('pagehide', flushPersist);
+    window.addEventListener('beforeunload', flushPersist);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      flushPersist();
+      window.removeEventListener('pagehide', flushPersist);
+      window.removeEventListener('beforeunload', flushPersist);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    const persistNow = () => {
+      safeStorageSet(
+        STORAGE_KEY,
+        JSON.stringify({
+          activeTab,
+          unit,
+          sheetInput,
+          rollingInput,
+          shrinkStretchInput,
+          panelFormingInput,
+          bracketInput,
+          toolMakingInput,
+          torqueInput,
+          weldingInput,
+          drillInput,
+          latheTurningInput,
+          coachbuildingState,
+          festiveState,
+          hydroformingState,
+          shopGeometryState,
+          wireInput,
+          suspensionInput,
+          transmissionInput,
+          tubeInput,
+          jointInput,
+          cageInput,
+        }),
+        'active workspace draft'
       );
-      saveProjectLibrary(next);
-      return next;
-    });
-    saveActiveProjectId(activeProjectId);
+
+      const now = new Date().toISOString();
+      setProjects((prev) => {
+        const idx = prev.findIndex((p) => p.id === activeProjectId);
+        if (idx === -1) return prev;
+        const next = prev.map((p) =>
+          p.id === activeProjectId
+            ? {
+                ...p,
+                updatedAt: now,
+                activeTab,
+                unit,
+                sheetInput,
+                rollingInput,
+                shrinkStretchInput,
+                panelFormingInput,
+                bracketInput,
+                toolMakingInput,
+                torqueInput,
+                weldingInput,
+                drillInput,
+                latheTurningInput,
+                coachbuildingState,
+                festiveState,
+                hydroformingState,
+                shopGeometryState,
+                wireInput,
+                suspensionInput,
+                transmissionInput,
+                tubeInput,
+                jointInput,
+                cageInput,
+              }
+            : p
+        );
+        saveProjectLibrary(next);
+        return next;
+      });
+      saveActiveProjectId(activeProjectId);
+    };
+
+    pendingPersistFnRef.current = persistNow;
+    if (persistTimerRef.current !== null) {
+      window.clearTimeout(persistTimerRef.current);
+    }
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = null;
+      pendingPersistFnRef.current = null;
+      persistNow();
+    }, 350);
+
+    return () => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+      }
+    };
   }, [
     activeProjectId,
     activeTab,
@@ -1177,6 +1542,11 @@ export default function App() {
     torqueInput,
     weldingInput,
     drillInput,
+    latheTurningInput,
+    coachbuildingState,
+    festiveState,
+    hydroformingState,
+    shopGeometryState,
     wireInput,
     suspensionInput,
     transmissionInput,
@@ -1467,7 +1837,10 @@ export default function App() {
 
   const cageResult = useMemo(
     () =>
-      activeTab === 'cage' || activeTab === 'engineering-ref' || computeAllWorkspaces
+      activeTab === 'cage' ||
+      activeTab === 'solid-studio' ||
+      activeTab === 'engineering-ref' ||
+      computeAllWorkspaces
         ? calculateCageAssembly(cageInput, unit, savedTubeTooling)
         : null,
     [activeTab, computeAllWorkspaces, cageInput, unit, savedTubeTooling]
@@ -1493,6 +1866,11 @@ export default function App() {
       torqueInput,
       weldingInput,
       drillInput,
+      latheTurningInput,
+      coachbuildingState,
+      festiveState,
+      hydroformingState,
+      shopGeometryState,
       wireInput,
       suspensionInput,
       transmissionInput,
@@ -1526,6 +1904,11 @@ export default function App() {
       torqueInput,
       weldingInput,
       drillInput,
+      latheTurningInput,
+      coachbuildingState,
+      festiveState,
+      hydroformingState,
+      shopGeometryState,
       wireInput,
       suspensionInput,
       transmissionInput,
@@ -1594,6 +1977,11 @@ export default function App() {
               torqueInput,
               weldingInput,
               drillInput,
+              latheTurningInput,
+              coachbuildingState,
+              festiveState,
+              hydroformingState,
+              shopGeometryState,
               wireInput,
               suspensionInput,
               transmissionInput,
@@ -1717,6 +2105,11 @@ export default function App() {
       torqueInput: JSON.parse(JSON.stringify(torqueInput)),
       weldingInput: JSON.parse(JSON.stringify(weldingInput)),
       drillInput: JSON.parse(JSON.stringify(drillInput)),
+      latheTurningInput: JSON.parse(JSON.stringify(latheTurningInput)),
+      coachbuildingState: JSON.parse(JSON.stringify(coachbuildingState)),
+      festiveState: JSON.parse(JSON.stringify(festiveState)),
+      hydroformingState: JSON.parse(JSON.stringify(hydroformingState)),
+      shopGeometryState: JSON.parse(JSON.stringify(shopGeometryState)),
       wireInput: JSON.parse(JSON.stringify(wireInput)),
       suspensionInput: JSON.parse(JSON.stringify(suspensionInput)),
       transmissionInput: JSON.parse(JSON.stringify(transmissionInput)),
@@ -1757,6 +2150,11 @@ export default function App() {
     const nextToolMaking = createDefaultToolMakingInput(targetUnit);
     const nextWelding = createDefaultWeldingInput();
     const nextDrill = createDefaultDrillInput();
+    const nextLatheTurning = createDefaultLatheTurningInput();
+    const nextCoachbuilding = createDefaultCoachbuildingState();
+    const nextFestive = createDefaultFestiveState();
+    const nextHydroforming = createDefaultHydroformingState();
+    const nextShopGeometry = createDefaultShopGeometryState();
     const nextWire = createDefaultWireInput();
     const nextSuspension = createDefaultSuspensionInput();
     const nextTransmission = createDefaultTransmissionInput();
@@ -1780,6 +2178,11 @@ export default function App() {
       torqueInput: createDefaultTorqueInput(targetUnit === 'in' ? 'imperial' : 'metric'),
       weldingInput: nextWelding,
       drillInput: nextDrill,
+      latheTurningInput: nextLatheTurning,
+      coachbuildingState: nextCoachbuilding,
+      festiveState: nextFestive,
+      hydroformingState: nextHydroforming,
+      shopGeometryState: nextShopGeometry,
       wireInput: nextWire,
       suspensionInput: nextSuspension,
       transmissionInput: nextTransmission,
@@ -1806,6 +2209,11 @@ export default function App() {
               torqueInput,
               weldingInput,
               drillInput,
+              latheTurningInput,
+              coachbuildingState,
+              festiveState,
+              hydroformingState,
+              shopGeometryState,
               wireInput,
               suspensionInput,
               transmissionInput,
@@ -1830,6 +2238,11 @@ export default function App() {
     setToolMakingInput(nextToolMaking);
     setWeldingInput(nextWelding);
     setDrillInput(nextDrill);
+    setLatheTurningInput(nextLatheTurning);
+    setCoachbuildingState(nextCoachbuilding);
+    setFestiveState(nextFestive);
+    setHydroformingState(nextHydroforming);
+    setShopGeometryState(nextShopGeometry);
     setWireInput(nextWire);
     setSuspensionInput(nextSuspension);
     setTransmissionInput(nextTransmission);
@@ -1860,6 +2273,11 @@ export default function App() {
               toolMakingInput,
               weldingInput,
               drillInput,
+              latheTurningInput,
+              coachbuildingState,
+              festiveState,
+              hydroformingState,
+              shopGeometryState,
               wireInput,
               suspensionInput,
               transmissionInput,
@@ -1894,6 +2312,11 @@ export default function App() {
     );
     setWeldingInput(target.weldingInput ?? createDefaultWeldingInput());
     setDrillInput(target.drillInput ?? createDefaultDrillInput());
+    setLatheTurningInput(normalizeLatheTurningInput(target.latheTurningInput));
+    setCoachbuildingState(normalizeCoachbuildingState(target.coachbuildingState));
+    setFestiveState(normalizeFestiveState(target.festiveState));
+    setHydroformingState(normalizeHydroformingState(target.hydroformingState));
+    setShopGeometryState(normalizeShopGeometryState(target.shopGeometryState));
     setWireInput(target.wireInput ?? createDefaultWireInput());
     setSuspensionInput(target.suspensionInput ?? createDefaultSuspensionInput());
     setTransmissionInput(target.transmissionInput ?? createDefaultTransmissionInput());
@@ -1980,6 +2403,21 @@ export default function App() {
       drillInput: JSON.parse(
         JSON.stringify(source.drillInput ?? createDefaultDrillInput())
       ),
+      latheTurningInput: JSON.parse(
+        JSON.stringify(normalizeLatheTurningInput(source.latheTurningInput))
+      ),
+      coachbuildingState: JSON.parse(
+        JSON.stringify(normalizeCoachbuildingState(source.coachbuildingState))
+      ),
+      festiveState: JSON.parse(
+        JSON.stringify(normalizeFestiveState(source.festiveState))
+      ),
+      hydroformingState: JSON.parse(
+        JSON.stringify(normalizeHydroformingState(source.hydroformingState))
+      ),
+      shopGeometryState: JSON.parse(
+        JSON.stringify(normalizeShopGeometryState(source.shopGeometryState))
+      ),
       wireInput: JSON.parse(
         JSON.stringify(source.wireInput ?? createDefaultWireInput())
       ),
@@ -2060,6 +2498,11 @@ export default function App() {
       );
       setWeldingInput(fallback.weldingInput ?? createDefaultWeldingInput());
       setDrillInput(fallback.drillInput ?? createDefaultDrillInput());
+      setLatheTurningInput(normalizeLatheTurningInput(fallback.latheTurningInput));
+      setCoachbuildingState(normalizeCoachbuildingState(fallback.coachbuildingState));
+      setFestiveState(normalizeFestiveState(fallback.festiveState));
+      setHydroformingState(normalizeHydroformingState(fallback.hydroformingState));
+      setShopGeometryState(normalizeShopGeometryState(fallback.shopGeometryState));
       setWireInput(fallback.wireInput ?? createDefaultWireInput());
       setSuspensionInput(fallback.suspensionInput ?? createDefaultSuspensionInput());
       setTransmissionInput(fallback.transmissionInput ?? createDefaultTransmissionInput());
@@ -2087,6 +2530,11 @@ export default function App() {
       createDefaultTorqueInput(imported.unit === 'in' ? 'imperial' : 'metric');
     const normalizedWelding = imported.weldingInput ?? createDefaultWeldingInput();
     const normalizedDrill = imported.drillInput ?? createDefaultDrillInput();
+    const normalizedLatheTurning = normalizeLatheTurningInput(imported.latheTurningInput);
+    const normalizedCoachbuilding = normalizeCoachbuildingState(imported.coachbuildingState);
+    const normalizedFestive = normalizeFestiveState(imported.festiveState);
+    const normalizedHydroforming = normalizeHydroformingState(imported.hydroformingState);
+    const normalizedShopGeometry = normalizeShopGeometryState(imported.shopGeometryState);
     const normalizedWire = imported.wireInput ?? createDefaultWireInput();
     const normalizedSuspension =
       imported.suspensionInput ?? createDefaultSuspensionInput();
@@ -2102,6 +2550,11 @@ export default function App() {
       torqueInput: normalizedTorque,
       weldingInput: normalizedWelding,
       drillInput: normalizedDrill,
+      latheTurningInput: normalizedLatheTurning,
+      coachbuildingState: normalizedCoachbuilding,
+      festiveState: normalizedFestive,
+      hydroformingState: normalizedHydroforming,
+      shopGeometryState: normalizedShopGeometry,
       wireInput: normalizedWire,
       suspensionInput: normalizedSuspension,
       transmissionInput: normalizedTransmission,
@@ -2123,6 +2576,11 @@ export default function App() {
     setToolMakingInput(normalizedToolMaking);
     setWeldingInput(normalizedWelding);
     setDrillInput(normalizedDrill);
+    setLatheTurningInput(normalizedLatheTurning);
+    setCoachbuildingState(normalizedCoachbuilding);
+    setFestiveState(normalizedFestive);
+    setHydroformingState(normalizedHydroforming);
+    setShopGeometryState(normalizedShopGeometry);
     setWireInput(normalizedWire);
     setSuspensionInput(normalizedSuspension);
     setTransmissionInput(normalizedTransmission);
@@ -2734,6 +3192,15 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'solid-studio' && cageResult && (
+          <SolidRenderWorkspace
+            unit={unit}
+            cageInput={cageInput}
+            cageResult={cageResult}
+            onOpenCageWorkspace={() => setActiveTab('cage')}
+          />
+        )}
+
         {activeTab === 'materials' && (
           <MaterialSpecView
             unit={unit}
@@ -2877,6 +3344,82 @@ export default function App() {
             onReset={() => setDrillInput(createDefaultDrillInput())}
           />
         )}
+        {activeTab === 'lathe-turning' && (
+          <LatheTurningWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={latheTurningInput}
+            onChange={setLatheTurningInput}
+            onReset={() => setLatheTurningInput(createDefaultLatheTurningInput())}
+          />
+        )}
+        {activeTab === 'coachbuilding' && (
+          <CoachbuildingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            state={coachbuildingState}
+            onChange={setCoachbuildingState}
+            onReset={() =>
+              setCoachbuildingState({
+                mode: coachbuildingState.mode,
+                curveInput: createDefaultCompoundCurveInput(),
+                seamInput: createDefaultEdgeSeamInput(),
+                punchInput: createDefaultPunchingDieInput(),
+              })
+            }
+          />
+        )}
+        {activeTab === 'festive-fab' && (
+          <FestiveMetalcraftWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            state={festiveState}
+            onChange={setFestiveState}
+            onReset={() =>
+              setFestiveState({
+                mode: festiveState.mode,
+                starInput: createDefaultFoldedStarInput(),
+                treeInput: createDefaultSlottedTreeInput(),
+                baubleInput: createDefaultPunchedBaubleInput(),
+              })
+            }
+          />
+        )}
+        {activeTab === 'hydroforming' && (
+          <HydroformingWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            state={hydroformingState}
+            onChange={setHydroformingState}
+            onReset={() =>
+              setHydroformingState({
+                mode: hydroformingState.mode,
+                coneInput: createDefaultExhaustConeHydroInput(),
+                pillowInput: createDefaultPillowDomeHydroInput(),
+                cavityInput: createDefaultCavityDieHydroInput(),
+              })
+            }
+          />
+        )}
+        {activeTab === 'shop-geometry' && (
+          <ShopGeometryWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            state={shopGeometryState}
+            onChange={setShopGeometryState}
+            onReset={() =>
+              setShopGeometryState({
+                mode: shopGeometryState.mode,
+                circleInput: createDefaultCircleCenterInput(),
+                trilatInput: createDefaultTrilaterationInput(),
+                diagInput: createDefaultDiagonalRuleInput(),
+                ellipseInput: createDefaultStringEllipseInput(),
+                pcdInput: createDefaultDividerPcdInput(),
+                tubeInput: createDefaultTubeReverseInput(),
+              })
+            }
+          />
+        )}
         {activeTab === 'wiring' && (
           <WiringWorkspace
             unit={unit}
@@ -2937,6 +3480,7 @@ export default function App() {
             onNavigateTab={(tab) => setActiveTab(tab)}
           />
         )}
+        {activeTab === 'coffee-arcade' && <CoffeeArcadeWorkspace />}
         </Suspense>
         </WorkspaceErrorBoundary>
       </main>

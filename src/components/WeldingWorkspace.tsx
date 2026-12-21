@@ -37,6 +37,7 @@ import {
   WELD_FILLER_ALLOYS,
   WELDING_PRESETS,
 } from '../utils/weldingMath';
+import { WeldStrengthPanel } from './WeldStrengthPanel';
 
 interface WeldingWorkspaceProps {
   unit: UnitSystem;
@@ -64,6 +65,7 @@ export const WeldingWorkspace: React.FC<WeldingWorkspaceProps> = ({
   onChange,
   onReset,
 }) => {
+  const [activeSubMode, setActiveSubMode] = useState<'settings' | 'strength'>('settings');
   const [tableSearch, setTableSearch] = useState('');
 
   const result = useMemo(() => calculateWeldingSettings(input), [input]);
@@ -181,6 +183,44 @@ export const WeldingWorkspace: React.FC<WeldingWorkspaceProps> = ({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Welding workspace mode"
+          className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 gap-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubMode === 'settings'}
+            onClick={() => setActiveSubMode('settings')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeSubMode === 'settings'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            MIG / TIG Settings &amp; Table
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubMode === 'strength'}
+            onClick={() => setActiveSubMode('strength')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeSubMode === 'strength'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Weld Throat Strength &amp; Distortion Pre-Set
+          </button>
+        </div>
+      </div>
+
+      {activeSubMode === 'strength' ? (
+        <WeldStrengthPanel unit={unit} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Configurator Sidebar */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -1114,6 +1154,7 @@ export const WeldingWorkspace: React.FC<WeldingWorkspaceProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

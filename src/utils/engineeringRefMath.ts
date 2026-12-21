@@ -649,7 +649,7 @@ export function calculateThreadData(input: ThreadCalcInput): ThreadCalcResult {
   const cboreDiaMm = spec.shcsHeadDiaMm ? Number((spec.shcsHeadDiaMm + 1.0).toFixed(1)) : Number((D * 1.65).toFixed(1));
   const cboreDepthMm = spec.shcsHeadHeightMm ? Number((spec.shcsHeadHeightMm + 0.4).toFixed(1)) : Number((D * 1.05).toFixed(1));
 
-  // 3-Wire Method (Machinery's Handbook exact equation)
+  // 3-Wire Method (exact equation)
   const bestWireMm = P / (2 * Math.cos(halfAlpha));
   const minWireMm = 0.505 * P;
   const maxWireMm = 1.01 * P;

@@ -17,6 +17,11 @@ import {
   WorkspaceTab,
 } from '../types/engineering';
 import { TransmissionWorkspaceInput } from './transmissionMath';
+import type { LatheTurningInput } from './latheTurningMath';
+import type { CoachbuildingWorkspaceState } from '../components/CoachbuildingWorkspace';
+import type { FestiveMetalcraftWorkspaceState } from '../components/FestiveMetalcraftWorkspace';
+import type { HydroformingWorkspaceState } from '../components/HydroformingWorkspace';
+import type { ShopGeometryWorkspaceState } from '../components/ShopGeometryWorkspace';
 import type { CarProfile } from './carProfileStorage';
 import { SHOP_CHECKLIST_STORAGE_KEY } from './shopChecklistStorage';
 import { safeStorageGetJson, safeStorageSet, safeStorageSetJson } from './safeStorage';
@@ -118,6 +123,11 @@ export interface SavedProjectRecord {
   torqueInput?: FastenerTorqueInput;
   weldingInput?: WeldingInput;
   drillInput?: DrillSpeedInput;
+  latheTurningInput?: LatheTurningInput;
+  coachbuildingState?: CoachbuildingWorkspaceState;
+  festiveState?: FestiveMetalcraftWorkspaceState;
+  hydroformingState?: HydroformingWorkspaceState;
+  shopGeometryState?: ShopGeometryWorkspaceState;
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
   transmissionInput?: TransmissionWorkspaceInput;
@@ -725,6 +735,11 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       torqueInput: candidate.torqueInput,
       weldingInput: candidate.weldingInput,
       drillInput: candidate.drillInput,
+      latheTurningInput: candidate.latheTurningInput,
+      coachbuildingState: candidate.coachbuildingState,
+      festiveState: candidate.festiveState,
+      hydroformingState: candidate.hydroformingState,
+      shopGeometryState: candidate.shopGeometryState,
       wireInput: candidate.wireInput,
       suspensionInput: candidate.suspensionInput,
       transmissionInput: candidate.transmissionInput,

@@ -680,21 +680,27 @@ export function buildExtendedTool3DAssembly(
     addEdges(vDie);
     lowerGroup.add(vDie);
 
-    // Twin Guide Posts + Return Springs (anchored at y=-23, reaching up to upper bushing bottom)
-    const springRestLen = 30.5;
+    // Twin Guide Posts + Return Springs spanning exact gap from base top (-23) to bushing underside (+22)
+    const baseTopY = -23;
+    const bushCenterY = 28;
+    const bushHeight = 12;
+    const bushBottomY = bushCenterY - bushHeight * 0.5; // +22
+    const springWireR = 0.9;
+    const springRestSpan = bushBottomY - baseTopY; // 45.0 exact outer-to-outer span at rest
+    const springRestLen = springRestSpan - 2 * springWireR; // 43.2 centerline height
     const springMeshes: THREE.Mesh[] = [];
     for (const sx of [-postX, postX]) {
       const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.2, 66, 16)), mats.pin);
       post.position.set(sx, 7, 0);
       lowerGroup.add(post);
 
-      const spring = makeCoilSpringMesh(5.5, springRestLen, 7, 0.9, mats.spring, trackGeo);
-      spring.position.set(sx, -23, 0);
+      const spring = makeCoilSpringMesh(5.5, springRestLen, 9, springWireR, mats.spring, trackGeo);
+      spring.position.set(sx, baseTopY + springWireR, 0);
       lowerGroup.add(spring);
       springMeshes.push(spring);
 
-      const bush = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.8, 5.8, 12, 16)), mats.accent);
-      bush.position.set(sx, 28, 0);
+      const bush = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.8, 5.8, bushHeight, 16)), mats.accent);
+      bush.position.set(sx, bushCenterY, 0);
       addEdges(bush, 30);
       upperGroup.add(bush);
     }
@@ -763,9 +769,10 @@ export function buildExtendedTool3DAssembly(
           const down = cs * punchStroke;
           upperGroup.position.y = -down + e * 24;
           lowerGroup.position.y = -e * 10;
-          const spScale = Math.max(0.45, (springRestLen - down) / springRestLen);
+          const spScale = Math.max(0.35, (springRestSpan - down) / springRestSpan);
           springMeshes.forEach((sp) => {
             sp.scale.y = spScale;
+            sp.position.y = baseTopY + springWireR * spScale;
           });
           const bend01 = cs <= contactFrac ? 0 : (cs - contactFrac) / (1 - contactFrac);
           const bendRad = bend01 * (Math.PI * 0.25); // +45° upward on each wing = 90° included V
@@ -1130,7 +1137,8 @@ export function buildExtendedTool3DAssembly(
           femaleGroup.position.y = -e * 14;
           boltBaseGrp.position.y = -e * 20;
           topNutGrp.position.y = maleY + 21 + e * 30;
-          topNutGrp.rotation.y = cs * Math.PI * 5;
+          // Standard right-hand thread: negative Y rotation is clockwise (tightening) viewed from above
+          topNutGrp.rotation.y = -cs * Math.PI * 5;
 
           const form01 = cs <= contactS ? 0 : (cs - contactS) / (1 - contactS);
           updateDimpleCoupon(form01);
@@ -3941,6 +3949,271 @@ export function buildExtendedTool3DAssembly(
   }
 
   // =========================================================================
+  // 21B. WELDED BENCHTOP VERTICAL MILL (ZERO-LATHE · SHS + SBR20 + DAEDALUS)
+  // =========================================================================
+  if (toolId === 'benchtop-vertical-mill') {
+    const spindleType = String(m.spindleType ?? 'daedalus-600w-er11');
+    const colSizeMm = Number(m.colSize ?? 80);
+    const colHeightMm = Number(m.colHeight ?? 480);
+    const throatReachMm = Number(m.throatReach ?? 140);
+    const baseWidthMm = Number(m.baseWidth ?? 300);
+    const baseDepthMm = Number(m.baseDepth ?? 320);
+    const baseThickMm = Number(m.baseThick ?? 12);
+    const clampDiaMm = Number(m.clampDiaMm ?? 55);
+    const cutterDiaMm = Number(m.cutterDia ?? 6);
+    const gussetBaseMm = Number(m.gussetBaseMm ?? 95);
+    const gussetHeightMm = Number(m.gussetHeightMm ?? 168);
+
+    const sc = 0.23;
+    const baseW = Math.max(60, Math.min(108, baseWidthMm * sc));
+    const baseD = Math.max(64, Math.min(112, baseDepthMm * sc));
+    const baseT = Math.max(3.2, Math.min(6.5, baseThickMm * sc * 1.15));
+    const colW = Math.max(14, Math.min(28, colSizeMm * sc));
+    const colH = Math.max(82, Math.min(148, colHeightMm * sc));
+    const throatZ = Math.max(24, Math.min(52, throatReachMm * sc));
+    const gusBase = Math.max(16, Math.min(34, gussetBaseMm * sc));
+    const gusH = Math.max(26, Math.min(52, gussetHeightMm * sc));
+
+    const baseY = -44;
+    const colZ = -baseD * 0.30;
+    const railFaceZ = colZ + colW * 0.5;
+    const spindleZ = railFaceZ + throatZ;
+
+    const baseColGrp = new THREE.Group();
+    const yStageGrp = new THREE.Group();
+    const xTableGrp = new THREE.Group();
+    const zHeadGrp = new THREE.Group();
+    const cutterSpinGrp = new THREE.Group();
+    root.add(baseColGrp, yStageGrp, zHeadGrp);
+    yStageGrp.add(xTableGrp);
+    xTableGrp.add(workGroup);
+
+    // 1. Heavy Mild-Steel Baseplate + 4 Vibration-Damping Leveling Feet
+    const basePlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(baseW, baseT, baseD)), mats.housing);
+    basePlate.position.set(0, baseY + baseT * 0.5, 0);
+    addEdges(basePlate);
+    baseColGrp.add(basePlate);
+
+    for (const fx of [-baseW * 0.43, baseW * 0.43]) {
+      for (const fz of [-baseD * 0.43, baseD * 0.43]) {
+        const foot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.8, 3.4, 2.6, 16)), mats.lowerDie);
+        foot.position.set(fx, baseY - 1.3, fz);
+        baseColGrp.add(foot);
+      }
+    }
+
+    // 2. Welded SHS Structural Column (Side/Rear Welded — Front Face Unwelded!)
+    const colMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(colW, colH, colW)), mats.jaw);
+    colMesh.position.set(0, baseY + baseT + colH * 0.5, colZ);
+    addEdges(colMesh);
+    baseColGrp.add(colMesh);
+
+    // 2× Side Triangular Gussets + 1× Rear Triangular Gusset (8 mm Plate, Front Clear!)
+    const gusShape = new THREE.Shape();
+    gusShape.moveTo(0, 0);
+    gusShape.lineTo(gusBase, 0);
+    gusShape.lineTo(0, gusH);
+    gusShape.closePath();
+    const gusGeo = trackGeo(
+      new THREE.ExtrudeGeometry(gusShape, {
+        depth: 2.0,
+        bevelEnabled: true,
+        bevelThickness: 0.2,
+        bevelSize: 0.2,
+        bevelSegments: 1,
+      })
+    );
+    // Left & Right side gussets extending outward along ±X
+    const rightGus = new THREE.Mesh(gusGeo, mats.housing);
+    rightGus.position.set(colW * 0.5, baseY + baseT, colZ - 1.0);
+    addEdges(rightGus);
+    const leftGus = new THREE.Mesh(gusGeo, mats.housing);
+    leftGus.rotation.y = Math.PI;
+    leftGus.position.set(-colW * 0.5, baseY + baseT, colZ + 1.0);
+    addEdges(leftGus);
+    // Rear gusset extending backward along -Z
+    const rearGus = new THREE.Mesh(gusGeo, mats.housing);
+    rearGus.rotation.y = Math.PI * 0.5;
+    rearGus.position.set(-1.0, baseY + baseT, colZ - colW * 0.5);
+    addEdges(rearGus);
+    baseColGrp.add(leftGus, rightGus, rearGus);
+
+    // 3. Twin SBR20 Supported Linear Rails on Unwelded Front Face + Center Tr12×2 Leadscrew
+    const railPitchX = Math.max(6.5, colW * 0.36);
+    const railLen = colH - 12;
+    for (const rx of [-railPitchX, railPitchX]) {
+      const sbrAluBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, railLen, 2.2)), mats.housing);
+      sbrAluBase.position.set(rx, baseY + baseT + 10 + railLen * 0.5, railFaceZ + 1.1);
+      addEdges(sbrAluBase);
+      const sbrShaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.45, 1.45, railLen, 16)), mats.pin);
+      sbrShaft.position.set(rx, baseY + baseT + 10 + railLen * 0.5, railFaceZ + 2.8);
+      baseColGrp.add(sbrAluBase, sbrShaft);
+    }
+
+    // Center Tr12×2 Z-Leadscrew + Top Bearing Cap + Thrust Collar + 20-Div Handwheel
+    const zLeadZ = railFaceZ + 3.4;
+    const zLead = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.15, 1.15, colH - 2, 16)), mats.accent);
+    zLead.position.set(0, baseY + baseT + 8 + (colH - 2) * 0.5, zLeadZ);
+    const topCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(colW + 5, 3.2, colW + 14)), mats.lowerDie);
+    topCap.position.set(0, baseY + baseT + colH + 1.6, colZ + 5.5);
+    addEdges(topCap);
+    const thrustCollar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.6, 2.6, 2.2, 16)), mats.pin);
+    thrustCollar.position.set(0, baseY + baseT + colH + 4.2, zLeadZ);
+
+    const zHandWheelGrp = new THREE.Group();
+    zHandWheelGrp.position.set(0, baseY + baseT + colH + 7.2, zLeadZ);
+    const zDialRim = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.8, 6.8, 1.8, 24)), mats.accent);
+    addEdges(zDialRim);
+    const zDialKnob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.95, 0.95, 4.2, 12)), mats.pin);
+    zDialKnob.position.set(5.0, 2.6, 0);
+    zHandWheelGrp.add(zDialRim, zDialKnob);
+    baseColGrp.add(zLead, topCap, thrustCollar, zHandWheelGrp);
+
+    // 4. Steel Z-Carriage Plate + 4× SBR20UU Bearing Blocks + Side Z-Lock Bolt + 4-Bolt Split Clamp
+    const zCarriageW = Math.max(colW + 10, 28);
+    const zCarriageH = 30;
+    const zPlateZ = railFaceZ + 6.2;
+
+    for (const bx of [-railPitchX, railPitchX]) {
+      for (const by of [-9.5, 9.5]) {
+        const sbrBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 7.6, 4.2)), mats.lowerDie);
+        sbrBlock.position.set(bx, by, railFaceZ + 3.4);
+        addEdges(sbrBlock);
+        zHeadGrp.add(sbrBlock);
+      }
+    }
+    const zPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(zCarriageW, zCarriageH, 3.2)), mats.jaw);
+    zPlate.position.set(0, 0, zPlateZ);
+    addEdges(zPlate);
+    // Positive M8 Z-Carriage Lock Knob on Right Side
+    const zLockShaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.8, 0.8, 4.5, 12)), mats.pin);
+    zLockShaft.rotation.z = Math.PI * 0.5;
+    zLockShaft.position.set(zCarriageW * 0.5 + 2.2, 8, zPlateZ);
+    const zLockKnob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.1, 2.1, 1.8, 16)), mats.accent);
+    zLockKnob.rotation.z = Math.PI * 0.5;
+    zLockKnob.position.set(zCarriageW * 0.5 + 4.8, 8, zPlateZ);
+    zHeadGrp.add(zPlate, zLockShaft, zLockKnob);
+
+    // Machined 4-Bolt Aluminium Split Spindle Clamp (Ø55 mm or Ø65 mm) + Riser Block
+    const headR = Math.max(5.2, Math.min(8.4, clampDiaMm * 0.5 * sc));
+    const clampDepth = Math.max(12, spindleZ - (zPlateZ + 1.6) + headR * 0.85);
+    const clampBlock = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(headR * 2.55, 11.5, clampDepth)),
+      mats.housing
+    );
+    clampBlock.position.set(0, -1.5, zPlateZ + 1.6 + clampDepth * 0.5);
+    addEdges(clampBlock);
+    zHeadGrp.add(clampBlock);
+
+    // 4× Socket Cap Pinch Bolts on Top of Split Clamp (matching DAEDALUS Ø55 mm clamp!)
+    for (const px of [-headR * 1.02, headR * 1.02]) {
+      for (const pz of [spindleZ - 2.6, spindleZ + 2.6]) {
+        const bolt = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.85, 0.85, 3.2, 10)), mats.lowerDie);
+        bolt.position.set(px, 5.4, pz);
+        zHeadGrp.add(bolt);
+      }
+    }
+
+    // 5. Brushless Spindle Body (DAEDALUS Black Barrel + Machined Silver Endbells + ER11 Rotor)
+    const spindleLen = spindleType === 'vfd-800w-er16' ? 38 : 34;
+    const spindleMat = spindleType === 'daedalus-600w-er11' ? mats.lowerDie : mats.sheet;
+    const spindleBody = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(headR, headR, spindleLen, 26)),
+      spindleMat
+    );
+    spindleBody.position.set(0, 7.5, spindleZ);
+    addEdges(spindleBody);
+    const lowerEndBell = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(headR * 1.01, headR * 1.01, 5.4, 24)),
+      mats.pin
+    );
+    lowerEndBell.position.set(0, 7.5 - spindleLen * 0.5 + 2.7, spindleZ);
+    const upperCap = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(headR * 0.96, headR * 0.96, 3.6, 24)),
+      mats.pin
+    );
+    upperCap.position.set(0, 7.5 + spindleLen * 0.5 + 1.8, spindleZ);
+    zHeadGrp.add(spindleBody, lowerEndBell, upperCap);
+
+    // Rotating Integral ER11 Shaft, Hex Collet Nut & Single-Flute Carbide End Mill
+    cutterSpinGrp.position.set(0, 7.5 - spindleLen * 0.5, spindleZ);
+    zHeadGrp.add(cutterSpinGrp);
+    const erShaft = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.1, 2.1, 6.5, 16)), mats.pin);
+    erShaft.position.set(0, -3.2, 0);
+    const erNut = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.9, 2.7, 4.2, 6)), mats.lowerDie);
+    erNut.position.set(0, -7.8, 0);
+    const millR = Math.max(0.75, Math.min(2.3, cutterDiaMm * 0.25));
+    const endMill = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(millR, millR, 11.0, 14)), mats.accent);
+    endMill.position.set(0, -14.8, 0);
+    cutterSpinGrp.add(erShaft, erNut, endMill);
+
+    // 6. Cast-Iron X-Y Compound Cross-Slide Table + Toolmaker Vise + HE30 Billet
+    const tableYBase = baseY + baseT;
+    const yBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(baseW * 0.56, 4.8, baseD * 0.48)), mats.lowerDie);
+    yBase.position.set(0, tableYBase + 2.4, spindleZ);
+    addEdges(yBase);
+    baseColGrp.add(yBase);
+
+    const ySaddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(baseW * 0.52, 4.4, baseD * 0.42)), mats.housing);
+    ySaddle.position.set(0, tableYBase + 7.0, spindleZ);
+    addEdges(ySaddle);
+    const yWheel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.4, 1.6, 20)), mats.accent);
+    yWheel.rotation.x = Math.PI * 0.5;
+    yWheel.position.set(0, tableYBase + 7.0, spindleZ + baseD * 0.24 + 3.6);
+    yStageGrp.add(ySaddle, yWheel);
+
+    const xTableW = baseW * 0.90;
+    const xTableD = Math.max(24, baseD * 0.34);
+    const xTable = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(xTableW, 4.6, xTableD)), mats.jaw);
+    xTable.position.set(0, tableYBase + 11.5, spindleZ);
+    addEdges(xTable);
+    const xWheel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.4, 4.4, 1.6, 20)), mats.accent);
+    xWheel.rotation.z = Math.PI * 0.5;
+    xWheel.position.set(xTableW * 0.5 + 3.6, tableYBase + 11.5, spindleZ);
+    xTableGrp.add(xTable, xWheel);
+
+    // Low-Profile Ground Toolmaker Vise + Clamped HE30 (6082-T6) Aluminium Bar
+    const viseBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 3.0, 19)), mats.housing);
+    viseBase.position.set(0, tableYBase + 15.3, spindleZ);
+    addEdges(viseBase);
+    for (const vz of [-6.8, 6.8]) {
+      const jaw = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22, 4.6, 3.4)), mats.lowerDie);
+      jaw.position.set(0, tableYBase + 18.8, spindleZ + vz);
+      addEdges(jaw);
+      workGroup.add(jaw);
+    }
+    const he30Billet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(28, 5.2, 10.2)), mats.tubeWork);
+    he30Billet.position.set(0, tableYBase + 19.3, spindleZ);
+    addEdges(he30Billet);
+    workGroup.add(viseBase, he30Billet);
+
+    const zTopY = baseY + baseT + colH * 0.58;
+    const zCutY = tableYBase + 22.0 + (spindleLen * 0.5 + 12.8);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(165, colH * 1.55),
+      handle: {
+        toolId: 'benchtop-vertical-mill',
+        apply: (s, e) => {
+          const plunge01 = Math.min(1, s / 0.25);
+          const feed01 = s <= 0.25 ? 0 : (s - 0.25) / 0.75;
+          zHeadGrp.position.y = zTopY + (zCutY - zTopY) * plunge01 + e * 14;
+          zHeadGrp.position.z = e * 12;
+          zHandWheelGrp.rotation.y = plunge01 * Math.PI * 5;
+          cutterSpinGrp.rotation.y = s * Math.PI * 2 * 16;
+
+          xTableGrp.position.x = -11 + feed01 * 22;
+          yStageGrp.position.z = Math.sin(feed01 * Math.PI) * 3.0 + e * 12;
+          xWheel.rotation.x = feed01 * Math.PI * 8;
+          workGroup.position.y = e * 8;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
   // 18A. HAND-CRANK HARDLINE TUBE BEADER
   // =========================================================================
   if (toolId === 'tube-beader') {
@@ -4395,6 +4668,1006 @@ export function buildExtendedTool3DAssembly(
           stripperGrp.position.z = e * 11;
           leverGrp.position.y = camPivotY + e * 14;
           workGroup.position.x = e * 15;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18B-2. MATCHED COMPOUND-LEVER HAND SEAMERS & PANEL PLIERS
+  // =========================================================================
+  if (toolId === 'matched-bending-seamers') {
+    const setConfig = String(m.setConfig ?? '3pc-tight-access-set');
+    const jawLinerMode = String(m.jawLinerMode ?? 'brass-nonmar');
+    const jawWidthMm = Number(m.jawWidth ?? 75);
+    const narrowJawMm = Number(m.narrowJawW ?? 32);
+    const jawDepthMm = Number(m.jawDepth ?? 28);
+    const handleLenMm = Number(m.handleLen ?? 145);
+    const cheekPlateT = Math.max(2.2, Math.min(3.5, Number(m.cheekPlateT ?? 4) * 0.6));
+
+    const jawD = Math.max(16, Math.min(32, jawDepthMm * 0.72));
+    const armL = Math.max(46, Math.min(82, handleLenMm * 0.42));
+    const linerMat =
+      jawLinerMode === 'brass-nonmar'
+        ? mats.pin
+        : jawLinerMode === 'delrin-pad'
+          ? mats.spring
+          : mats.jaw;
+
+    type SeamerProfileSpec = {
+      widthZ: number;
+      offsetRad: number;
+      curvedLip: boolean;
+      posZ: number;
+    };
+
+    const wideZ = Math.max(24, Math.min(56, jawWidthMm * 0.45));
+    const narrowZ = Math.max(13, Math.min(24, narrowJawMm * 0.52));
+
+    const toolSpecs: SeamerProfileSpec[] =
+      setConfig === '3pc-tight-access-set'
+        ? [
+            { widthZ: wideZ, offsetRad: 0, curvedLip: false, posZ: -(wideZ * 0.9 + 14) },
+            { widthZ: Math.max(22, wideZ * 0.78), offsetRad: Math.PI * 0.25, curvedLip: false, posZ: 0 },
+            { widthZ: narrowZ, offsetRad: 0, curvedLip: true, posZ: wideZ * 0.78 + 14 },
+          ]
+        : setConfig === 'twin-matched-straight-pair'
+          ? [
+              { widthZ: wideZ, offsetRad: 0, curvedLip: false, posZ: -(wideZ * 0.62 + 8) },
+              { widthZ: wideZ, offsetRad: 0, curvedLip: false, posZ: wideZ * 0.62 + 8 },
+            ]
+          : setConfig === 'tight-90-wheelarch-pair'
+            ? [
+                { widthZ: narrowZ, offsetRad: 0, curvedLip: true, posZ: -(narrowZ * 0.8 + 10) },
+                { widthZ: Math.max(22, narrowZ * 1.15), offsetRad: Math.PI * 0.44, curvedLip: false, posZ: narrowZ * 0.8 + 12 },
+              ]
+            : [{ widthZ: wideZ, offsetRad: 0, curvedLip: false, posZ: 0 }];
+
+    interface SeamerRig {
+      toolRoot: THREE.Group;
+      basePosZ: number;
+      upperJawGrp: THREE.Group;
+      lowerJawGrp: THREE.Group;
+      upperLinerGrp: THREE.Group;
+      lowerLinerGrp: THREE.Group;
+      upperHandleGrp: THREE.Group;
+      lowerHandleGrp: THREE.Group;
+      leftCheekGrp: THREE.Group;
+      rightCheekGrp: THREE.Group;
+      pinsGrp: THREE.Group;
+      offsetRad: number;
+    }
+
+    const rigs: SeamerRig[] = [];
+
+    for (const spec of toolSpecs) {
+      const toolRoot = new THREE.Group();
+      toolRoot.position.set(0, 0, spec.posZ);
+      root.add(toolRoot);
+
+      const headPivotGrp = new THREE.Group();
+      headPivotGrp.rotation.z = spec.offsetRad * 0.35;
+      toolRoot.add(headPivotGrp);
+
+      const upperJawGrp = new THREE.Group();
+      const lowerJawGrp = new THREE.Group();
+      const upperLinerGrp = new THREE.Group();
+      const lowerLinerGrp = new THREE.Group();
+      const upperHandleGrp = new THREE.Group();
+      const lowerHandleGrp = new THREE.Group();
+      const leftCheekGrp = new THREE.Group();
+      const rightCheekGrp = new THREE.Group();
+      const pinsGrp = new THREE.Group();
+
+      headPivotGrp.add(upperJawGrp, lowerJawGrp, upperLinerGrp, lowerLinerGrp);
+      toolRoot.add(upperHandleGrp, lowerHandleGrp, leftCheekGrp, rightCheekGrp, pinsGrp);
+
+      // Upper & Lower Jaw Carrier Heads (with 3.5 deg front relief bevel silhouette)
+      const jawTipR = spec.curvedLip ? 3.4 : 1.6;
+      const upperCarrier = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(jawD, 7.2, spec.widthZ)),
+        mats.jaw
+      );
+      upperCarrier.position.set(jawD * 0.5 + 4, 6.4, 0);
+      addEdges(upperCarrier);
+      upperJawGrp.add(upperCarrier);
+
+      const lowerCarrier = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(jawD, 7.2, spec.widthZ)),
+        mats.lowerDie
+      );
+      lowerCarrier.position.set(jawD * 0.5 + 4, -6.4, 0);
+      addEdges(lowerCarrier);
+      lowerJawGrp.add(lowerCarrier);
+
+      // Bolt-On Non-Marring Jaw Faces (Brass / Delrin / Ground 4140)
+      const upperFace = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(jawD - jawTipR * 0.4, 2.8, spec.widthZ)),
+        linerMat
+      );
+      upperFace.position.set(jawD * 0.5 + 4, 1.8, 0);
+      addEdges(upperFace);
+      upperLinerGrp.add(upperFace);
+
+      const upperNose = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(1.4, 1.4, spec.widthZ, 12)),
+        linerMat
+      );
+      upperNose.rotation.x = Math.PI * 0.5;
+      upperNose.position.set(jawD + 3.2, 1.8, 0);
+      upperLinerGrp.add(upperNose);
+
+      const lowerFace = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(jawD - jawTipR * 0.4, 2.8, spec.widthZ)),
+        linerMat
+      );
+      lowerFace.position.set(jawD * 0.5 + 4, -1.8, 0);
+      addEdges(lowerFace);
+      lowerLinerGrp.add(lowerFace);
+
+      // Twin CNC-Plasma Cheek Link Plates flanking the jaw neck
+      const cheekShape = new THREE.Shape();
+      cheekShape.moveTo(-14, -10.5);
+      cheekShape.lineTo(10, -10.5);
+      cheekShape.lineTo(13, 0);
+      cheekShape.lineTo(10, 10.5);
+      cheekShape.lineTo(-14, 10.5);
+      cheekShape.closePath();
+      const cheekGeo = trackGeo(
+        new THREE.ExtrudeGeometry(cheekShape, {
+          depth: cheekPlateT,
+          bevelEnabled: true,
+          bevelThickness: 0.2,
+          bevelSize: 0.2,
+          bevelSegments: 1,
+        })
+      );
+      cheekGeo.translate(0, 0, -cheekPlateT * 0.5);
+
+      const cheekHalfSpan = Math.min(11, Math.max(7.5, spec.widthZ * 0.34));
+      const lCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(lCheek);
+      leftCheekGrp.position.z = -cheekHalfSpan;
+      leftCheekGrp.add(lCheek);
+
+      const rCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(rCheek);
+      rightCheekGrp.position.z = cheekHalfSpan;
+      rightCheekGrp.add(rCheek);
+
+      // 4x Hardened 4140 Dowel Pivot Pins
+      const pinOffsets: [number, number][] = [
+        [-6, 5.5],
+        [-6, -5.5],
+        [4.5, 6.0],
+        [4.5, -6.0],
+      ];
+      for (const [px, py] of pinOffsets) {
+        const pin = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.8, 1.8, cheekHalfSpan * 2 + cheekPlateT + 3.2, 12)),
+          mats.pin
+        );
+        pin.rotation.x = Math.PI * 0.5;
+        pin.position.set(px, py, 0);
+        pinsGrp.add(pin);
+      }
+
+      // Compound Handles + Grips + Return Coil Spring
+      upperHandleGrp.position.set(-6, 5.5, 0);
+      const uArm = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(armL, 5.5, 7.5)),
+        mats.housing
+      );
+      uArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(uArm);
+      const uGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.2, 4.0, armL * 0.65, 14)),
+        mats.accent
+      );
+      uGrip.rotation.z = Math.PI * 0.5;
+      uGrip.position.set(-armL * 0.68, 0, 0);
+      upperHandleGrp.add(uArm, uGrip);
+
+      lowerHandleGrp.position.set(-6, -5.5, 0);
+      const lArm = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(armL, 5.5, 7.5)),
+        mats.lowerDie
+      );
+      lArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(lArm);
+      const lGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.2, 4.0, armL * 0.65, 14)),
+        mats.accent
+      );
+      lGrip.rotation.z = Math.PI * 0.5;
+      lGrip.position.set(-armL * 0.68, 0, 0);
+      lowerHandleGrp.add(lArm, lGrip);
+
+      const retSpring = makeCoilSpringMesh(2.4, 9.5, 5, 0.48, mats.spring, trackGeo);
+      retSpring.position.set(-19, -4.8, 0);
+      toolRoot.add(retSpring);
+
+      rigs.push({
+        toolRoot,
+        basePosZ: spec.posZ,
+        upperJawGrp,
+        lowerJawGrp,
+        upperLinerGrp,
+        lowerLinerGrp,
+        upperHandleGrp,
+        lowerHandleGrp,
+        leftCheekGrp,
+        rightCheekGrp,
+        pinsGrp,
+        offsetRad: spec.offsetRad,
+      });
+    }
+
+    // Shared Thin-Gauge Bodywork Panel & Folding Flange Coupon in front of jaws
+    const totalSpanZ =
+      toolSpecs.length === 1
+        ? wideZ + 28
+        : Math.abs(toolSpecs[toolSpecs.length - 1].posZ - toolSpecs[0].posZ) + wideZ + 22;
+    const panelBack = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(28, 1.3, totalSpanZ)),
+      mats.sheet
+    );
+    panelBack.position.set(jawD + 20, 0, 0);
+    addEdges(panelBack);
+    const flangePivot = new THREE.Group();
+    flangePivot.position.set(jawD + 6, 0, 0);
+    const panelFlange = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(jawD * 0.78, 1.3, totalSpanZ)),
+      mats.sheet
+    );
+    panelFlange.position.set(-jawD * 0.39, 0, 0);
+    addEdges(panelFlange);
+    flangePivot.add(panelFlange);
+    workGroup.add(panelBack, flangePivot);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(135, totalSpanZ * 1.45, armL * 2.2),
+      handle: {
+        toolId: 'matched-bending-seamers',
+        apply: (s, e) => {
+          const clampPhase = Math.min(1, s * 1.8);
+          const foldPhase = Math.max(0, (s - 0.35) / 0.65);
+          const jawOpenGap = (1 - clampPhase) * 3.8;
+          const handleAngle = (1 - clampPhase) * 0.34;
+          const wristSwing = foldPhase * 0.42;
+
+          for (const rig of rigs) {
+            rig.toolRoot.position.z = rig.basePosZ * (1 + e * 0.42);
+            rig.toolRoot.rotation.z = wristSwing;
+
+            rig.upperJawGrp.position.y = jawOpenGap + e * 6;
+            rig.lowerJawGrp.position.y = -jawOpenGap - e * 6;
+            rig.upperLinerGrp.position.y = jawOpenGap + e * 2.2;
+            rig.lowerLinerGrp.position.y = -jawOpenGap - e * 2.2;
+
+            rig.upperHandleGrp.rotation.z = -handleAngle;
+            rig.lowerHandleGrp.rotation.z = handleAngle;
+            rig.upperHandleGrp.position.y = 5.5 + e * 5;
+            rig.lowerHandleGrp.position.y = -5.5 - e * 5;
+
+            const cheekSpan = Math.abs(rig.leftCheekGrp.position.z) || 9;
+            rig.leftCheekGrp.position.z = -cheekSpan - e * 9;
+            rig.rightCheekGrp.position.z = cheekSpan + e * 9;
+            rig.pinsGrp.position.z = e * 14;
+          }
+
+          flangePivot.rotation.z = wristSwing;
+          workGroup.position.x = e * 18;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18B-3. COACHBUILDING PANEL-BEATING SLAPPERS, SPOONS & DOLLIES
+  // =========================================================================
+  if (toolId === 'panel-slappers-dollies') {
+    const kitConfig = String(m.kitConfig ?? 'complete-coachbuilding-kit');
+    const dollyMaterial = String(m.dollyMaterial ?? '4140-polished');
+    const slapperLen = Math.max(70, Math.min(125, Number(m.slapperLen ?? 285) * 0.34));
+    const slapperW = Math.max(12, Math.min(24, Number(m.slapperW ?? 46) * 0.38));
+    const slapperT = Math.max(1.4, Math.min(2.6, Number(m.slapperT ?? 3.4) * 0.55));
+    const dollyW = Math.max(18, Math.min(34, Number(m.dollyW ?? 68) * 0.38));
+    const dollyL = Math.max(24, Math.min(44, Number(m.dollyL ?? 87) * 0.38));
+    const dollyH = Math.max(12, Math.min(24, Number(m.dollyH ?? 46) * 0.38));
+    const crownR = Number(m.crownR ?? 110);
+
+    const hasSlappers = kitConfig !== 'dolly-trio-only';
+    const hasDollies = kitConfig !== 'slapper-pair-only';
+    const dollyMat =
+      dollyMaterial === '6061-nonmar'
+        ? mats.sheet
+        : dollyMaterial === '1018-case-hardened'
+          ? mats.housing
+          : mats.jaw;
+
+    // Domed 1050-O Coachbuilding Skin Coupon in the center
+    const panelGrp = new THREE.Group();
+    const domeSeg = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(78, 78, 72, 24, 1, true, -0.45, 0.9)),
+      mats.sheet
+    );
+    domeSeg.rotation.z = Math.PI * 0.5;
+    domeSeg.rotation.y = Math.PI * 0.5;
+    domeSeg.position.y = -76;
+    panelGrp.add(domeSeg);
+    workGroup.add(panelGrp);
+
+    interface SlapperRig {
+      rootGrp: THREE.Group;
+      baseZ: number;
+      scalesTopGrp: THREE.Group;
+      scalesBotGrp: THREE.Group;
+      bladeGrp: THREE.Group;
+    }
+    const slappers: SlapperRig[] = [];
+
+    if (hasSlappers) {
+      const specs = [
+        { z: -22, scored: false },
+        { z: 22, scored: true },
+      ];
+      for (const sp of specs) {
+        const rootGrp = new THREE.Group();
+        rootGrp.position.set(16, 12, sp.z);
+        root.add(rootGrp);
+
+        const bladeGrp = new THREE.Group();
+        const scalesTopGrp = new THREE.Group();
+        const scalesBotGrp = new THREE.Group();
+        rootGrp.add(bladeGrp, scalesTopGrp, scalesBotGrp);
+
+        // Cranked 5160 spring-steel slapper leaf (18° wrist clearance step)
+        const tangL = slapperLen * 0.36;
+        const midL = slapperLen * 0.22;
+        const stepY = 7.5;
+        const leafShape = new THREE.Shape();
+        leafShape.moveTo(0, stepY);
+        leafShape.lineTo(tangL, stepY);
+        leafShape.quadraticCurveTo(tangL + midL * 0.5, stepY, tangL + midL, 0);
+        leafShape.lineTo(slapperLen, 0);
+        leafShape.quadraticCurveTo(slapperLen + 4, 0, slapperLen + 3, slapperT);
+        leafShape.lineTo(tangL + midL, slapperT);
+        leafShape.quadraticCurveTo(tangL + midL * 0.5, stepY + slapperT, tangL, stepY + slapperT);
+        leafShape.lineTo(0, stepY + slapperT);
+        leafShape.closePath();
+
+        const leafGeo = trackGeo(
+          new THREE.ExtrudeGeometry(leafShape, {
+            depth: slapperW,
+            bevelEnabled: true,
+            bevelThickness: 0.3,
+            bevelSize: 0.25,
+            bevelSegments: 1,
+          })
+        );
+        leafGeo.translate(-slapperLen * 0.45, 0, -slapperW * 0.5);
+        const leafMesh = new THREE.Mesh(leafGeo, sp.scored ? mats.housing : mats.jaw);
+        addEdges(leafMesh);
+        bladeGrp.add(leafMesh);
+
+        // Cross-scored waffle ribs on the shrinking slapper underside
+        if (sp.scored) {
+          for (let rx = 0; rx < 6; rx++) {
+            const rib = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(1.1, 0.8, slapperW * 0.86)),
+              mats.lowerDie
+            );
+            rib.position.set(slapperLen * 0.24 + rx * 4.2, -0.3, 0);
+            bladeGrp.add(rib);
+          }
+        }
+
+        // Wood Handle Scales + 3x Brass Loveless Rivets
+        const scaleH = 3.2;
+        const topScale = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(tangL * 0.92, scaleH, slapperW * 0.86)),
+          mats.accent
+        );
+        topScale.position.set(-slapperLen * 0.45 + tangL * 0.48, stepY + slapperT + scaleH * 0.5, 0);
+        addEdges(topScale);
+        scalesTopGrp.add(topScale);
+
+        const botScale = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(tangL * 0.92, scaleH, slapperW * 0.86)),
+          mats.accent
+        );
+        botScale.position.set(-slapperLen * 0.45 + tangL * 0.48, stepY - scaleH * 0.5, 0);
+        addEdges(botScale);
+        scalesBotGrp.add(botScale);
+
+        for (let r = 0; r < 3; r++) {
+          const rivet = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(1.4, 1.4, slapperT + scaleH * 2 + 0.6, 12)),
+            mats.pin
+          );
+          rivet.position.set(-slapperLen * 0.45 + tangL * (0.2 + r * 0.3), stepY + slapperT * 0.5, 0);
+          scalesTopGrp.add(rivet);
+        }
+
+        slappers.push({ rootGrp, baseZ: sp.z, scalesTopGrp, scalesBotGrp, bladeGrp });
+      }
+    }
+
+    const dollyGrps: { grp: THREE.Group; baseX: number; baseY: number; baseZ: number }[] = [];
+    if (hasDollies) {
+      // 1) Heel Dolly (Crowned top face directly beneath off-dolly strike zone)
+      const heelGrp = new THREE.Group();
+      const heelShape = new THREE.Shape();
+      const crownRise = Math.max(2.5, Math.min(7.0, 260 / Math.max(45, crownR) * 2.4));
+      heelShape.moveTo(-dollyL * 0.5, 0);
+      heelShape.lineTo(dollyL * 0.5, 0);
+      heelShape.quadraticCurveTo(dollyL * 0.52, dollyH * 0.85, dollyL * 0.32, dollyH);
+      heelShape.quadraticCurveTo(0, dollyH + crownRise, -dollyL * 0.34, dollyH * 0.92);
+      heelShape.quadraticCurveTo(-dollyL * 0.52, dollyH * 0.65, -dollyL * 0.5, 0);
+      const heelGeo = trackGeo(
+        new THREE.ExtrudeGeometry(heelShape, {
+          depth: dollyW,
+          bevelEnabled: true,
+          bevelThickness: 1.4,
+          bevelSize: 1.2,
+          bevelSegments: 2,
+        })
+      );
+      heelGeo.translate(0, -dollyH, -dollyW * 0.5);
+      const heelMesh = new THREE.Mesh(heelGeo, dollyMat);
+      addEdges(heelMesh);
+      heelGrp.add(heelMesh);
+      heelGrp.position.set(18, -3.5, hasSlappers ? -18 : -22);
+      root.add(heelGrp);
+      dollyGrps.push({ grp: heelGrp, baseX: 18, baseY: -3.5, baseZ: heelGrp.position.z });
+
+      // 2) Low Toe Dolly (Wedge profile for tight flanges & panel corners)
+      const toeGrp = new THREE.Group();
+      const toeShape = new THREE.Shape();
+      toeShape.moveTo(-dollyL * 0.55, 0);
+      toeShape.lineTo(dollyL * 0.55, 0);
+      toeShape.lineTo(dollyL * 0.55, dollyH * 0.36);
+      toeShape.quadraticCurveTo(0, dollyH * 0.72, -dollyL * 0.55, dollyH * 0.92);
+      toeShape.closePath();
+      const toeGeo = trackGeo(
+        new THREE.ExtrudeGeometry(toeShape, {
+          depth: dollyW * 0.82,
+          bevelEnabled: true,
+          bevelThickness: 1.1,
+          bevelSize: 1.0,
+          bevelSegments: 2,
+        })
+      );
+      toeGeo.translate(0, -dollyH * 0.92, -dollyW * 0.41);
+      const toeMesh = new THREE.Mesh(toeGeo, dollyMat);
+      addEdges(toeMesh);
+      toeGrp.add(toeMesh);
+      toeGrp.position.set(-28, -3.5, hasSlappers ? 22 : 0);
+      root.add(toeGrp);
+      dollyGrps.push({ grp: toeGrp, baseX: -28, baseY: -3.5, baseZ: toeGrp.position.z });
+
+      // 3) Curved Comma / Utility Dolly
+      const commaGrp = new THREE.Group();
+      const commaShape = new THREE.Shape();
+      commaShape.moveTo(-dollyL * 0.48, -dollyH * 0.25);
+      commaShape.quadraticCurveTo(0, -dollyH * 0.55, dollyL * 0.5, -dollyH * 0.1);
+      commaShape.quadraticCurveTo(dollyL * 0.58, dollyH * 0.35, dollyL * 0.25, dollyH * 0.45);
+      commaShape.quadraticCurveTo(-dollyL * 0.05, dollyH * 0.15, -dollyL * 0.42, dollyH * 0.35);
+      commaShape.quadraticCurveTo(-dollyL * 0.56, dollyH * 0.12, -dollyL * 0.48, -dollyH * 0.25);
+      const commaGeo = trackGeo(
+        new THREE.ExtrudeGeometry(commaShape, {
+          depth: dollyW * 0.72,
+          bevelEnabled: true,
+          bevelThickness: 1.0,
+          bevelSize: 1.0,
+          bevelSegments: 2,
+        })
+      );
+      commaGeo.translate(0, -dollyH * 0.45, -dollyW * 0.36);
+      const commaMesh = new THREE.Mesh(commaGeo, dollyMat);
+      addEdges(commaMesh);
+      commaGrp.add(commaMesh);
+      commaGrp.position.set(22, -4.5, 24);
+      root.add(commaGrp);
+      dollyGrps.push({ grp: commaGrp, baseX: 22, baseY: -4.5, baseZ: 24 });
+    }
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: 160,
+      handle: {
+        toolId: 'panel-slappers-dollies',
+        apply: (s, e) => {
+          const strikeWave = Math.sin(s * Math.PI);
+          slappers.forEach((sl, idx) => {
+            const activeSlap = idx === 0 ? strikeWave : Math.max(0, strikeWave - 0.35) * 0.5;
+            sl.rootGrp.position.y = 12 - activeSlap * 8.5 + e * (12 + idx * 8);
+            sl.rootGrp.position.z = sl.baseZ * (1 + e * 0.45);
+            sl.rootGrp.rotation.z = activeSlap * 0.12;
+            sl.scalesTopGrp.position.y = e * 6.5;
+            sl.scalesBotGrp.position.y = -e * 6.5;
+          });
+          dollyGrps.forEach((d, idx) => {
+            const bounce = idx === 0 ? strikeWave * 1.4 : 0;
+            d.grp.position.x = d.baseX * (1 + e * 0.4);
+            d.grp.position.y = d.baseY - bounce - e * (10 + idx * 4);
+            d.grp.position.z = d.baseZ * (1 + e * 0.45);
+          });
+          workGroup.position.x = e * 22;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18B-4. COMPOUND CLECO & EDGE-GRIP BODYWORK PLIERS
+  // =========================================================================
+  if (toolId === 'cleco-edge-pliers') {
+    const plierStyle = String(m.plierStyle ?? 'matched-cleco-edge-pair');
+    const jawFinish = String(m.jawFinish ?? 'case-hardened-steel');
+    const handleLenMm = Number(m.handleLen ?? 125);
+    const throatMm = Number(m.throatDepth ?? 28);
+    const armL = Math.max(40, Math.min(72, handleLenMm * 0.42));
+    const forkL = Math.max(18, Math.min(34, throatMm * 0.72));
+    const forkMat = jawFinish === 'brass-bush-fork' ? mats.pin : mats.jaw;
+
+    const rigSpecs =
+      plierStyle === 'matched-cleco-edge-pair'
+        ? [
+            { z: -22, angleZ: 0, edgeMode: false },
+            { z: 22, angleZ: 0.25, edgeMode: true },
+          ]
+        : plierStyle === 'angled-45-tight-access'
+          ? [{ z: 0, angleZ: Math.PI * 0.24, edgeMode: false }]
+          : [{ z: 0, angleZ: 0, edgeMode: false }];
+
+    interface ClecoRig {
+      toolRoot: THREE.Group;
+      baseZ: number;
+      upperHandleGrp: THREE.Group;
+      lowerHandleGrp: THREE.Group;
+      plungerGrp: THREE.Group;
+      forkGrp: THREE.Group;
+      leftCheekGrp: THREE.Group;
+      rightCheekGrp: THREE.Group;
+      pinsGrp: THREE.Group;
+      clecoTopGrp: THREE.Group;
+      clecoProngsGrp: THREE.Group;
+    }
+    const rigs: ClecoRig[] = [];
+
+    for (const spec of rigSpecs) {
+      const toolRoot = new THREE.Group();
+      toolRoot.position.set(0, 0, spec.z);
+      root.add(toolRoot);
+
+      const headPivot = new THREE.Group();
+      headPivot.rotation.z = spec.angleZ;
+      toolRoot.add(headPivot);
+
+      const upperHandleGrp = new THREE.Group();
+      const lowerHandleGrp = new THREE.Group();
+      const plungerGrp = new THREE.Group();
+      const forkGrp = new THREE.Group();
+      const leftCheekGrp = new THREE.Group();
+      const rightCheekGrp = new THREE.Group();
+      const pinsGrp = new THREE.Group();
+      const clecoTopGrp = new THREE.Group();
+      const clecoProngsGrp = new THREE.Group();
+
+      headPivot.add(plungerGrp, forkGrp, clecoTopGrp, clecoProngsGrp);
+      toolRoot.add(upperHandleGrp, lowerHandleGrp, leftCheekGrp, rightCheekGrp, pinsGrp);
+
+      // Upper Recessed Plunger Cup Jaw
+      const upperArm = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(forkL, 4.6, 12)),
+        mats.jaw
+      );
+      upperArm.position.set(forkL * 0.5 + 4, 8.2, 0);
+      addEdges(upperArm);
+      const cupRing = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(5.8, 5.8, 3.6, 16)),
+        forkMat
+      );
+      cupRing.position.set(forkL + 1.5, 5.2, 0);
+      addEdges(cupRing);
+      plungerGrp.add(upperArm, cupRing);
+
+      // Lower Twin-Tine U-Fork Cradle (split around Cleco collar)
+      for (const fz of [-3.8, 3.8]) {
+        const tine = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(forkL + 3, 3.6, 3.6)),
+          forkMat
+        );
+        tine.position.set(forkL * 0.5 + 4, -8.2, fz);
+        addEdges(tine);
+        forkGrp.add(tine);
+      }
+
+      // Twin CNC-Plasma Cheek Link Plates
+      const cheekShape = new THREE.Shape();
+      cheekShape.moveTo(-12, -10);
+      cheekShape.lineTo(9, -10);
+      cheekShape.lineTo(12, 0);
+      cheekShape.lineTo(9, 10);
+      cheekShape.lineTo(-12, 10);
+      cheekShape.closePath();
+      const cheekGeo = trackGeo(
+        new THREE.ExtrudeGeometry(cheekShape, { depth: 2.4, bevelEnabled: false })
+      );
+      cheekGeo.translate(0, 0, -1.2);
+      const lCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(lCheek);
+      leftCheekGrp.position.z = -7.2;
+      leftCheekGrp.add(lCheek);
+      const rCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(rCheek);
+      rightCheekGrp.position.z = 7.2;
+      rightCheekGrp.add(rCheek);
+
+      // 4x Hardened 4140 Pivot Dowel Pins
+      for (const [px, py] of [
+        [-5, 5.2],
+        [-5, -5.2],
+        [4.5, 5.5],
+        [4.5, -5.5],
+      ] as [number, number][]) {
+        const pin = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.6, 1.6, 19, 12)),
+          mats.pin
+        );
+        pin.rotation.x = Math.PI * 0.5;
+        pin.position.set(px, py, 0);
+        pinsGrp.add(pin);
+      }
+
+      // Ergonomic Compound Handles + Grips + Torsion Return Spring
+      upperHandleGrp.position.set(-5, 5.2, 0);
+      const uArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(armL, 4.8, 6.2)), mats.housing);
+      uArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(uArm);
+      const uGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(3.8, 3.6, armL * 0.68, 12)),
+        mats.accent
+      );
+      uGrip.rotation.z = Math.PI * 0.5;
+      uGrip.position.set(-armL * 0.68, 0, 0);
+      upperHandleGrp.add(uArm, uGrip);
+
+      lowerHandleGrp.position.set(-5, -5.2, 0);
+      const lArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(armL, 4.8, 6.2)), mats.lowerDie);
+      lArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(lArm);
+      const lGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(3.8, 3.6, armL * 0.68, 12)),
+        mats.accent
+      );
+      lGrip.rotation.z = Math.PI * 0.5;
+      lGrip.position.set(-armL * 0.68, 0, 0);
+      lowerHandleGrp.add(lArm, lGrip);
+
+      const retSpring = makeCoilSpringMesh(2.0, 8.8, 5, 0.42, mats.spring, trackGeo);
+      retSpring.position.set(-16, -4.4, 0);
+      toolRoot.add(retSpring);
+
+      // Seated Cleco Fastener / Edge-Grip Clamp inside Fork & Cup
+      const clecoX = forkL + 1.5;
+      const bodySleeve = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.2, 4.2, 13, 14)),
+        spec.edgeMode ? mats.housing : mats.pin
+      );
+      bodySleeve.position.set(clecoX, -2.5, 0);
+      addEdges(bodySleeve);
+      forkGrp.add(bodySleeve);
+
+      const plungerHat = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(3.2, 3.2, 6, 14)),
+        mats.jaw
+      );
+      plungerHat.position.set(clecoX, 3.8, 0);
+      clecoTopGrp.add(plungerHat);
+
+      if (spec.edgeMode) {
+        const edgeJ = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(10, 7.5, 6)),
+          mats.jaw
+        );
+        edgeJ.position.set(clecoX + 4, -12, 0);
+        addEdges(edgeJ);
+        clecoProngsGrp.add(edgeJ);
+      } else {
+        for (const pz of [-1.0, 1.0]) {
+          const prong = new THREE.Mesh(
+            trackGeo(new THREE.CylinderGeometry(0.65, 0.65, 10, 8)),
+            mats.jaw
+          );
+          prong.position.set(clecoX, -13, pz);
+          clecoProngsGrp.add(prong);
+        }
+      }
+
+      rigs.push({
+        toolRoot,
+        baseZ: spec.z,
+        upperHandleGrp,
+        lowerHandleGrp,
+        plungerGrp,
+        forkGrp,
+        leftCheekGrp,
+        rightCheekGrp,
+        pinsGrp,
+        clecoTopGrp,
+        clecoProngsGrp,
+      });
+    }
+
+    // Twin Overlapping Bodywork Skin Coupons pinned below Cleco fork
+    const spanZ = rigSpecs.length > 1 ? 74 : 42;
+    const upperSkin = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(36, 1.2, spanZ)),
+      mats.sheet
+    );
+    upperSkin.position.set(forkL + 12, -13.5, 0);
+    addEdges(upperSkin);
+    const lowerSkin = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(36, 1.2, spanZ)),
+      mats.lowerDie
+    );
+    lowerSkin.position.set(forkL + 14, -14.8, 0);
+    addEdges(lowerSkin);
+    workGroup.add(upperSkin, lowerSkin);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(125, armL * 2.3),
+      handle: {
+        toolId: 'cleco-edge-pliers',
+        apply: (s, e) => {
+          const openAmt = 1 - s;
+          for (const rig of rigs) {
+            rig.toolRoot.position.z = rig.baseZ * (1 + e * 0.45);
+            rig.upperHandleGrp.rotation.z = -openAmt * 0.34;
+            rig.lowerHandleGrp.rotation.z = openAmt * 0.34;
+            rig.plungerGrp.position.y = openAmt * 4.0 + e * 7;
+            rig.forkGrp.position.y = -e * 6;
+            rig.clecoTopGrp.position.y = -s * 4.6 + e * 10;
+            rig.clecoProngsGrp.position.y = -s * 4.8 - e * 6;
+            rig.leftCheekGrp.position.z = -7.2 - e * 8;
+            rig.rightCheekGrp.position.z = 7.2 + e * 8;
+            rig.pinsGrp.position.z = e * 13;
+          }
+          workGroup.position.y = -e * 12;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
+  // 18B-5. SHEET-METAL FLUTING & CURVED-FLANGE SHRINKING PLIERS
+  // =========================================================================
+  if (toolId === 'fluting-shrinking-pliers') {
+    const fluterSet = String(m.fluterSet ?? 'matched-fluter-pair');
+    const jawMaterial = String(m.jawMaterial ?? 'brass-c360');
+    const flutePitch = Math.max(8, Math.min(20, Number(m.flutePitch ?? 16) * 0.72));
+    const flangeH = Math.max(12, Math.min(26, Number(m.flangeH ?? 16) * 0.85));
+    const handleLenMm = Number(m.handleLen ?? 140);
+    const armL = Math.max(44, Math.min(78, handleLenMm * 0.42));
+    const jawMat = jawMaterial === 'brass-c360' ? mats.pin : mats.jaw;
+
+    const specs =
+      fluterSet === 'matched-fluter-pair'
+        ? [
+            { z: -24, pitch: Math.max(8.5, flutePitch * 0.75), throat: flangeH },
+            { z: 24, pitch: Math.max(13, flutePitch * 1.15), throat: flangeH + 3 },
+          ]
+        : [{ z: 0, pitch: flutePitch, throat: fluterSet === 'deep-arch-fluter' ? flangeH + 6 : flangeH }];
+
+    interface FluterRig {
+      toolRoot: THREE.Group;
+      baseZ: number;
+      upperJawGrp: THREE.Group;
+      lowerJawGrp: THREE.Group;
+      upperHandleGrp: THREE.Group;
+      lowerHandleGrp: THREE.Group;
+      leftCheekGrp: THREE.Group;
+      rightCheekGrp: THREE.Group;
+      pinsGrp: THREE.Group;
+    }
+    const rigs: FluterRig[] = [];
+
+    for (const sp of specs) {
+      const toolRoot = new THREE.Group();
+      toolRoot.position.set(0, 0, sp.z);
+      root.add(toolRoot);
+
+      const upperJawGrp = new THREE.Group();
+      const lowerJawGrp = new THREE.Group();
+      const upperHandleGrp = new THREE.Group();
+      const lowerHandleGrp = new THREE.Group();
+      const leftCheekGrp = new THREE.Group();
+      const rightCheekGrp = new THREE.Group();
+      const pinsGrp = new THREE.Group();
+      toolRoot.add(upperJawGrp, lowerJawGrp, upperHandleGrp, lowerHandleGrp, leftCheekGrp, rightCheekGrp, pinsGrp);
+
+      // Upper Jaw Carrier + Central Forming Nose Blade
+      const uCarrier = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sp.throat, 6.2, sp.pitch + 8)),
+        mats.jaw
+      );
+      uCarrier.position.set(sp.throat * 0.5 + 4, 6.2, 0);
+      addEdges(uCarrier);
+      const centerBlade = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sp.throat * 0.85, 5.5, 3.2)),
+        jawMat
+      );
+      centerBlade.position.set(sp.throat * 0.5 + 4, 1.8, 0);
+      addEdges(centerBlade);
+      upperJawGrp.add(uCarrier, centerBlade);
+
+      // Lower Jaw Carrier + Twin-Post Anvil Pins + Flange Corner Depth Stop
+      const lCarrier = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sp.throat, 6.2, sp.pitch + 8)),
+        mats.lowerDie
+      );
+      lCarrier.position.set(sp.throat * 0.5 + 4, -6.2, 0);
+      addEdges(lCarrier);
+      lowerJawGrp.add(lCarrier);
+
+      for (const az of [-sp.pitch * 0.5, sp.pitch * 0.5]) {
+        const anvilPost = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(2.3, 2.3, sp.throat * 0.85, 14)),
+          jawMat
+        );
+        anvilPost.rotation.z = Math.PI * 0.5;
+        anvilPost.position.set(sp.throat * 0.5 + 4, -2.0, az);
+        lowerJawGrp.add(anvilPost);
+      }
+
+      const depthStop = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(3.2, 5.5, sp.pitch + 6)),
+        mats.accent
+      );
+      depthStop.position.set(sp.throat + 2.5, -2.0, 0);
+      addEdges(depthStop);
+      lowerJawGrp.add(depthStop);
+
+      // Twin CNC-Plasma Cheek Plates & 4x 4140 Dowel Pins
+      const cheekShape = new THREE.Shape();
+      cheekShape.moveTo(-13, -10.5);
+      cheekShape.lineTo(10, -10.5);
+      cheekShape.lineTo(13, 0);
+      cheekShape.lineTo(10, 10.5);
+      cheekShape.lineTo(-13, 10.5);
+      cheekShape.closePath();
+      const cheekGeo = trackGeo(
+        new THREE.ExtrudeGeometry(cheekShape, { depth: 2.5, bevelEnabled: false })
+      );
+      cheekGeo.translate(0, 0, -1.25);
+      const lCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(lCheek);
+      leftCheekGrp.position.z = -(sp.pitch * 0.5 + 5);
+      leftCheekGrp.add(lCheek);
+      const rCheek = new THREE.Mesh(cheekGeo, mats.housing);
+      addEdges(rCheek);
+      rightCheekGrp.position.z = sp.pitch * 0.5 + 5;
+      rightCheekGrp.add(rCheek);
+
+      for (const [px, py] of [
+        [-5.5, 5.5],
+        [-5.5, -5.5],
+        [4.5, 6.0],
+        [4.5, -6.0],
+      ] as [number, number][]) {
+        const pin = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(1.7, 1.7, sp.pitch + 16, 12)),
+          mats.pin
+        );
+        pin.rotation.x = Math.PI * 0.5;
+        pin.position.set(px, py, 0);
+        pinsGrp.add(pin);
+      }
+
+      // Compound Handles & Return Spring
+      upperHandleGrp.position.set(-5.5, 5.5, 0);
+      const uArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(armL, 5.2, 7.0)), mats.housing);
+      uArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(uArm);
+      const uGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.0, 3.8, armL * 0.65, 14)),
+        mats.accent
+      );
+      uGrip.rotation.z = Math.PI * 0.5;
+      uGrip.position.set(-armL * 0.68, 0, 0);
+      upperHandleGrp.add(uArm, uGrip);
+
+      lowerHandleGrp.position.set(-5.5, -5.5, 0);
+      const lArm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(armL, 5.2, 7.0)), mats.lowerDie);
+      lArm.position.set(-armL * 0.5, 0, 0);
+      addEdges(lArm);
+      const lGrip = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(4.0, 3.8, armL * 0.65, 14)),
+        mats.accent
+      );
+      lGrip.rotation.z = Math.PI * 0.5;
+      lGrip.position.set(-armL * 0.68, 0, 0);
+      lowerHandleGrp.add(lArm, lGrip);
+
+      const retSpring = makeCoilSpringMesh(2.2, 9.2, 5, 0.45, mats.spring, trackGeo);
+      retSpring.position.set(-18, -4.6, 0);
+      toolRoot.add(retSpring);
+
+      rigs.push({
+        toolRoot,
+        baseZ: sp.z,
+        upperJawGrp,
+        lowerJawGrp,
+        upperHandleGrp,
+        lowerHandleGrp,
+        leftCheekGrp,
+        rightCheekGrp,
+        pinsGrp,
+      });
+    }
+
+    // Curved Wheel-Arch / Rib Flange Workpiece positioned between jaws
+    const spanZ = specs.length > 1 ? 82 : 46;
+    const ribWeb = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(24, 1.3, spanZ)),
+      mats.sheet
+    );
+    ribWeb.rotation.z = Math.PI * 0.5;
+    ribWeb.position.set(flangeH + 10, 12, 0);
+    addEdges(ribWeb);
+    const flangeShelf = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(flangeH, 1.2, spanZ)),
+      mats.sheet
+    );
+    flangeShelf.position.set(flangeH * 0.5 + 8, 0, 0);
+    addEdges(flangeShelf);
+
+    // Gathered Flute Tuck Bead Mesh that emerges as nose blade presses down
+    const fluteCrimps: THREE.Mesh[] = specs.map((sp) => {
+      const crimp = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(2.2, 2.2, sp.throat * 0.78, 12, 1, false, 0, Math.PI)),
+        mats.sheet
+      );
+      crimp.rotation.z = Math.PI * 0.5;
+      crimp.rotation.x = Math.PI;
+      crimp.position.set(sp.throat * 0.5 + 5, 0.2, sp.z);
+      workGroup.add(crimp);
+      return crimp;
+    });
+    workGroup.add(ribWeb, flangeShelf);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(135, armL * 2.25),
+      handle: {
+        toolId: 'fluting-shrinking-pliers',
+        apply: (s, e) => {
+          const openGap = (1 - s) * 3.8;
+          const handleAngle = (1 - s) * 0.32;
+          for (const rig of rigs) {
+            rig.toolRoot.position.z = rig.baseZ * (1 + e * 0.44);
+            rig.upperJawGrp.position.y = openGap + e * 7;
+            rig.lowerJawGrp.position.y = -openGap - e * 6;
+            rig.upperHandleGrp.rotation.z = -handleAngle;
+            rig.lowerHandleGrp.rotation.z = handleAngle;
+            const cZ = Math.abs(rig.leftCheekGrp.position.z) || 12;
+            rig.leftCheekGrp.position.z = -cZ - e * 8;
+            rig.rightCheekGrp.position.z = cZ + e * 8;
+            rig.pinsGrp.position.z = e * 14;
+          }
+          for (const c of fluteCrimps) {
+            c.scale.y = 0.25 + s * 1.15;
+          }
+          workGroup.position.x = e * 18;
         },
       },
     };

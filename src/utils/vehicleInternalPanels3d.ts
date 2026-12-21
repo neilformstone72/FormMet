@@ -185,6 +185,46 @@ function resolvePanelMetrics(
     };
   }
 
+  if (model === 'rs200-groupb') {
+    const frontAxleX = L + Math.min(FL - 180 * unitScale, 430 * unitScale);
+    const rearAxleX = frontAxleX - 2530 * unitScale;
+    const tubHalfW = Math.max(460, W2 * 0.76);
+    const waistZ = Math.min(H * 0.48, Math.max(dims.harnessHeight * unitScale, 440));
+    return {
+      isEscort: false,
+      isMk1: false,
+      isLocost: true,
+      rearAxleX,
+      frontAxleX,
+      frontNoseX: L + FL,
+      frontCoreX: L + FL,
+      bulkheadX: L,
+      firewallX: L,
+      toeRearX: L - 20,
+      mainHoopX: 0,
+      rearSeatRiserX: 0,
+      rearBulkheadX: 0,
+      bootFrontX: 0,
+      bootRearX: -RL,
+      bodyW: tubHalfW,
+      sillW: tubHalfW,
+      railZ: 320,
+      rearRailZ: 320,
+      cowlZ: Math.min(H * 0.62, waistZ + 185),
+      waistZ,
+      bayTopZ: 385,
+      wheelZ: 195,
+      archRadius: 365,
+      strutTowerX: frontAxleX,
+      strutTowerZ: 320,
+      strutTowerTopZ: 520,
+      hasStrutTowers: false,
+      hasRearWheelTubs: false,
+      hasSpareWell: false,
+      hasCentralTunnel: true,
+    };
+  }
+
   // haynes-locost
   const bodyTopZ = Math.min(H * 0.65, Math.max(dims.harnessHeight * unitScale, 250));
   const frontAxleX = L + FL * 0.82;

@@ -19,6 +19,8 @@ import {
   modulusUnitLabel,
   stressUnitLabel,
 } from '../utils/units';
+import { StockWeightPanel } from './StockWeightPanel';
+import { HeatTreatFlamePanel } from './HeatTreatFlamePanel';
 
 interface MaterialSpecViewProps {
   unit: UnitSystem;
@@ -59,6 +61,7 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
   onApplyTubeToolingProfile,
   onApplySheetToolingProfile,
 }) => {
+  const [activeSection, setActiveSection] = useState<'specs' | 'stock-weight' | 'heat-treat'>('specs');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
 
   const tubeProfiles = useMemo<TubeToolingProfile[]>(() => {
@@ -93,30 +96,68 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 tracking-tight">
-            Engineering Material Specifications &amp; Reference Tables
+            Engineering Material Specifications &amp; Stock Weight Estimator
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Mechanical properties, empirical K-factors, sheet metal gauges, pipe schedules, and governing bend formulas
+            Mechanical properties, K-factors, sheet gauges, pipe schedules &amp; quick bar/tube/RHS/plate weight &amp; offcut calculator
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                  categoryFilter === cat
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="inline-flex items-center bg-slate-100 p-1 rounded-md border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setActiveSection('specs')}
+              className={`px-3 py-1 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                activeSection === 'specs'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Material Specs &amp; Tables
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('stock-weight')}
+              className={`px-3 py-1 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                activeSection === 'stock-weight'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Stock Weight &amp; Offcuts
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('heat-treat')}
+              className={`px-3 py-1 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                activeSection === 'heat-treat'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Heat-Treat &amp; Flame Wedge
+            </button>
           </div>
+
+          {activeSection === 'specs' && (
+            <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategoryFilter(cat)}
+                  className={`px-3 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                    categoryFilter === cat
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div
             role="group"
@@ -146,6 +187,12 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
         </div>
       </div>
 
+      {activeSection === 'stock-weight' ? (
+        <StockWeightPanel unit={unit} />
+      ) : activeSection === 'heat-treat' ? (
+        <HeatTreatFlamePanel unit={unit} />
+      ) : (
+      <>
       {/* Material Mechanical & K-Factor Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-200">
@@ -511,6 +558,8 @@ export const MaterialSpecView: React.FC<MaterialSpecViewProps> = ({
           </div>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

@@ -240,6 +240,15 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
     status: 'active',
   },
   {
+    id: 'benchtop-vertical-mill',
+    name: 'Welded Benchtop Vertical Mill (Zero-Lathe · HE30 Alu)',
+    shortName: 'Welded Vertical Mill',
+    category: 'Zero-Lathe Welded Mill',
+    summary:
+      'Zero-lathe welded SHS column vertical mill sized for a DAEDALUS 600 W Ø55 mm ER11 brushless spindle, twin SBR20 rails, Tr12×2 Z-screw & HE30 (6082-T6) aluminium cutting physics.',
+    status: 'active',
+  },
+  {
     id: 'tube-beader',
     name: 'Hand-Crank Hardline Tube Beader',
     shortName: 'Hardline Tube Beader',
@@ -255,6 +264,42 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
     category: 'Hole Punching & Lap Joggling',
     summary:
       'Compound-lever twin-plate C-frame portable/bench tool with quick-change O1/D2 round punches & dies plus stepped lap-flange crimping jaws.',
+    status: 'active',
+  },
+  {
+    id: 'matched-bending-seamers',
+    name: 'Matched Compound-Lever Hand Seamers & Panel Pliers',
+    shortName: 'Matched Hand Seamers',
+    category: 'In-Situ Thin-Gauge Folding & Hems',
+    summary:
+      'CNC-plasma-cut compound twin-pivot parallel hand seamers with bolt-on non-marring brass/Delrin jaws in matched straight, 45°/90° tight-access & narrow curved-lip sets.',
+    status: 'active',
+  },
+  {
+    id: 'panel-slappers-dollies',
+    name: 'Coachbuilding Panel-Beating Slappers, Spoons & Dollies',
+    shortName: 'Slappers & Dollies',
+    category: 'Planishing, Crown Forming & Shrinking',
+    summary:
+      'Spring-steel planishing & cross-scored shrinking slappers paired with CNC-profiled heel, toe & curved comma dollies sized for soft aluminium & thin steel skins.',
+    status: 'active',
+  },
+  {
+    id: 'cleco-edge-pliers',
+    name: 'Compound Cleco & Edge-Grip Bodywork Pliers',
+    shortName: 'Cleco & Edge Pliers',
+    category: 'Panel Pinning & Skin Alignment',
+    summary:
+      'Low-effort compound-lever Cleco fastener & edge-clamp pliers with CNC-plasma cheek plates, ergonomic plunger fork & 45° tight-access head for rapid skin trial-fitting.',
+    status: 'active',
+  },
+  {
+    id: 'fluting-shrinking-pliers',
+    name: 'Sheet-Metal Fluting & Curved-Flange Shrinking Pliers',
+    shortName: 'Fluting Pliers',
+    category: 'Curved Flange Gathering & Tucking',
+    summary:
+      'Compound-lever dual-anvil fluting pliers with interchangeable brass/steel noses for gathering curved wheel-arch, bulkhead & lightening-hole flanges without tearing.',
     status: 'active',
   },
   {
@@ -873,6 +918,51 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'zTravel', label: 'Z-Axis Head Vertical Travel', type: 'number', unitKind: 'length', defaultMmOrVal: 150, min: 70, max: 280, step: 10 },
     { key: 'maxEndmillDia', label: 'Target Endmill Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 6.0, min: 2.0, max: 12.0, step: 0.5 },
   ],
+  'benchtop-vertical-mill': [
+    {
+      key: 'spindleType',
+      label: 'Spindle Package & Mount Clamp',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'daedalus-600w-er11',
+      options: [
+        { value: 'daedalus-600w-er11', label: 'DAEDALUS 600 W Brushless ER11 (Ø55 mm Clamp · 3k–12k RPM · 48 V)' },
+        { value: 'vfd-800w-er16', label: '800 W Air-Cooled 3-Phase VFD ER16 (Ø65 mm Clamp · 6k–24k RPM)' },
+        { value: 'trim-router-65mm', label: 'Corded Variable-Speed Trim Router (Ø65 mm Clamp · 10k–30k RPM)' },
+        { value: 'drill-er20-cartridge', label: 'Decoupled Drill + Isolated ER20 Angular-Contact Quill (Ø65 · 400–2k RPM)' },
+      ],
+    },
+    {
+      key: 'workpieceAlloy',
+      label: 'Target Workpiece Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'he30-6082t6',
+      options: [
+        { value: 'he30-6082t6', label: 'HE30 / EN AW-6082-T6 Structural Aluminium (Kc = 800 N/mm²)' },
+        { value: 'alu-6061t6', label: '6061-T6 Machining Aluminium (Kc = 750 N/mm²)' },
+        { value: 'brass-cz121', label: 'Free-Machining Brass CZ121 / C360 (Kc = 650 N/mm²)' },
+        { value: 'delrin-acetal', label: 'Delrin / POM Acetal Engineering Plastic (Kc = 280 N/mm²)' },
+        { value: 'mild-steel', label: 'Mild Steel EN3B / 1018 (Kc = 2100 N/mm² · Low-RPM Spindle Only)' },
+      ],
+    },
+    { key: 'columnSize', label: 'Welded SHS Column Width (Square)', type: 'number', unitKind: 'length', defaultMmOrVal: 80, min: 60, max: 120, step: 10 },
+    { key: 'columnWall', label: 'SHS Column Wall Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 6, min: 3, max: 10, step: 1 },
+    { key: 'columnHeight', label: 'Column Height Above Baseplate', type: 'number', unitKind: 'length', defaultMmOrVal: 480, min: 360, max: 650, step: 20 },
+    { key: 'throatReach', label: 'Throat Reach (Column Face to Cutter)', type: 'number', unitKind: 'length', defaultMmOrVal: 140, min: 100, max: 220, step: 10 },
+    { key: 'baseWidth', label: 'Steel Baseplate Width', type: 'number', unitKind: 'length', defaultMmOrVal: 300, min: 240, max: 450, step: 20 },
+    { key: 'baseDepth', label: 'Steel Baseplate Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 320, min: 250, max: 480, step: 20 },
+    { key: 'baseThick', label: 'Steel Baseplate Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 12, min: 10, max: 25, step: 2 },
+    { key: 'zTravel', label: 'Z-Axis Carriage Vertical Stroke', type: 'number', unitKind: 'length', defaultMmOrVal: 160, min: 100, max: 260, step: 10 },
+    { key: 'zLeadPitch', label: 'Z Leadscrew Pitch (Tr12×2 / SFU1204)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.0, min: 1.5, max: 5.0, step: 0.5 },
+    { key: 'xyLeadPitch', label: 'X-Y Table Leadscrew Pitch (Handwheel)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.0, min: 1.0, max: 4.0, step: 0.5 },
+    { key: 'spindleRpm', label: 'Operating Spindle Speed (RPM)', type: 'number', unitKind: 'rpm', defaultMmOrVal: 9000, min: 400, max: 24000, step: 250 },
+    { key: 'cutterDia', label: 'End Mill Cutter Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 6.0, min: 2.0, max: 10.0, step: 0.5 },
+    { key: 'fluteCount', label: 'Cutter Flute Count (z)', type: 'number', unitKind: 'none', defaultMmOrVal: 1, min: 1, max: 4, step: 1 },
+    { key: 'docMm', label: 'Axial Depth of Cut (ap)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.0, min: 0.2, max: 4.0, step: 0.2 },
+    { key: 'stepoverMm', label: 'Radial Stepover / Width (ae)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.0, min: 0.5, max: 10.0, step: 0.5 },
+    { key: 'targetFeedMmMin', label: 'Manual Feed Rate (Vf · mm/min)', type: 'number', unitKind: 'none', defaultMmOrVal: 220, min: 30, max: 600, step: 10 },
+  ],
   'tube-beader': [
     {
       key: 'pipeAlloy',
@@ -935,6 +1025,179 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'flangeStepWidthMm', label: 'Lap-Flange Joggle Width', type: 'number', unitKind: 'length', defaultMmOrVal: 13.0, min: 8.0, max: 22.0, step: 0.5 },
     { key: 'leverLengthMm', label: 'Hand-Lever Length', type: 'number', unitKind: 'length', defaultMmOrVal: 250, min: 175, max: 420, step: 5 },
     { key: 'punchClearancePct', label: 'Die Clearance (% of Sheet t)', type: 'number', unitKind: 'none', defaultMmOrVal: 10, min: 5, max: 18, step: 1 },
+  ],
+  'matched-bending-seamers': [
+    {
+      key: 'setConfig',
+      label: 'Matched Plier / Seamer Set',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '3pc-tight-access-set',
+      options: [
+        { value: '3pc-tight-access-set', label: '3-Piece Bodywork Set (Straight Wide + 45° Offset + Narrow Curve)' },
+        { value: 'twin-matched-straight-pair', label: 'Matched Twin Pair (2× Identical Wide Straight Seamers)' },
+        { value: 'tight-90-wheelarch-pair', label: 'Tight Spaceframe & Wheel-Arch Pair (Narrow + 90° Offset)' },
+        { value: 'single-straight-seamer', label: 'Single Compound Straight Hand Seamer' },
+      ],
+    },
+    {
+      key: 'sheetAlloy',
+      label: 'Primary Thin-Gauge Sheet',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'alu-5052',
+      options: [
+        { value: 'alu-5052', label: '5052-H32 Aluminium Bodywork (200 MPa Yield)' },
+        { value: 'alu-1050', label: '1050-O Soft Coachbuilding Alloy (105 MPa Yield)' },
+        { value: 'mild-steel', label: 'CR4 / DC01 Mild Steel Panel (250 MPa Yield)' },
+        { value: 'ss-304', label: '304 Stainless Trim / Heatshield (310 MPa Yield)' },
+      ],
+    },
+    {
+      key: 'jawLinerMode',
+      label: 'Jaw Face / Non-Marring Liner',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'brass-nonmar',
+      options: [
+        { value: 'brass-nonmar', label: 'Bolt-On C360 Brass Faces (Non-Marring, Crisp Edge)' },
+        { value: 'delrin-pad', label: 'Bolt-On Delrin / Acetal Inserts (Polished Alloy)' },
+        { value: 'ground-steel', label: 'Ground 4140 Chamfered Steel (Heavy Edge Grip)' },
+      ],
+    },
+    { key: 'jawWidthMm', label: 'Primary Jaw Width', type: 'number', unitKind: 'length', defaultMmOrVal: 75, min: 25, max: 150, step: 5 },
+    { key: 'jawDepthMm', label: 'Jaw Throat Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 28, min: 15, max: 45, step: 1 },
+    { key: 'maxSheetThickMm', label: 'Target Sheet Gauge (t)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.2, min: 0.6, max: 2.0, step: 0.1 },
+    { key: 'jawNoseRadiusMm', label: 'Jaw Bend Nose Radius', type: 'number', unitKind: 'length', defaultMmOrVal: 1.5, min: 0.5, max: 3.5, step: 0.25 },
+    { key: 'handleLengthMm', label: 'Compact Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 145, min: 110, max: 210, step: 5 },
+  ],
+  'panel-slappers-dollies': [
+    {
+      key: 'kitConfig',
+      label: 'Coachbuilding Slapper & Dolly Kit',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'complete-coachbuilding-kit',
+      options: [
+        { value: 'complete-coachbuilding-kit', label: 'Complete Kit (Smooth + Shrinking Slappers + Heel/Toe/Comma Dollies)' },
+        { value: 'slapper-pair-only', label: 'Matched Slapper Pair (Smooth Planishing + Cross-Scored Shrinking)' },
+        { value: 'dolly-trio-only', label: '3-Piece Crowned Dolly Set (Heel, Toe & Curved Comma)' },
+      ],
+    },
+    {
+      key: 'panelAlloy',
+      label: 'Target Bodywork Sheet',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'alu-1050',
+      options: [
+        { value: 'alu-1050', label: '1050-O Soft Coachbuilding Aluminium (105 MPa Yield)' },
+        { value: 'alu-5052', label: '5052-H32 Marine/Bodywork Aluminium (200 MPa Yield)' },
+        { value: 'mild-steel', label: 'CR4 / DC01 Thin Steel Skin (250 MPa Yield)' },
+      ],
+    },
+    {
+      key: 'dollyMaterial',
+      label: 'Dolly Face Alloy & Finish',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '4140-polished',
+      options: [
+        { value: '4140-polished', label: 'Mirror-Polished 4140 Chromoly (52 HRC, Zero-Mark Planishing)' },
+        { value: '1018-case-hardened', label: 'Case-Hardened Mild Steel (Budget DIY Forge/Grind)' },
+        { value: '6061-nonmar', label: '6061-T6 Soft Alloy Dolly (Delicate 1050-O Skins)' },
+      ],
+    },
+    { key: 'slapperLengthMm', label: 'Slapper Blade Length', type: 'number', unitKind: 'length', defaultMmOrVal: 280, min: 210, max: 360, step: 10 },
+    { key: 'slapperWidthMm', label: 'Slapper Face Width', type: 'number', unitKind: 'length', defaultMmOrVal: 48, min: 32, max: 65, step: 2 },
+    { key: 'slapperThickMm', label: 'Spring Leaf Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 3.2, min: 2.2, max: 5.0, step: 0.2 },
+    { key: 'dollyBodyWidthMm', label: 'Primary Dolly Block Width', type: 'number', unitKind: 'length', defaultMmOrVal: 68, min: 48, max: 95, step: 2 },
+    { key: 'dollyCrownRadiusMm', label: 'Dolly Working Crown Radius', type: 'number', unitKind: 'length', defaultMmOrVal: 110, min: 45, max: 260, step: 5 },
+  ],
+  'cleco-edge-pliers': [
+    {
+      key: 'plierStyle',
+      label: 'Cleco & Edge-Clamp Plier Style',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'matched-cleco-edge-pair',
+      options: [
+        { value: 'matched-cleco-edge-pair', label: 'Matched Pair (Standard Cleco Plunger + Deep Edge-Grip Pliers)' },
+        { value: 'angled-45-tight-access', label: '45° Cranked Tight-Access Cleco Pliers' },
+        { value: 'straight-cleco-pliers', label: 'Straight Ergonomic Cleco Plunger Pliers' },
+      ],
+    },
+    {
+      key: 'clecoSize',
+      label: 'Primary Cleco / Clamp Family',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '1-8-copper',
+      options: [
+        { value: '1-8-copper', label: '1/8" (Ø3.2 mm #30 Copper) Cleco Fastener' },
+        { value: '5-32-black', label: '5/32" (Ø4.0 mm #20 Black) Cleco Fastener' },
+        { value: '3-16-brass', label: '3/16" (Ø4.8 mm #10 Brass) Cleco Fastener' },
+        { value: '3-32-silver', label: '3/32" (Ø2.4 mm #40 Silver) Cleco Fastener' },
+        { value: 'edge-clamp-50', label: 'Deep-Reach Edge-Grip Cleco Clamps (25–50 mm)' },
+      ],
+    },
+    {
+      key: 'jawFinish',
+      label: 'Fork & Collar Tip Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'case-hardened-steel',
+      options: [
+        { value: 'case-hardened-steel', label: 'Case-Hardened Steel Fork & Cup (Long Life)' },
+        { value: 'brass-bush-fork', label: 'Brass-Lined Collar Fork (Scratch-Free Painted/Alu Skins)' },
+      ],
+    },
+    { key: 'handleLengthMm', label: 'Grip Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 125, min: 95, max: 175, step: 5 },
+    { key: 'throatDepthMm', label: 'Fork Reach / Throat Depth', type: 'number', unitKind: 'length', defaultMmOrVal: 26, min: 18, max: 52, step: 2 },
+    { key: 'plungerStrokeMm', label: 'Required Plunger Travel', type: 'number', unitKind: 'length', defaultMmOrVal: 8.5, min: 6.0, max: 12.0, step: 0.5 },
+    { key: 'pinDiaMm', label: '4140 Pivot Pin Diameter', type: 'number', unitKind: 'length', defaultMmOrVal: 6, min: 5, max: 8, step: 1 },
+  ],
+  'fluting-shrinking-pliers': [
+    {
+      key: 'fluterSet',
+      label: 'Fluting Plier Configuration',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'matched-fluter-pair',
+      options: [
+        { value: 'matched-fluter-pair', label: 'Matched Pair (12 mm Narrow Tight-Curve + 22 mm Sweep Fluter)' },
+        { value: 'narrow-rib-fluter', label: 'Single Narrow 12 mm Rib & Lightening-Hole Fluter' },
+        { value: 'deep-arch-fluter', label: 'Deep-Throat Wheel-Arch Return Flange Fluter' },
+      ],
+    },
+    {
+      key: 'sheetAlloy',
+      label: 'Target Sheet Alloy',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'alu-1050',
+      options: [
+        { value: 'alu-1050', label: '1050-O Soft Coachbuilding Aluminium (105 MPa Yield)' },
+        { value: 'alu-5052', label: '5052-H32 Aluminium Bodywork (200 MPa Yield)' },
+        { value: 'mild-steel', label: 'CR4 / DC01 Mild Steel Flange (250 MPa Yield)' },
+      ],
+    },
+    {
+      key: 'jawMaterial',
+      label: 'Forming Blade & Anvil Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'brass-c360',
+      options: [
+        { value: 'brass-c360', label: 'Bolt-On C360 Brass Nose & Twin Anvils (Non-Marring)' },
+        { value: '4140-polished', label: 'Mirror-Polished 4140 Steel Nose & Anvils (Steel Flanges)' },
+      ],
+    },
+    { key: 'flangeHeightMm', label: 'Target Flange Height', type: 'number', unitKind: 'length', defaultMmOrVal: 18, min: 8, max: 32, step: 1 },
+    { key: 'curveRadiusMm', label: 'Flange Curve Radius (R)', type: 'number', unitKind: 'length', defaultMmOrVal: 160, min: 55, max: 600, step: 10 },
+    { key: 'sheetThickMm', label: 'Sheet Thickness (t)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.2, min: 0.6, max: 1.8, step: 0.1 },
+    { key: 'flutePitchMm', label: 'Flute Anvil Pitch (P)', type: 'number', unitKind: 'length', defaultMmOrVal: 16, min: 10, max: 28, step: 1 },
+    { key: 'handleLengthMm', label: 'Compound Handle Length', type: 'number', unitKind: 'length', defaultMmOrVal: 140, min: 110, max: 195, step: 5 },
   ],
   'tube-saddle-protractor': [
     {
@@ -1407,6 +1670,104 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       paramsMm: { spindleHead: 'bldc-er11-500w', tableArchitecture: 'diy-sbr16-xy', columnSection: '80x80-rhs-concrete', xTravel: 240, yTravel: 130, zTravel: 180, maxEndmillDia: 6.0 },
     },
   ],
+  'benchtop-vertical-mill': [
+    {
+      id: 'bvm-daedalus-he30',
+      label: 'DAEDALUS 600W ER11 · HE30 Alu (Default)',
+      paramsMm: {
+        spindleType: 'daedalus-600w-er11',
+        workpieceAlloy: 'he30-6082t6',
+        columnSize: 80,
+        columnWall: 6,
+        columnHeight: 480,
+        throatReach: 140,
+        baseWidth: 300,
+        baseDepth: 320,
+        baseThick: 12,
+        zTravel: 160,
+        zLeadPitch: 2.0,
+        xyLeadPitch: 2.0,
+        spindleRpm: 9000,
+        cutterDia: 6.0,
+        fluteCount: 1,
+        docMm: 1.0,
+        stepoverMm: 2.0,
+        targetFeedMmMin: 220,
+      },
+    },
+    {
+      id: 'bvm-vfd-800w-he30',
+      label: '800W VFD ER16 · Heavy 100 SHS HE30',
+      paramsMm: {
+        spindleType: 'vfd-800w-er16',
+        workpieceAlloy: 'he30-6082t6',
+        columnSize: 100,
+        columnWall: 6,
+        columnHeight: 520,
+        throatReach: 160,
+        baseWidth: 340,
+        baseDepth: 360,
+        baseThick: 16,
+        zTravel: 180,
+        zLeadPitch: 4.0,
+        xyLeadPitch: 2.0,
+        spindleRpm: 10000,
+        cutterDia: 8.0,
+        fluteCount: 1,
+        docMm: 1.2,
+        stepoverMm: 2.5,
+        targetFeedMmMin: 260,
+      },
+    },
+    {
+      id: 'bvm-router-65mm-alu',
+      label: '65mm Corded Trim Router · 6061 / Delrin',
+      paramsMm: {
+        spindleType: 'trim-router-65mm',
+        workpieceAlloy: 'alu-6061t6',
+        columnSize: 80,
+        columnWall: 5,
+        columnHeight: 460,
+        throatReach: 140,
+        baseWidth: 300,
+        baseDepth: 300,
+        baseThick: 12,
+        zTravel: 150,
+        zLeadPitch: 2.0,
+        xyLeadPitch: 2.0,
+        spindleRpm: 12000,
+        cutterDia: 6.0,
+        fluteCount: 1,
+        docMm: 0.6,
+        stepoverMm: 1.5,
+        targetFeedMmMin: 240,
+      },
+    },
+    {
+      id: 'bvm-drill-er20-steel',
+      label: 'Decoupled Drill + ER20 Quill · Mild Steel',
+      paramsMm: {
+        spindleType: 'drill-er20-cartridge',
+        workpieceAlloy: 'mild-steel',
+        columnSize: 100,
+        columnWall: 6,
+        columnHeight: 500,
+        throatReach: 140,
+        baseWidth: 340,
+        baseDepth: 350,
+        baseThick: 16,
+        zTravel: 160,
+        zLeadPitch: 2.0,
+        xyLeadPitch: 2.0,
+        spindleRpm: 1200,
+        cutterDia: 6.0,
+        fluteCount: 2,
+        docMm: 0.4,
+        stepoverMm: 1.5,
+        targetFeedMmMin: 60,
+      },
+    },
+  ],
   'tube-beader': [
     {
       id: 'beader-intercooler',
@@ -1449,6 +1810,94 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
       id: 'crimper-patch-joggler',
       label: 'Patch-Panel Lap Flange Joggler (16ga)',
       paramsMm: { toolMode: 'rotary-flange-crimper', sheetAlloy: 'mild-steel', maxHoleDiaMm: 6.5, maxSheetThickMm: 1.5, throatDepthMm: 42, flangeStepWidthMm: 15.0, leverLengthMm: 240, punchClearancePct: 10 },
+    },
+  ],
+  'matched-bending-seamers': [
+    {
+      id: 'seamer-coachbuilding-3pc',
+      label: '3-Pc Matched Bodywork Set (75mm + 45° + 30mm, 1.2mm Alu)',
+      paramsMm: { setConfig: '3pc-tight-access-set', sheetAlloy: 'alu-5052', jawLinerMode: 'brass-nonmar', jawWidthMm: 75, jawDepthMm: 28, maxSheetThickMm: 1.2, jawNoseRadiusMm: 1.5, handleLengthMm: 145 },
+    },
+    {
+      id: 'seamer-twin-straight-pair',
+      label: 'Matched Twin Pair (2× 75mm Straight Seamers, 1.0mm MS)',
+      paramsMm: { setConfig: 'twin-matched-straight-pair', sheetAlloy: 'mild-steel', jawLinerMode: 'brass-nonmar', jawWidthMm: 75, jawDepthMm: 30, maxSheetThickMm: 1.0, jawNoseRadiusMm: 1.5, handleLengthMm: 150 },
+    },
+    {
+      id: 'seamer-tight-90-wheelarch',
+      label: 'Tight Spaceframe & Wheel-Arch Pair (32mm + 90° Offset)',
+      paramsMm: { setConfig: 'tight-90-wheelarch-pair', sheetAlloy: 'alu-1050', jawLinerMode: 'delrin-pad', jawWidthMm: 65, jawDepthMm: 24, maxSheetThickMm: 1.5, jawNoseRadiusMm: 1.5, handleLengthMm: 130 },
+    },
+    {
+      id: 'seamer-heavy-16ga-tabs',
+      label: '16ga (1.6mm) Bulkhead & Bracket Seamer',
+      paramsMm: { setConfig: '3pc-tight-access-set', sheetAlloy: 'mild-steel', jawLinerMode: 'ground-steel', jawWidthMm: 60, jawDepthMm: 25, maxSheetThickMm: 1.6, jawNoseRadiusMm: 2.0, handleLengthMm: 175 },
+    },
+  ],
+  'panel-slappers-dollies': [
+    {
+      id: 'slapper-rs200-alu',
+      label: 'RS200 Alu Bodywork Kit (280mm Slappers + 68mm Dollies)',
+      paramsMm: { kitConfig: 'complete-coachbuilding-kit', panelAlloy: 'alu-1050', dollyMaterial: '4140-polished', slapperLengthMm: 280, slapperWidthMm: 48, slapperThickMm: 3.2, dollyBodyWidthMm: 68, dollyCrownRadiusMm: 110 },
+    },
+    {
+      id: 'slapper-shrinking-pair',
+      label: 'Matched Smooth + Shrinking Slapper Pair',
+      paramsMm: { kitConfig: 'slapper-pair-only', panelAlloy: 'alu-5052', dollyMaterial: '4140-polished', slapperLengthMm: 290, slapperWidthMm: 44, slapperThickMm: 3.4, dollyBodyWidthMm: 68, dollyCrownRadiusMm: 95 },
+    },
+    {
+      id: 'slapper-steel-crown',
+      label: 'CR4 Steel Skin Crown & Heel Planishing Kit',
+      paramsMm: { kitConfig: 'complete-coachbuilding-kit', panelAlloy: 'mild-steel', dollyMaterial: '4140-polished', slapperLengthMm: 310, slapperWidthMm: 52, slapperThickMm: 4.0, dollyBodyWidthMm: 76, dollyCrownRadiusMm: 85 },
+    },
+    {
+      id: 'dolly-tight-arch-trio',
+      label: 'Tight Wheel-Arch Non-Marring 6061 Dolly Trio',
+      paramsMm: { kitConfig: 'dolly-trio-only', panelAlloy: 'alu-1050', dollyMaterial: '6061-nonmar', slapperLengthMm: 250, slapperWidthMm: 40, slapperThickMm: 3.0, dollyBodyWidthMm: 74, dollyCrownRadiusMm: 60 },
+    },
+  ],
+  'cleco-edge-pliers': [
+    {
+      id: 'cleco-matched-pair',
+      label: 'Matched Cleco + Edge-Grip Pair (1/8" Copper)',
+      paramsMm: { plierStyle: 'matched-cleco-edge-pair', clecoSize: '1-8-copper', jawFinish: 'case-hardened-steel', handleLengthMm: 125, throatDepthMm: 26, plungerStrokeMm: 8.5, pinDiaMm: 6 },
+    },
+    {
+      id: 'cleco-tight-45-arch',
+      label: '45° Tight-Access Wheel-Arch Pliers (5/32" Black)',
+      paramsMm: { plierStyle: 'angled-45-tight-access', clecoSize: '5-32-black', jawFinish: 'brass-bush-fork', handleLengthMm: 130, throatDepthMm: 24, plungerStrokeMm: 9.0, pinDiaMm: 6 },
+    },
+    {
+      id: 'cleco-heavy-edge-clamp',
+      label: 'Deep-Reach Edge-Grip Clamp Pliers (50mm Throat)',
+      paramsMm: { plierStyle: 'matched-cleco-edge-pair', clecoSize: 'edge-clamp-50', jawFinish: 'case-hardened-steel', handleLengthMm: 150, throatDepthMm: 44, plungerStrokeMm: 10.5, pinDiaMm: 7 },
+    },
+    {
+      id: 'cleco-compact-skin',
+      label: 'Compact 3/32" Silver Aero Skin Pliers',
+      paramsMm: { plierStyle: 'straight-cleco-pliers', clecoSize: '3-32-silver', jawFinish: 'brass-bush-fork', handleLengthMm: 110, throatDepthMm: 20, plungerStrokeMm: 7.5, pinDiaMm: 5 },
+    },
+  ],
+  'fluting-shrinking-pliers': [
+    {
+      id: 'fluter-rs200-matched-pair',
+      label: 'RS200 Matched Pair (12mm + 22mm, 1.2mm 1050 Alu)',
+      paramsMm: { fluterSet: 'matched-fluter-pair', sheetAlloy: 'alu-1050', jawMaterial: 'brass-c360', flangeHeightMm: 18, curveRadiusMm: 160, sheetThickMm: 1.2, flutePitchMm: 16, handleLengthMm: 140 },
+    },
+    {
+      id: 'fluter-tight-rib-1050',
+      label: 'Tight Bulkhead & Rib Lightening-Hole Fluter (R75)',
+      paramsMm: { fluterSet: 'narrow-rib-fluter', sheetAlloy: 'alu-1050', jawMaterial: 'brass-c360', flangeHeightMm: 14, curveRadiusMm: 75, sheetThickMm: 1.0, flutePitchMm: 12, handleLengthMm: 130 },
+    },
+    {
+      id: 'fluter-wheelarch-5052',
+      label: 'Deep-Throat Wheel-Arch Flange Fluter (1.5mm 5052)',
+      paramsMm: { fluterSet: 'deep-arch-fluter', sheetAlloy: 'alu-5052', jawMaterial: 'brass-c360', flangeHeightMm: 22, curveRadiusMm: 240, sheetThickMm: 1.5, flutePitchMm: 20, handleLengthMm: 155 },
+    },
+    {
+      id: 'fluter-steel-gusset',
+      label: 'CR4 Steel Curved Gusset Fluter (1.2mm Steel)',
+      paramsMm: { fluterSet: 'matched-fluter-pair', sheetAlloy: 'mild-steel', jawMaterial: '4140-polished', flangeHeightMm: 16, curveRadiusMm: 140, sheetThickMm: 1.2, flutePitchMm: 16, handleLengthMm: 165 },
     },
   ],
   'tube-saddle-protractor': [
@@ -4210,6 +4659,458 @@ export function calculateExtendedToolMaking(
   }
 
   // =========================================================================
+  // 17A-2. WELDED BENCHTOP VERTICAL MILL (ZERO-LATHE · DAEDALUS 600W · HE30)
+  // =========================================================================
+  if (toolId === 'benchtop-vertical-mill') {
+    const spindleType = pStr.spindleType ?? 'daedalus-600w-er11';
+    const workpieceAlloy = pStr.workpieceAlloy ?? 'he30-6082t6';
+    const colSize = Math.max(50, pNum.columnSize);
+    const colWall = Math.max(3, Math.min(colSize * 0.25, pNum.columnWall));
+    const colHeight = Math.max(320, pNum.columnHeight);
+    const throatReach = Math.max(90, pNum.throatReach);
+    const baseWidth = Math.max(220, pNum.baseWidth);
+    const baseDepth = Math.max(240, pNum.baseDepth);
+    const baseThick = Math.max(8, pNum.baseThick);
+    const zTravel = Math.max(90, pNum.zTravel);
+    const zLeadPitch = Math.max(1.0, pNum.zLeadPitch);
+    const xyLeadPitch = Math.max(0.5, pNum.xyLeadPitch);
+    const spindleRpm = Math.max(300, pNum.spindleRpm);
+    const cutterDia = Math.max(1.5, pNum.cutterDia);
+    const fluteCount = Math.max(1, Math.round(pNum.fluteCount));
+    const docMm = Math.max(0.1, pNum.docMm);
+    const stepoverMm = Math.max(0.2, Math.min(cutterDia, pNum.stepoverMm));
+    const feedMmMin = Math.max(15, pNum.targetFeedMmMin);
+
+    const spindleMeta =
+      spindleType === 'vfd-800w-er16'
+        ? {
+            label: '800 W Air-Cooled 3-Phase VFD ER16',
+            clampDiaMm: 65,
+            colletSpec: 'ER16 (1–10 mm)',
+            powerW: 800,
+            minRpm: 6000,
+            maxRpm: 24000,
+            spindleMassKg: 3.1,
+            psuNote: 'Single-phase 230 V → 3-phase VFD inverter (program 400 Hz base & min freq 100 Hz)',
+          }
+        : spindleType === 'trim-router-65mm'
+          ? {
+              label: 'Corded Variable-Speed Trim Router',
+              clampDiaMm: 65,
+              colletSpec: '6 mm / 1/4" Router Collet',
+              powerW: 710,
+              minRpm: 10000,
+              maxRpm: 30000,
+              spindleMassKg: 1.9,
+              psuNote: '230 V corded mains via NVR E-stop switch; expect higher brush noise & runout than ER11 BLDC',
+            }
+          : spindleType === 'drill-er20-cartridge'
+            ? {
+                label: 'Decoupled Drill + ER20 Angular-Contact Quill',
+                clampDiaMm: 65,
+                colletSpec: 'ER20 (1–13 mm)',
+                powerW: 750,
+                minRpm: 400,
+                maxRpm: 2000,
+                spindleMassKg: 4.0,
+                psuNote: 'Lovejoy spider coupling isolates drill chuck bearings from radial milling loads',
+              }
+            : {
+                label: 'DAEDALUS 600 W Brushless ER11 (48 V)',
+                clampDiaMm: 55,
+                colletSpec: 'Integral ER11 Rotor (13 Collets 1–7 mm)',
+                powerW: 600,
+                minRpm: 3000,
+                maxRpm: 12000,
+                spindleMassKg: 2.3,
+                psuNote: 'S-600W-48 PSU (48 V / 12.5 A) + WS55-220S 14 A Hall BLDC driver + LCD RPM readout',
+              };
+
+    const alloyMeta =
+      workpieceAlloy === 'alu-6061t6'
+        ? { label: '6061-T6 Aluminium', kc: 750, vcMin: 120, vcMax: 320, isAlu: true, isSteel: false }
+        : workpieceAlloy === 'brass-cz121'
+          ? { label: 'Brass CZ121 / C360', kc: 650, vcMin: 80, vcMax: 220, isAlu: false, isSteel: false }
+          : workpieceAlloy === 'delrin-acetal'
+            ? { label: 'Delrin / POM Acetal', kc: 280, vcMin: 150, vcMax: 450, isAlu: false, isSteel: false }
+            : workpieceAlloy === 'mild-steel'
+              ? { label: 'Mild Steel EN3B / 1018', kc: 2100, vcMin: 20, vcMax: 65, isAlu: false, isSteel: true }
+              : { label: 'HE30 / EN AW-6082-T6 Aluminium', kc: 800, vcMin: 110, vcMax: 300, isAlu: true, isSteel: false };
+
+    // 1. EXACT SHS COLUMN GEOMETRY & STIFFNESS VS. Ø25×2 MM DRILL-STAND PIPE
+    const E_STEEL_MPA = 205000; // N/mm²
+    const colInner = Math.max(0, colSize - 2 * colWall);
+    const colI_mm4 = (Math.pow(colSize, 4) - Math.pow(colInner, 4)) / 12;
+    const drillStandI_mm4 = (Math.PI * (Math.pow(25, 4) - Math.pow(21, 4))) / 64; // 9628.196 mm⁴
+    const stiffnessVsDrillStand = Number((colI_mm4 / drillStandI_mm4).toFixed(1));
+    const colEI = E_STEEL_MPA * colI_mm4; // N·mm²
+
+    // 2. EXACT METAL-CUTTING PHYSICS (SANDVIK / ALTINTAS)
+    const vcMMin = Number(((Math.PI * cutterDia * spindleRpm) / 1000).toFixed(1));
+    const chipLoadMm = Number((feedMmMin / (spindleRpm * fluteCount)).toFixed(4));
+    const manualCrankRpm = Number((feedMmMin / xyLeadPitch).toFixed(1));
+    const manualCrankHz = Number((manualCrankRpm / 60).toFixed(2));
+    const mrrMm3Min = Number((docMm * stepoverMm * feedMmMin).toFixed(1));
+    const netCutPowerW = Number(((mrrMm3Min * alloyMeta.kc) / 60000).toFixed(1));
+    const elecSpindlePowerW = Number((netCutPowerW / 0.85).toFixed(1));
+    const powerUtilPct = Number(((elecSpindlePowerW / spindleMeta.powerW) * 100).toFixed(1));
+
+    // Peak instantaneous chip thickness h_max & peak tangential / resultant lateral load
+    const aeRatio = Math.min(1, stepoverMm / cutterDia);
+    const engageRad = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * aeRatio)));
+    const hMaxMm = stepoverMm >= cutterDia * 0.5 ? chipLoadMm : chipLoadMm * Math.sin(engageRad);
+    const peakFtN = Number((alloyMeta.kc * docMm * hMaxMm).toFixed(1));
+    // Resultant lateral force = sqrt(Ft^2 + Fr^2) with Fr ≈ 0.4 * Ft
+    const peakLateralN = Number((peakFtN * Math.hypot(1, 0.4)).toFixed(1));
+
+    // 3. EXACT CANTILEVER COLUMN + THROAT MOMENT DEFLECTION
+    // Side + rear triangular gussets (NEVER welded to front rail mounting face!)
+    const gussetHeightMm = Math.round(colHeight * 0.35);
+    const gussetBaseMm = Math.round(Math.min(colHeight * 0.25, Math.max(95, (baseWidth - colSize) * 0.42)));
+    const cutElevationMm = colHeight * 0.65;
+    const effCantileverMm = Math.max(100, cutElevationMm - 0.65 * gussetHeightMm);
+    const deflAtLoad = (forceN: number, Lmm: number): number =>
+      (forceN * Math.pow(Lmm, 3)) / (3 * colEI) +
+      (forceN * throatReach * Math.pow(Lmm, 2)) / (2 * colEI);
+
+    const colDeflActiveCutMm = Number(deflAtLoad(peakLateralN, effCantileverMm).toFixed(4));
+    const colDefl100NGussetMm = Number(deflAtLoad(100, effCantileverMm).toFixed(4));
+    const colDefl100NFullMm = Number(deflAtLoad(100, cutElevationMm).toFixed(4));
+    const drillStandDefl100NMm = Number(
+      ((100 * Math.pow(cutElevationMm, 3)) / (3 * E_STEEL_MPA * drillStandI_mm4) +
+        (100 * throatReach * Math.pow(cutElevationMm, 2)) / (2 * E_STEEL_MPA * drillStandI_mm4)).toFixed(3)
+    );
+
+    // 4. Z-CARRIAGE PLATE, RAIL SPACING & DEPTH DIAL RESOLUTION
+    const sbrRailLenMm = Math.round(Math.min(colHeight - 50, Math.max(300, zTravel + 170)));
+    const carriageW = Math.max(140, colSize + 60);
+    const carriageH = 150;
+    const carriageT = 12;
+    const zDialDivisions = zLeadPitch >= 3.5 ? 40 : 20;
+    const zDialResMm = Number((zLeadPitch / zDialDivisions).toFixed(3));
+    const railCenterSpacingMm = Math.max(60, colSize - 16);
+
+    // 5. EXACT STEEL & HARDWARE MASS BREAKDOWN (ρ_steel = 7.85 g/cm³ = 7.85e-6 kg/mm³)
+    const RHO_STEEL = 7.85e-6;
+    const baseMassKg = baseWidth * baseDepth * baseThick * RHO_STEEL;
+    const colAreaMm2 = colSize * colSize - colInner * colInner;
+    const colMassKg = colAreaMm2 * colHeight * RHO_STEEL;
+    const gussetThickMm = 8;
+    const gussetsMassKg = 3 * (0.5 * gussetBaseMm * gussetHeightMm * gussetThickMm) * RHO_STEEL;
+    const carriageMassKg = carriageW * carriageH * carriageT * RHO_STEEL;
+    const topCapMassKg = (colSize + 24) * (colSize + 60) * 10 * RHO_STEEL;
+    const structuralSteelKg = Number(
+      (baseMassKg + colMassKg + gussetsMassKg + carriageMassKg + topCapMassKg).toFixed(1)
+    );
+    const sbrHardwareKg = 3.2;
+    const xyTableKg = 9.5;
+    const totalMassKg = Number(
+      (structuralSteelKg + sbrHardwareKg + xyTableKg + spindleMeta.spindleMassKg).toFixed(1)
+    );
+
+    // 6. SMART ENGINEERING & SAFETY WARNINGS
+    if (spindleType === 'daedalus-600w-er11') {
+      warnings.push(
+        'UK 230 V SAFETY: Before first power-on, verify the recessed 110 V / 220 V slide switch on the side of the DAEDALUS S-600W-48 PSU is set to 220 V, and enclose the open screw terminals in a grounded box with an E-stop.'
+      );
+    }
+    if (alloyMeta.isAlu) {
+      warnings.push(
+        'HE30 / Aluminium Tooling Rule: Use UNCOATED polished 1-flute O-flute solid carbide end mills (or ZrN/DLC) with WD-40 or IPA mist — NEVER use TiAlN/AlTiN coated cutters in aluminium or chips will immediately friction-weld to the flutes.'
+      );
+    }
+    if (chipLoadMm < 0.012) {
+      warnings.push(
+        `Chip load fz = ${chipLoadMm.toFixed(4)} mm/tooth is below 0.012 mm/tooth (rubbing threshold) — cutter will burnish and weld chips instead of shearing. Use a 1-flute cutter, lower RPM, or raise manual feed.`
+      );
+    }
+    if (manualCrankRpm > 160) {
+      warnings.push(
+        `Manual X-Y handwheel requires ${manualCrankRpm.toFixed(0)} rev/min (${manualCrankHz.toFixed(2)} turns/sec) on a ${xyLeadPitch.toFixed(1)} mm pitch screw — too fast for steady hand-cranking. Reduce RPM or drop to a 1-flute end mill.`
+      );
+    }
+    if (alloyMeta.isSteel && (spindleRpm > 2500 || spindleType !== 'drill-er20-cartridge')) {
+      warnings.push(
+        `Mild steel surface speed Vc = ${vcMMin} m/min at ${spindleRpm} RPM is far above the safe 20–65 m/min window for this spindle — end mills will instantly glow and burn. Switch to the Decoupled Drill + ER20 Cartridge preset (400–2,000 RPM).`
+      );
+    }
+    if (spindleRpm < spindleMeta.minRpm || spindleRpm > spindleMeta.maxRpm) {
+      warnings.push(
+        `Selected ${spindleRpm} RPM is outside the ${spindleMeta.label} speed band (${spindleMeta.minRpm.toLocaleString()}–${spindleMeta.maxRpm.toLocaleString()} RPM).`
+      );
+    }
+    if (powerUtilPct > 70) {
+      warnings.push(
+        `Estimated spindle electrical load (${elecSpindlePowerW} W, ${powerUtilPct}% of ${spindleMeta.powerW} W) is high for a light benchtop spindle — reduce axial DOC (ap) or radial stepover (ae).`
+      );
+    }
+    if (colSize < 70 || colWall < 5) {
+      warnings.push(
+        `Column ${colSize}×${colSize}×${colWall} mm SHS is light for milling HE30; step up to 80×80×6 mm SHS for 169.5× drill-stand stiffness.`
+      );
+    }
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'benchtop-vertical-mill',
+      title: 'Welded Benchtop Vertical Mill (Zero-Lathe · SHS + SBR20)',
+      shortTitle: 'Welded Vertical Mill',
+      subtitle: `${colSize}×${colSize}×${colWall} SHS Column · ${spindleMeta.label} · ${alloyMeta.label}`,
+      viewportTitle: `Welded Benchtop Vertical Mill (${colSize}×${colSize}×${colWall} SHS · Ø${spindleMeta.clampDiaMm} mm ${spindleMeta.label})`,
+      viewportSubMeta: `· I = ${(colI_mm4 / 1e6).toFixed(2)}×10⁶ mm⁴ (${stiffnessVsDrillStand}× Drill Stand) · ${alloyMeta.label}`,
+      exportSummary: `${colSize}×${colSize}×${colWall} SHS · Base ${baseWidth}×${baseDepth}×${baseThick} · Clamp Ø${spindleMeta.clampDiaMm} · SBR20 · Tr12×${zLeadPitch}`,
+      slug: `welded-vertical-mill-${Math.round(colSize)}shs-er11`,
+      diagramTitle: 'WELDED BENCHTOP VERTICAL MILL — ZERO-LATHE SHS COLUMN, SBR20 Z-SLIDE & DAEDALUS SPINDLE',
+      diagramSubtitle:
+        'Side Elevation: Baseplate, Side/Rear Gussets Only (Unwelded Front Rail Face), SBR20 Rails, Split Clamp & X-Y Table (left) · Front Elevation: Twin SBR20 Spacing, Tramming Shims & Handwheels (right)',
+      specCardTitle: 'SHS Rigidity, HE30 Cutting Physics, Manual Crank-Speed & Tramming Audit',
+      shopNote:
+        'Zero-Lathe Golden Rule: Weld ONLY the side and rear triangular gussets plus side/rear base seams using balanced stitch welds — NEVER weld across the front face of the SHS column so the SBR20 rails bolt flat without distortion. Lock the positive Z-carriage clamp bolt before every horizontal X-Y milling pass.',
+      kpis: [
+        {
+          label: 'SHS Stiffness vs. Drill Stand',
+          value: `${stiffnessVsDrillStand}×`,
+          subtext: `I = ${Math.round(colI_mm4).toLocaleString()} mm⁴ · 100 N flex ${fmtL(colDefl100NGussetMm, 4)}`,
+          accent: stiffnessVsDrillStand >= 100 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Cutting Speed & Chip Load',
+          value: `${vcMMin} m/min`,
+          subtext: `fz = ${chipLoadMm.toFixed(4)} mm/t · ${spindleRpm.toLocaleString()} RPM (${fluteCount}F Ø${fmtL(cutterDia, 1)})`,
+          accent: chipLoadMm >= 0.012 && vcMMin >= alloyMeta.vcMin * 0.7 && vcMMin <= alloyMeta.vcMax * 1.15 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Manual X-Y Crank Speed',
+          value: `${manualCrankRpm} RPM`,
+          subtext: `${manualCrankHz} turns/sec @ ${feedMmMin} mm/min (${xyLeadPitch.toFixed(1)} mm pitch)`,
+          accent: manualCrankRpm <= 160 ? 'blue' : 'amber',
+        },
+        {
+          label: 'Cut Power & Machine Mass',
+          value: `${netCutPowerW} W`,
+          subtext: `Peak F = ${peakLateralN} N (${powerUtilPct}% of ${spindleMeta.powerW} W) · ~${fmtM(totalMassKg)}`,
+          accent: 'slate',
+        },
+      ],
+      specs: [
+        {
+          label: 'Spindle & Included Mount',
+          value: `${spindleMeta.label} · Ø${spindleMeta.clampDiaMm} mm 4-Bolt Split Clamp · ${spindleMeta.colletSpec}`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Column Cantilever Rigidity',
+          value: `${colSize}×${colSize}×${colWall} mm SHS (I = ${Math.round(colI_mm4).toLocaleString()} mm⁴) · 100 N Flex: ${fmtL(colDefl100NGussetMm, 4)} gusseted / ${fmtL(colDefl100NFullMm, 4)} un-gusseted (vs ${fmtL(drillStandDefl100NMm, 3)} on Ø25×2 pipe)`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'Active Cut Physics (Sandvik/Altintas)',
+          value: `${alloyMeta.label} (Kc=${alloyMeta.kc}) · ap ${fmtL(docMm, 2)} × ae ${fmtL(stepoverMm, 2)} · MRR ${mrrMm3Min} mm³/min · Peak Ft ${peakFtN} N · Active Flex ${fmtL(colDeflActiveCutMm, 4)}`,
+        },
+        {
+          label: 'Z-Axis Rails, Leadscrew & Depth Dial',
+          value: `2× SBR20 (${fmtL(sbrRailLenMm, 0)} long) + 4× SBR20UU + Tr12×${zLeadPitch.toFixed(1)} Leadscrew · ${zDialDivisions}-div dial = ${zDialResMm.toFixed(3)} mm/mark + positive M8 Z-lock`,
+        },
+        {
+          label: 'Baseplate, Gussets & Steel Mass',
+          value: `${fmtL(baseWidth, 0)}×${fmtL(baseDepth, 0)}×${fmtL(baseThick, 0)} Baseplate + 3× 8 mm Gussets (${gussetBaseMm}×${gussetHeightMm} mm) · Structural steel ${fmtM(structuralSteelKg)} (Total ${fmtM(totalMassKg)})`,
+        },
+        {
+          label: 'Power Supply & Electrical',
+          value: spindleMeta.psuNote,
+        },
+      ],
+      metrics: {
+        spindleType,
+        workpieceAlloy,
+        colSize,
+        colWall,
+        colHeight,
+        throatReach,
+        baseWidth,
+        baseDepth,
+        baseThick,
+        zTravel,
+        zLeadPitch,
+        xyLeadPitch,
+        spindleRpm,
+        cutterDia,
+        fluteCount,
+        docMm,
+        stepoverMm,
+        feedMmMin,
+        clampDiaMm: spindleMeta.clampDiaMm,
+        spindlePowerW: spindleMeta.powerW,
+        colI_mm4: Math.round(colI_mm4),
+        stiffnessVsDrillStand,
+        vcMMin,
+        chipLoadMm,
+        manualCrankRpm,
+        manualCrankHz,
+        mrrMm3Min,
+        netCutPowerW,
+        elecSpindlePowerW,
+        powerUtilPct,
+        peakFtN,
+        peakLateralN,
+        colDeflActiveCutMm,
+        colDefl100NGussetMm,
+        colDefl100NFullMm,
+        drillStandDefl100NMm,
+        gussetHeightMm,
+        gussetBaseMm,
+        sbrRailLenMm,
+        carriageW,
+        carriageH,
+        carriageT,
+        railCenterSpacingMm,
+        zDialDivisions,
+        zDialResMm,
+        structuralSteelKg,
+        totalMassKg,
+      },
+    };
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Heavy Mild-Steel Baseplate (Zero-Lathe Datum)',
+        qty: 1,
+        material: 'S275 / EN3B Bright or Hot-Rolled Steel Plate',
+        rawStockSize: `${fmtL(baseWidth, 0)} × ${fmtL(baseDepth, 0)} × ${fmtL(baseThick, 0)}`,
+        finishedSize: '4× M10 bench hold-down holes + 4× M8 X-Y table mounting holes',
+        toleranceSpec: 'Flat within 0.15 mm; check with straightedge before welding',
+        notes: `Mass ${fmtM(baseMassKg)} — stitch-weld column from sides & rear only to prevent bowing`,
+      },
+      {
+        itemNo: 2,
+        partName: `Welded Square Hollow Section Column (${colSize}×${colSize}×${colWall} SHS)`,
+        qty: 1,
+        material: `S355J2H Structural SHS (${colSize}×${colSize}×${colWall} mm)`,
+        rawStockSize: `${colSize} × ${colSize} × ${colWall} mm × ${fmtL(colHeight, 0)} Long`,
+        finishedSize: 'Square-cut ends, side/rear base welds, clean unwelded front face for SBR20 rails',
+        toleranceSpec: `I = ${Math.round(colI_mm4).toLocaleString()} mm⁴ (${stiffnessVsDrillStand}× drill-stand pipe)`,
+        notes: 'Optional: pour dry kiln-dried sand + sealed top cap to damp high-RPM harmonic chatter',
+      },
+      {
+        itemNo: 3,
+        partName: 'Column Triangular Stiffening Gussets (2× Side + 1× Rear)',
+        qty: 3,
+        material: '8 mm Mild Steel Plate (Laser/Plasma or Angle-Grinder Cut)',
+        rawStockSize: `${gussetBaseMm} × ${gussetHeightMm} × 8 mm Right-Angle Triangles (15 mm corner weld relief)`,
+        finishedSize: 'Welded to left, right & rear column faces ONLY (front rail face stays 100% clear)',
+        toleranceSpec: 'Balanced alternate stitch welds (30 mm run / 50 mm skip) to hold 90.0°',
+        notes: 'Printable 1:1 template included in DXF & Blueprint export',
+      },
+      {
+        itemNo: 4,
+        partName: 'Z-Axis Supported Linear Rails & Bearing Blocks (SBR20)',
+        qty: 1,
+        material: '2× SBR20 Supported Ground Rails + 4× SBR20UU Open Linear Blocks',
+        rawStockSize: `Rail Length ${fmtL(sbrRailLenMm, 0)} · Center Spacing ${railCenterSpacingMm} mm`,
+        finishedSize: `Smooth ${fmtL(zTravel, 0)} plunge stroke directly on un-machined welded SHS`,
+        toleranceSpec: 'Bolted with M6 socket cap screws; self-aligns without machined rail shoulders',
+        notes: 'Chosen over HGR20 profile rails because SBR20 tolerates welded SHS flatness without binding',
+      },
+      {
+        itemNo: 5,
+        partName: 'Z-Carriage Backing Plate, 4-Corner Tram Shims & Positive Z-Lock',
+        qty: 1,
+        material: `${carriageT} mm Mild Steel Plate + Brass Shim Pack + M8 Brass-Tipped Lock Bolt`,
+        rawStockSize: `${carriageW} × ${carriageH} × ${carriageT} mm (16× M6 SBR20UU holes + 4× M6/M8 clamp holes)`,
+        finishedSize: `Positions cutter centerline at ${fmtL(throatReach, 0)} throat reach`,
+        toleranceSpec: '4-corner brass shim tramming ≤ 0.03 mm over Ø120 mm float-glass sweep',
+        notes: 'Lock the side M8 Z-carriage clamp bolt against the column gib strip during every horizontal pass',
+      },
+      {
+        itemNo: 6,
+        partName: `Z-Axis Fine Depth Leadscrew (Tr12×${zLeadPitch.toFixed(1)}) + Top Thrust Bearing & Dial`,
+        qty: 1,
+        material: `Tr12×${zLeadPitch.toFixed(1)} Trapezoidal Screw + Flanged Bronze Nut + 51101 Thrust Bearing + ${zDialDivisions}-Div Handwheel`,
+        rawStockSize: `Length ${fmtL(colHeight + 45, 0)} · Top Cap Plate ${colSize + 24} × ${colSize + 60} × 10 mm`,
+        finishedSize: `${zDialResMm.toFixed(3)} mm/division repeatable plunge depth (zero backlash under head weight)`,
+        toleranceSpec: 'Lock-collar preload on 51101 thrust bearing eliminates axial play',
+        notes: 'Zero lathe work: use off-the-shelf 12 mm shaft collars + flanged bronze nut bolted under carriage',
+      },
+      {
+        itemNo: 7,
+        partName: `${spindleMeta.label} + Ø${spindleMeta.clampDiaMm} mm Clamp & PSU Box`,
+        qty: 1,
+        material: `${spindleMeta.label} (${spindleMeta.powerW} W · ${spindleMeta.colletSpec}) + Grounded Enclosure + E-Stop`,
+        rawStockSize: `Included 4-bolt machined Ø${spindleMeta.clampDiaMm} mm aluminium split clamp + ${spindleMeta.psuNote}`,
+        finishedSize: 'Rigid 4-bolt mounting to Z-carriage plate via 4-corner tramming shims',
+        toleranceSpec: 'Runout ≤ 0.02 mm at ER collet nose; PSU selector verified 220 V (UK)',
+        notes: 'Add a 10 mm steel/alu riser spacer behind the clamp if needed to hit exact throat reach',
+      },
+      {
+        itemNo: 8,
+        partName: 'Cast-Iron X-Y Compound Cross-Slide Table, Mini Vise & HE30 Cutters',
+        qty: 1,
+        material: 'Cast-Iron Dovetail X-Y Table (e.g. Warco/Siege/Axyr 310×90 or 450×170) + 1-Flute Uncoated Carbide',
+        rawStockSize: `X-Y Leadscrew Pitch ${xyLeadPitch.toFixed(1)} mm · Uncoated 1-Flute O-Flute Ø3, Ø4, Ø${cutterDia} mm Carbide`,
+        finishedSize: 'Tuned dovetail gibs + axis lock screws + 50–75 mm low-profile toolmaker vise',
+        toleranceSpec: 'Fixed vise jaw indicated parallel to X-axis within ≤ 0.03 mm',
+        notes: 'Always lock the unused axis gib screw + Z-lock bolt and apply WD-40/IPA mist on HE30 aluminium',
+      },
+    ];
+
+    const ops: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Cut Baseplate, SHS Column & 3 Triangular Gussets (Zero-Lathe)',
+        machine: 'Angle Grinder / Bandsaw + Engineer Square',
+        workholding: 'Flat bench / welding table with 4× F-clamps',
+        datumAndTolerance: 'Column bottom cut square within ±0.3° before tacking',
+        instruction: `Cut the ${fmtL(baseWidth, 0)}×${fmtL(baseDepth, 0)}×${fmtL(baseThick, 0)} baseplate, ${fmtL(colHeight, 0)} of ${colSize}×${colSize}×${colWall} SHS, and 3× 8 mm gussets (${gussetBaseMm}×${gussetHeightMm} mm) using the 1:1 printable template. Chamfer weld edges on the side & rear faces only.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Tack Square & Balanced Stitch-Weld Sides & Rear ONLY',
+        machine: 'MIG / MMA Welder + Magnetic / Machinist Squares',
+        workholding: 'Clamp baseplate flat to heavy beam to prevent heat bow',
+        datumAndTolerance: 'Front rail mounting face 100% weld-free & flat ≤ 0.10 mm',
+        instruction: `Tack the column square to the baseplate on the rear and both sides, fit the 2 side gussets and 1 rear gusset, and stitch-weld alternately (left → right → rear, cooling between runs). Do NOT run any weld bead across the front face of the column.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Drill & Bolt Twin SBR20 Rails, Z-Carriage Plate & Tr12 Leadscrew',
+        machine: 'Pillar Drill / Hand Drill + M6/M8 Tap Set',
+        workholding: '1:1 printed drill template taped onto front column face & carriage plate',
+        datumAndTolerance: `Rail spacing ${railCenterSpacingMm} mm parallel ≤ 0.05 mm; zero binding over ${fmtL(zTravel, 0)}`,
+        instruction: `Bolt the master SBR20 rail straight up the column front, mount the 4× SBR20UU blocks onto the ${carriageW}×${carriageH}×${carriageT} mm steel Z-carriage plate, then let the carriage self-align the second rail before tightening. Fit the top bearing cap, 51101 thrust bearing, Tr12×${zLeadPitch.toFixed(1)} screw, bronze nut, ${zDialDivisions}-division handwheel (${zDialResMm.toFixed(3)} mm/div), and positive M8 Z-lock bolt.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: `Mount Ø${spindleMeta.clampDiaMm} mm Clamp, Wire PSU Safely & Bolt X-Y Table`,
+        machine: 'Bench Tools + Multimeter',
+        workholding: 'Center X-Y table mid-travel under spindle throat centerline',
+        datumAndTolerance: `Throat reach ${fmtL(throatReach, 0)} centered over Y-travel`,
+        instruction: `Bolt the Ø${spindleMeta.clampDiaMm} mm split clamp onto the Z-carriage plate (leaving space for 4-corner brass tram shims), bolt the cast-iron X-Y table to the baseplate, verify the PSU 220 V selector switch, wire inside a grounded enclosure with an E-stop, and test 3,000–12,000 RPM on the LCD readout.`,
+      },
+      {
+        opNumber: 'OP 50',
+        operation: 'Float-Glass Dial-Indicator Tramming & HE30 Calibration Cut',
+        machine: 'This Mill + Dial Test Indicator (DTI) + Float Glass Sheet',
+        workholding: '6 mm float glass clamped on X-Y table; scrap HE30 bar in vise',
+        datumAndTolerance: 'Tram error ≤ 0.03 mm across Ø120 mm sweep in both X and Y',
+        instruction: `Chuck a bent 6 mm rod holding a DTI in the ER collet, sweep a Ø120 mm circle across a sheet of float glass on the table, and slip brass/feeler shims behind the 4 corners of the spindle clamp until X & Y tilt < 0.03 mm. Lock Z, mist with WD-40, and run a test slot in HE30 at ${spindleRpm.toLocaleString()} RPM, ap ${fmtL(docMm, 2)}, ae ${fmtL(stepoverMm, 2)}, cranking X at ${manualCrankHz} turns/sec (${manualCrankRpm} RPM).`,
+      },
+    ];
+
+    return makeBaseResult(
+      'benchtop-vertical-mill',
+      summary,
+      bom,
+      ops,
+      warnings,
+      totalMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `${colSize}×${colSize}×${colWall} SHS (${stiffnessVsDrillStand}× Rigid) · Ø${spindleMeta.clampDiaMm} mm`,
+      `Vc ${vcMMin} m/min · fz ${chipLoadMm.toFixed(3)} · Crank ${manualCrankRpm} RPM`,
+      Number((peakLateralN / 1000).toFixed(3))
+    );
+  }
+
+  // =========================================================================
   // 17B. HAND-CRANK HARDLINE TUBE BEADER
   // =========================================================================
   if (toolId === 'tube-beader') {
@@ -4663,6 +5564,1075 @@ export function calculateExtendedToolMaking(
       `Punch Ø${fmtL(maxHoleDia, 2)} / Die Ø${fmtL(dieBoreMm, 3)} (${clrPct}%)`,
       `${mechAdv}:1 Toggle · Pin FOS ${pinFos}×`,
       Number((peakRamForceN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17C-2. MATCHED COMPOUND-LEVER HAND SEAMERS & PANEL PLIERS
+  // =========================================================================
+  if (toolId === 'matched-bending-seamers') {
+    const setConfig = pStr.setConfig ?? '3pc-tight-access-set';
+    const sheetAlloy = pStr.sheetAlloy ?? 'alu-5052';
+    const jawLinerMode = pStr.jawLinerMode ?? 'brass-nonmar';
+    const jawWidth = Math.max(25, Math.min(150, pNum.jawWidthMm));
+    const jawDepth = Math.max(15, Math.min(45, pNum.jawDepthMm));
+    const maxThick = Math.max(0.6, Math.min(2.0, pNum.maxSheetThickMm));
+    const jawNoseR = Math.max(0.5, Math.min(3.5, pNum.jawNoseRadiusMm));
+    const handleLen = Math.max(110, Math.min(210, pNum.handleLengthMm));
+
+    const alloyMap: Record<
+      string,
+      { label: string; yieldMpa: number; modulusMpa: number; minRadMult: number }
+    > = {
+      'alu-5052': { label: '5052-H32 Aluminium', yieldMpa: 200, modulusMpa: 70000, minRadMult: 1.0 },
+      'alu-1050': { label: '1050-O Coachbuilding Alu', yieldMpa: 105, modulusMpa: 70000, minRadMult: 0.5 },
+      'mild-steel': { label: 'CR4 / DC01 Mild Steel', yieldMpa: 250, modulusMpa: 205000, minRadMult: 1.0 },
+      'ss-304': { label: '304 Stainless Sheet', yieldMpa: 310, modulusMpa: 193000, minRadMult: 1.5 },
+    };
+    const mat = alloyMap[sheetAlloy] ?? alloyMap['alu-5052'];
+
+    const linerMap: Record<string, { label: string; mu: number; matSpec: string }> = {
+      'brass-nonmar': { label: 'C360 Brass Non-Marring', mu: 0.28, matSpec: '4 mm C360 / CZ121 Brass Inserts' },
+      'delrin-pad': { label: 'Delrin / Acetal Inserts', mu: 0.24, matSpec: '4 mm Black Delrin Acetal Pads' },
+      'ground-steel': { label: 'Ground 4140 Steel Faces', mu: 0.3, matSpec: '4 mm Ground 4140 (42 HRC)' },
+    };
+    const liner = linerMap[jawLinerMode] ?? linerMap['brass-nonmar'];
+
+    const narrowJawW = Math.max(24, Math.min(40, Math.round(jawWidth * 0.42)));
+    const toolCount =
+      setConfig === '3pc-tight-access-set'
+        ? 3
+        : setConfig === 'twin-matched-straight-pair' || setConfig === 'tight-90-wheelarch-pair'
+          ? 2
+          : 1;
+
+    // Exact plastic hinge bending moment across jaw width: M_p = 1.35 * sigma_y * b * t^2 / 4
+    const bendMomentNmm = Math.round((1.35 * mat.yieldMpa * jawWidth * maxThick * maxThick) / 4);
+    const flangeArmMm = Math.max(8, Math.min(18, jawDepth * 0.65));
+    const foldForceN = Math.round(bendMomentNmm / flangeArmMm);
+    const clampForceN = Math.round((foldForceN * 1.6) / liner.mu + 320);
+
+    // Compound twin-pivot parallel-jaw linkage (9 mm eccentric toggle pitch + 1.32 guide ratio)
+    const togglePitchMm = 9.0;
+    const mechAdv = Number(
+      Math.max(6.5, Math.min(16.0, ((handleLen * 0.78) / togglePitchMm) * 0.88)).toFixed(1)
+    );
+    const handGripN = Math.round(clampForceN / mechAdv);
+    const wristTorqueNm = Number((bendMomentNmm / 1000).toFixed(2));
+
+    // Analytical 90 deg elastic springback recovery angle
+    const springbackDeg = Number(
+      Math.max(
+        1.2,
+        Math.min(
+          12.0,
+          ((3 * mat.yieldMpa * (jawNoseR + maxThick * 0.5)) / (mat.modulusMpa * maxThick)) * 90
+        )
+      ).toFixed(1)
+    );
+    const minSafeNoseR = Number((mat.minRadMult * maxThick).toFixed(2));
+
+    // CNC Plasma layered plate stack + 4140 pivot pins
+    const cheekPlateT = clampForceN > 2600 ? 5 : 4;
+    const carrierT = 6;
+    const pinDia = clampForceN > 2800 ? 8 : 6;
+    const pinAreaMm2 = (Math.PI * pinDia * pinDia) / 4;
+    const pinShearMpa = Math.round((clampForceN * 1.45) / (2 * pinAreaMm2));
+    const pinFos = Number((415 / Math.max(1, pinShearMpa)).toFixed(2));
+    const overallLenMm = Math.round(handleLen + jawDepth + 44);
+    const massPerToolKg = Number(
+      (0.24 + (jawWidth / 75) * 0.14 + (handleLen / 145) * 0.12 * (cheekPlateT / 4)).toFixed(2)
+    );
+    const totalSetMassKg = Number((massPerToolKg * toolCount).toFixed(2));
+
+    if (jawNoseR < minSafeNoseR) {
+      warnings.push(
+        `Jaw nose radius (${fmtL(jawNoseR, 2)}) is tighter than the minimum ${mat.minRadMult.toFixed(1)}×t (${fmtL(minSafeNoseR, 2)}) bend radius for ${mat.label}; increase nose radius to prevent outer-skin hairline cracking.`
+      );
+    }
+    if (handGripN > 240) {
+      warnings.push(
+        `Required single-hand clamping grip (${handGripN} N) is high across a ${fmtL(jawWidth, 0)} wide ${fmtL(maxThick, 1)} fold; narrow jaw width to ≤ ${fmtL(Math.round(jawWidth * 0.72), 0)} or extend handle length to ≥ ${fmtL(Math.min(210, Math.round(handleLen * 1.2)), 0)}.`
+      );
+    }
+    if (wristTorqueNm > 14) {
+      warnings.push(
+        `Peak wrist folding torque (${wristTorqueNm} N·m) is heavy for single-hand overhead work; use a matched twin pair for two-handed flange walking or work in lighter progressive passes.`
+      );
+    }
+
+    const setTitleTag =
+      setConfig === '3pc-tight-access-set'
+        ? `3-Pc Set (${fmtL(jawWidth, 0)} Str + 45° + ${fmtL(narrowJawW, 0)} Narrow)`
+        : setConfig === 'twin-matched-straight-pair'
+          ? `Matched Twin Pair (2× ${fmtL(jawWidth, 0)} Straight)`
+          : setConfig === 'tight-90-wheelarch-pair'
+            ? `Wheel-Arch Pair (${fmtL(narrowJawW, 0)} Narrow + 90° Offset)`
+            : `Single Straight (${fmtL(jawWidth, 0)})`;
+
+    const msSummary: ExtendedMachineSummary = {
+      toolId: 'matched-bending-seamers',
+      title: 'Matched Compound-Lever Hand Seamers & Panel Pliers',
+      shortTitle: 'Matched Hand Seamers',
+      subtitle: `${setTitleTag} · ${mat.label} ${fmtL(maxThick, 1)} · ${liner.label}`,
+      viewportTitle: `${setTitleTag} · ${fmtL(maxThick, 1)} ${mat.label.split(' ')[0]}`,
+      viewportSubMeta: `· ${mechAdv}:1 Compound Parallel Jaw · Grip ${handGripN} N · Fold ${wristTorqueNm} N·m · R${fmtL(jawNoseR, 2)}`,
+      exportSummary: `${setTitleTag} · ${cheekPlateT} mm Plasma Plates · ${fmtL(jawDepth, 0)} Depth`,
+      slug: `matched-hand-seamers-${setConfig}-${Math.round(jawWidth)}w`,
+      diagramTitle: 'COMPOUND-LEVER PARALLEL HAND SEAMERS — TIGHT-ACCESS BODYWORK SET',
+      diagramSubtitle:
+        'Side Kinematics: 4-Bar Twin-Pivot Parallel Jaw Action & Bolt-On Brass/Delrin Insert (left) · Matched Straight, 45° Offset & Narrow Wheel-Arch Set (right)',
+      specCardTitle: 'Thin-Gauge Folding Torque, Parallel Clamping & Compound Linkage Audit',
+      shopNote:
+        'Fold long bodywork flanges in two or three gentle 30° passes with a matched pair rather than one full 90° pull—this keeps thin aluminium flat between jaws and cuts edge oil-canning.',
+      kpis: [
+        {
+          label: 'Parallel Clamp & Grip',
+          value: `${handGripN} N Grip`,
+          subtext: `${clampForceN} N Jaw Force · ${mechAdv}:1 Compound`,
+          accent: handGripN <= 220 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Thin-Gauge Fold Load',
+          value: `${wristTorqueNm} N·m`,
+          subtext: `${foldForceN} N @ ${fmtL(flangeArmMm, 0)} Arm · ${fmtL(maxThick, 1)} ${mat.label.split(' ')[0]}`,
+          accent: 'blue',
+        },
+        {
+          label: 'Springback & Nose Radius',
+          value: `+${springbackDeg}° Overbend`,
+          subtext: `Nose R${fmtL(jawNoseR, 2)} (Min R${fmtL(minSafeNoseR, 2)})`,
+          accent: jawNoseR >= minSafeNoseR ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Matched Set & Pin FOS',
+          value: `${toolCount}× Tools (${totalSetMassKg} kg)`,
+          subtext: `${cheekPlateT} mm Plasma Plates · Ø${pinDia} Pin ${pinFos}× FOS`,
+          accent: 'slate',
+        },
+      ],
+      specs: [
+        {
+          label: 'Matched Seamer Configuration',
+          value: `${setTitleTag} (${overallLenMm} mm Overall Length)`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Compound 4-Bar Parallel Linkage',
+          value: `Twin-Pivot Toggle (${mechAdv}:1 Advantage · 0° Jaw Pinch across ${fmtL(maxThick, 1)})`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'Interchangeable Jaw Inserts',
+          value: `${liner.matSpec} · Depth Witness Ticks (5–${fmtL(jawDepth, 0)}) · Nose R${fmtL(jawNoseR, 2)}`,
+        },
+        {
+          label: 'CNC Plasma Cheek & Jaw Blanks',
+          value: `2× ${cheekPlateT} mm Side Links + ${carrierT} mm Jaw Carriers per Tool (Fits 600×600 Table)`,
+        },
+        {
+          label: 'Springback & Cheek Relief',
+          value: `3.5° Cheek Under-Relief Angle (Compensates +${springbackDeg}° Elastic Recovery)`,
+        },
+        {
+          label: 'Hardened Dowel Pivots & Return',
+          value: `4× Ø${pinDia} mm 4140 Shoulder Pins per Tool (FOS ${pinFos}×) + Torsion Return Spring`,
+        },
+      ],
+      metrics: {
+        setConfig,
+        sheetAlloy,
+        jawLinerMode,
+        jawWidth,
+        narrowJawW,
+        jawDepth,
+        maxThick,
+        jawNoseR,
+        minSafeNoseR,
+        handleLen,
+        overallLenMm,
+        toolCount,
+        bendMomentNmm,
+        foldForceN,
+        clampForceN,
+        mechAdv,
+        handGripN,
+        wristTorqueNm,
+        springbackDeg,
+        cheekPlateT,
+        carrierT,
+        pinDia,
+        pinFos,
+        massPerToolKg,
+      },
+    };
+
+    const msBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: `CNC-Plasma Cut Compound Cheek Links & Handle Arms (${toolCount}× Tool Set)`,
+        qty: toolCount * 4,
+        material: `${cheekPlateT} mm CR4 Mild Steel or 4140 Plate`,
+        rawStockSize: `Fits 400 × 300 × ${cheekPlateT} mm Sheet Nest`,
+        finishedSize: `Matched Straight, 45°/90° Offset & Narrow Link Geometry (${handleLen} mm handles)`,
+        toleranceSpec: 'Ream Ø' + pinDia + ' mm H7 pivot bores after CNC plasma cutting',
+        notes: 'Nest all cheek plates and handles onto one offcut sheet on the 600×600 plasma table',
+      },
+      {
+        itemNo: 2,
+        partName: 'Stepped Steel Jaw Carrier Heads & 3.5° Relief Cheeks',
+        qty: toolCount * 2,
+        material: `${carrierT} mm Mild Steel / 4140 Plate`,
+        rawStockSize: `${fmtL(jawWidth, 0)} / ${fmtL(narrowJawW, 0)} × ${fmtL(jawDepth + 24, 0)} × ${carrierT} mm`,
+        finishedSize: `Width ${fmtL(jawWidth, 0)} (Narrow ${fmtL(narrowJawW, 0)}) × Depth ${fmtL(jawDepth, 0)}`,
+        toleranceSpec: 'Jaw mating flats coplanar ≤ 0.04 mm; 3.5° springback relief ground on outer cheek',
+        notes: 'Scribe 5, 10, 15, 20, 25 mm depth ticks across top jaw face for quick flange indexing',
+      },
+      {
+        itemNo: 3,
+        partName: `Bolt-On Non-Marring Jaw Faces (${liner.label})`,
+        qty: toolCount * 2,
+        material: liner.matSpec,
+        rawStockSize: `${fmtL(jawWidth, 0)} × ${fmtL(jawDepth, 0)} × 4 mm Strips`,
+        finishedSize: `Countersunk M4 screws + Nose Radius R${fmtL(jawNoseR, 2)}`,
+        toleranceSpec: `Radius edge smooth-polished (≥ R${fmtL(minSafeNoseR, 2)}) for zero aluminium galling`,
+        notes: 'Keep spare brass/Delrin jaw faces on hand—swap in 2 minutes when worn or switching alloys',
+      },
+      {
+        itemNo: 4,
+        partName: '4140 Hardened Dowel Pivot Pins, Circlips & Return Springs',
+        qty: toolCount * 4,
+        material: `Ø${pinDia} mm 4140 Ground Dowels / M${pinDia} Shoulder Bolts + Spring Wire`,
+        rawStockSize: `Ø${pinDia} × 22 mm Pins + Ø1.2 mm Music Wire Spring`,
+        finishedSize: `Double-shear pin FOS ${pinFos}× with brass thrust washers`,
+        toleranceSpec: 'Sliding running clearance 0.02 mm with thin PTFE/bronze shim washers',
+        notes: 'Thin 0.2 mm shim washers eliminate side-play while keeping compound action effortless',
+      },
+      {
+        itemNo: 5,
+        partName: 'Dipped Vinyl / Textured Heat-Shrink Comfort Handle Sleeves',
+        qty: toolCount * 2,
+        material: 'Dual-Layer Plastisol Dip or Adhesive-Lined Grips',
+        rawStockSize: `${Math.round(handleLen * 0.72)} mm Grip Length`,
+        finishedSize: 'Color-coded grips (e.g. Blue=Straight, Amber=45° Offset, Red=Narrow Curve)',
+        toleranceSpec: 'Edge-radius handle tangs R2.5 mm before dipping',
+        notes: 'Color-coding lets you grab the exact jaw angle instantly while holding a panel in place',
+      },
+    ];
+
+    const msOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'CNC Plasma Cut Cheek Links, Handles & Jaw Carrier Blanks',
+        machine: '600×600 CNC Plasma Table',
+        workholding: 'Water-tray slat bed',
+        datumAndTolerance: `${cheekPlateT} mm Cheek & ${carrierT} mm Jaw Plates (dross dressed clean)`,
+        instruction:
+          'Cut the nested matched set blanks with undersized Ø' +
+          (pinDia - 1) +
+          ' mm pilot pierce holes so final reaming lands squarely on true center.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Stack-Drill, Ream Pivot Bores & Grind 3.5° Springback Cheek Relief',
+        machine: 'Drill Press / Mill + Belt Grinder',
+        workholding: 'Toolmaker clamp stack',
+        datumAndTolerance: `Ø${pinDia} mm H7 bores · Jaw nose R${fmtL(jawNoseR, 2)}`,
+        instruction:
+          'Clamp matching left/right cheek plates together, ream all 4-bar pivot holes in one pass, and grind the 3.5° outer cheek relief.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Machine & Countersink Bolt-On Brass/Delrin Non-Marring Jaw Faces',
+        machine: 'Mill / Drill + Deburr Wheel',
+        workholding: 'Machinist vise',
+        datumAndTolerance: `Coplanar clamp faces ≤ 0.04 mm · Scribed depth ticks every 5 mm`,
+        instruction: `Drill and countersink M4 flush screws into ${liner.label} strips, polish the working bend radius to R${fmtL(jawNoseR, 2)}, and scribe depth marks.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Assemble Compound Linkage, Dip Grips & Test-Fold Thin-Gauge Coupon',
+        machine: 'Assembly Bench',
+        workholding: 'Soft bench vise',
+        datumAndTolerance: `0° parallel jaw bite on ${fmtL(maxThick, 1)} ${mat.label}`,
+        instruction: `Fit Ø${pinDia} pins with shim washers and torsion spring; test-fold a ${fmtL(maxThick, 1)} flange coupon to verify +${springbackDeg}° springback and zero witness marks.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'matched-bending-seamers',
+      msSummary,
+      msBom,
+      msOps,
+      warnings,
+      totalSetMassKg,
+      TOOL_STEEL_DIE_HT,
+      `${setTitleTag} · ${liner.label}`,
+      `${mechAdv}:1 Parallel · Grip ${handGripN} N`,
+      Number((clampForceN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17C-3. COACHBUILDING PANEL-BEATING SLAPPERS, SPOONS & DOLLIES
+  // =========================================================================
+  if (toolId === 'panel-slappers-dollies') {
+    const kitConfig = pStr.kitConfig ?? 'complete-coachbuilding-kit';
+    const panelAlloy = pStr.panelAlloy ?? 'alu-1050';
+    const dollyMaterial = pStr.dollyMaterial ?? '4140-polished';
+    const slapperLen = Math.max(210, Math.min(360, pNum.slapperLengthMm));
+    const slapperW = Math.max(32, Math.min(65, pNum.slapperWidthMm));
+    const slapperT = Math.max(2.2, Math.min(5.0, pNum.slapperThickMm));
+    const dollyW = Math.max(48, Math.min(95, pNum.dollyBodyWidthMm));
+    const crownR = Math.max(45, Math.min(260, pNum.dollyCrownRadiusMm));
+
+    const alloyMap: Record<string, { label: string; yieldMpa: number }> = {
+      'alu-1050': { label: '1050-O Coachbuilding Alu', yieldMpa: 105 },
+      'alu-5052': { label: '5052-H32 Aluminium', yieldMpa: 200 },
+      'mild-steel': { label: 'CR4 Mild Steel Skin', yieldMpa: 250 },
+    };
+    const mat = alloyMap[panelAlloy] ?? alloyMap['alu-1050'];
+
+    const dollySpecMap: Record<string, { label: string; rhoGcm3: number; hrcSpec: string }> = {
+      '4140-polished': { label: '4140 Chromoly (52 HRC)', rhoGcm3: 7.85, hrcSpec: '50–54 HRC Mirror Ra ≤ 0.2 µm' },
+      '1018-case-hardened': { label: '1018 Case-Hardened', rhoGcm3: 7.85, hrcSpec: '56 HRC Case / Tough Core' },
+      '6061-nonmar': { label: '6061-T6 Non-Marring Alu', rhoGcm3: 2.7, hrcSpec: '95 HB Anodized / Mirror Buffed' },
+    };
+    const dSpec = dollySpecMap[dollyMaterial] ?? dollySpecMap['4140-polished'];
+
+    // Spring leaf mechanics (5160 / EN45 spring steel: E = 207,000 MPa, rho = 7850 kg/m^3)
+    const leafI = (slapperW * Math.pow(slapperT, 3)) / 12; // mm^4
+    const leafEI = 207000 * leafI; // N·mm^2
+    const whipSpanMm = slapperLen * 0.72;
+    const areaMm2 = slapperW * slapperT;
+    const modalWhipHz = Number(
+      (
+        (Math.pow(1.875, 2) / (2 * Math.PI * Math.pow(whipSpanMm / 1000, 2))) *
+        Math.sqrt((207e9 * (leafI * 1e-12)) / (7850 * (areaMm2 * 1e-6)))
+      ).toFixed(1)
+    );
+    const bladeMassKg = 7.85e-6 * slapperLen * slapperW * slapperT;
+    const effImpactMassKg = Number((0.24 * bladeMassKg + 0.14).toFixed(2));
+    const slapperMassEachKg = Number((bladeMassKg + 0.22).toFixed(2));
+
+    // Contoured Heel Dolly geometry & inertia ratio (L = 1.28 * W, H = 0.68 * W, fill factor 0.78)
+    const dollyL = Math.round(dollyW * 1.28);
+    const dollyH = Math.round(dollyW * 0.68);
+    const dollyVolCm3 = (0.78 * dollyW * dollyL * dollyH) / 1000;
+    const primaryDollyKg = Number(((dollyVolCm3 * dSpec.rhoGcm3) / 1000).toFixed(2));
+    const inertiaRatio = Number((primaryDollyKg / Math.max(0.1, effImpactMassKg)).toFixed(2));
+
+    const slapperCount = kitConfig === 'dolly-trio-only' ? 0 : 2;
+    const dollyCount = kitConfig === 'slapper-pair-only' ? 0 : 3;
+    const totalKitMassKg = Number(
+      (slapperCount * slapperMassEachKg + dollyCount * primaryDollyKg * 0.85).toFixed(2)
+    );
+
+    // Impact kinetic energy at controlled 2.8 m/s planishing slap
+    const slapEnergyJ = Number((0.5 * effImpactMassKg * 2.8 * 2.8).toFixed(2));
+
+    if (dollyCount > 0 && inertiaRatio < 2.2) {
+      warnings.push(
+        `Dolly-to-slapper inertia ratio (${inertiaRatio}:1) is below 2.2:1; increase dolly width above ${fmtL(Math.round(dollyW * 1.18), 0)} or choose 4140 steel so the dolly rebounds cleanly without hand sting.`
+      );
+    }
+    if (modalWhipHz < 28) {
+      warnings.push(
+        `Leaf spring blade whip frequency (${modalWhipHz} Hz) is quite soft for controlled planishing; shorten blade length below ${fmtL(Math.round(slapperLen * 0.88), 0)} or step leaf thickness up by 0.4 mm.`
+      );
+    }
+
+    const kitLabel =
+      kitConfig === 'complete-coachbuilding-kit'
+        ? `5-Pc Kit (2× Slappers + 3× Dollies)`
+        : kitConfig === 'slapper-pair-only'
+          ? `2-Pc Matched Slapper Pair`
+          : `3-Pc Crowned Dolly Trio`;
+
+    const psSummary: ExtendedMachineSummary = {
+      toolId: 'panel-slappers-dollies',
+      title: 'Coachbuilding Panel-Beating Slappers, Spoons & Dollies',
+      shortTitle: 'Slappers & Dollies',
+      subtitle: `${kitLabel} · ${mat.label} · ${dSpec.label}`,
+      viewportTitle: `${kitLabel} · R${fmtL(crownR, 0)} Crown`,
+      viewportSubMeta: `· ${fmtL(slapperLen, 0)}×${fmtL(slapperW, 0)}×${fmtL(slapperT, 1)} Leaf · ${modalWhipHz} Hz Whip · Dolly ${primaryDollyKg} kg (${inertiaRatio}:1)`,
+      exportSummary: `${kitLabel} · Dolly ${dollyL}×${dollyW}×${dollyH} mm · ${dSpec.label}`,
+      slug: `panel-slappers-dollies-${kitConfig}`,
+      diagramTitle: 'COACHBUILDING SLAPPERS, SPOONS & CROWNED DOLLIES — RS200 SKIN SET',
+      diagramSubtitle:
+        'Smooth & Cross-Scored Spring-Steel Slappers (left) · Contoured Heel, Toe & Curved Comma Dolly Profiles (right)',
+      specCardTitle: 'Spring-Leaf Flexural Whip, Dolly Inertia Ratio & Crown Planishing Audit',
+      shopNote:
+        'Hold the dolly lightly against the underside just off-center from high spots ("off-dolly planishing") when leveling 1050-O aluminium—hitting directly over the crown stretches thin alloy rapidly.',
+      kpis: [
+        {
+          label: 'Dolly Inertia & Mass',
+          value: `${primaryDollyKg} kg (${inertiaRatio}:1)`,
+          subtext: `${dSpec.label} · ${dollyL}×${dollyW}×${dollyH} mm`,
+          accent: inertiaRatio >= 2.2 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Leaf Spring Whip Mode',
+          value: `${modalWhipHz} Hz`,
+          subtext: `${fmtL(slapperLen, 0)}×${fmtL(slapperW, 0)}×${fmtL(slapperT, 1)} · ${slapEnergyJ} J/strike`,
+          accent: modalWhipHz >= 28 ? 'blue' : 'amber',
+        },
+        {
+          label: 'Working Crown & Faces',
+          value: `R${fmtL(crownR, 0)} Crown`,
+          subtext: `${dSpec.hrcSpec}`,
+          accent: 'emerald',
+        },
+        {
+          label: 'Complete Kit Mass',
+          value: `${totalKitMassKg} kg`,
+          subtext: `${slapperCount}× Slappers · ${dollyCount}× Dollies`,
+          accent: 'slate',
+        },
+      ],
+      specs: [
+        {
+          label: 'Matched Coachbuilding Kit',
+          value: `${kitLabel} (${mat.label})`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Spring-Steel Slappers (Smooth + Shrinking)',
+          value: `5160 / EN45 Leaf (${fmtL(slapperLen, 0)} × ${fmtL(slapperW, 0)} × ${fmtL(slapperT, 1)} mm · EI ${(leafEI / 1e6).toFixed(2)} N·m²)`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'CNC-Profiled Dolly Geometry',
+          value: `Heel (${dollyL}×${dollyW}×${dollyH} mm), Low Toe & Curved Comma · Crown R${fmtL(crownR, 0)}`,
+        },
+        {
+          label: 'Inertia & Rebound Mechanics',
+          value: `Eff. Strike ${effImpactMassKg} kg vs Dolly ${primaryDollyKg} kg (${inertiaRatio}:1 Inertia Ratio)`,
+        },
+        {
+          label: 'Surface Finish & Shrinking Texture',
+          value: `Mirror Buffed Ra ≤ 0.2 µm Planisher + 1.5 mm Pitch Cross-Scored Shrinker`,
+        },
+      ],
+      metrics: {
+        kitConfig,
+        dollyMaterial,
+        slapperLen,
+        slapperW,
+        slapperT,
+        dollyW,
+        dollyL,
+        dollyH,
+        crownR,
+        modalWhipHz,
+        primaryDollyKg,
+        effImpactMassKg,
+        inertiaRatio,
+        slapperCount,
+        dollyCount,
+      },
+    };
+
+    const psBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: '5160 / EN45 Spring-Steel Planishing Slapper Blade (Smooth Mirror Face)',
+        qty: Math.max(1, slapperCount > 0 ? 1 : 0),
+        material: '5160 / EN45 Spring Steel (48–52 HRC)',
+        rawStockSize: `${fmtL(slapperLen + 20, 0)} × ${fmtL(slapperW, 0)} × ${fmtL(slapperT, 1)} Bar`,
+        finishedSize: `${fmtL(slapperLen, 0)} Cranked Leaf · Radiused Edges R2.0 mm`,
+        toleranceSpec: 'No sharp edge burrs; mirror buff lower striking face to Ra ≤ 0.2 µm',
+        notes: 'Forged/bent 18° wrist-clearance crank near handle keeps knuckles clear of body panels',
+      },
+      {
+        itemNo: 2,
+        partName: 'Cross-Scored Shrinking Slapper Blade (Waffle / Rasp Face)',
+        qty: Math.max(1, slapperCount > 1 ? 1 : 0),
+        material: '5160 Spring Steel or Welded Bastard-File Face',
+        rawStockSize: `${fmtL(slapperLen + 20, 0)} × ${fmtL(slapperW - 4, 0)} × ${fmtL(slapperT, 1)} Bar`,
+        finishedSize: `1.5 mm pitch cross-scored pad on front 90 mm working zone`,
+        toleranceSpec: 'Round tooth crests lightly with Scotch-Brite for aluminium (prevents deep gouging)',
+        notes: 'Gathers stretched high spots cleanly before finishing with the smooth slapper',
+      },
+      {
+        itemNo: 3,
+        partName: 'CNC-Profiled Heel, Toe & Curved Comma Dolly Trio',
+        qty: Math.max(1, dollyCount),
+        material: dSpec.label,
+        rawStockSize: `${dollyL} × ${dollyW} × ${dollyH} mm Block/Billet`,
+        finishedSize: `Primary Crown R${fmtL(crownR, 0)} · Edge Radii R6 / R14 / R25 mm`,
+        toleranceSpec: dSpec.hrcSpec,
+        notes: 'Nested CNC plasma silhouettes from 40–50 mm billet or stacked laminated plates',
+      },
+      {
+        itemNo: 4,
+        partName: 'Ash / Walnut Slapper Grip Scales & Brass Compression Rivets',
+        qty: Math.max(2, slapperCount * 2),
+        material: 'Kiln-Dried Ash/Walnut + Ø5 mm Brass Loveless/Corby Rivets',
+        rawStockSize: `2× 130 × ${fmtL(slapperW - 6, 0)} × 10 mm Scales per Slapper`,
+        finishedSize: 'Contoured oval palm swell + Boiled Linseed Oil finish',
+        toleranceSpec: 'Flush tang edges (zero proud metal step)',
+        notes: 'Wood scales isolate hand vibration during long RS200 panel planishing sessions',
+      },
+      {
+        itemNo: 5,
+        partName: 'Flap-Wheel, Sisal & Green Rouge Mirror Polishing Kit',
+        qty: 1,
+        material: '240/400/800 Grit Belts + Sisal Buff + Green Dialux',
+        rawStockSize: 'Consumable Finish Pack',
+        finishedSize: 'Ra ≤ 0.2 µm zero-witness mirror surface across dollies & smooth slapper',
+        toleranceSpec: 'Zero pitting or cross-scratches on working crowns',
+        notes: 'Every micro-scratch on a dolly transfers directly into 1050-O aluminium skins',
+      },
+    ];
+
+    const psOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'CNC Plasma / Bandsaw Slapper Leaves & Dolly Silhouettes',
+        machine: '600×600 CNC Plasma + Bandsaw',
+        workholding: 'Slat table / Vise',
+        datumAndTolerance: `Slapper ${fmtL(slapperLen, 0)}×${fmtL(slapperW, 0)} · Dolly ${dollyL}×${dollyW}`,
+        instruction: 'Cut the curved comma, heel, and toe dolly blanks plus slapper leaf tangs with generous grind allowance on working faces.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Crank-Bend Spring Leaves, Score Shrinker & Shape Dolly Crowns',
+        machine: 'Oxy-Torch / Forge + 2×72 Belt Grinder',
+        workholding: 'Bench vise + magnetic chuck',
+        datumAndTolerance: `18° handle crank · Dolly crown R${fmtL(crownR, 0)}`,
+        instruction: 'Hot-form the 18° wrist crank in the slapper tangs, cross-score the shrinking face, and blend dolly crowns smoothly on a slack belt.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Heat-Treat, Double-Temper & Mirror-Buff Working Surfaces',
+        machine: 'Heat-Treat Kiln + Polishing Buffer',
+        workholding: 'Hand fixture / Welding gloves',
+        datumAndTolerance: `${dSpec.hrcSpec} · Spring 48–52 HRC`,
+        instruction: 'Quench and temper to spring/dolly target hardness, progress grits from 240 to 1200, and buff to a true mirror finish.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Rivet Wood Handle Scales & Test-Planish 1050-O Aluminium Coupon',
+        machine: 'Assembly Bench + Shot Bag',
+        workholding: 'Hardwood/leather shot bag',
+        datumAndTolerance: `Zero witness marks · ${inertiaRatio}:1 clean rebound`,
+        instruction: 'Epoxy and rivet grip scales flush; run an off-dolly planishing pass over a shot-bagged dome to verify zero edge dig-in.',
+      },
+    ];
+
+    return makeBaseResult(
+      'panel-slappers-dollies',
+      psSummary,
+      psBom,
+      psOps,
+      warnings,
+      totalKitMassKg,
+      TOOL_STEEL_DIE_HT,
+      `${kitLabel} · ${dSpec.label}`,
+      `Whip ${modalWhipHz} Hz · Dolly Ratio ${inertiaRatio}:1`,
+      Number((slapEnergyJ / 10).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17C-4. COMPOUND CLECO & EDGE-GRIP BODYWORK PLIERS
+  // =========================================================================
+  if (toolId === 'cleco-edge-pliers') {
+    const plierStyle = pStr.plierStyle ?? 'matched-cleco-edge-pair';
+    const clecoSize = pStr.clecoSize ?? '1-8-copper';
+    const jawFinish = pStr.jawFinish ?? 'case-hardened-steel';
+    const handleLen = Math.max(95, Math.min(175, pNum.handleLengthMm));
+    const throatDepth = Math.max(18, Math.min(52, pNum.throatDepthMm));
+    const plungerStroke = Math.max(6.0, Math.min(12.0, pNum.plungerStrokeMm));
+    const pinDia = Math.max(5, Math.min(8, pNum.pinDiaMm));
+
+    const clecoSpecMap: Record<
+      string,
+      { label: string; springForceN: number; forkSlotMm: number; collarPocketMm: number }
+    > = {
+      '3-32-silver': { label: '3/32" (#40 Silver)', springForceN: 115, forkSlotMm: 5.4, collarPocketMm: 16.5 },
+      '1-8-copper': { label: '1/8" (#30 Copper)', springForceN: 145, forkSlotMm: 6.2, collarPocketMm: 18.0 },
+      '5-32-black': { label: '5/32" (#20 Black)', springForceN: 185, forkSlotMm: 6.4, collarPocketMm: 18.5 },
+      '3-16-brass': { label: '3/16" (#10 Brass)', springForceN: 225, forkSlotMm: 7.0, collarPocketMm: 19.5 },
+      'edge-clamp-50': { label: 'Edge-Grip Clamps', springForceN: 265, forkSlotMm: 7.6, collarPocketMm: 22.5 },
+    };
+    const cSpec = clecoSpecMap[clecoSize] ?? clecoSpecMap['1-8-copper'];
+
+    const toolCount = plierStyle === 'matched-cleco-edge-pair' ? 2 : 1;
+    const forkArmMm = Math.max(22, throatDepth * 0.92);
+    const mechAdv = Number(Math.max(2.6, Math.min(5.2, ((handleLen * 0.72) / forkArmMm) * 1.25)).toFixed(2));
+    const handSqueezeN = Math.round(cSpec.springForceN / mechAdv);
+
+    // Required handle spread to deliver full plunger travel
+    const handleTipTravelMm = Number((plungerStroke * mechAdv).toFixed(1));
+    const handleSpanOpenMm = Math.round(42 + handleTipTravelMm);
+
+    // 4140 pivot pin double shear FOS
+    const pinAreaMm2 = (Math.PI * pinDia * pinDia) / 4;
+    const pinShearMpa = Math.round((cSpec.springForceN * 1.45) / (2 * pinAreaMm2));
+    const pinFos = Number((415 / Math.max(1, pinShearMpa)).toFixed(1));
+
+    const cheekPlateT = cSpec.springForceN >= 220 ? 5 : 4;
+    const massEachKg = Number((0.18 + (handleLen / 125) * 0.08 * (cheekPlateT / 4)).toFixed(2));
+    const totalMassKg = Number((massEachKg * toolCount).toFixed(2));
+
+    if (handSqueezeN > 95) {
+      warnings.push(
+        `Single-hand squeeze load (${handSqueezeN} N) is high for repetitive panel clecoing; extend handle length above ${fmtL(Math.round(handleLen * 1.18), 0)} or shorten fork throat to ≤ ${fmtL(Math.round(throatDepth * 0.8), 0)}.`
+      );
+    }
+    if (handleSpanOpenMm > 96) {
+      warnings.push(
+        `Open handle span (${handleSpanOpenMm} mm) is wide for one-handed palm grip; reduce plunger travel slightly or tune linkage ratio.`
+      );
+    }
+
+    const styleTitle =
+      plierStyle === 'matched-cleco-edge-pair'
+        ? `Matched Pair (Std + Edge-Grip)`
+        : plierStyle === 'angled-45-tight-access'
+          ? `45° Tight-Access Pliers`
+          : `Straight Ergonomic Pliers`;
+
+    const cpSummary: ExtendedMachineSummary = {
+      toolId: 'cleco-edge-pliers',
+      title: 'Compound Cleco & Edge-Grip Bodywork Pliers',
+      shortTitle: 'Cleco & Edge Pliers',
+      subtitle: `${styleTitle} · ${cSpec.label} · ${jawFinish === 'brass-bush-fork' ? 'Brass-Lined Fork' : 'Hardened Steel Fork'}`,
+      viewportTitle: `${styleTitle} · ${cSpec.label}`,
+      viewportSubMeta: `· ${mechAdv}:1 Compound · Hand Grip ${handSqueezeN} N · Stroke ${fmtL(plungerStroke, 1)} · Open ${handleSpanOpenMm} mm`,
+      exportSummary: `${styleTitle} · ${cheekPlateT} mm Plasma Cheeks · Fork Slot ${cSpec.forkSlotMm} mm`,
+      slug: `cleco-edge-pliers-${plierStyle}`,
+      diagramTitle: 'COMPOUND CLECO & EDGE-GRIP PLIERS — RAPID BODYWORK PINNING SET',
+      diagramSubtitle:
+        'Side Kinematics: Compound Plunger Cup & Fork Capture (left) · Straight, 45° Cranked & Edge-Grip Nose Profiles (right)',
+      specCardTitle: 'Cleco Spring Compression, Ergonomic Hand Load & Fork Geometry Audit',
+      shopNote:
+        'Keep the plunger cup recessed 1.5 mm so the Cleco top head never slips sideways under full spring load, and add a light torsion return spring between handles.',
+      kpis: [
+        {
+          label: 'Hand Squeeze Effort',
+          value: `${handSqueezeN} N Grip`,
+          subtext: `${cSpec.springForceN} N Cleco Load · ${mechAdv}:1 Ratio`,
+          accent: handSqueezeN <= 85 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Plunger Stroke & Span',
+          value: `${fmtL(plungerStroke, 1)} Stroke`,
+          subtext: `Open Palm Span ${handleSpanOpenMm} mm`,
+          accent: handleSpanOpenMm <= 92 ? 'blue' : 'amber',
+        },
+        {
+          label: 'Fork & Collar Seat',
+          value: `${cSpec.forkSlotMm} mm Slot`,
+          subtext: `Collar Seat Ø${cSpec.collarPocketMm} mm · Throat ${fmtL(throatDepth, 0)}`,
+          accent: 'emerald',
+        },
+        {
+          label: 'Set & Pivot Pin FOS',
+          value: `${toolCount}× Tools (${totalMassKg} kg)`,
+          subtext: `${cheekPlateT} mm Plasma Plates · Ø${pinDia} Pin ${pinFos}× FOS`,
+          accent: 'slate',
+        },
+      ],
+      specs: [
+        {
+          label: 'Cleco Plier Configuration',
+          value: `${styleTitle} (${cSpec.label})`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Compound Plunger Linkage',
+          value: `${mechAdv}:1 Advantage · ${handSqueezeN} N Squeeze for ${cSpec.springForceN} N Spring Load`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'Fork Slot & Recessed Cup Geometry',
+          value: `Neck Slot ${cSpec.forkSlotMm} mm · Ø${cSpec.collarPocketMm} mm Seat · ${jawFinish === 'brass-bush-fork' ? 'C360 Brass Bush' : 'Hardened 4140'}`,
+        },
+        {
+          label: 'CNC Plasma Plate & Pin Hardware',
+          value: `2× ${cheekPlateT} mm Cheek Links + Ø${pinDia} mm H7 Dowel Pins (FOS ${pinFos}×)`,
+        },
+      ],
+      metrics: {
+        plierStyle,
+        clecoSize,
+        jawFinish,
+        handleLen,
+        throatDepth,
+        plungerStroke,
+        pinDia,
+        cheekPlateT,
+        forkSlotMm: cSpec.forkSlotMm,
+        collarPocketMm: cSpec.collarPocketMm,
+        springForceN: cSpec.springForceN,
+        mechAdv,
+        handSqueezeN,
+        handleSpanOpenMm,
+        pinFos,
+        toolCount,
+      },
+    };
+
+    const cpBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: `CNC-Plasma Cut Compound Plier Handle & Cheek Blanks (${toolCount}× Tool Set)`,
+        qty: toolCount * 4,
+        material: `${cheekPlateT} mm CR4 Mild Steel or 4140 Plate`,
+        rawStockSize: `260 × 180 × ${cheekPlateT} mm Nest Sheet`,
+        finishedSize: `${fmtL(handleLen, 0)} Handle Arms + Compound Pivot Links`,
+        toleranceSpec: `Ream Ø${pinDia} mm H7 pivot bores after CNC plasma cutting`,
+        notes: 'Cut straight and 45° offset head pairs on the same 600×600 plasma sheet',
+      },
+      {
+        itemNo: 2,
+        partName: 'U-Fork Cleco Collar Cradle & Recessed Plunger Cup',
+        qty: toolCount * 2,
+        material: jawFinish === 'brass-bush-fork' ? '4140 Carrier + C360 Brass Collar Insert' : '4140 Case-Hardened Steel',
+        rawStockSize: `2× 35 × ${fmtL(throatDepth + 16, 0)} × 6 mm Stock`,
+        finishedSize: `${cSpec.forkSlotMm} mm U-slot · Ø${cSpec.collarPocketMm} mm counterbored cup`,
+        toleranceSpec: '1.5 mm deep cup pocket centers plunger stem positively',
+        notes: 'Stepped U-fork captures both standard skin Clecos and edge-grip clamp shoulders',
+      },
+      {
+        itemNo: 3,
+        partName: 'Hardened 4140 Dowel Pivot Pins & Return Torsion Spring',
+        qty: toolCount * 3,
+        material: `Ø${pinDia} mm 4140 Dowels + Ø1.2 mm Music Wire Spring`,
+        rawStockSize: `Ø${pinDia} × 18 mm Pins + Torsion Coil`,
+        finishedSize: `Double-shear pin FOS ${pinFos}×`,
+        toleranceSpec: 'H7/g6 smooth pivot action with zero fork side-slop',
+        notes: 'Torsion spring automatically returns jaws open for single-handed Cleco loading',
+      },
+      {
+        itemNo: 4,
+        partName: 'Dual-Layer Plastisol / Textured Grip Sleeves',
+        qty: toolCount * 2,
+        material: 'Non-Slip Vinyl Dip or Adhesive Heat-Shrink',
+        rawStockSize: `${Math.round(handleLen * 0.72)} mm Sleeves`,
+        finishedSize: `Ergonomic ${handleSpanOpenMm} mm max open palm reach`,
+        toleranceSpec: 'Radius handle tangs R2.5 mm before dipping',
+        notes: 'Use bright orange/blue grips so Cleco pliers stand out on the workshop bench',
+      },
+      {
+        itemNo: 5,
+        partName: 'Matched Cleco Storage Rail / Bench Magnetic Tray',
+        qty: 1,
+        material: '1.5 mm Aluminium Angle + N52 Magnet Strip',
+        rawStockSize: '200 × 35 × 25 mm Channel',
+        finishedSize: `Holds 25× ${cSpec.label} Clecos + Pliers`,
+        toleranceSpec: 'Deburred edges',
+        notes: 'Keeps pliers and fasteners together right at the RS200 buck or welding table',
+      },
+    ];
+
+    const cpOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'CNC Plasma Cut Cheek Links, Handle Tangs & Fork Blanks',
+        machine: '600×600 CNC Plasma Table',
+        workholding: 'Water-tray slat bed',
+        datumAndTolerance: `${cheekPlateT} mm Plate · Pilot holes Ø${pinDia - 1} mm`,
+        instruction: 'Cut the nested straight/45°/edge-grip blanks cleanly and dress dross edges flat.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Mill U-Fork Slot, Recessed Plunger Cup & Ream Pivot Bores',
+        machine: 'Mill / Drill Press',
+        workholding: 'Machine vise',
+        datumAndTolerance: `Slot ${cSpec.forkSlotMm} mm · Cup Ø${cSpec.collarPocketMm} mm · Bores Ø${pinDia} H7`,
+        instruction: 'Endmill the fork capture slot, counterbore the 1.5 mm deep plunger cup pocket, and stack-ream all pivot bores.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Harden / Fit Brass Fork Pads & Radius Handle Edges',
+        machine: 'Torch + Belt Grinder',
+        workholding: 'Pliers / Vise',
+        datumAndTolerance: 'Smooth burr-free fork seat',
+        instruction: 'Case-harden steel forks or braze/screw brass inserts, and radius handle grips R2.5 mm.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Pin Compound Linkage, Fit Torsion Spring & Test Clecos',
+        machine: 'Assembly Bench',
+        workholding: 'Soft vise',
+        datumAndTolerance: `Full ${fmtL(plungerStroke, 1)} travel @ ${handSqueezeN} N grip`,
+        instruction: `Assemble Ø${pinDia} dowel pins and spring; cycle 10× ${cSpec.label} fasteners through twin 1.2 mm coupons to verify smooth release.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'cleco-edge-pliers',
+      cpSummary,
+      cpBom,
+      cpOps,
+      warnings,
+      totalMassKg,
+      TOOL_STEEL_DIE_HT,
+      `${styleTitle} · ${cSpec.label}`,
+      `${mechAdv}:1 Ratio · ${handSqueezeN} N Squeeze`,
+      Number((cSpec.springForceN / 1000).toFixed(2))
+    );
+  }
+
+  // =========================================================================
+  // 17C-5. SHEET-METAL FLUTING & CURVED-FLANGE SHRINKING PLIERS
+  // =========================================================================
+  if (toolId === 'fluting-shrinking-pliers') {
+    const fluterSet = pStr.fluterSet ?? 'matched-fluter-pair';
+    const sheetAlloy = pStr.sheetAlloy ?? 'alu-1050';
+    const jawMaterial = pStr.jawMaterial ?? 'brass-c360';
+    const flangeH = Math.max(8, Math.min(32, pNum.flangeHeightMm));
+    const curveR = Math.max(55, Math.min(600, pNum.curveRadiusMm));
+    const sheetT = Math.max(0.6, Math.min(1.8, pNum.sheetThickMm));
+    const flutePitch = Math.max(10, Math.min(28, pNum.flutePitchMm));
+    const handleLen = Math.max(110, Math.min(195, pNum.handleLengthMm));
+
+    const alloyMap: Record<string, { label: string; yieldMpa: number; minRadMult: number }> = {
+      'alu-1050': { label: '1050-O Coachbuilding Alu', yieldMpa: 105, minRadMult: 0.5 },
+      'alu-5052': { label: '5052-H32 Aluminium', yieldMpa: 200, minRadMult: 1.0 },
+      'mild-steel': { label: 'CR4 Mild Steel Flange', yieldMpa: 250, minRadMult: 1.0 },
+    };
+    const mat = alloyMap[sheetAlloy] ?? alloyMap['alu-1050'];
+
+    const toolCount = fluterSet === 'matched-fluter-pair' ? 2 : 1;
+    const jawThroatMm = fluterSet === 'deep-arch-fluter' ? Math.max(30, flangeH + 10) : Math.max(22, flangeH + 6);
+
+    // Exact curved flange arc-length strain & parabolic tuck depth:
+    // Strain = h_f / R_c ; Excess arc per flute pitch = P * (h_f / R_c)
+    const flangeStrainPct = Number(((flangeH / curveR) * 100).toFixed(2));
+    const shrinkPerFluteMm = Number((flutePitch * (flangeH / curveR)).toFixed(2));
+    // From parabolic arc excess dL = 8 * d^2 / (3 * P) => d = sqrt(3 * P * dL / 8)
+    const fluteDepthMm = Number(Math.sqrt((3 * flutePitch * shrinkPerFluteMm) / 8).toFixed(2));
+    const flutesPer300Mm = Math.max(4, Math.round(300 / flutePitch));
+
+    // Plastic bending moment across flange height h_f to press one central flute crimp
+    const bendMomentNmm = Math.round((1.35 * mat.yieldMpa * flangeH * sheetT * sheetT) / 4);
+    const nosePressForceN = Math.round((4 * bendMomentNmm) / flutePitch + 180);
+
+    // Compound 4-bar linkage advantage
+    const mechAdv = Number(Math.max(7.0, Math.min(14.0, ((handleLen * 0.76) / 10.5) * 0.9)).toFixed(1));
+    const handGripN = Math.round(nosePressForceN / mechAdv);
+
+    // Safe nose radius >= max(1.8, minRadMult * t)
+    const bladeNoseR = Number(Math.max(1.8, mat.minRadMult * sheetT * 1.4).toFixed(2));
+
+    // 4140 pivot pins (Ø6 mm) double-shear check
+    const pinDia = nosePressForceN > 2400 ? 7 : 6;
+    const pinAreaMm2 = (Math.PI * pinDia * pinDia) / 4;
+    const pinShearMpa = Math.round((nosePressForceN * 1.45) / (2 * pinAreaMm2));
+    const pinFos = Number((415 / Math.max(1, pinShearMpa)).toFixed(1));
+
+    const cheekPlateT = nosePressForceN > 2200 ? 5 : 4;
+    const massEachKg = Number((0.26 + (handleLen / 140) * 0.12 * (cheekPlateT / 4)).toFixed(2));
+    const totalMassKg = Number((massEachKg * toolCount).toFixed(2));
+
+    if (fluteDepthMm > flutePitch * 0.42) {
+      warnings.push(
+        `Required single-flute tuck depth (${fmtL(fluteDepthMm, 2)}) exceeds 42% of anvil pitch (${fmtL(flutePitch, 0)}); form smaller progressive flutes closer together or pre-stretch/shrink gradually to avoid edge splitting.`
+      );
+    }
+    if (handGripN > 220) {
+      warnings.push(
+        `Required hand squeeze (${handGripN} N) is heavy for repeated fluting on ${fmtL(sheetT, 1)} ${mat.label}; reduce flute pitch slightly or extend handles to ≥ ${fmtL(Math.min(195, Math.round(handleLen * 1.2)), 0)}.`
+      );
+    }
+
+    const setTitle =
+      fluterSet === 'matched-fluter-pair'
+        ? `Matched Pair (12 & 22 mm)`
+        : fluterSet === 'narrow-rib-fluter'
+          ? `Narrow 12 mm Rib Fluter`
+          : `Deep-Throat Wheel-Arch Fluter`;
+
+    const fpSummary: ExtendedMachineSummary = {
+      toolId: 'fluting-shrinking-pliers',
+      title: 'Sheet-Metal Fluting & Curved-Flange Shrinking Pliers',
+      shortTitle: 'Fluting Pliers',
+      subtitle: `${setTitle} · ${mat.label} ${fmtL(sheetT, 1)} · ${jawMaterial === 'brass-c360' ? 'C360 Brass Faces' : '4140 Polished Faces'}`,
+      viewportTitle: `${setTitle} · R${fmtL(curveR, 0)} Sweep`,
+      viewportSubMeta: `· Tuck Depth ${fmtL(fluteDepthMm, 2)} @ Pitch ${fmtL(flutePitch, 0)} · ${mechAdv}:1 Compound · Grip ${handGripN} N`,
+      exportSummary: `${setTitle} · ${cheekPlateT} mm Plasma Cheeks · Pitch ${flutePitch} mm`,
+      slug: `fluting-shrinking-pliers-${fluterSet}`,
+      diagramTitle: 'COMPOUND FLUTING & SHRINKING PLIERS — CURVED FLANGE GATHERING SET',
+      diagramSubtitle:
+        'Side Kinematics: Dual-Anvil Posts & Central Nose Blade (left) · Curved Flange Shrink Geometry & Matched Narrow/Wide Heads (right)',
+      specCardTitle: 'Curved Flange Arc Strain, Parabolic Tuck Depth & Compound Leverage Audit',
+      shopNote:
+        'Always crimp flutes stopping 3–4 mm short of the bend line corner so the skin contour stays completely smooth without dimpling the visible outer radius.',
+      kpis: [
+        {
+          label: 'Arc Shrink & Flute Tuck',
+          value: `${fmtL(fluteDepthMm, 2)} Tuck`,
+          subtext: `${shrinkPerFluteMm} mm shrink/flute · ${flangeStrainPct}% strain`,
+          accent: fluteDepthMm <= flutePitch * 0.42 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Compound Press & Grip',
+          value: `${handGripN} N Grip`,
+          subtext: `${nosePressForceN} N Blade Force · ${mechAdv}:1 Ratio`,
+          accent: handGripN <= 210 ? 'blue' : 'amber',
+        },
+        {
+          label: 'Flute Spacing & Nose R',
+          value: `${flutesPer300Mm}× / 300 mm`,
+          subtext: `Pitch ${fmtL(flutePitch, 0)} · Nose R${fmtL(bladeNoseR, 2)}`,
+          accent: 'emerald',
+        },
+        {
+          label: 'Matched Set & Pin FOS',
+          value: `${toolCount}× Tools (${totalMassKg} kg)`,
+          subtext: `${cheekPlateT} mm Plasma Plates · Ø${pinDia} Pin ${pinFos}× FOS`,
+          accent: 'slate',
+        },
+      ],
+      specs: [
+        {
+          label: 'Fluting Plier Configuration',
+          value: `${setTitle} (${jawMaterial === 'brass-c360' ? 'Bolt-On C360 Brass' : 'Mirror 4140 Steel'})`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Curved Flange Geometric Shrinkage',
+          value: `Flange ${fmtL(flangeH, 0)} @ R${fmtL(curveR, 0)} → ${shrinkPerFluteMm} mm/flute (${fmtL(fluteDepthMm, 2)} tuck depth)`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'Twin-Post Anvil & Central Forming Nose',
+          value: `Span ${fmtL(flutePitch, 0)} · Nose R${fmtL(bladeNoseR, 2)} · Throat ${fmtL(jawThroatMm, 0)}`,
+        },
+        {
+          label: 'CNC Plasma Cheek Links & Dowel Pins',
+          value: `2× ${cheekPlateT} mm Links + Ø${pinDia} mm H7 Dowels (FOS ${pinFos}×)`,
+        },
+      ],
+      metrics: {
+        fluterSet,
+        sheetAlloy,
+        jawMaterial,
+        flangeH,
+        curveR,
+        sheetT,
+        flutePitch,
+        handleLen,
+        jawThroatMm,
+        flangeStrainPct,
+        shrinkPerFluteMm,
+        fluteDepthMm,
+        flutesPer300Mm,
+        nosePressForceN,
+        mechAdv,
+        handGripN,
+        bladeNoseR,
+        pinDia,
+        pinFos,
+        cheekPlateT,
+        toolCount,
+      },
+    };
+
+    const fpBom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: `CNC-Plasma Cut Compound Cheek Links & Handle Tangs (${toolCount}× Tool Set)`,
+        qty: toolCount * 4,
+        material: `${cheekPlateT} mm CR4 Mild Steel or 4140 Plate`,
+        rawStockSize: `280 × 200 × ${cheekPlateT} mm Sheet Nest`,
+        finishedSize: `${fmtL(handleLen, 0)} Handle Arms + 4-Bar Linkage Plates`,
+        toleranceSpec: `Ream Ø${pinDia} mm H7 pivot bores after cutting`,
+        notes: 'Uses same compound handle architecture as matched hand seamers for consistent ergonomics',
+      },
+      {
+        itemNo: 2,
+        partName: 'Twin-Post Curved Anvil Carrier & Single Central Nose Blade',
+        qty: toolCount * 2,
+        material: jawMaterial === 'brass-c360' ? 'C360 Brass Anvil/Blade on Steel Carrier' : '4140 Polished Steel',
+        rawStockSize: `2× ${fmtL(flutePitch + 12, 0)} × ${fmtL(jawThroatMm + 16, 0)} × 12 mm`,
+        finishedSize: `Anvil Pitch ${fmtL(flutePitch, 0)} · Central Blade Nose R${fmtL(bladeNoseR, 2)}`,
+        toleranceSpec: 'Mirror polish R-tips smooth so soft 1050-O aluminium never galls or tears',
+        notes: 'Includes narrow 12 mm pitch head for tight bulkhead holes and 22 mm head for arch sweeps',
+      },
+      {
+        itemNo: 3,
+        partName: 'Adjustable Flange-Depth Witness Stop Bar',
+        qty: toolCount,
+        material: '1018 Steel Strip + M4 Brass Thumbscrew',
+        rawStockSize: `25 × 12 × 3 mm`,
+        finishedSize: `Stops flute 3–4 mm clear of main panel bend corner`,
+        toleranceSpec: 'Positive depth repeat ±0.3 mm',
+        notes: 'Prevents accidentally squeezing right into the outer panel skin radius',
+      },
+      {
+        itemNo: 4,
+        partName: '4140 Hardened Dowel Pivot Pins & Return Torsion Spring',
+        qty: toolCount * 4,
+        material: `Ø${pinDia} mm 4140 Ground Dowels + Ø1.2 mm Spring Wire`,
+        rawStockSize: `Ø${pinDia} × 22 mm Pins`,
+        finishedSize: `Double-shear pin FOS ${pinFos}×`,
+        toleranceSpec: 'Zero lateral jaw twist under peak crimp load',
+        notes: 'Fit 0.2 mm bronze thrust shims on either side of the nose blade',
+      },
+      {
+        itemNo: 5,
+        partName: 'Dipped Comfort Grips',
+        qty: toolCount * 2,
+        material: 'Plastisol Dip / Heavy Heat-Shrink',
+        rawStockSize: `${Math.round(handleLen * 0.72)} mm Sleeves`,
+        finishedSize: 'Textured non-slip handles',
+        toleranceSpec: 'R2.5 mm chamfered tang edges',
+        notes: 'Color-code narrow vs wide fluter heads for quick grab during wheel-arch fitting',
+      },
+    ];
+
+    const fpOps: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'CNC Plasma Cut Cheek Links, Handle Arms & Jaw Carriers',
+        machine: '600×600 CNC Plasma Table',
+        workholding: 'Water-tray slat bed',
+        datumAndTolerance: `${cheekPlateT} mm Links · Pilot holes Ø${pinDia - 1} mm`,
+        instruction: 'Cut nested cheek links and handles cleanly; ream all 4-bar pivot bores stack-clamped.',
+      },
+      {
+        opNumber: 'OP 20',
+        operation: 'Turn & Polish Twin Cylindrical Anvil Posts & Central Nose Blade',
+        machine: 'Lathe + Mill',
+        workholding: 'Collet / Vise',
+        datumAndTolerance: `Anvil Pitch ${fmtL(flutePitch, 0)} · Nose R${fmtL(bladeNoseR, 2)}`,
+        instruction: 'Turn twin Ø6/8 mm brass or hardened 4140 anvil posts and grind the matching central forming blade nose smooth.',
+      },
+      {
+        opNumber: 'OP 30',
+        operation: 'Assemble Compound Linkage, Depth Stop & Return Spring',
+        machine: 'Assembly Bench',
+        workholding: 'Soft vise',
+        datumAndTolerance: `Central blade aligned dead mid-span (${fmtL(flutePitch / 2, 1)} each side)`,
+        instruction: 'Shim the central nose blade dead-center between the twin anvil posts and fit the 3 mm corner-clearance depth stop.',
+      },
+      {
+        opNumber: 'OP 40',
+        operation: 'Test-Flute Curved Flange Coupon on Target Sweep Radius',
+        machine: 'Bench / Hand',
+        workholding: 'Hand-held over buck',
+        datumAndTolerance: `${fmtL(fluteDepthMm, 2)} tuck depth · Zero outer-skin dimpling`,
+        instruction: `Crimp ${flutesPer300Mm} evenly spaced flutes along a 300 mm ${mat.label} flange and verify smooth fit against a R${fmtL(curveR, 0)} template.`,
+      },
+    ];
+
+    return makeBaseResult(
+      'fluting-shrinking-pliers',
+      fpSummary,
+      fpBom,
+      fpOps,
+      warnings,
+      totalMassKg,
+      TOOL_STEEL_DIE_HT,
+      `${setTitle} · R${fmtL(curveR, 0)} Flange`,
+      `Tuck ${fmtL(fluteDepthMm, 2)} @ ${handGripN} N Grip`,
+      Number((nosePressForceN / 1000).toFixed(2))
     );
   }
 

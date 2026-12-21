@@ -74,6 +74,12 @@ export const CAGE_TEMPLATE_LIST: CageTemplateMeta[] = [
     subtitle: 'Ron Champion 1" square chassis, wishbones, drivetrain, alloy skins & bodywork',
     defaultRule: 'custom',
   },
+  {
+    id: 'rs200-spaceframe',
+    label: 'RS200-Inspired Mid-Engine Spaceframe (Path 1)',
+    subtitle: 'Transverse FWD donor mid-rear RWD · 2,530 mm WB, 45×2.5 FIA cell, twin-wishbone subframes & IVA bulkhead',
+    defaultRule: 'fia-appj',
+  },
 ];
 
 export function createDefaultCageDimensions(unit: UnitSystem): CageDimensions {
@@ -284,6 +290,32 @@ export function createDefaultHaynesKitSpec(unit: UnitSystem): LocostKitSpec {
     showAlloySkins: true,
     showBodywork: true,
     showWheels: true,
+  };
+}
+
+export function createDefaultRs200Dimensions(unit: UnitSystem): CageDimensions {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const r = (mm: number) => Number((mm * s).toFixed(unit === 'in' ? 2 : 0));
+  return {
+    width: r(1360), // Outer side-pod / rocker sill width (inside 1763 mm flared Group-B body)
+    roofWidth: r(1040), // ROPS main hoop roof span
+    height: r(1150), // Hoop height above z=0 datum (1150 + 51 skin + 120 ride height = 1,321 mm exact FISA B-280 height)
+    cabinLength: r(1120), // Rear fire bulkhead (x=0) to front pedal/scuttle bulkhead (x=1120)
+    frontLength: r(820), // Front radiator/crash & double-wishbone subframe extension
+    rearLength: r(1180), // Mid-engine transverse cradle & rear shock bay behind firewall
+    windshieldRakeDeg: 38, // Group-B raked windscreen pillar angle
+    harnessHeight: r(480), // Cockpit belt-line & harness bar height
+  };
+}
+
+export function createDefaultRs200SquareSpec(unit: UnitSystem): CageTubeGroupSpec {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const dec = unit === 'in' ? 3 : 2;
+  return {
+    outerDiameter: Number((25.4 * s).toFixed(dec)), // 25.4 × 2.0 mm RHS / spaceframe bay diagonals
+    wallThickness: Number((2.0 * s).toFixed(dec)),
+    materialId: 'cds-e355',
+    toolingProfileId: undefined,
   };
 }
 
@@ -1665,6 +1697,461 @@ export function buildCageGeometryFromTemplate(
       ruleStandard: 'custom',
       projectName: 'Locost Seven Book Kit Car (Full Car)',
       kitSpec: activeKit,
+    };
+  }
+
+  if (templateId === 'rs200-spaceframe') {
+    // RS200-Inspired Mid-Engine Spaceframe — Path 1 (Transverse FWD Donor Engine+Box Mounted Mid-Rear RWD)
+    // Official RS200 baseline: 2,530 mm wheelbase, 1,502 mm front track, 1,497 mm rear track, ~4,000 × 1,760 × 1,320 mm envelope
+    const hw = roundVal(W2); // Outer rocker/side-pod half-width (~680 mm)
+    const tubW = roundVal(Math.max(460 * s, W2 * 0.76)); // Inner safety-cell tub (~517 mm -> 1,034 mm wide)
+    const subW = roundVal(Math.min(tubW * 0.72, 320 * s)); // Front/rear wishbone & transverse cradle bay (±320 mm -> 640 mm clear)
+    const noseW = roundVal(275 * s); // Front radiator core / crash beam half-width
+    const beltZ = roundVal(Math.min(H * 0.48, Math.max(HH, 440 * s))); // 480 mm beltline
+    const cowlZ = roundVal(Math.min(H * 0.62, beltZ + 185 * s)); // 665 mm scuttle cowl
+    const noseZ = roundVal(385 * s); // Front crash core top
+    const rearTowerZ = roundVal(beltZ + 145 * s); // 625 mm rear coilover/cradle top
+    const tunW = roundVal(115 * s); // 230 mm structural central backbone tunnel (linkage + alloy water pipes)
+    const tunH = roundVal(240 * s);
+
+    // Exact 2,530 mm wheelbase anchor points relative to x = 0 (rear cockpit firewall / main roll hoop)
+    const frontAxleX = roundVal(L + Math.min(FL - 180 * s, 430 * s)); // 1550 mm
+    const rearAxleX = roundVal(frontAxleX - 2530 * s); // -980 mm -> WB = 2530 mm exact
+    const frontTipX = roundVal(L + FL); // 1940 mm front crash beam
+    const rearTipX = roundVal(-RL); // -1180 mm rear crash/diffuser loop
+
+    // 1. Central Cockpit Safety-Cell Tub & Crushable Side-Pod Sills (x = 0 .. L)
+    const mblIn = { x: 0, y: tubW, z: 0 };
+    const mbrIn = { x: 0, y: -tubW, z: 0 };
+    const sblIn = { x: roundVal(L), y: tubW, z: 0 };
+    const sbrIn = { x: roundVal(L), y: -tubW, z: 0 };
+    const mulIn = { x: 0, y: tubW, z: beltZ };
+    const murIn = { x: 0, y: -tubW, z: beltZ };
+    const sulIn = { x: roundVal(L), y: tubW, z: beltZ };
+    const surIn = { x: roundVal(L), y: -tubW, z: beltZ };
+
+    // Outer side-pod / FIA door-bar rocker sills (x = 0 .. L)
+    const mblOut = { x: 0, y: hw, z: 0 };
+    const mbrOut = { x: 0, y: -hw, z: 0 };
+    const sblOut = { x: roundVal(L), y: hw, z: 0 };
+    const sbrOut = { x: roundVal(L), y: -hw, z: 0 };
+    const mulOut = { x: 0, y: hw, z: roundVal(beltZ * 0.72) };
+    const murOut = { x: 0, y: -hw, z: roundVal(beltZ * 0.72) };
+    const sulOut = { x: roundVal(L), y: hw, z: roundVal(beltZ * 0.72) };
+    const surOut = { x: roundVal(L), y: -hw, z: roundVal(beltZ * 0.72) };
+
+    // Scuttle dash hoop & pedal bulkhead top corners
+    const scul = { x: roundVal(L - 40 * s), y: roundVal(tubW * 0.88), z: cowlZ };
+    const scur = { x: roundVal(L - 40 * s), y: -roundVal(tubW * 0.88), z: cowlZ };
+
+    // Structural Central Backbone Tunnel (M = 0 -> S = L)
+    const tblR = { x: 0, y: tunW, z: 0 };
+    const tbrR = { x: 0, y: -tunW, z: 0 };
+    const tblF = { x: roundVal(L), y: tunW, z: 0 };
+    const tbrF = { x: roundVal(L), y: -tunW, z: 0 };
+    const tulR = { x: 0, y: tunW, z: tunH };
+    const turR = { x: 0, y: -tunW, z: tunH };
+    const tulF = { x: roundVal(L), y: tunW, z: tunH };
+    const turF = { x: roundVal(L), y: -tunW, z: tunH };
+
+    // 2. ROPS Main Safety Cell (45×2.5 mm FIA CDS)
+    const tml = { x: roundVal(-35 * s), y: roundVal(RW2), z: roundVal(H) };
+    const tmr = { x: roundVal(-35 * s), y: -roundVal(RW2), z: roundVal(H) };
+    const hml = lerpPt(mulIn, tml, 0.25);
+    const hmr = lerpPt(murIn, tmr, 0.25);
+    const roofRise = Math.max(200 * s, H - cowlZ);
+    const roofRun = Math.min(L * 0.45, Math.tan(rakeRad) * roofRise);
+    const roofFrontX = roundVal(L - Math.max(260 * s, roofRun));
+    const fulRoof = { x: roofFrontX, y: roundVal(RW2 * 0.94), z: roundVal(H - 22 * s) };
+    const furRoof = { x: roofFrontX, y: -roundVal(RW2 * 0.94), z: roundVal(H - 22 * s) };
+    const mdlOut = lerpPt(mblOut, mulOut, 0.35);
+    const mdrOut = lerpPt(mbrOut, murOut, 0.35);
+    const sdlOut = lerpPt(sblOut, sulOut, 0.35);
+    const sdrOut = lerpPt(sbrOut, surOut, 0.35);
+
+    // 3. Bolt-On Front Radiator & Double-Wishbone Subframe (x = L .. frontTipX)
+    const fsbl = { x: roundVal(L), y: subW, z: 0 };
+    const fsbr = { x: roundVal(L), y: -subW, z: 0 };
+    const fsul = { x: roundVal(L), y: subW, z: cowlZ };
+    const fsur = { x: roundVal(L), y: -subW, z: cowlZ };
+    const febl = { x: frontAxleX, y: subW, z: 0 };
+    const febr = { x: frontAxleX, y: -subW, z: 0 };
+    const feul = { x: frontAxleX, y: subW, z: roundVal(cowlZ * 0.78) };
+    const feur = { x: frontAxleX, y: -subW, z: roundVal(cowlZ * 0.78) };
+    const fnbl = { x: frontTipX, y: noseW, z: roundVal(45 * s) };
+    const fnbr = { x: frontTipX, y: -noseW, z: roundVal(45 * s) };
+    const fnul = { x: frontTipX, y: noseW, z: noseZ };
+    const fnur = { x: frontTipX, y: -noseW, z: noseZ };
+
+    // Front wishbone inner pivots (along front subframe rails)
+    const flwF = lerpPt(febl, fnbl, 0.32);
+    const flwR = lerpPt(fsbl, febl, 0.56);
+    const frwF = lerpPt(febr, fnbr, 0.32);
+    const frwR = lerpPt(fsbr, febr, 0.56);
+    const fuwF = lerpPt(feul, fnul, 0.28);
+    const fuwR = lerpPt(fsul, feul, 0.62);
+    const fuwrF = lerpPt(feur, fnur, 0.28);
+    const fuwrR = lerpPt(fsur, feur, 0.62);
+
+    // Front outer ball joints -> exact 1,502 mm front track (y = ±751 mm wheel center)
+    const ft2 = roundVal(751 * s);
+    const flBj = { x: frontAxleX, y: roundVal(ft2 - 115 * s), z: roundVal(115 * s) };
+    const frBj = { x: frontAxleX, y: -roundVal(ft2 - 115 * s), z: roundVal(115 * s) };
+    const fulBj = { x: roundVal(frontAxleX - 20 * s), y: roundVal(ft2 - 135 * s), z: roundVal(365 * s) };
+    const furBj = { x: roundVal(frontAxleX - 20 * s), y: -roundVal(ft2 - 135 * s), z: roundVal(365 * s) };
+
+    // 4. Rear Mid-Engine Transverse Cradle & Rear Shock Towers (x = 0 .. rearTipX)
+    const rcbl = { x: 0, y: subW, z: 0 };
+    const rcbr = { x: 0, y: -subW, z: 0 };
+    const rcul = { x: 0, y: subW, z: rearTowerZ };
+    const rcur = { x: 0, y: -subW, z: rearTowerZ };
+    const rebl = { x: rearAxleX, y: subW, z: 0 };
+    const rebr = { x: rearAxleX, y: -subW, z: 0 };
+    const reul = { x: rearAxleX, y: subW, z: rearTowerZ };
+    const reur = { x: rearAxleX, y: -subW, z: rearTowerZ };
+    const rrbl = { x: rearTipX, y: subW, z: roundVal(55 * s) };
+    const rrbr = { x: rearTipX, y: -subW, z: roundVal(55 * s) };
+    const rrul = { x: rearTipX, y: subW, z: roundVal(rearTowerZ * 0.86) };
+    const rrur = { x: rearTipX, y: -subW, z: roundVal(rearTowerZ * 0.86) };
+
+    // Rear wishbone inner pivots & locked toe-control link chassis clevis
+    const rlwF = lerpPt(rcbl, rebl, 0.72);
+    const rlwR = lerpPt(rebl, rrbl, 0.65);
+    const rlwRF = lerpPt(rcbr, rebr, 0.72);
+    const rlwRR = lerpPt(rebr, rrbr, 0.65);
+    const ruwF = lerpPt(rcul, reul, 0.74);
+    const ruwR = lerpPt(reul, rrul, 0.62);
+    const ruwRF = lerpPt(rcur, reur, 0.74);
+    const ruwRR = lerpPt(reur, rrur, 0.62);
+
+    // Rear outer upright pivots -> exact 1,497 mm rear track (y = ±748.5 mm wheel center)
+    const rt2 = roundVal(748.5 * s);
+    const rhLL = { x: rearAxleX, y: roundVal(rt2 - 115 * s), z: roundVal(120 * s) };
+    const rhLR = { x: rearAxleX, y: -roundVal(rt2 - 115 * s), z: roundVal(120 * s) };
+    const rhUL = { x: rearAxleX, y: roundVal(rt2 - 135 * s), z: roundVal(375 * s) };
+    const rhUR = { x: rearAxleX, y: -roundVal(rt2 - 135 * s), z: roundVal(375 * s) };
+
+    // Path 1 Locked Rear Toe-Control Tie-Rods (clamping donor front upright steering arms)
+    const rToeChL = { x: roundVal(rearAxleX - 140 * s), y: roundVal(subW - 15 * s), z: roundVal(165 * s) };
+    const rToeChR = { x: roundVal(rearAxleX - 140 * s), y: -roundVal(subW - 15 * s), z: roundVal(165 * s) };
+    const rToeHubL = { x: roundVal(rearAxleX - 135 * s), y: roundVal(rt2 - 135 * s), z: roundVal(165 * s) };
+    const rToeHubR = { x: roundVal(rearAxleX - 135 * s), y: -roundVal(rt2 - 135 * s), z: roundVal(165 * s) };
+
+    const nodes: CageNode[] = [
+      // Cockpit tub inner & outer corners
+      { id: 'MBL_IN', label: 'MBL_IN', ...mblIn, note: 'Rear fire bulkhead inner lower L' },
+      { id: 'MBR_IN', label: 'MBR_IN', ...mbrIn, note: 'Rear fire bulkhead inner lower R' },
+      { id: 'SBL_IN', label: 'SBL_IN', ...sblIn, note: 'Front footbox bulkhead inner lower L' },
+      { id: 'SBR_IN', label: 'SBR_IN', ...sbrIn, note: 'Front footbox bulkhead inner lower R' },
+      { id: 'MUL_IN', label: 'MUL_IN', ...mulIn, note: 'Rear fire bulkhead inner belt L' },
+      { id: 'MUR_IN', label: 'MUR_IN', ...murIn, note: 'Rear fire bulkhead inner belt R' },
+      { id: 'SUL_IN', label: 'SUL_IN', ...sulIn, note: 'Front scuttle inner belt L' },
+      { id: 'SUR_IN', label: 'SUR_IN', ...surIn, note: 'Front scuttle inner belt R' },
+      { id: 'MBL_OUT', label: 'MBL_OUT', ...mblOut, note: 'Outer side-pod rocker rear L' },
+      { id: 'MBR_OUT', label: 'MBR_OUT', ...mbrOut, note: 'Outer side-pod rocker rear R' },
+      { id: 'SBL_OUT', label: 'SBL_OUT', ...sblOut, note: 'Outer side-pod rocker front L' },
+      { id: 'SBR_OUT', label: 'SBR_OUT', ...sbrOut, note: 'Outer side-pod rocker front R' },
+      { id: 'MUL_OUT', label: 'MUL_OUT', ...mulOut, note: 'Outer side-pod upper sill rear L' },
+      { id: 'MUR_OUT', label: 'MUR_OUT', ...murOut, note: 'Outer side-pod upper sill rear R' },
+      { id: 'SUL_OUT', label: 'SUL_OUT', ...sulOut, note: 'Outer side-pod upper sill front L' },
+      { id: 'SUR_OUT', label: 'SUR_OUT', ...surOut, note: 'Outer side-pod upper sill front R' },
+      { id: 'SCUL', label: 'SCUL', ...scul, note: 'Scuttle dash arch L' },
+      { id: 'SCUR', label: 'SCUR', ...scur, note: 'Scuttle dash arch R' },
+      // Backbone tunnel
+      { id: 'TBL_R', label: 'TBL_R', ...tblR, note: 'Backbone tunnel floor rear L' },
+      { id: 'TBR_R', label: 'TBR_R', ...tbrR, note: 'Backbone tunnel floor rear R' },
+      { id: 'TBL_F', label: 'TBL_F', ...tblF, note: 'Backbone tunnel floor front L' },
+      { id: 'TBR_F', label: 'TBR_F', ...tbrF, note: 'Backbone tunnel floor front R' },
+      { id: 'TUL_R', label: 'TUL_R', ...tulR, note: 'Backbone tunnel top rear L' },
+      { id: 'TUR_R', label: 'TUR_R', ...turR, note: 'Backbone tunnel top rear R' },
+      { id: 'TUL_F', label: 'TUL_F', ...tulF, note: 'Backbone tunnel top front L' },
+      { id: 'TUR_F', label: 'TUR_F', ...turF, note: 'Backbone tunnel top front R' },
+      // ROPS Safety Cell
+      { id: 'TML', label: 'TML', ...tml, note: 'Main hoop roof corner L' },
+      { id: 'TMR', label: 'TMR', ...tmr, note: 'Main hoop roof corner R' },
+      { id: 'HML', label: 'HML', ...hml, note: 'Harness crossbar boss L' },
+      { id: 'HMR', label: 'HMR', ...hmr, note: 'Harness crossbar boss R' },
+      { id: 'FUL_R', label: 'FUL_R', ...fulRoof, note: 'Windscreen header corner L' },
+      { id: 'FUR_R', label: 'FUR_R', ...furRoof, note: 'Windscreen header corner R' },
+      { id: 'MDL_OUT', label: 'MDL_OUT', ...mdlOut, note: 'Outer sill X-door bar lower rear L' },
+      { id: 'MDR_OUT', label: 'MDR_OUT', ...mdrOut, note: 'Outer sill X-door bar lower rear R' },
+      { id: 'SDL_OUT', label: 'SDL_OUT', ...sdlOut, note: 'Outer sill X-door bar lower front L' },
+      { id: 'SDR_OUT', label: 'SDR_OUT', ...sdrOut, note: 'Outer sill X-door bar lower front R' },
+      // Front subframe & shock towers
+      { id: 'FSBL', label: 'FSBL', ...fsbl, note: 'Front subframe bulkhead lower L' },
+      { id: 'FSBR', label: 'FSBR', ...fsbr, note: 'Front subframe bulkhead lower R' },
+      { id: 'FSUL', label: 'FSUL', ...fsul, note: 'Front subframe bulkhead upper L' },
+      { id: 'FSUR', label: 'FSUR', ...fsur, note: 'Front subframe bulkhead upper R' },
+      { id: 'FEBL', label: 'FEBL', ...febl, note: 'Front axle rail lower L' },
+      { id: 'FEBR', label: 'FEBR', ...febr, note: 'Front axle rail lower R' },
+      { id: 'FEUL', label: 'FEUL', ...feul, note: 'Front shock tower top L' },
+      { id: 'FEUR', label: 'FEUR', ...feur, note: 'Front shock tower top R' },
+      { id: 'FNBL', label: 'FNBL', ...fnbl, note: 'Front crash core lower L' },
+      { id: 'FNBR', label: 'FNBR', ...fnbr, note: 'Front crash core lower R' },
+      { id: 'FNUL', label: 'FNUL', ...fnul, note: 'Front crash core upper L' },
+      { id: 'FNUR', label: 'FNUR', ...fnur, note: 'Front crash core upper R' },
+      // Rear mid-engine cradle & shock towers
+      { id: 'RCBL', label: 'RCBL', ...rcbl, note: 'Rear engine cradle bulkhead lower L' },
+      { id: 'RCBR', label: 'RCBR', ...rcbr, note: 'Rear engine cradle bulkhead lower R' },
+      { id: 'RCUL', label: 'RCUL', ...rcul, note: 'Rear engine cradle bulkhead upper L' },
+      { id: 'RCUR', label: 'RCUR', ...rcur, note: 'Rear engine cradle bulkhead upper R' },
+      { id: 'REBL', label: 'REBL', ...rebl, note: 'Rear axle bay lower L' },
+      { id: 'REBR', label: 'REBR', ...rebr, note: 'Rear axle bay lower R' },
+      { id: 'REUL', label: 'REUL', ...reul, note: 'Rear coilover turret top L' },
+      { id: 'REUR', label: 'REUR', ...reur, note: 'Rear coilover turret top R' },
+      { id: 'RRBL', label: 'RRBL', ...rrbl, note: 'Rear tail crash beam lower L' },
+      { id: 'RRBR', label: 'RRBR', ...rrbr, note: 'Rear tail crash beam lower R' },
+      { id: 'RRUL', label: 'RRUL', ...rrul, note: 'Rear tail crash beam upper L' },
+      { id: 'RRUR', label: 'RRUR', ...rrur, note: 'Rear tail crash beam upper R' },
+      // Front wishbones (1,502 mm track)
+      { id: 'FLW_F', label: 'FLW_F', ...flwF, note: 'Front L lower arm fwd pivot' },
+      { id: 'FLW_R', label: 'FLW_R', ...flwR, note: 'Front L lower arm aft pivot' },
+      { id: 'FRW_F', label: 'FRW_F', ...frwF, note: 'Front R lower arm fwd pivot' },
+      { id: 'FRW_R', label: 'FRW_R', ...frwR, note: 'Front R lower arm aft pivot' },
+      { id: 'FUW_F', label: 'FUW_F', ...fuwF, note: 'Front L upper arm fwd pivot' },
+      { id: 'FUW_R', label: 'FUW_R', ...fuwR, note: 'Front L upper arm aft pivot' },
+      { id: 'FUWR_F', label: 'FUWR_F', ...fuwrF, note: 'Front R upper arm fwd pivot' },
+      { id: 'FUWR_R', label: 'FUWR_R', ...fuwrR, note: 'Front R upper arm aft pivot' },
+      { id: 'FL_BJ', label: 'FL_BJ', ...flBj, note: 'Front L lower ball joint' },
+      { id: 'FR_BJ', label: 'FR_BJ', ...frBj, note: 'Front R lower ball joint' },
+      { id: 'FUL_BJ', label: 'FUL_BJ', ...fulBj, note: 'Front L upper ball joint' },
+      { id: 'FUR_BJ', label: 'FUR_BJ', ...furBj, note: 'Front R upper ball joint' },
+      // Rear wishbones + Path-1 locked toe links (1,497 mm track)
+      { id: 'RLW_F', label: 'RLW_F', ...rlwF, note: 'Rear L lower arm fwd pivot' },
+      { id: 'RLW_R', label: 'RLW_R', ...rlwR, note: 'Rear L lower arm aft pivot' },
+      { id: 'RLW_RF', label: 'RLW_RF', ...rlwRF, note: 'Rear R lower arm fwd pivot' },
+      { id: 'RLW_RR', label: 'RLW_RR', ...rlwRR, note: 'Rear R lower arm aft pivot' },
+      { id: 'RUW_F', label: 'RUW_F', ...ruwF, note: 'Rear L upper arm fwd pivot' },
+      { id: 'RUW_R', label: 'RUW_R', ...ruwR, note: 'Rear L upper arm aft pivot' },
+      { id: 'RUW_RF', label: 'RUW_RF', ...ruwRF, note: 'Rear R upper arm fwd pivot' },
+      { id: 'RUW_RR', label: 'RUW_RR', ...ruwRR, note: 'Rear R upper arm aft pivot' },
+      { id: 'RH_LL', label: 'RH_LL', ...rhLL, note: 'Rear L upright lower pivot' },
+      { id: 'RH_LR', label: 'RH_LR', ...rhLR, note: 'Rear R upright lower pivot' },
+      { id: 'RH_UL', label: 'RH_UL', ...rhUL, note: 'Rear L upright upper pivot' },
+      { id: 'RH_UR', label: 'RH_UR', ...rhUR, note: 'Rear R upright upper pivot' },
+      { id: 'RTOE_CL', label: 'RTOE_CL', ...rToeChL, note: 'Path-1 locked toe clevis L' },
+      { id: 'RTOE_CR', label: 'RTOE_CR', ...rToeChR, note: 'Path-1 locked toe clevis R' },
+      { id: 'RTOE_HL', label: 'RTOE_HL', ...rToeHubL, note: 'Rear upright steering arm L' },
+      { id: 'RTOE_HR', label: 'RTOE_HR', ...rToeHubR, note: 'Rear upright steering arm R' },
+    ];
+
+    const sqOd = secondary.outerDiameter;
+    const sqWall = secondary.wallThickness;
+    const sqMat = secondary.materialId;
+    const sClrUse = roundVal(Math.max(sqOd * 2.4, 65 * s));
+    const suspOd = roundVal(19.05 * s);
+    const suspWall = roundVal(1.65 * s);
+
+    const frameRail = (
+      id: string,
+      code: string,
+      name: string,
+      nodeIds: string[],
+      stepOrder: number,
+      shape: 'square' | 'round' = 'square',
+      role: CageMemberSpec['role'] = 'chassis-rail',
+      copeStart = true,
+      copeEnd = true,
+      stepTitle?: string,
+      tackInstruction?: string
+    ): CageMemberSpec => ({
+      id,
+      code,
+      name,
+      role,
+      shape,
+      kind: nodeIds.length >= 3 ? 'bent' : 'straight',
+      nodeIds,
+      outerDiameter: shape === 'round' ? primary.outerDiameter : sqOd,
+      wallThickness: shape === 'round' ? primary.wallThickness : sqWall,
+      materialId: shape === 'round' ? primary.materialId : sqMat,
+      clr: shape === 'round' ? pClr : sClrUse,
+      toolingProfileId: shape === 'round' ? primary.toolingProfileId : undefined,
+      stepOrder,
+      stepTitle,
+      tackInstruction,
+      copeStart,
+      copeEnd,
+    });
+
+    const suspArm = (
+      id: string,
+      code: string,
+      name: string,
+      nodeIds: [string, string],
+      stepTitle?: string,
+      tackInstruction?: string
+    ): CageMemberSpec => ({
+      id,
+      code,
+      name,
+      role: 'suspension',
+      shape: 'round',
+      kind: 'straight',
+      nodeIds,
+      outerDiameter: suspOd,
+      wallThickness: suspWall,
+      materialId: 'chromoly-4130',
+      clr: roundVal(suspOd * 3),
+      stepOrder: 5,
+      stepTitle,
+      tackInstruction,
+      copeStart: true,
+      copeEnd: false,
+    });
+
+    const members: CageMemberSpec[] = [
+      // Step 1: Central Cockpit Safety-Cell Tub, Backbone Tunnel & Crushable Side-Pod Sills
+      frameRail(
+        'rs1',
+        'TB1',
+        'Cockpit Inner Floor Rail (Left)',
+        ['MBL_IN', 'SBL_IN'],
+        1,
+        'square',
+        'chassis-rail',
+        false,
+        false,
+        'Jig Central Cockpit Tub, Backbone Tunnel & Side-Pods',
+        'Clamp TB1/TB2 and central backbone tunnel rails flat to build table; square fire bulkhead (x=0) and pedal bulkhead (x=L) before adding outboard side-pods.'
+      ),
+      frameRail('rs2', 'TB2', 'Cockpit Inner Floor Rail (Right)', ['MBR_IN', 'SBR_IN'], 1, 'square', 'chassis-rail', false, false),
+      frameRail('rs3', 'TB3', 'Rear Fire Bulkhead Lower Crossbar', ['MBL_IN', 'MBR_IN'], 1),
+      frameRail('rs4', 'TB4', 'Front Pedal Bulkhead Lower Crossbar', ['SBL_IN', 'SBR_IN'], 1),
+      frameRail('rs5', 'TB5', 'Cockpit Inner Belt Rail (Left)', ['MUL_IN', 'SUL_IN'], 1, 'square', 'chassis-rail'),
+      frameRail('rs6', 'TB6', 'Cockpit Inner Belt Rail (Right)', ['MUR_IN', 'SUR_IN'], 1, 'square', 'chassis-rail'),
+      frameRail('rs7', 'TB7', 'Scuttle Dash Arch Hoop', ['SUL_IN', 'SCUL', 'SCUR', 'SUR_IN'], 1, 'square', 'pillar'),
+      frameRail('rs8', 'TB8', 'Dash / Steering Support Crossbar', ['SUL_IN', 'SUR_IN'], 1, 'square', 'brace'),
+      frameRail('rs9', 'TN1', 'Backbone Tunnel Floor Rail (Left)', ['TBL_R', 'TBL_F'], 1, 'square', 'chassis-rail'),
+      frameRail('rs10', 'TN2', 'Backbone Tunnel Floor Rail (Right)', ['TBR_R', 'TBR_F'], 1, 'square', 'chassis-rail'),
+      frameRail('rs11', 'TN3', 'Backbone Tunnel Top Rail (Left)', ['TUL_R', 'TUL_F'], 1, 'square', 'brace'),
+      frameRail('rs12', 'TN4', 'Backbone Tunnel Top Rail (Right)', ['TUR_R', 'TUR_F'], 1, 'square', 'brace'),
+      frameRail('rs13', 'TN5', 'Backbone Rear Hoop', ['TBL_R', 'TUL_R', 'TUR_R', 'TBR_R'], 1, 'square', 'brace'),
+      frameRail('rs14', 'TN6', 'Backbone Front Hoop', ['TBL_F', 'TUL_F', 'TUR_F', 'TBR_F'], 1, 'square', 'brace'),
+      frameRail('rs15', 'SP1', 'Side-Pod Outer Lower Rocker (Left)', ['MBL_OUT', 'SBL_OUT'], 1, 'square', 'chassis-rail'),
+      frameRail('rs16', 'SP2', 'Side-Pod Outer Lower Rocker (Right)', ['MBR_OUT', 'SBR_OUT'], 1, 'square', 'chassis-rail'),
+      frameRail('rs17', 'SP3', 'Side-Pod Outer Upper Sill (Left)', ['MUL_OUT', 'SUL_OUT'], 1, 'square', 'chassis-rail'),
+      frameRail('rs18', 'SP4', 'Side-Pod Outer Upper Sill (Right)', ['MUR_OUT', 'SUR_OUT'], 1, 'square', 'chassis-rail'),
+      frameRail('rs19', 'SP5', 'Side-Pod Rear Outrigger Frame (L)', ['MBL_IN', 'MBL_OUT', 'MUL_OUT', 'MUL_IN'], 1, 'square', 'brace'),
+      frameRail('rs20', 'SP6', 'Side-Pod Rear Outrigger Frame (R)', ['MBR_IN', 'MBR_OUT', 'MUR_OUT', 'MUR_IN'], 1, 'square', 'brace'),
+      frameRail('rs21', 'SP7', 'Side-Pod Front Outrigger Frame (L)', ['SBL_IN', 'SBL_OUT', 'SUL_OUT', 'SUL_IN'], 1, 'square', 'brace'),
+      frameRail('rs22', 'SP8', 'Side-Pod Front Outrigger Frame (R)', ['SBR_IN', 'SBR_OUT', 'SUR_OUT', 'SUR_IN'], 1, 'square', 'brace'),
+
+      // Step 2: ROPS 45×2.5 mm FIA Safety Cell & X-Door Bars
+      frameRail(
+        'rs23',
+        'M1',
+        'Main Fire-Bulkhead Roll Hoop (45×2.5 CDS)',
+        ['MBL_IN', 'HML', 'TML', 'TMR', 'HMR', 'MBR_IN'],
+        2,
+        'round',
+        'hoop',
+        false,
+        false,
+        'Weld 45×2.5 mm FIA ROPS Safety Cell & Door X-Bars',
+        'Stand M1 main hoop on rear bulkhead plinths; tack A-pillars (A1/A2), cantrails (H1/H2), windscreen header (W1), roof diagonal (R1), and outer-sill X-door bars.'
+      ),
+      frameRail('rs24', 'M2', 'Main Roll Hoop Diagonal', ['TML', 'HMR'], 2, 'round', 'brace'),
+      frameRail('rs25', 'M3', 'Shoulder Harness Crossbar (IVA / FIA)', ['HML', 'HMR'], 2, 'round', 'harness'),
+      frameRail('rs26', 'A1', 'Front A-Pillar Post (Left)', ['SUL_IN', 'FUL_R'], 2, 'round', 'pillar'),
+      frameRail('rs27', 'A2', 'Front A-Pillar Post (Right)', ['SUR_IN', 'FUR_R'], 2, 'round', 'pillar'),
+      frameRail('rs28', 'H1', 'Roof Cantrail (Left)', ['FUL_R', 'TML'], 2, 'round', 'pillar'),
+      frameRail('rs29', 'H2', 'Roof Cantrail (Right)', ['FUR_R', 'TMR'], 2, 'round', 'pillar'),
+      frameRail('rs30', 'W1', 'Windscreen Header Bar', ['FUL_R', 'FUR_R'], 2, 'round', 'pillar'),
+      frameRail('rs31', 'R1', 'Roof Diagonal Brace', ['FUL_R', 'TMR'], 2, 'round', 'brace'),
+      frameRail('rs32', 'D1', 'Side-Pod X-Door Bar Lower-Fwd (Left)', ['MDL_OUT', 'SUL_OUT'], 2, 'round', 'door-bar'),
+      frameRail('rs33', 'D2', 'Side-Pod X-Door Bar Upper-Aft (Left)', ['MUL_OUT', 'SDL_OUT'], 2, 'round', 'door-bar'),
+      frameRail('rs34', 'D3', 'Side-Pod X-Door Bar Lower-Fwd (Right)', ['MDR_OUT', 'SUR_OUT'], 2, 'round', 'door-bar'),
+      frameRail('rs35', 'D4', 'Side-Pod X-Door Bar Upper-Aft (Right)', ['MUR_OUT', 'SDR_OUT'], 2, 'round', 'door-bar'),
+
+      // Step 3: Bolt-On Front Radiator, Crash Structure & Double-Wishbone Subframe
+      frameRail(
+        'rs36',
+        'F1',
+        'Front Subframe Lower Rail (Left)',
+        ['FSBL', 'FEBL', 'FNBL'],
+        3,
+        'square',
+        'chassis-rail',
+        true,
+        true,
+        'Fabricate Bolt-On Front Crash & Wishbone Subframe',
+        'Jig front bay rails at ±320 mm pickup span; plumb front coilover shock towers at frontAxleX (WB = 2,530 mm) and triangulate crush nose.'
+      ),
+      frameRail('rs37', 'F2', 'Front Subframe Lower Rail (Right)', ['FSBR', 'FEBR', 'FNBR'], 3, 'square', 'chassis-rail'),
+      frameRail('rs38', 'F3', 'Front Subframe Upper Rail (Left)', ['FSUL', 'FEUL', 'FNUL'], 3, 'square', 'chassis-rail'),
+      frameRail('rs39', 'F4', 'Front Subframe Upper Rail (Right)', ['FSUR', 'FEUR', 'FNUR'], 3, 'square', 'chassis-rail'),
+      frameRail('rs40', 'F5', 'Front Shock Tower Vertical Post (L)', ['FEBL', 'FEUL'], 3, 'square', 'brace'),
+      frameRail('rs41', 'F6', 'Front Shock Tower Vertical Post (R)', ['FEBR', 'FEUR'], 3, 'square', 'brace'),
+      frameRail('rs42', 'F7', 'Front Shock Tower Top Crossbar', ['FEUL', 'FEUR'], 3, 'square', 'brace'),
+      frameRail('rs43', 'F8', 'Front Axle Lower Crossmember', ['FEBL', 'FEBR'], 3, 'square', 'brace'),
+      frameRail('rs44', 'F9', 'Front Radiator Core Crash Loop', ['FNBL', 'FNUL', 'FNUR', 'FNBR'], 3, 'square', 'chassis-rail'),
+      frameRail('rs45', 'F10', 'Front Nose Lower Crossbar', ['FNBL', 'FNBR'], 3, 'square', 'brace'),
+      frameRail('rs46', 'F11', 'Front Bay Diagonal (Left)', ['FSUL', 'FEBL'], 3, 'square', 'brace'),
+      frameRail('rs47', 'F12', 'Front Bay Diagonal (Right)', ['FSUR', 'FEBR'], 3, 'square', 'brace'),
+
+      // Step 4: Rear Mid-Engine Transverse Cradle, Shock Towers & FIA Backstays
+      frameRail(
+        'rs48',
+        'E1',
+        'Rear Mid-Engine Lower Cradle Rail (Left)',
+        ['RCBL', 'REBL', 'RRBL'],
+        4,
+        'square',
+        'chassis-rail',
+        true,
+        true,
+        'Build Rear Mid-Engine Cradle, Coilover Towers & Backstays',
+        'Keep y = ±320 mm cradle rails square so the Path-1 transverse FWD engine+gearbox drops in cleanly; land main hoop backstays (B1/B2) directly on coilover tower tops.'
+      ),
+      frameRail('rs49', 'E2', 'Rear Mid-Engine Lower Cradle Rail (Right)', ['RCBR', 'REBR', 'RRBR'], 4, 'square', 'chassis-rail'),
+      frameRail('rs50', 'E3', 'Rear Mid-Engine Upper Rail (Left)', ['RCUL', 'REUL', 'RRUL'], 4, 'square', 'chassis-rail'),
+      frameRail('rs51', 'E4', 'Rear Mid-Engine Upper Rail (Right)', ['RCUR', 'REUR', 'RRUR'], 4, 'square', 'chassis-rail'),
+      frameRail('rs52', 'E5', 'Rear Shock Tower Vertical Post (L)', ['REBL', 'REUL'], 4, 'square', 'brace'),
+      frameRail('rs53', 'E6', 'Rear Shock Tower Vertical Post (R)', ['REBR', 'REUR'], 4, 'square', 'brace'),
+      frameRail('rs54', 'E7', 'Rear Shock Tower Removable Brace', ['REUL', 'REUR'], 4, 'square', 'brace'),
+      frameRail('rs55', 'E8', 'Rear Axle Cradle Crossmember', ['REBL', 'REBR'], 4, 'square', 'brace'),
+      frameRail('rs56', 'E9', 'Rear Diffuser / Crash Hoop', ['RRBL', 'RRUL', 'RRUR', 'RRBR'], 4, 'square', 'chassis-rail'),
+      frameRail('rs57', 'E10', 'Rear Tail Lower Crossmember', ['RRBL', 'RRBR'], 4, 'square', 'brace'),
+      frameRail('rs58', 'E11', 'Rear Engine Bay Diagonal (Left)', ['RCUL', 'REBL'], 4, 'square', 'brace'),
+      frameRail('rs59', 'E12', 'Rear Engine Bay Diagonal (Right)', ['RCUR', 'REBR'], 4, 'square', 'brace'),
+      frameRail('rs60', 'B1', 'Roll Hoop Rear Backstay (Left)', ['TML', 'REUL'], 4, 'round', 'rear-strut'),
+      frameRail('rs61', 'B2', 'Roll Hoop Rear Backstay (Right)', ['TMR', 'REUR'], 4, 'round', 'rear-strut'),
+      frameRail('rs62', 'B3', 'Rear Backstay Diagonal Brace', ['TML', 'REUR'], 4, 'round', 'brace'),
+
+      // Step 5: 4-Corner Tubular Double Wishbones & Path-1 Locked Rear Toe Links
+      suspArm(
+        'rs63',
+        'S1',
+        'Front Left Lower Wishbone (Fwd Leg)',
+        ['FLW_F', 'FL_BJ'],
+        'Fabricate Double Wishbones & Path-1 Locked Rear Toe Links',
+        'Jig 19.05×1.65 mm 4130 arms to 1,502 mm front / 1,497 mm rear tracks; lock donor front-upright steering arms at rear with rigid toe-control tie-rods (S17/S18).'
+      ),
+      suspArm('rs64', 'S2', 'Front Left Lower Wishbone (Aft Leg)', ['FLW_R', 'FL_BJ']),
+      suspArm('rs65', 'S3', 'Front Left Upper Wishbone (Fwd Leg)', ['FUW_F', 'FUL_BJ']),
+      suspArm('rs66', 'S4', 'Front Left Upper Wishbone (Aft Leg)', ['FUW_R', 'FUL_BJ']),
+      suspArm('rs67', 'S5', 'Front Right Lower Wishbone (Fwd Leg)', ['FRW_F', 'FR_BJ']),
+      suspArm('rs68', 'S6', 'Front Right Lower Wishbone (Aft Leg)', ['FRW_R', 'FR_BJ']),
+      suspArm('rs69', 'S7', 'Front Right Upper Wishbone (Fwd Leg)', ['FUWR_F', 'FUR_BJ']),
+      suspArm('rs70', 'S8', 'Front Right Upper Wishbone (Aft Leg)', ['FUWR_R', 'FUR_BJ']),
+      suspArm('rs71', 'S9', 'Rear Left Lower Wishbone (Fwd Leg)', ['RLW_F', 'RH_LL']),
+      suspArm('rs72', 'S10', 'Rear Left Lower Wishbone (Aft Leg)', ['RLW_R', 'RH_LL']),
+      suspArm('rs73', 'S11', 'Rear Left Upper Wishbone (Fwd Leg)', ['RUW_F', 'RH_UL']),
+      suspArm('rs74', 'S12', 'Rear Left Upper Wishbone (Aft Leg)', ['RUW_R', 'RH_UL']),
+      suspArm('rs75', 'S13', 'Rear Right Lower Wishbone (Fwd Leg)', ['RLW_RF', 'RH_LR']),
+      suspArm('rs76', 'S14', 'Rear Right Lower Wishbone (Aft Leg)', ['RLW_RR', 'RH_LR']),
+      suspArm('rs77', 'S15', 'Rear Right Upper Wishbone (Fwd Leg)', ['RUW_RF', 'RH_UR']),
+      suspArm('rs78', 'S16', 'Rear Right Upper Wishbone (Aft Leg)', ['RUW_RR', 'RH_UR']),
+      suspArm('rs79', 'S17', 'Path-1 Locked Rear Toe-Control Link (L)', ['RTOE_CL', 'RTOE_HL']),
+      suspArm('rs80', 'S18', 'Path-1 Locked Rear Toe-Control Link (R)', ['RTOE_CR', 'RTOE_HR']),
+    ];
+
+    return {
+      nodes,
+      members,
+      ruleStandard: 'fia-appj',
+      projectName: 'RS200-Inspired Mid-Engine Spaceframe (Path 1)',
     };
   }
 

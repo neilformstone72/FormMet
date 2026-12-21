@@ -374,10 +374,13 @@ export const LimitsFitsPanel: React.FC<LimitsFitsPanelProps> = ({
               </text>
 
               {/* Bottom legend */}
-              <text x={24} y={228} fontSize={10} fontFamily="monospace" fill="#475569">
-                Min Clearance/Int: {result.minClearanceUm >= 0 ? '+' : ''}
-                {result.minClearanceUm} µm | Max Clearance/Int: {result.maxClearanceUm >= 0 ? '+' : ''}
-                {result.maxClearanceUm} µm | Hole IT={result.holeTolUm} µm, Shaft IT={result.shaftTolUm} µm
+              <text x={24} y={214} fontSize={9.5} fontFamily="monospace" fill="#475569">
+                Min Clr/Int: {result.minClearanceUm >= 0 ? '+' : ''}
+                {result.minClearanceUm} µm · Max Clr/Int: {result.maxClearanceUm >= 0 ? '+' : ''}
+                {result.maxClearanceUm} µm
+              </text>
+              <text x={24} y={230} fontSize={9.5} fontFamily="monospace" fill="#475569">
+                Hole IT = {result.holeTolUm} µm · Shaft IT = {result.shaftTolUm} µm
               </text>
             </svg>
           </div>

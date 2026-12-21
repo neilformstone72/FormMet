@@ -4029,6 +4029,7 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
     setShowWorkpiece: (s: boolean) => void;
     setShowGrid: (s: boolean) => void;
     resizeNow: () => void;
+    requestRender: () => void;
   } | null>(null);
 
   useEffect(() => {
@@ -4041,7 +4042,7 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
@@ -4458,6 +4459,20 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
                   : Math.max(70, input.cartridgeWidth * toMm * 1.9);
 
     let camAnimating = false;
+    let controlsActive = false;
+    let isDisposed = false;
+    let rafId = 0;
+    let simClock = 0;
+    let lastTs = performance.now();
+
+    const jawHalfHeightMm = result.jawHalfHeight * toMm;
+    const partingGapMm = input.partingGap * toMm;
+
+    const requestRender = () => {
+      if (isDisposed || rafId !== 0) return;
+      rafId = window.requestAnimationFrame(animate);
+    };
+
     const setCameraPreset = (preset: CameraPreset) => {
       const d = spanDist;
       _camTargetLook.set(0, 0, 0);
@@ -4478,6 +4493,7 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
         _camTargetUp.set(0, 0, 1);
       }
       camAnimating = true;
+      requestRender();
     };
 
     const resizeNow = () => {
@@ -4488,6 +4504,7 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       controls.handleResize();
+      requestRender();
     };
 
     sceneApiRef.current = {
@@ -4507,29 +4524,43 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
         housingMat.opacity = g ? 0.44 : 1.0;
         housingMat.depthWrite = !g;
         housingMat.needsUpdate = true;
+        requestRender();
       },
       setShowWorkpiece: (s) => {
         sheetMeshes.forEach((m) => {
           m.visible = s;
         });
+        requestRender();
       },
       setShowGrid: (s) => {
         floorGrid.visible = s;
+        requestRender();
       },
       resizeNow,
+      requestRender,
     };
 
     const ro = new ResizeObserver(resizeNow);
     ro.observe(container);
 
-    const jawHalfHeightMm = result.jawHalfHeight * toMm;
-    const partingGapMm = input.partingGap * toMm;
+    const onControlsChange = () => requestRender();
+    const onControlsStart = () => {
+      controlsActive = true;
+      camAnimating = false;
+      requestRender();
+    };
+    const onControlsEnd = () => {
+      controlsActive = false;
+      requestRender();
+    };
+    controls.addEventListener('change', onControlsChange);
+    controls.addEventListener('start', onControlsStart);
+    controls.addEventListener('end', onControlsEnd);
 
-    let rafId = 0;
-    let simClock = 0;
-    let lastTs = performance.now();
+    function animate(ts: number) {
+      rafId = 0;
+      if (isDisposed) return;
 
-    const animate = (ts: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) * 0.001));
       lastTs = ts;
 
@@ -4563,19 +4594,38 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
 
       controls.update();
       renderer.render(scene, camera);
-      rafId = window.requestAnimationFrame(animate);
-    };
 
-    rafId = window.requestAnimationFrame(animate);
+      if (isPlayingRef.current || camAnimating || controlsActive) {
+        requestRender();
+      }
+    }
+
+    requestRender();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      isDisposed = true;
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       ro.disconnect();
+      controls.removeEventListener('change', onControlsChange);
+      controls.removeEventListener('start', onControlsStart);
+      controls.removeEventListener('end', onControlsEnd);
       controls.dispose();
       domElem.removeEventListener('webglcontextlost', handleContextLost);
       domElem.removeEventListener('webglcontextrestored', handleContextRestored);
 
+      scene.traverse((obj) => {
+        const meshLike = obj as THREE.Mesh;
+        if (meshLike.geometry) meshLike.geometry.dispose();
+        const mat = meshLike.material;
+        if (Array.isArray(mat)) mat.forEach((m) => m?.dispose());
+        else mat?.dispose();
+      });
       disposables.geometries.forEach((g) => g.dispose());
+      floorGrid.geometry.dispose();
+      (floorGrid.material as THREE.Material).dispose();
       housingMat.dispose();
       jawMat.dispose();
       lowerDieMat.dispose();
@@ -4595,6 +4645,10 @@ export const Jaw3DViewport: React.FC<Jaw3DViewportProps> = ({
       sceneApiRef.current = null;
     };
   }, [input, result, unit]);
+
+  useEffect(() => {
+    sceneApiRef.current?.requestRender();
+  }, [strokePct, explodePct, isPlaying]);
 
   useEffect(() => {
     sceneApiRef.current?.setGhostHousing(ghostHousing);

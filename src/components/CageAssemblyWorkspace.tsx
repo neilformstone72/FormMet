@@ -98,6 +98,8 @@ import {
   createDefaultMiataDomSpec,
   createDefaultPeugeot205Dimensions,
   createDefaultPrimarySpec,
+  createDefaultRs200Dimensions,
+  createDefaultRs200SquareSpec,
   createDefaultSecondarySpec,
   createDefaultSpecMiataDimensions,
   switchEscortRearSetup,
@@ -506,7 +508,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       nextTemplate === 'haynes-roadster' ||
       nextTemplate === 'escort-gr4' ||
       nextTemplate === 'peugeot-205-pts' ||
-      nextTemplate === 'spec-miata';
+      nextTemplate === 'spec-miata' ||
+      nextTemplate === 'rs200-spaceframe';
     if (!hasPanelsTab && subView === 'panels') {
       setSubView('3d');
     }
@@ -527,6 +530,16 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       const haynesSq = createDefaultHaynesSquareSpec(unit);
       const haynesKit = createDefaultHaynesKitSpec(unit);
       rebuildFromDims('haynes-roadster', haynesDims, haynesPrimary, haynesSq, haynesKit);
+      return;
+    }
+    if (nextTemplate === 'rs200-spaceframe') {
+      rebuildFromDims(
+        'rs200-spaceframe',
+        createDefaultRs200Dimensions(unit),
+        createDefaultFiaPrimarySpec(unit),
+        createDefaultRs200SquareSpec(unit),
+        undefined
+      );
       return;
     }
     if (nextTemplate === 'peugeot-205-pts') {
@@ -559,7 +572,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       input.templateId === 'haynes-roadster' ||
       input.templateId === 'escort-gr4' ||
       input.templateId === 'peugeot-205-pts' ||
-      input.templateId === 'spec-miata';
+      input.templateId === 'spec-miata' ||
+      input.templateId === 'rs200-spaceframe';
     if (nextTemplate === 'fia-6pt') {
       const dims = isPrevSpecialized ? createDefaultCageDimensions(unit) : input.dimensions;
       rebuildFromDims(
@@ -1406,6 +1420,17 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 >
                   Locost Seven
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect('rs200-spaceframe')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer transition-colors ${
+                    input.templateId === 'rs200-spaceframe'
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
+                  }`}
+                >
+                  RS200 Group B
+                </button>
                 {onOpenEscortSamples && (
                   <button
                     type="button"
@@ -1457,6 +1482,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
             </div>
             {input.templateId !== 'locost-chassis' &&
               input.templateId !== 'haynes-roadster' &&
+              input.templateId !== 'rs200-spaceframe' &&
               (input.ruleStandard === 'fia-appj' ||
                 input.ruleStandard === 'msuk-ncr-2026' ||
                 input.ruleStandard === 'scca') && (
@@ -4237,7 +4263,9 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                             ? `Peugeot 205 PTS Group A — Sump Guard, Gussets & FIA Plates (${result.fabricatedPanels.length})`
                             : input.templateId === 'spec-miata'
                               ? `Spec Miata NA/NB — SCCA Sill Plinths, Shroud & Seat Brackets (${result.fabricatedPanels.length})`
-                              : `Ford Escort Rally Manual — 5-Link Boxes, Turrets & Bodyshell Brackets (${result.fabricatedPanels.length})`}
+                              : input.templateId === 'rs200-spaceframe'
+                                ? `RS200 Mid-Engine Spaceframe (Path 1) — Fire Bulkhead, Aero Floor & Clamshell Blanks (${result.fabricatedPanels.length})`
+                                : `Ford Escort Rally Manual — 5-Link Boxes, Turrets & Bodyshell Brackets (${result.fabricatedPanels.length})`}
                       </h2>
                       <p className="text-xs text-slate-500">
                         Flat blank cuts &amp; press-brake bend flanges derived from chassis drawings — click Bend Panel to load directly in Sheet Bending
@@ -4428,6 +4456,38 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                         </div>
                         <p className="text-slate-600 mt-1">
                           25° outward-bowed twin driver NASCAR door bars into gutted shells give elbow room &amp; energy absorption; 0.050&quot; 5052 radiator shroud seals nose bypass.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : input.templateId === 'rs200-spaceframe' ? (
+                  <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      RS200-Inspired Mid-Engine Spaceframe (Path 1 — Transverse FWD Donor Mid-Rear RWD)
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Path-1 Transverse Powertrain &amp; Locked Rear Toe
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          Mounts a transverse FWD engine+transaxle cleanly inside the ±320 mm rear cradle (2,530 mm WB) and clamps donor front-upright steering arms with rigid rear toe-control tie-rods (S17/S18).
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          45×2.5 FIA Safety Cell &amp; UK IVA Readiness
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          Sealed 1.6 mm rear cockpit fire bulkhead, 3-pt/harness anchor bosses (HML/HMR), 2.0 mm flat belly pan, and ≥ 2.5 mm rolled wheel-arch/clamshell edges for UK IVA M1 compliance.
+                        </p>
+                      </div>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded">
+                        <div className="font-semibold text-slate-900">
+                          Backbone Cooling Spine &amp; Hand-Wheeled Alloy Skins
+                        </div>
+                        <p className="text-slate-600 mt-1">
+                          Central 230×240 mm backbone tunnel carries twin Ø38 mm beaded alloy coolant pipes forward to the ducted nose radiator core; 1.2 mm 5052-H32 blanks wheel into Group-B arches &amp; side NACA pods.
                         </p>
                       </div>
                     </div>

@@ -360,13 +360,14 @@ export function buildWorkshopBuildPacketPdf(
         theme: 'grid',
         headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: 8, fontStyle: 'bold' },
         bodyStyles: { fontSize: 7.8, textColor: [15, 23, 42], cellPadding: 2.0 },
+        tableWidth: 'auto',
         columnStyles: {
           0: { fontStyle: 'bold', cellWidth: 38, fillColor: [248, 250, 252] },
-          1: { cellWidth: 55 },
+          1: { cellWidth: 'auto' },
           2: { fontStyle: 'bold', cellWidth: 38, fillColor: [248, 250, 252] },
-          3: { cellWidth: 55 },
+          3: { cellWidth: 'auto' },
         },
-        head: [['Vehicle Engineering Reference', '', '', '']],
+        head: [[{ content: 'Vehicle Engineering Reference', colSpan: 4 }]],
         body: [
           ['Drivetrain / Final Drive', `${carProfile.driveType.toUpperCase()} · ${carProfile.finalDrive.toFixed(2)}:1`, 'Engine Spec', `${carProfile.engineDisplacementCc} cc (${carProfile.cylinders}-cyl) · ${carProfile.firingOrder}`],
           ['Corner Weights (Est.)', `FL/FR ~${Math.round(frontKg / 2)} kg · RL/RR ~${Math.round(rearKg / 2)} kg`, 'CG Height', `${carProfile.cgHeightMm} mm`],

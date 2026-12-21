@@ -50,6 +50,11 @@ export class WorkspaceErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const isChunkLoadError =
+        /failed to fetch dynamically imported module|importing a module script failed|loading chunk|loading css chunk/i.test(
+          this.state.errorMessage
+        );
+
       return (
         <div
           role="alert"
@@ -59,10 +64,14 @@ export class WorkspaceErrorBoundary extends React.Component<
             <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
             <div className="space-y-2 flex-1 min-w-0">
               <h2 className="text-sm font-bold text-red-950">
-                {this.props.title || 'Workspace Render Error'}
+                {isChunkLoadError
+                  ? 'Workspace Module Updated — Refresh Needed'
+                  : this.props.title || 'Workspace Render Error'}
               </h2>
               <p className="text-xs text-red-900 leading-relaxed">
-                This view hit a rendering or WebGL issue. Your saved project data is safe.
+                {isChunkLoadError
+                  ? 'This workspace module changed while your tab was open. Reloading will fetch the latest version safely—your saved project data is intact.'
+                  : 'This view hit a rendering or WebGL issue. Your saved project data is safe.'}
               </p>
               {this.state.errorMessage && (
                 <p className="text-[11px] font-mono text-red-800 bg-white/80 border border-red-200 rounded px-2.5 py-1.5 break-words">
@@ -72,11 +81,17 @@ export class WorkspaceErrorBoundary extends React.Component<
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+                  onClick={() => {
+                    if (isChunkLoadError && typeof window !== 'undefined') {
+                      window.location.reload();
+                      return;
+                    }
+                    this.setState({ hasError: false, errorMessage: '' });
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Retry View
+                  {isChunkLoadError ? 'Reload Workspace' : 'Retry View'}
                 </button>
                 {this.props.onResetWorkspace && (
                   <button

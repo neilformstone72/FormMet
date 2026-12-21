@@ -1,0 +1,508 @@
+import * as THREE from 'three';
+import {
+  CageAssemblyResult,
+  CageDimensions,
+  CageNode,
+  CageTemplateId,
+  UnitSystem,
+} from '../types/engineering';
+import {
+  buildVehicleWireframe,
+  VehicleWireframeModel,
+} from './vehicleWireframes';
+import {
+  buildRs200SolidModel,
+  Rs200LiveryId,
+} from './rs200SolidRenderer3d';
+
+export type ShowroomBodyMode = 'solid' | 'xray' | 'cage-only' | 'body-only';
+export type ShowroomCageFinish = 'chromoly' | 'amber' | 'cobalt';
+export type ShowroomStudioPreset = 'dark-cyclorama' | 'light-studio' | 'pit-bay';
+
+export interface ShowroomMemberEntry {
+  memberId: string;
+  code: string;
+  group: THREE.Group;
+  explodeDir: THREE.Vector3;
+}
+
+export interface ShowroomBuildOptions {
+  vehicleModel: VehicleWireframeModel;
+  dims: CageDimensions;
+  unit: UnitSystem;
+  templateId?: CageTemplateId;
+  cageResult?: CageAssemblyResult | null;
+  cageNodes?: CageNode[];
+  bodyMode: ShowroomBodyMode;
+  livery: Rs200LiveryId;
+  cageFinish: ShowroomCageFinish;
+  showFloorShadow?: boolean;
+  isSoftwareGl?: boolean;
+  maxAnisotropy?: number;
+  highlightClearance?: boolean;
+  clearanceStatusByCode?: Record<string, 'clear' | 'tight' | 'interference'>;
+  selectedMemberId?: string | null;
+}
+
+export interface ShowroomSceneAssets {
+  root: THREE.Group;
+  center: THREE.Vector3;
+  radius: number;
+  rideHeightMm: number;
+  geometries: THREE.BufferGeometry[];
+  materials: THREE.Material[];
+  textures: THREE.Texture[];
+  memberEntries: ShowroomMemberEntry[];
+  clickableMeshes: THREE.Object3D[];
+  applyExplode: (pct: number) => void;
+  setClippingPlane: (plane: THREE.Plane | null) => void;
+  dispose: () => void;
+}
+
+function getSolidPaintHex(livery: Rs200LiveryId): { color: number; metalness: number } {
+  switch (livery) {
+    case 'diamond-white':
+      return { color: 0xedf1f6, metalness: 0.08 };
+    case 'ford-blue':
+      return { color: 0x1a3e8c, metalness: 0.36 };
+    case 'rosso-red':
+      return { color: 0xb91c1c, metalness: 0.22 };
+    case 'rally-livery':
+    default:
+      return { color: 0xf1f5f9, metalness: 0.1 };
+  }
+}
+
+function createGenericContactShadow(
+  anisotropy: number
+): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 512, 256);
+
+  const grad = ctx.createRadialGradient(256, 128, 30, 256, 128, 224);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.35)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.save();
+  ctx.scale(1, 0.54);
+  ctx.beginPath();
+  ctx.arc(256, 128 / 0.54, 240, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.max(1, anisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function getDefaultRideHeightMm(
+  vehicleModel: VehicleWireframeModel,
+  templateId?: CageTemplateId,
+  cageResult?: CageAssemblyResult | null
+): number {
+  const isEscort =
+    templateId === 'escort-gr4' ||
+    vehicleModel === 'escort-mk1' ||
+    vehicleModel === 'escort-mk2' ||
+    Boolean(cageResult?.members.some((m) => m.spec.id === 'es22'));
+  const isPeugeot =
+    vehicleModel === 'peugeot-205' ||
+    Boolean(cageResult?.members.some((m) => m.spec.id === 'p205-sg1'));
+  const isMiata = vehicleModel === 'miata-na-nb';
+  if (isEscort) return 135;
+  if (isPeugeot) return 130;
+  if (isMiata) return 110;
+  return 120;
+}
+
+/**
+ * Builds the complete game-quality solid vehicle body + tubular steel cage assembly
+ * for the dedicated 3D Solid Renderer Workspace.
+ */
+export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomSceneAssets {
+  const {
+    vehicleModel,
+    dims,
+    unit,
+    templateId,
+    cageResult,
+    cageNodes = [],
+    bodyMode,
+    livery,
+    cageFinish,
+    showFloorShadow = true,
+    isSoftwareGl = false,
+    maxAnisotropy = 4,
+    highlightClearance = false,
+    clearanceStatusByCode = {},
+    selectedMemberId = null,
+  } = options;
+
+  const unitScale = unit === 'in' ? 25.4 : 1;
+  const rideHeightMm = getDefaultRideHeightMm(vehicleModel, templateId, cageResult);
+
+  const root = new THREE.Group();
+  root.name = 'solid-showroom-root';
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+  const memberEntries: ShowroomMemberEntry[] = [];
+  const clickableMeshes: THREE.Object3D[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    materials.push(m);
+    return m;
+  };
+
+  const showBody = bodyMode !== 'cage-only';
+  const showCage = bodyMode !== 'body-only';
+  const isXray = bodyMode === 'xray';
+
+  // ------------------------------------------------------------------
+  // 1. Solid Game-Quality Vehicle Bodywork
+  // ------------------------------------------------------------------
+  if (showBody) {
+    if (vehicleModel === 'rs200-groupb') {
+      const rs200 = buildRs200SolidModel(dims, unitScale, {
+        livery,
+        showWheels: true,
+        showContactShadow: showFloorShadow,
+        isSoftwareGl,
+        maxAnisotropy,
+      });
+      rs200.group.position.y = rideHeightMm;
+
+      if (isXray) {
+        const clonedMap = new Map<THREE.Material, THREE.Material>();
+        rs200.group.traverse((obj) => {
+          if (obj.userData.isGroundShadow) return;
+          const mesh = obj as THREE.Mesh;
+          if (!mesh.isMesh || !mesh.material) return;
+          const origMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+          if (!(origMat instanceof THREE.MeshPhysicalMaterial)) return;
+          if (origMat.transparent) return; // keep tinted glass & decals as-is
+
+          let ghost = clonedMap.get(origMat);
+          if (!ghost) {
+            const c = origMat.clone();
+            c.transparent = true;
+            c.opacity = 0.24;
+            c.depthWrite = false;
+            c.clearcoat = 0.65;
+            c.needsUpdate = true;
+            ghost = trackMat(c);
+            clonedMap.set(origMat, ghost);
+          }
+          mesh.material = ghost;
+          mesh.castShadow = false;
+        });
+      }
+
+      root.add(rs200.group);
+      geometries.push(...rs200.geometries);
+      materials.push(...rs200.materials);
+      textures.push(...rs200.textures);
+    } else {
+      // Upgrade any other vehicle profile's wireframe shell into a glossy clearcoat solid body + seam lines
+      const wf = buildVehicleWireframe(vehicleModel, dims, unitScale, {
+        wireColor: isXray ? 0x38bdf8 : 0x1e293b,
+        ghostPanelOpacity: isXray ? 0.22 : 1.0,
+        showWheels: true,
+        templateId,
+      });
+      const paint = getSolidPaintHex(livery);
+      const solidShellMat = trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: paint.color,
+          metalness: paint.metalness,
+          roughness: 0.24,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.32,
+          transparent: isXray,
+          opacity: isXray ? 0.26 : 1.0,
+          depthWrite: !isXray,
+          side: THREE.DoubleSide,
+        })
+      );
+      const seamLineMat = trackMat(
+        new THREE.LineBasicMaterial({
+          color: isXray ? 0x38bdf8 : 0x0f172a,
+          transparent: true,
+          opacity: isXray ? 0.55 : 0.35,
+        })
+      );
+
+      wf.group.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.material = solidShellMat;
+          m.castShadow = !isXray && !isSoftwareGl;
+          m.receiveShadow = true;
+        } else if ((obj as THREE.LineSegments).isLineSegments) {
+          (obj as THREE.LineSegments).material = seamLineMat;
+        }
+      });
+      wf.group.position.y = rideHeightMm;
+      root.add(wf.group);
+      geometries.push(...wf.geometries);
+      materials.push(...wf.materials);
+
+      if (showFloorShadow) {
+        const shTex = createGenericContactShadow(isSoftwareGl ? 1 : maxAnisotropy);
+        if (shTex) {
+          textures.push(shTex);
+          const shGeo = trackGeo(new THREE.PlaneGeometry(4400, 2200));
+          shGeo.rotateX(-Math.PI / 2);
+          shGeo.userData.isGroundShadow = true;
+          const shMat = trackMat(
+            new THREE.MeshBasicMaterial({
+              map: shTex,
+              transparent: true,
+              opacity: 0.65,
+              depthWrite: false,
+            })
+          );
+          const shMesh = new THREE.Mesh(shGeo, shMat);
+          shMesh.position.set(220, 1.5, 0);
+          shMesh.userData.isGroundShadow = true;
+          root.add(shMesh);
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Active Tubular Steel Roll Cage / Spaceframe Assembly
+  // ------------------------------------------------------------------
+  if (showCage && cageResult && cageResult.members.length > 0) {
+    const cageGroup = new THREE.Group();
+    cageGroup.name = 'solid-showroom-cage';
+
+    const finishProps =
+      cageFinish === 'amber'
+        ? { color: 0xf59e0b, metalness: 0.42, roughness: 0.24, emissive: 0x78350f, emissiveIntensity: 0.16 }
+        : cageFinish === 'cobalt'
+          ? { color: 0x2563eb, metalness: 0.46, roughness: 0.22, emissive: 0x1e3a8a, emissiveIntensity: 0.16 }
+          : { color: 0xb9c4d2, metalness: 0.88, roughness: 0.26, emissive: 0x000000, emissiveIntensity: 0 };
+
+    const matTube = trackMat(
+      new THREE.MeshStandardMaterial({
+        ...finishProps,
+        envMapIntensity: 1.35,
+      })
+    );
+    const matSelected = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        metalness: 0.42,
+        roughness: 0.2,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+      })
+    );
+    const matTight = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        metalness: 0.36,
+        roughness: 0.25,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.38,
+      })
+    );
+    const matInterference = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        metalness: 0.3,
+        roughness: 0.24,
+        emissive: 0xb91c1c,
+        emissiveIntensity: 0.55,
+      })
+    );
+    const matWeldNode = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: cageFinish === 'chromoly' ? 0x94a3b8 : finishProps.color,
+        metalness: 0.78,
+        roughness: 0.34,
+      })
+    );
+
+    const vUp = new THREE.Vector3(0, 1, 0);
+    const vA = new THREE.Vector3();
+    const vB = new THREE.Vector3();
+    const vDir = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const mid = new THREE.Vector3();
+    const cageCentroid = new THREE.Vector3();
+    let centroidCount = 0;
+
+    const toSceneVec = (p: { x: number; y: number; z: number }, out: THREE.Vector3) =>
+      out.set(p.x * unitScale, rideHeightMm + p.z * unitScale, -p.y * unitScale);
+
+    for (const m of cageResult.members) {
+      if (m.points3D.length === 0) continue;
+      cageCentroid.x += m.midpoint.x * unitScale;
+      cageCentroid.y += rideHeightMm + m.midpoint.z * unitScale;
+      cageCentroid.z += -m.midpoint.y * unitScale;
+      centroidCount++;
+    }
+    if (centroidCount > 0) cageCentroid.divideScalar(centroidCount);
+
+    const sharedUnitCyl = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 16, 1, false));
+    const sharedUnitBox = trackGeo(new THREE.BoxGeometry(2, 1, 2));
+    const sharedNodeSphere = trackGeo(new THREE.SphereGeometry(1, 12, 10));
+
+    for (const m of cageResult.members) {
+      if (m.points3D.length < 2) continue;
+      const isSquare = m.spec.shape === 'square';
+      const radius = Math.max(6, m.spec.outerDiameter * unitScale * 0.5);
+      const isSel = selectedMemberId !== null && m.spec.id === selectedMemberId;
+      const cStatus = highlightClearance
+        ? clearanceStatusByCode[m.spec.code] ?? clearanceStatusByCode[m.spec.code.toUpperCase()]
+        : undefined;
+      const memberMat = isSel
+        ? matSelected
+        : cStatus === 'interference'
+          ? matInterference
+          : cStatus === 'tight'
+            ? matTight
+            : matTube;
+
+      const memberGroup = new THREE.Group();
+      memberGroup.name = `cage-member-${m.spec.code}`;
+      const memberMid = new THREE.Vector3(
+        m.midpoint.x * unitScale,
+        rideHeightMm + m.midpoint.z * unitScale,
+        -m.midpoint.y * unitScale
+      );
+      const explodeDir = memberMid.clone().sub(cageCentroid);
+      if (explodeDir.lengthSq() < 1) explodeDir.set(0, 1, 0);
+      explodeDir.normalize();
+
+      for (let i = 0; i < m.points3D.length - 1; i++) {
+        toSceneVec(m.points3D[i], vA);
+        toSceneVec(m.points3D[i + 1], vB);
+        vDir.subVectors(vB, vA);
+        const len = vDir.length();
+        if (len < 1) continue;
+
+        mid.addVectors(vA, vB).multiplyScalar(0.5);
+        vDir.normalize();
+        quat.setFromUnitVectors(vUp, vDir);
+
+        const seg = new THREE.Mesh(isSquare ? sharedUnitBox : sharedUnitCyl, memberMat);
+        seg.position.copy(mid);
+        seg.quaternion.copy(quat);
+        seg.scale.set(radius, len, radius);
+        seg.castShadow = !isSoftwareGl;
+        seg.receiveShadow = true;
+        seg.userData.memberId = m.spec.id;
+        seg.userData.memberCode = m.spec.code;
+        memberGroup.add(seg);
+        clickableMeshes.push(seg);
+      }
+
+      cageGroup.add(memberGroup);
+      memberEntries.push({
+        memberId: m.spec.id,
+        code: m.spec.code,
+        group: memberGroup,
+        explodeDir,
+      });
+    }
+
+    // Weld junction spheres at primary structural nodes for clean capped intersections
+    const nodeGroup = new THREE.Group();
+    nodeGroup.name = 'solid-showroom-nodes';
+    for (const n of cageNodes) {
+      const sp = new THREE.Mesh(sharedNodeSphere, matWeldNode);
+      toSceneVec(n, sp.position);
+      sp.scale.setScalar(18);
+      nodeGroup.add(sp);
+    }
+    cageGroup.add(nodeGroup);
+
+    root.add(cageGroup);
+  }
+
+  // Compute exact framing center & bounding radius (ignoring contact shadow plane)
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const tempBox = new THREE.Box3();
+  root.traverse((obj) => {
+    if (obj.userData.isGroundShadow) return;
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    if (!mesh.geometry.boundingBox) return;
+    tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+    box.union(tempBox);
+  });
+
+  const center = new THREE.Vector3(230, 620, 0);
+  let radius = 2100;
+  if (!box.isEmpty()) {
+    box.getCenter(center);
+    const sz = new THREE.Vector3();
+    box.getSize(sz);
+    radius = Math.max(950, sz.length() * 0.5);
+  }
+
+  const applyExplode = (pct: number) => {
+    const dist = Math.max(0, Math.min(100, pct)) * 6.5;
+    for (const entry of memberEntries) {
+      entry.group.position.copy(entry.explodeDir).multiplyScalar(dist);
+    }
+  };
+
+  const setClippingPlane = (plane: THREE.Plane | null) => {
+    const planes = plane ? [plane] : [];
+    root.traverse((obj) => {
+      if (obj.userData.isGroundShadow) return;
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        m.clippingPlanes = planes;
+        m.clipShadows = Boolean(plane);
+        m.needsUpdate = true;
+      }
+    });
+  };
+
+  const dispose = () => {
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
+    geometries.length = 0;
+    materials.length = 0;
+    textures.length = 0;
+  };
+
+  return {
+    root,
+    center,
+    radius,
+    rideHeightMm,
+    geometries,
+    materials,
+    textures,
+    memberEntries,
+    clickableMeshes,
+    applyExplode,
+    setClippingPlane,
+    dispose,
+  };
+}

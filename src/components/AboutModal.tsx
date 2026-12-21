@@ -35,7 +35,7 @@ interface AboutModalProps {
 export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   const [windowsBuilds, setWindowsBuilds] = useState<WindowsArtifact[]>([
     {
-      filename: 'FormMet-Portable-1.1.0-x64.exe',
+      filename: 'FormMet-Portable-1.2.0-x64.exe',
       label: 'Standalone Portable (.exe)',
       description: 'Single-file offline Windows executable — no installation needed',
       sizeBytes: null,
@@ -253,7 +253,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                 FormMetal - Metal Fabrication &amp; Motorsport Suite
               </div>
               <span className="text-[11px] font-mono tabular-nums text-slate-600">
-                v1.1.0 · Metric (mm / kg) &amp; Imperial (in / lb)
+                v1.2.0 · Metric (mm / kg) &amp; Imperial (in / lb)
               </span>
             </div>
             <p className="text-slate-600">
@@ -268,36 +268,38 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
             <div className="border border-slate-200 rounded-md p-3.5 space-y-1.5">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                 <Wrench className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                Sheet, Rolling &amp; Forming
+                Sheet, Coachbuilding &amp; Hydroforming
               </div>
               <p className="text-[11.5px] text-slate-600">
-                DIN 6935 bend allowance &amp; K-factor deduction, 3-roll cylinder and cone blanks,
-                shrinker/stretcher sweep strips, bead/dimple/joggle panel forming, and gusseted
-                mounting brackets with 1:1 printable templates and 2D/3D DXF/DWG export.
+                DIN 6935 bend allowance &amp; K-factor deduction, 3-roll cones, shrink/stretch
+                flanges, English wheel compound curves, hems, seams &amp; shear-grind punch dies,
+                DIY hydroforming (exhaust cones, pillow domes &amp; cavity dies), festive metalcraft,
+                and gusseted brackets with 1:1 templates &amp; DXF/DWG export.
               </p>
             </div>
 
             <div className="border border-slate-200 rounded-md p-3.5 space-y-1.5">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                 <Compass className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                Tube, Coping, Cage &amp; Suspension
+                Tube, Coping, Cage &amp; Vehicle Systems
               </div>
               <p className="text-[11.5px] text-slate-600">
                 Rotary-draw tube bending with CLR &amp; springback compensation, compound dual-end
-                joint notching wraps, 3D multi-member rollcage BOMs, and suspension travel/bind,
-                bump steer, axle tramp, and anti-squat/anti-dive analysis.
+                joint notching wraps, 3D multi-member rollcage BOMs, gearbox ratios &amp; tractive
+                curves, and suspension travel/bind, bump steer, and anti-squat/anti-dive analysis.
               </p>
             </div>
 
             <div className="border border-slate-200 rounded-md p-3.5 space-y-1.5">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                 <BookCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                Shop Tooling, Welding, Drilling &amp; Wiring
+                Geometry, Tooling, Drilling, Lathe &amp; Wiring
               </div>
               <p className="text-[11.5px] text-slate-600">
-                Custom die, jig, broach, and T-slot clamp blueprints; MIG/TIG filler &amp; shielding
-                gas calculators; drill press RPM/feed pulley charts; fastener torque specs; and
-                voltage-drop &amp; sensor-shielding harness tables.
+                Shop geometry &amp; layout (3-point circles, trilateration, diagonal rule, tube
+                reverse-engineering); drill sharpening jig &amp; chain drilling advisor; drill
+                RPM/tap charts; lathe turning &amp; custom dies; MIG/TIG welding; fastener torque;
+                and vehicle wiring loom specs.
               </p>
             </div>
 

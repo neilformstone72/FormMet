@@ -141,6 +141,9 @@ export const ToolMakingEngineeringHub: React.FC<ToolMakingEngineeringHubProps> =
     } else if (input.toolId === 'dimple-die-set' || input.toolId === 'louvre-press-frame') {
       setHtAlloy('a2');
       setHtTemperC(200);
+    } else if (input.toolId === 'panel-slappers-dollies') {
+      setHtAlloy('4140');
+      setHtTemperC(425);
     } else {
       setHtAlloy('o1');
       setHtTemperC(200);
@@ -195,13 +198,19 @@ export const ToolMakingEngineeringHub: React.FC<ToolMakingEngineeringHubProps> =
       setActiveSubPanel('punch-die');
     } else if (input.toolId === 'slip-roll' || input.toolId === 'ring-roller') {
       setActiveSubPanel('shaft-audit');
-    } else if (input.toolId === 'rotary-draw-bender') {
+    } else if (
+      input.toolId === 'rotary-draw-bender' ||
+      input.toolId === 'matched-bending-seamers' ||
+      input.toolId === 'cleco-edge-pliers' ||
+      input.toolId === 'fluting-shrinking-pliers'
+    ) {
       setFitPreset('H7/h6');
       setActiveSubPanel('iso-fit');
     } else if (
       input.toolId === 'shrinker-stretcher-jaws' ||
       input.toolId === 'joggling-dies' ||
-      input.toolId === 'bead-forming-dies'
+      input.toolId === 'bead-forming-dies' ||
+      input.toolId === 'panel-slappers-dollies'
     ) {
       setActiveSubPanel('heat-treat');
     }

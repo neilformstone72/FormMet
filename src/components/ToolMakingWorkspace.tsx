@@ -118,6 +118,10 @@ import {
   saveShopChecklists,
   ShopChecklistMap,
 } from '../utils/shopChecklistStorage';
+import { EmergencySpannerPanel } from './EmergencySpannerPanel';
+import { EverydayBenchJigsPanel } from './EverydayBenchJigsPanel';
+import { FloorToolPostPanel } from './FloorToolPostPanel';
+import { CncPlasmaTablePanel } from './CncPlasmaTablePanel';
 
 type ToolCatalogBucket =
   | 'all'
@@ -162,6 +166,10 @@ function getToolCategoryBucket(id: ToolMakingToolId): Exclude<ToolCatalogBucket,
     case 'louvre-press-frame':
     case 'dimple-die-set':
     case 'sheet-punch-crimper':
+    case 'matched-bending-seamers':
+    case 'panel-slappers-dollies':
+    case 'cleco-edge-pliers':
+    case 'fluting-shrinking-pliers':
       return 'dies-forming';
     case 'ring-roller':
     case 'universal-compact-bender':
@@ -176,9 +184,13 @@ function getToolCategoryBucket(id: ToolMakingToolId): Exclude<ToolCatalogBucket,
     case 'weld-positioner':
     case 'vehicle-rotisserie':
     case 'engine-run-stand':
+    case 'everyday-bench-jigs':
+    case 'floor-tool-post':
+    case 'drop-on-cnc-plasma':
       return 'jigs-stands';
     case 'connector-pin-tool':
     case 'cardboard-cad-template':
+    case 'emergency-spanner-maker':
       return 'wiring-templates';
     default:
       return 'machining-cutting';
@@ -807,7 +819,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
                   type="text"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="Filter 36 tools (e.g. bender, wheel, pin)..."
+                  placeholder={`Filter ${TOOL_MAKING_CATALOG.length} tools (e.g. bender, spanner, pin)...`}
                   className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 {catalogSearch && (
@@ -896,7 +908,15 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
         )}
       </div>
 
-      {/* Main Two-Column Engineering Workspace */}
+      {input.toolId === 'emergency-spanner-maker' ? (
+        <EmergencySpannerPanel unit={unit} />
+      ) : input.toolId === 'everyday-bench-jigs' ? (
+        <EverydayBenchJigsPanel unit={unit} />
+      ) : input.toolId === 'floor-tool-post' ? (
+        <FloorToolPostPanel unit={unit} />
+      ) : input.toolId === 'drop-on-cnc-plasma' ? (
+        <CncPlasmaTablePanel unit={unit} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Sidebar Controls */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -4407,6 +4427,7 @@ export const ToolMakingWorkspace: React.FC<ToolMakingWorkspaceProps> = ({
           })()}
         </section>
       </div>
+      )}
 
       {showCncGcodeModal && cncGcodeSheet && (
         <CncGcodeWorkspaceModal

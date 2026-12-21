@@ -1364,7 +1364,7 @@ export const EngineeringReferencesWorkspace: React.FC<
                 Engineering References and Calculators
               </h1>
               <p className="text-xs text-slate-500">
-                Machinery&apos;s Handbook standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), Trackside &amp; Engine Swaps (Refs 26–52), plus Alignment Bench, Turbo Sizing &amp; UK IVA / Coatings Handbook (Refs 53–55).
+                Standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), Trackside &amp; Engine Swaps (Refs 26–52), plus Alignment Bench, Turbo Sizing &amp; UK IVA / Coatings Handbook (Refs 53–55).
               </p>
             </div>
           </div>
@@ -1536,7 +1536,7 @@ export const EngineeringReferencesWorkspace: React.FC<
                 );
 
           const groups: Array<{ title: string; cols: string; items: CatalogCardItem[] }> = [
-            { title: "Machinery's Handbook Standards", cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(HANDBOOK_CATALOG) },
+            { title: 'Standards', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(HANDBOOK_CATALOG) },
             { title: 'Race & Rally Car Source Book — Motorsport Engineering', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(RACE_RALLY_CATALOG) },
             { title: 'Fabrication, Drivetrain & Aerodynamics', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(MOTORSPORT_EXTENDED_CATALOG) },
             { title: 'Advanced Fabrication, Oiling & Chassis Dynamics', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3', items: filterItems(MOTORSPORT_EXTENDED2_CATALOG) },

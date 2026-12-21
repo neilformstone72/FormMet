@@ -394,7 +394,7 @@ export function calculateShaftsAndSplines(input: ShaftSplineInput): ShaftSplineR
   const tProp = Math.max(1.0, Math.min(dPropOut * 0.4, input.propshaftWallMm || 1.65));
   const dPropIn = dPropOut - 2 * tProp;
 
-  // Material constant C_w (Imperial/Metric Machinery's Handbook formula for single-piece pinned-end tubular shaft)
+  // Material constant C_w (Imperial/Metric formula for single-piece pinned-end tubular shaft)
   // Nc (RPM) = C_m * sqrt(D^2 + d^2) / L^2
   // Steel: C_m = 1.22e8; Aluminum 6061-T6: 1.20e8; Carbon Composite: 2.15e8
   const cmMap = {

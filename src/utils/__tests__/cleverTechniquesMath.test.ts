@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { CLEVER_TECHNIQUE_DIAGRAM_IDS } from '../../components/CleverTechniqueDiagram';
+import {
+  buildCleverDiagramSvgMarkup,
+  buildCleverTechniquesPlaybookPdfDoc,
+  sanitizePdfText,
+} from '../cleverTechniquesPdfExporter';
 import {
   buildCleverTechniqueEquations,
   calculateBumpFormingLayout,
@@ -12,7 +18,7 @@ import {
 } from '../cleverTechniquesMath';
 
 describe('Clever Techniques Analytical Math & Catalog', () => {
-  it('catalog covers all 5 workshop categories with non-empty verified procedures', () => {
+  it('catalog covers all 5 workshop categories with non-empty verified procedures and 100% illustration coverage', () => {
     const categories = Object.keys(CLEVER_CATEGORY_META);
     expect(CLEVER_TECHNIQUES_CATALOG.length).toBeGreaterThanOrEqual(20);
     for (const cat of categories) {
@@ -22,6 +28,7 @@ describe('Clever Techniques Analytical Math & Catalog', () => {
     const ids = new Set(CLEVER_TECHNIQUES_CATALOG.map((t) => t.id));
     expect(ids.size).toBe(CLEVER_TECHNIQUES_CATALOG.length);
     for (const item of CLEVER_TECHNIQUES_CATALOG) {
+      expect(CLEVER_TECHNIQUE_DIAGRAM_IDS).toContain(item.id);
       expect(item.replacesMachine.length).toBeGreaterThan(3);
       expect(item.commonTools.length).toBeGreaterThanOrEqual(2);
       expect(item.steps.length).toBeGreaterThanOrEqual(3);
@@ -270,5 +277,43 @@ describe('Clever Techniques Analytical Math & Catalog', () => {
       });
       expect(eqs.length).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  it('builds valid illustrated Playbook PDFs for All 23 (A4) and Pinned Favorites (US Letter)', async () => {
+    expect(sanitizePdfText('b ≥ T → π·D ≈ √(L²+W²)')).toBe('b >= T -> pi | D ~ sqrt(L²+W²)');
+
+    // Verify standalone SVG serialization works for every technique
+    for (const tech of CLEVER_TECHNIQUES_CATALOG) {
+      const markup = buildCleverDiagramSvgMarkup(tech.id);
+      expect(markup).toContain('xmlns="http://www.w3.org/2000/svg"');
+      expect(markup).toContain('width="400" height="190"');
+      expect(markup).toContain('viewBox="0 0 400 190"');
+    }
+
+    // Complete 23-technique metric A4 playbook
+    const fullDoc = await buildCleverTechniquesPlaybookPdfDoc({
+      techniques: CLEVER_TECHNIQUES_CATALOG,
+      scope: 'all',
+      unit: 'mm',
+      includeFormulasCard: true,
+      skipRasterize: true,
+    });
+    expect(fullDoc.getNumberOfPages()).toBeGreaterThanOrEqual(11);
+    expect(fullDoc.internal.pageSize.getWidth()).toBeCloseTo(210, 0);
+    const fullPdfBytes = fullDoc.output('arraybuffer');
+    expect(fullPdfBytes.byteLength).toBeGreaterThan(25000);
+
+    // Pinned 3-technique US Letter pack
+    const pinnedDoc = await buildCleverTechniquesPlaybookPdfDoc({
+      techniques: CLEVER_TECHNIQUES_CATALOG.slice(0, 3),
+      scope: 'pinned',
+      unit: 'in',
+      includeFormulasCard: true,
+      skipRasterize: true,
+    });
+    expect(pinnedDoc.getNumberOfPages()).toBeGreaterThanOrEqual(2);
+    expect(pinnedDoc.internal.pageSize.getWidth()).toBeCloseTo(215.9, 0);
+    const pinnedPdfBytes = pinnedDoc.output('arraybuffer');
+    expect(pinnedPdfBytes.byteLength).toBeGreaterThan(8000);
   });
 });

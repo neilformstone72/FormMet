@@ -70,6 +70,9 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'rolling', label: 'Metal Rolling', desc: 'Cylinder & cone slip-roll layout' },
       { id: 'shrink-stretch', label: 'Shrink & Stretch', desc: 'Curved flange wheel-arch forming' },
       { id: 'panel-forming', label: 'Panel Forming', desc: 'Beads, dimple dies & joggles' },
+      { id: 'coachbuilding', label: 'Coachbuilding & Edges', desc: 'English wheel, hems, wired edges, seams & punch dies' },
+      { id: 'hydroforming', label: 'Hydroforming', desc: 'Exhaust cones, pillow domes, stars & cavity dies' },
+      { id: 'festive-fab', label: 'Festive Metalcraft', desc: '3D folded stars, slotted trees & punched baubles' },
       { id: 'brackets', label: 'Brackets & Gussets', desc: 'Clevis tabs, tube mounts & DXF' },
       { id: 'fab-tools', label: 'Jigs & Shrouds', desc: 'Wishbone jigs, transitions & 2D nesting' },
     ],
@@ -81,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'tube', label: 'Tube Bending', desc: 'Rotary draw, pie-cuts & LRA specs' },
       { id: 'joint', label: 'Joint Profiling', desc: 'Fishmouth saddle & miter wraps' },
       { id: 'cage', label: 'Cage Assembly', desc: '3D rollcage & spaceframe workbook' },
+      { id: 'solid-studio', label: '3D Solid Studio', desc: 'Game-quality PBR car & cage showroom' },
     ],
   },
   {
@@ -109,10 +113,13 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Shop & Reference',
     items: [
       { id: 'welding', label: 'Welding', desc: 'TIG / MIG amps, filler & purge specs' },
-      { id: 'drilling', label: 'Drilling', desc: 'RPM, feeds & tap drill charts' },
+      { id: 'drilling', label: 'Drilling', desc: 'RPM, feeds, tap charts, sharpening & chain drilling' },
+      { id: 'lathe-turning', label: 'Lathe Turning', desc: 'Brake bells, wheel spacers, spigots, RPM & feeds' },
+      { id: 'shop-geometry', label: 'Geometry & Layout', desc: 'Circle center, trilateration, ellipse, PCD & bend reverse' },
       { id: 'materials', label: 'Materials & Dies', desc: 'Alloy database & saved tooling' },
       { id: 'torque', label: 'Torque Spec', desc: 'Bolt clamp load & wrench settings' },
       { id: 'engineering-ref', label: 'Engineering References', desc: 'Handbook, Cut-List, Quote & 50+ tools' },
+      { id: 'coffee-arcade', label: 'Coffee-Break Arcade', desc: 'Tool Invaders & 10 mm Maze mini-games' },
     ],
   },
 ];

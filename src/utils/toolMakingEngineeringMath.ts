@@ -251,7 +251,7 @@ export interface PunchDieClearanceResult {
 }
 
 /**
- * Exact SME / Machinery's Handbook punch & blanking die sizing and force computation.
+ * Exact SME punch & blanking die sizing and force computation.
  * - Piercing a hole: Punch OD = nominal hole size; Die ID = nominal + 2c
  * - Blanking a disc: Die ID = nominal blank size; Punch OD = nominal - 2c
  */

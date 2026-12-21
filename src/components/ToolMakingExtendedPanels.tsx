@@ -765,7 +765,7 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
       case 'chassis-datum-table':
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
               SIDE ELEVATION — TWIN RHS DATUM RAILS &amp; LEVELING LEGS
             </text>
             {/* Main RHS rail */}
@@ -810,7 +810,7 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
       case 'universal-compact-bender':
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
               PLAN VIEW — PIVOT DIE, BACK-STOP &amp; LEVERAGE SWING ARM
             </text>
             <rect x={58} y={76} width={186} height={156} rx={6} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.7} />
@@ -845,8 +845,8 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
       case 'engine-run-stand':
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
-              SIDE ELEVATION — ROLLING FRAME, RADIATOR &amp; CONTROL MAST
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — FRAME, RADIATOR &amp; CONTROL MAST
             </text>
             {/* Main RHS rail + 2 castors */}
             <rect x={44} y={214} width={296} height={18} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.7} />
@@ -888,8 +888,8 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
       case 'vehicle-rotisserie':
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
-              SIDE ELEVATION — HYDRAULIC MASTS, CG DROP-ARMS &amp; BODYSHELL
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — HYDRAULIC MASTS, DROP-ARMS &amp; SHELL
             </text>
             {/* Floor Line & Center Telescoping Tie-Beam */}
             <line x1={26} y1={246} x2={354} y2={246} stroke="#94a3b8" strokeDasharray="4,3" />
@@ -997,11 +997,14 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
             <rect x={672} y={118} width={24} height={12} rx={6} fill="#ffffff" stroke="#1d4ed8" strokeWidth={1.6} />
             <circle cx={684} cy={124} r={5} fill="#1d4ed8" />
             <line x1={456} y1={174} x2={684} y2={174} stroke="#dc2626" strokeDasharray="5,3" />
-            <text x={570} y={194} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
-              Pin Center {fmtL(Number(metrics.nomPinMm), 0)} ±18 mm (Fits Metric UK &amp; Inch US Blades)
+            <text x={570} y={194} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Pin Center {fmtL(Number(metrics.nomPinMm), 0)} ±18 mm (Metric &amp; Inch Blades)
             </text>
-            <text x={570} y={232} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
-              Stepped Ø{String(metrics.pinDiaMm)} / 6.5 mm Pins · Bow Spine {String(metrics.bowSpineH)}×40 RHS (FOS {String(metrics.bowFos)}×)
+            <text x={570} y={216} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Stepped Ø{String(metrics.pinDiaMm)} / 6.5 mm Pins
+            </text>
+            <text x={570} y={234} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Bow Spine {String(metrics.bowSpineH)}×40 RHS (FOS {String(metrics.bowFos)}×)
             </text>
           </>
         );
@@ -1011,7 +1014,7 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
         const isBelt = String(metrics.headstockDrive) === 'treadmill-dc-belt';
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
               FRONT ELEVATION — COUPLED POWERHEAD, WAYS &amp; TAILSTOCK
             </text>
             {/* Heavy Sand-Filled Channel Bed + Feet */}
@@ -1163,11 +1166,113 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
             <rect x={446} y={198} width={248} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
             <circle cx={434} cy={206} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
             <circle cx={706} cy={206} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
-            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
+            <text x={570} y={276} textAnchor="middle" fontSize={9.4} fontFamily="monospace" fill="#1e293b">
               Shim Base Flange for ≤ 0.05 mm Tram Error Over Ø120 mm Sweep
             </text>
             <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
               Col H {fmtL(Number(metrics.colHeightMm), 0)} · Endmill Ø{fmtL(Number(metrics.cutterDia), 1)} · Alu DOC {fmtL(Number(metrics.recDocAluMm), 2)}
+            </text>
+          </>
+        );
+      }
+
+      case 'benchtop-vertical-mill': {
+        const isDaedalus = String(metrics.spindleType ?? 'daedalus-600w-er11') === 'daedalus-600w-er11';
+        return (
+          <>
+            <text x={24} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — SHS COLUMN, GUSSETS &amp; SBR20 Z-SLIDE
+            </text>
+            {/* Heavy Steel Baseplate */}
+            <rect x={36} y={232} width={302} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Rear Triangular Gusset (Rear Face Welded) */}
+            <polygon points="44,232 82,232 82,162" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Welded SHS Column */}
+            <rect x={82} y={50} width={44} height={182} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.7} />
+            {/* Side Triangular Gusset (Side Face Welded — Front Face Unwelded!) */}
+            <polygon points="104,232 152,232 104,168" fill="#94a3b8" fillOpacity={0.85} stroke="#0f172a" strokeWidth={1.4} strokeDasharray="3,2" />
+            {/* Top Bearing Cap + Thrust Bearing + Tr12x2 Z-Handwheel */}
+            <rect x={80} y={40} width={66} height={10} fill="#334155" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={136} cy={32} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <line x1={136} y1={50} x2={136} y2={196} stroke="#d97706" strokeWidth={3} strokeDasharray="3,2" />
+            {/* SBR20 Supported Rail on Unwelded Front Face */}
+            <rect x={126} y={56} width={10} height={148} fill="#e2e8f0" stroke="#334155" strokeWidth={1.3} />
+            {/* Z-Carriage Steel Plate + Positive Z-Lock Bolt */}
+            <rect x={136} y={88} width={14} height={74} fill="#475569" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={143} cy={98} r={4} fill="#f59e0b" stroke="#78350f" strokeWidth={1.2} />
+            {/* 4-Bolt Machined Split Clamp + Brushless ER11 Spindle */}
+            <rect x={150} y={102} width={58} height={36} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <rect
+              x={178}
+              y={70}
+              width={36}
+              height={86}
+              rx={4}
+              fill={isDaedalus ? '#1e293b' : '#2563eb'}
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            {/* Silver Endbell + Integral ER11 Collet & 1-Flute Carbide Cutter */}
+            <rect x={178} y={142} width={36} height={14} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.2} />
+            <rect x={189} y={156} width={14} height={14} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.2} />
+            <line x1={196} y1={170} x2={196} y2={196} stroke="#dc2626" strokeWidth={3.5} />
+            {/* Cast-Iron X-Y Cross-Slide Table + Toolmaker Vise + HE30 Billet */}
+            <rect x={148} y={214} width={166} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={134} y={198} width={190} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={168} y={184} width={56} height={14} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.3} />
+            <rect x={178} y={176} width={36} height={10} fill="#bfdbfe" stroke="#1d4ed8" strokeWidth={1.4} />
+            <circle cx={332} cy={206} r={8} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            {/* Throat Callout Line */}
+            <line x1={126} y1={60} x2={196} y2={60} stroke="#1d4ed8" strokeWidth={1.3} strokeDasharray="4,2" />
+            <text x={161} y={56} textAnchor="middle" fontSize={9} fontFamily="monospace" fill="#1d4ed8">
+              Throat {fmtL(Number(metrics.throatReach), 0)}
+            </text>
+            <text x={24} y={276} fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              SHS {String(metrics.colSize)}×{String(metrics.colSize)}×{String(metrics.colWall)} ({String(metrics.stiffnessVsDrillStand)}× Rigid) · 100N Flex {fmtL(Number(metrics.colDefl100NGussetMm), 4)}
+            </text>
+            <text x={24} y={294} fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Clamp Ø{Number(metrics.clampDiaMm).toFixed(0)} mm · Z-Dial {Number(metrics.zDialResMm).toFixed(2)}/div · Base {fmtL(Number(metrics.baseWidth), 0)}×{fmtL(Number(metrics.baseDepth), 0)}
+            </text>
+
+            {/* Right: Front Elevation & Float-Glass Tramming */}
+            <text x={404} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              FRONT ELEVATION — TWIN SBR20 &amp; TRAM SHIMS
+            </text>
+            <rect x={436} y={232} width={268} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Twin Side Gussets Visible on Left & Right of Column */}
+            <polygon points="540,232 486,232 540,164" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <polygon points="600,232 654,232 600,164" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            {/* SHS Column */}
+            <rect x={540} y={50} width={60} height={182} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Twin SBR20 Rails + Center Tr12 Leadscrew */}
+            <line x1={550} y1={58} x2={550} y2={200} stroke="#475569" strokeWidth={4} />
+            <line x1={590} y1={58} x2={590} y2={200} stroke="#475569" strokeWidth={4} />
+            <line x1={570} y1={44} x2={570} y2={200} stroke="#d97706" strokeWidth={3} strokeDasharray="3,2" />
+            <circle cx={570} cy={32} r={9} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            {/* Steel Z-Carriage Plate + 4-Bolt Split Clamp + Spindle */}
+            <rect x={526} y={88} width={88} height={74} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={542} y={102} width={56} height={36} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.4} />
+            <rect
+              x={552}
+              y={70}
+              width={36}
+              height={86}
+              rx={4}
+              fill={isDaedalus ? '#1e293b' : '#2563eb'}
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            <line x1={570} y1={156} x2={570} y2={196} stroke="#dc2626" strokeWidth={3.5} />
+            {/* Cast-Iron X-Y Table + Handwheels */}
+            <rect x={460} y={214} width={220} height={18} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={446} y={198} width={248} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <circle cx={434} cy={206} r={8.5} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <circle cx={706} cy={206} r={8.5} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <text x={570} y={276} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Vc {String(metrics.vcMMin)} m/min · fz {Number(metrics.chipLoadMm).toFixed(4)} · {String(metrics.manualCrankRpm)} RPM ({String(metrics.manualCrankHz)}/s)
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              MRR {String(metrics.mrrMm3Min)} mm³/min · {String(metrics.netCutPowerW)} W · {String(metrics.peakLateralN)} N · {String(metrics.railCenterSpacingMm)} mm Pitch
             </text>
           </>
         );
@@ -1223,8 +1328,8 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
             {/* Hand Crank Arm */}
             <line x1={536} y1={204} x2={656} y2={132} stroke="#ea580c" strokeWidth={7} strokeLinecap="round" />
             <circle cx={656} cy={132} r={10} fill="#1e293b" />
-            <text x={570} y={276} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1e293b">
-              Mod-{metrics.gearMod} {metrics.gearTeeth}T:{metrics.gearTeeth}T Synchronized Spur Drive (Prevents Tube Slip)
+            <text x={570} y={276} textAnchor="middle" fontSize={9.4} fontFamily="monospace" fill="#1e293b">
+              Mod-{metrics.gearMod} {metrics.gearTeeth}T:{metrics.gearTeeth}T Sync Spur Drive (No Tube Slip)
             </text>
             <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
               Pinch {(Number(metrics.pinchForceN) / 1000).toFixed(2)} kN · Pull {metrics.crankPullN} N · Mandrel FOS {metrics.mandrelFos}×
@@ -1290,6 +1395,301 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
         );
       }
 
+      case 'matched-bending-seamers': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — 4-BAR COMPOUND PARALLEL SEAMER
+            </text>
+            {/* Upper & Lower Jaw Carriers with 3.5 deg front relief */}
+            <polygon points="84,126 176,126 170,152 84,152" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            <polygon points="84,174 170,174 176,200 84,200" fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Bolt-On Non-Marring Brass / Delrin Jaw Inserts */}
+            <rect x={86} y={152} width={84} height={9} rx={2} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <rect x={86} y={165} width={84} height={9} rx={2} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            {/* Depth Index Witness Ticks on Upper Jaw */}
+            <line x1={106} y1={126} x2={106} y2={134} stroke="#0f172a" strokeWidth={1.2} />
+            <line x1={126} y1={126} x2={126} y2={134} stroke="#0f172a" strokeWidth={1.2} />
+            <line x1={146} y1={126} x2={146} y2={134} stroke="#0f172a" strokeWidth={1.2} />
+            {/* Thin-Gauge Sheet Coupon Folding Over Nose Radius */}
+            <path d="M 38 112 L 72 162 L 154 162" fill="none" stroke="#0284c7" strokeWidth={3.5} strokeLinecap="round" />
+            <text x={54} y={104} fontSize={9.5} fontWeight={600} fill="#0369a1">
+              R{fmtL(Number(metrics.jawNoseR), 2)}
+            </text>
+            {/* CNC-Plasma Compound Cheek Plate & 4x Pivot Pins */}
+            <polygon points="164,116 232,120 232,206 164,210" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={178} cy={138} r={5.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={178} cy={188} r={5.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={216} cy={142} r={5.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={216} cy={184} r={5.5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Compact Handles + Return Coil */}
+            <line x1={216} y1={142} x2={346} y2={114} stroke="#dc2626" strokeWidth={9} strokeLinecap="round" />
+            <line x1={216} y1={184} x2={346} y2={212} stroke="#475569" strokeWidth={9} strokeLinecap="round" />
+            <line x1={258} y1={134} x2={258} y2={192} stroke="#16a34a" strokeWidth={2.5} strokeDasharray="3,2" />
+            <text x={24} y={292} fontSize={10.5} fontFamily="monospace" fill="#1e293b">
+              Jaw {fmtL(Number(metrics.jawWidth), 0)} × {fmtL(Number(metrics.jawDepth), 0)} · Handle {fmtL(Number(metrics.handleLen), 0)} ({metrics.mechAdv}:1)
+            </text>
+            <text x={24} y={310} fontSize={10.5} fontFamily="monospace" fill="#1d4ed8">
+              Clamp {metrics.clampForceN} N · Grip {metrics.handGripN} N · Pin FOS {metrics.pinFos}×
+            </text>
+
+            <text x={404} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
+              MATCHED {metrics.toolCount}× HEAD PROFILES &amp; SPRINGBACK
+            </text>
+            {/* Wide Straight Jaw */}
+            <rect x={418} y={66} width={96} height={48} rx={3} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.6} />
+            <rect x={418} y={104} width={96} height={10} fill="#f59e0b" stroke="#92400e" strokeWidth={1.2} />
+            <text x={466} y={132} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              Wide {fmtL(Number(metrics.jawWidth), 0)}
+            </text>
+            {/* 45° / 90° Cranked Offset Jaw */}
+            <polygon points="546,66 616,66 616,96 594,114 546,114" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={546} y={104} width={48} height={10} fill="#f59e0b" stroke="#92400e" strokeWidth={1.2} />
+            <text x={580} y={132} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              45°/90° Offset
+            </text>
+            {/* Narrow Tight-Access Curved Lip */}
+            <rect x={648} y={66} width={52} height={48} rx={8} fill="#bfdbfe" stroke="#1d4ed8" strokeWidth={1.6} />
+            <rect x={648} y={104} width={52} height={10} fill="#f59e0b" stroke="#92400e" strokeWidth={1.2} />
+            <text x={674} y={132} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              Narrow {fmtL(Number(metrics.narrowJawW), 0)}
+            </text>
+            {/* Springback Compensation & Cheek Relief Box */}
+            <path d="M 432 232 L 538 232 L 552 174" fill="none" stroke="#94a3b8" strokeWidth={2.5} strokeDasharray="4,3" />
+            <path d="M 432 232 L 538 232 L 534 172" fill="none" stroke="#dc2626" strokeWidth={3} />
+            <text x={625} y={196} textAnchor="middle" fontSize={10} fontWeight={600} fill="#b91c1c">
+              +{metrics.springbackDeg}° Overbend
+            </text>
+            <text x={625} y={214} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1e293b">
+              3.5° Cheek Relief
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Fold {metrics.wristTorqueNm} N·m · Min Safe R{fmtL(Number(metrics.minSafeNoseR), 2)} · {metrics.cheekPlateT} mm Plate
+            </text>
+          </>
+        );
+      }
+
+      case 'panel-slappers-dollies': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              SIDE ACTION — OFF-DOLLY PLANISHING SLAPPER
+            </text>
+            {/* Domed RS200 Aluminium Skin */}
+            <path d="M 42 192 Q 186 154 338 192" fill="none" stroke="#0284c7" strokeWidth={4} strokeLinecap="round" />
+            {/* Crowned Heel Dolly beneath off-dolly zone */}
+            <path
+              d="M 154 252 L 238 252 Q 248 212 222 198 Q 196 184 164 198 Q 144 212 154 252 Z"
+              fill="#94a3b8"
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            <text x={196} y={268} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Heel Dolly R{fmtL(Number(metrics.crownR), 0)}
+            </text>
+            {/* Cranked 5160 Spring-Steel Smooth Planishing Slapper */}
+            <path
+              d="M 48 92 L 154 92 Q 184 92 204 128 L 322 128 Q 334 128 332 138 L 200 138 Q 178 102 150 102 L 48 102 Z"
+              fill="#cbd5e1"
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            {/* Walnut/Ash Handle Scales + Brass Rivets */}
+            <rect x={46} y={84} width={96} height={24} rx={5} fill="#b45309" stroke="#78350f" strokeWidth={1.4} />
+            <circle cx={68} cy={96} r={3.2} fill="#fbbf24" stroke="#78350f" strokeWidth={1} />
+            <circle cx={96} cy={96} r={3.2} fill="#fbbf24" stroke="#78350f" strokeWidth={1} />
+            <circle cx={124} cy={96} r={3.2} fill="#fbbf24" stroke="#78350f" strokeWidth={1} />
+            {/* Off-dolly strike trajectory arrow */}
+            <path d="M 278 144 L 278 170" stroke="#dc2626" strokeWidth={2.2} strokeDasharray="3,2" />
+            <polygon points="273,168 283,168 278,176" fill="#dc2626" />
+            <text x={278} y={118} textAnchor="middle" fontSize={9.2} fontWeight={600} fill="#b91c1c">
+              Off-Dolly High Spot
+            </text>
+            <text x={24} y={292} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Leaf {fmtL(Number(metrics.slapperLen), 0)} × {fmtL(Number(metrics.slapperW), 0)} × {fmtL(Number(metrics.slapperT), 1)} · {metrics.modalWhipHz} Hz Whip
+            </text>
+            <text x={24} y={310} fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Dolly {metrics.primaryDollyKg} kg · Inertia Ratio {metrics.inertiaRatio}:1
+            </text>
+
+            <text x={400} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              MATCHED {metrics.slapperCount}× SLAPPERS &amp; {metrics.dollyCount}× CROWN DOLLIES
+            </text>
+            {/* Cross-Scored Shrinking Slapper Face Detail */}
+            <rect x={418} y={64} width={116} height={38} rx={4} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <line x1={428} y1={72} x2={524} y2={94} stroke="#475569" strokeWidth={1.3} />
+            <line x1={428} y1={94} x2={524} y2={72} stroke="#475569" strokeWidth={1.3} />
+            <line x1={454} y1={66} x2={498} y2={100} stroke="#475569" strokeWidth={1.3} />
+            <text x={476} y={118} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              1.5 mm Shrinker Pad
+            </text>
+            {/* Smooth Planishing Face Detail */}
+            <rect x={576} y={64} width={132} height={38} rx={6} fill="#dbeafe" stroke="#1d4ed8" strokeWidth={1.5} />
+            <text x={642} y={118} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Mirror Ra &lt;= 0.2 um
+            </text>
+            {/* 3x Contoured Dollies: Heel, Low Toe, Curved Comma */}
+            <path d="M 424 222 L 494 222 Q 498 188 459 178 Q 422 188 424 222 Z" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={459} y={240} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Heel Dolly
+            </text>
+            <polygon points="528,222 608,222 608,204 528,176" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <text x={568} y={240} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Low Toe
+            </text>
+            <path
+              d="M 636 218 Q 674 232 718 208 Q 726 186 700 182 Q 672 198 642 186 Q 626 196 636 218 Z"
+              fill="#64748b"
+              stroke="#0f172a"
+              strokeWidth={1.5}
+            />
+            <text x={678} y={240} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Comma Dolly
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+              Dolly {metrics.dollyL} × {metrics.dollyW} × {metrics.dollyH} mm · Crown R{fmtL(Number(metrics.crownR), 0)}
+            </text>
+          </>
+        );
+      }
+
+      case 'cleco-edge-pliers': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              SIDE KINEMATICS — CLECO CUP &amp; U-FORK CRADLE
+            </text>
+            {/* Upper Recessed Plunger Cup Jaw */}
+            <polygon points="88,128 166,128 166,144 102,144 102,152 88,152" fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Lower Stepped U-Fork Cradle */}
+            <rect x={84} y={178} width={82} height={16} rx={2} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Cleco Body + Spring Collar + Prongs */}
+            <rect x={94} y={154} width={22} height={24} rx={2} fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            <rect x={99} y={144} width={12} height={10} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.2} />
+            <line x1={103} y1={194} x2={103} y2={220} stroke="#0f172a" strokeWidth={2.4} />
+            <line x1={107} y1={194} x2={107} y2={220} stroke="#0f172a" strokeWidth={2.4} />
+            {/* Overlapping Bodywork Skin Sheets */}
+            <line x1={52} y1={202} x2={166} y2={202} stroke="#0284c7" strokeWidth={3.5} />
+            <line x1={52} y1={208} x2={166} y2={208} stroke="#1d4ed8" strokeWidth={3.5} />
+            {/* CNC-Plasma Compound Cheek Plate & 4x Pivot Pins */}
+            <polygon points="164,120 226,124 226,204 164,208" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={178} cy={138} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={178} cy={190} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={212} cy={142} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={212} cy={186} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Ergonomic Compound Handles + Return Spring */}
+            <line x1={212} y1={142} x2={342} y2={114} stroke="#dc2626" strokeWidth={9} strokeLinecap="round" />
+            <line x1={212} y1={186} x2={342} y2={214} stroke="#475569" strokeWidth={9} strokeLinecap="round" />
+            <line x1={256} y1={134} x2={256} y2={194} stroke="#16a34a" strokeWidth={2.5} strokeDasharray="3,2" />
+            <text x={24} y={292} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Throat {fmtL(Number(metrics.throatDepth), 0)} · Stroke {fmtL(Number(metrics.plungerStroke), 1)} · Open {metrics.handleSpanOpenMm} mm
+            </text>
+            <text x={24} y={310} fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Grip {metrics.handSqueezeN} N ({metrics.mechAdv}:1) vs {metrics.springForceN} N Cleco Load
+            </text>
+
+            <text x={400} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              U-FORK SLOT, CUP POCKET &amp; 45° TIGHT ACCESS
+            </text>
+            {/* Top-Down U-Fork Collar Seat */}
+            <path
+              d="M 426 76 L 516 76 L 516 146 L 486 146 L 486 106 Q 471 94 456 106 L 456 146 L 426 146 Z"
+              fill="#f59e0b"
+              stroke="#92400e"
+              strokeWidth={1.6}
+            />
+            <circle cx={471} cy={112} r={22} fill="none" stroke="#1d4ed8" strokeWidth={1.5} strokeDasharray="4,3" />
+            <text x={471} y={168} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Slot {metrics.forkSlotMm} · Seat Ø{metrics.collarPocketMm}
+            </text>
+            {/* Edge-Grip & 45° Tight Access Nose Silhouette */}
+            <path
+              d="M 564 134 L 614 96 L 672 96 L 672 114 L 624 114 L 584 146 Z"
+              fill="#93c5fd"
+              stroke="#1d4ed8"
+              strokeWidth={1.6}
+            />
+            <rect x={638} y={114} width={28} height={32} rx={3} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.5} />
+            <line x1={624} y1={154} x2={710} y2={154} stroke="#dc2626" strokeWidth={3.5} />
+            <text x={642} y={176} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              45° / Edge-Grip Nose
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={9.5} fontFamily="monospace" fill="#1d4ed8">
+              {metrics.toolCount}× Set · {metrics.cheekPlateT} mm Plate · Ø{metrics.pinDia} Pin ({metrics.pinFos}× FOS)
+            </text>
+          </>
+        );
+      }
+
+      case 'fluting-shrinking-pliers': {
+        return (
+          <>
+            <text x={24} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              SIDE KINEMATICS — TWIN ANVIL &amp; NOSE BLADE
+            </text>
+            {/* Upper Jaw Carrier & Central Nose Blade */}
+            <rect x={82} y={128} width={88} height={18} rx={2} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            <path d="M 88 146 L 156 146 L 152 162 L 94 162 Z" fill="#f59e0b" stroke="#92400e" strokeWidth={1.4} />
+            {/* Lower Jaw Carrier, Twin Anvil Posts & Corner Depth Stop */}
+            <rect x={82} y={182} width={88} height={18} rx={2} fill="#64748b" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={92} y={170} width={58} height={12} rx={3} fill="#f59e0b" stroke="#92400e" strokeWidth={1.3} />
+            <rect x={72} y={166} width={12} height={18} fill="#dc2626" stroke="#7f1d1d" strokeWidth={1.3} />
+            {/* Curved Sheet Flange with Corner Clearance Gap */}
+            <path d="M 46 112 L 46 165 L 158 165" fill="none" stroke="#0284c7" strokeWidth={3.5} strokeLinecap="round" />
+            <text x={68} y={114} fontSize={9} fontWeight={600} fill="#b91c1c">
+              3 mm Clear Stop
+            </text>
+            {/* CNC-Plasma Cheek Plate & 4x Pins */}
+            <polygon points="164,118 228,122 228,206 164,210" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <circle cx={178} cy={138} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={178} cy={190} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={214} cy={142} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            <circle cx={214} cy={186} r={5} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.3} />
+            {/* Handles & Return Spring */}
+            <line x1={214} y1={142} x2={346} y2={114} stroke="#dc2626" strokeWidth={9} strokeLinecap="round" />
+            <line x1={214} y1={186} x2={346} y2={214} stroke="#475569" strokeWidth={9} strokeLinecap="round" />
+            <line x1={258} y1={134} x2={258} y2={194} stroke="#16a34a" strokeWidth={2.5} strokeDasharray="3,2" />
+            <text x={24} y={292} fontSize={10} fontFamily="monospace" fill="#1e293b">
+              Pitch {fmtL(Number(metrics.flutePitch), 0)} · Throat {fmtL(Number(metrics.jawThroatMm), 0)} · Nose R{fmtL(Number(metrics.bladeNoseR), 2)}
+            </text>
+            <text x={24} y={310} fontSize={10} fontFamily="monospace" fill="#1d4ed8">
+              Blade {metrics.nosePressForceN} N · Grip {metrics.handGripN} N ({metrics.mechAdv}:1)
+            </text>
+
+            <text x={400} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              FLUTE GATHER GEOMETRY — {metrics.flutesPer300Mm}× PER 300 MM
+            </text>
+            {/* Front Section: Twin Anvil Posts + Central Blade Pressing Parabolic Flute */}
+            <circle cx={456} cy={156} r={14} fill="#f59e0b" stroke="#92400e" strokeWidth={1.6} />
+            <circle cx={586} cy={156} r={14} fill="#f59e0b" stroke="#92400e" strokeWidth={1.6} />
+            <rect x={511} y={72} width={20} height={66} rx={8} fill="#93c5fd" stroke="#1d4ed8" strokeWidth={1.6} />
+            {/* Gathered Sheet Flute Curve */}
+            <path
+              d="M 412 138 L 456 138 Q 488 138 504 152 Q 521 168 538 152 Q 554 138 586 138 L 632 138"
+              fill="none"
+              stroke="#dc2626"
+              strokeWidth={3.8}
+              strokeLinecap="round"
+            />
+            <text x={521} y={194} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Anvil Span {fmtL(Number(metrics.flutePitch), 0)} · Tuck {fmtL(Number(metrics.fluteDepthMm), 2)}
+            </text>
+            {/* Curved Flange Sweep Icon */}
+            <path d="M 656 196 Q 686 114 736 96" fill="none" stroke="#0284c7" strokeWidth={4} />
+            <text x={696} y={214} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#0369a1">
+              R{fmtL(Number(metrics.curveR), 0)} Sweep
+            </text>
+            <text x={570} y={276} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Flange {fmtL(Number(metrics.flangeH), 0)} ({metrics.flangeStrainPct}% Strain) · {metrics.shrinkPerFluteMm} mm/Flute
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              {metrics.toolCount}× Set · {metrics.cheekPlateT} mm Plate · Ø{metrics.pinDia} Pin ({metrics.pinFos}× FOS)
+            </text>
+          </>
+        );
+      }
+
       case 'tube-saddle-protractor': {
         return (
           <>
@@ -1345,8 +1745,8 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
       case 'connector-pin-tool': {
         return (
           <>
-            <text x={24} y={28} fontSize={11} fontWeight={600} fill="#0f172a">
-              WIRE PREP &amp; CRIMPERS — 4-INDENT SOLID + OPEN-BARREL F-CRIMP
+            <text x={24} y={28} fontSize={10.5} fontWeight={600} fill="#0f172a">
+              WIRE PREP — 4-INDENT SOLID + OPEN-BARREL F-CRIMP
             </text>
             {/* 1) 4-Indent / 8-Impression Solid Contact Ratchet Crimper (Top Left) */}
             <path d="M 38 56 L 146 72 L 146 86 L 38 102" fill="none" stroke="#dc2626" strokeWidth={6} strokeLinecap="round" />

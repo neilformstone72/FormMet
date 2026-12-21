@@ -111,10 +111,10 @@ CUTTING_KERF_MM = ${tol.cuttingKerfMm.toFixed(2)}                # ISO 9013 lase
 OUTER_FILLET_MM = ${tol.filletRadiusMm.toFixed(2)}
 `;
 
-  if (input.toolId === 'mini-mill') {
-    const clampDia = numMetric(m, 'clampDiaMm', 65);
-    const throat = numMetric(m, 'throatReachMm', 148);
-    const colH = numMetric(m, 'colHeightMm', 460);
+  if (input.toolId === 'mini-mill' || input.toolId === 'benchtop-vertical-mill') {
+    const clampDia = numMetric(m, 'clampDiaMm', input.toolId === 'benchtop-vertical-mill' ? 55 : 65);
+    const throat = numMetric(m, 'throatReach', numMetric(m, 'throatReachMm', 140));
+    const colH = numMetric(m, 'colHeight', numMetric(m, 'colHeightMm', 480));
     const plateT = tol.plateThicknessMm;
     const content = `${header}
 # ==============================================================================
@@ -400,9 +400,9 @@ module rounded_plate(w, h, t, r) {
 }
 `;
 
-  if (input.toolId === 'mini-mill') {
-    const clampDia = numMetric(m, 'clampDiaMm', 65);
-    const throat = numMetric(m, 'throatReachMm', 148);
+  if (input.toolId === 'mini-mill' || input.toolId === 'benchtop-vertical-mill') {
+    const clampDia = numMetric(m, 'clampDiaMm', input.toolId === 'benchtop-vertical-mill' ? 55 : 65);
+    const throat = numMetric(m, 'throatReach', numMetric(m, 'throatReachMm', 140));
     const content = `${header}
 // --- DIY Mini Mill Named Geometry Variables (SI mm) ---
 spindle_body_od_mm    = ${clampDia.toFixed(2)};

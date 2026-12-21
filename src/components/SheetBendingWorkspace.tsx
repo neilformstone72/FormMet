@@ -67,6 +67,7 @@ import {
 } from '../utils/shopMachineLibrary';
 import { buildSheetBendEquations } from '../utils/equationsCatalog';
 import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
+import { BrakeFingerSolverPanel } from './BrakeFingerSolverPanel';
 
 const SHEET_TOOLING_STORAGE_KEY = 'formmet.sheetTooling.v1';
 
@@ -100,6 +101,7 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
   onOpenSheetNesting,
   onOpenJobQuote,
 }) => {
+  const [benchMode, setBenchMode] = useState<'sheet-bend' | 'brake-fingers'>('sheet-bend');
   const [viewMode, setViewMode] = useState<SheetViewMode>('split');
   const [showNeutralAxis, setShowNeutralAxis] = useState(true);
   const [showStretchZones, setShowStretchZones] = useState(true);
@@ -518,7 +520,45 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
         );
       })()}
 
-      {/* Main Split Console: Left Parameter Panel + Right Canvas & Telemetry */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Sheet bending mode"
+          className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 gap-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={benchMode === 'sheet-bend'}
+            onClick={() => setBenchMode('sheet-bend')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              benchMode === 'sheet-bend'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Sheet Bending &amp; K-Factor Workbench
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={benchMode === 'brake-fingers'}
+            onClick={() => setBenchMode('brake-fingers')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              benchMode === 'brake-fingers'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Box &amp; Pan Brake Finger Solver
+          </button>
+        </div>
+      </div>
+
+      {benchMode === 'brake-fingers' ? (
+        <BrakeFingerSolverPanel unit={unit} />
+      ) : (
+      /* Main Split Console: Left Parameter Panel + Right Canvas & Telemetry */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Control Column */}
         <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-lg divide-y divide-slate-200 no-print">
@@ -2399,6 +2439,7 @@ export const SheetBendingWorkspace: React.FC<SheetBendingWorkspaceProps> = ({
           />
         </section>
       </div>
+      )}
     </div>
   );
 };

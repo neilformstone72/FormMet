@@ -277,6 +277,25 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <rect x="170" y="214" width="52" height="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.4"/>
         <text x="52" y="324" font-family="monospace" font-size="10" fill="#1e293b">Mini Mill ${esc(String(m.xTrav ?? 200))}×${esc(String(m.yTrav ?? 110))}×${esc(String(m.zTrav ?? 150))} mm · Collar Ø${esc(String(m.clampDiaMm ?? 65))} mm · Throat ${esc(String(m.throatReachMm ?? 148))} mm</text>`;
 
+    case 'benchtop-vertical-mill':
+      return `
+        <rect x="44" y="264" width="308" height="18" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <polygon points="52,264 90,264 90,192" fill="#94a3b8" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="90" y="72" width="46" height="192" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.7"/>
+        <polygon points="114,264 162,264 114,198" fill="#94a3b8" fill-opacity="0.8" stroke="#0f172a" stroke-width="1.4" stroke-dasharray="3,2"/>
+        <rect x="88" y="62" width="66" height="10" fill="#334155"/>
+        <circle cx="146" cy="54" r="8" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <rect x="136" y="78" width="10" height="150" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+        <rect x="146" y="114" width="14" height="72" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="160" y="128" width="58" height="36" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="188" y="96" width="36" height="86" rx="4" fill="#1e293b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="188" y="168" width="36" height="14" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.2"/>
+        <line x1="206" y1="182" x2="206" y2="224" stroke="#dc2626" stroke-width="3.5"/>
+        <rect x="156" y="244" width="172" height="20" fill="#64748b" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="142" y="228" width="198" height="16" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="178" y="214" width="54" height="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.4"/>
+        <text x="44" y="324" font-family="monospace" font-size="9.5" fill="#1e293b">Welded Mill ${esc(String(m.colSize ?? 80))}×${esc(String(m.colSize ?? 80))}×${esc(String(m.colWall ?? 6))} SHS (${esc(String(m.stiffnessVsDrillStand ?? 169.5))}x) · Clamp Ø${esc(String(m.clampDiaMm ?? 55))} · Vc ${esc(String(m.vcMMin ?? 169.6))} m/min · Crank ${esc(String(m.manualCrankRpm ?? 110))} RPM</text>`;
+
     case 'tube-beader':
       return `
         <rect x="118" y="264" width="76" height="28" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
@@ -303,6 +322,66 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <line x1="156" y1="194" x2="296" y2="194" stroke="#0284c7" stroke-width="3.5"/>
         <circle cx="176" cy="126" r="7" fill="#f59e0b" stroke="#0f172a" stroke-width="1.4"/>
         <text x="54" y="324" font-family="monospace" font-size="10" fill="#1e293b">Punch Ø${esc(String(m.maxHoleDia ?? 8.5))} / Die Ø${esc(String(m.dieBoreMm ?? 8.66))} · Reach ${esc(String(m.throat ?? 52))} mm · ${esc(String(m.mechAdv ?? 17))}:1 Lever</text>`;
+
+    case 'matched-bending-seamers':
+      return `
+        <polygon points="62,138 152,138 146,162 62,162" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <polygon points="62,184 146,184 152,208 62,208" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="64" y="162" width="82" height="8" rx="2" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <rect x="64" y="174" width="82" height="8" rx="2" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <path d="M 30 124 L 54 172 L 136 172" fill="none" stroke="#0284c7" stroke-width="3.5" stroke-linecap="round"/>
+        <polygon points="140,128 206,132 206,214 140,218" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="154" cy="148" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="154" cy="198" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="192" cy="152" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="192" cy="194" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <line x1="192" y1="152" x2="342" y2="126" stroke="#dc2626" stroke-width="8" stroke-linecap="round"/>
+        <line x1="192" y1="194" x2="342" y2="220" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+        <text x="52" y="324" font-family="monospace" font-size="10" fill="#1e293b">${esc(String(m.toolCount ?? 3))}× Set · Jaw ${esc(String(m.jawWidth ?? 75))}×${esc(String(m.jawDepth ?? 28))} mm · ${esc(String(m.mechAdv ?? 11.1))}:1 Compound · Grip ${esc(String(m.handGripN ?? 140))} N</text>`;
+
+    case 'panel-slappers-dollies':
+      return `
+        <path d="M 46 218 Q 198 176 356 218" fill="none" stroke="#0284c7" stroke-width="4" stroke-linecap="round"/>
+        <path d="M 164 274 L 246 274 Q 254 236 228 222 Q 204 208 174 222 Q 154 236 164 274 Z" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <path d="M 52 118 L 160 118 Q 190 118 210 152 L 332 152 Q 344 152 342 162 L 206 162 Q 184 128 156 128 L 52 128 Z" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="48" y="110" width="98" height="24" rx="5" fill="#b45309" stroke="#78350f" stroke-width="1.4"/>
+        <circle cx="72" cy="122" r="3" fill="#fbbf24"/>
+        <circle cx="98" cy="122" r="3" fill="#fbbf24"/>
+        <circle cx="124" cy="122" r="3" fill="#fbbf24"/>
+        <path d="M 284 166 L 284 196" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="3,2"/>
+        <text x="48" y="324" font-family="monospace" font-size="9.8" fill="#1e293b">Leaf ${esc(String(m.slapperLen ?? 285))}×${esc(String(m.slapperW ?? 46))} mm · Dolly ${esc(String(m.primaryDollyKg ?? 1.66))} kg (${esc(String(m.inertiaRatio ?? 4.74))}:1) · R${esc(String(m.crownR ?? 110))}</text>`;
+
+    case 'cleco-edge-pliers':
+      return `
+        <polygon points="84,138 164,138 164,154 98,154 98,162 84,162" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="80" y="186" width="84" height="16" rx="2" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="90" y="162" width="22" height="24" rx="2" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <rect x="95" y="152" width="12" height="10" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.2"/>
+        <line x1="50" y1="212" x2="164" y2="212" stroke="#0284c7" stroke-width="3.5"/>
+        <polygon points="162,130 226,134 226,214 162,218" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="176" cy="148" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="176" cy="198" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="212" cy="152" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="212" cy="194" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <line x1="212" y1="152" x2="344" y2="124" stroke="#dc2626" stroke-width="8" stroke-linecap="round"/>
+        <line x1="212" y1="194" x2="344" y2="222" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+        <text x="48" y="324" font-family="monospace" font-size="9.8" fill="#1e293b">${esc(String(m.toolCount ?? 2))}× Cleco Set · Slot ${esc(String(m.forkSlotMm ?? 6.2))} mm · ${esc(String(m.mechAdv ?? 3.45))}:1 · Grip ${esc(String(m.handSqueezeN ?? 42))} N</text>`;
+
+    case 'fluting-shrinking-pliers':
+      return `
+        <rect x="78" y="138" width="88" height="18" rx="2" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <path d="M 84 156 L 154 156 L 150 172 L 90 172 Z" fill="#f59e0b" stroke="#92400e" stroke-width="1.4"/>
+        <rect x="78" y="192" width="88" height="18" rx="2" fill="#64748b" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="88" y="180" width="58" height="12" rx="3" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+        <path d="M 46 122 L 46 175 L 158 175" fill="none" stroke="#0284c7" stroke-width="3.5" stroke-linecap="round"/>
+        <polygon points="164,128 228,132 228,216 164,220" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
+        <circle cx="178" cy="148" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="178" cy="200" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="214" cy="152" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <circle cx="214" cy="196" r="5" fill="#f59e0b" stroke="#0f172a" stroke-width="1.3"/>
+        <line x1="214" y1="152" x2="344" y2="124" stroke="#dc2626" stroke-width="8" stroke-linecap="round"/>
+        <line x1="214" y1="196" x2="344" y2="224" stroke="#475569" stroke-width="8" stroke-linecap="round"/>
+        <text x="48" y="324" font-family="monospace" font-size="9.8" fill="#1e293b">${esc(String(m.toolCount ?? 2))}× Fluter · Pitch ${esc(String(m.flutePitch ?? 16))} mm · Tuck ${esc(String(m.fluteDepthMm ?? 3.19))} mm · Grip ${esc(String(m.handGripN ?? 76))} N</text>`;
 
     case 'tube-saddle-protractor':
       return `
@@ -1043,6 +1122,93 @@ export function appendExtendedDXFEntities(
       break;
     }
 
+    case 'benchtop-vertical-mill': {
+      const colSize = num(m, 'colSize', 80);
+      const colWall = num(m, 'colWall', 6);
+      const clampDia = num(m, 'clampDiaMm', 55);
+      const throat = num(m, 'throatReach', 140);
+      const carriageW = num(m, 'carriageW', 140);
+      const carriageH = num(m, 'carriageH', 150);
+      const railSpacing = num(m, 'railCenterSpacingMm', 64);
+      const gusBase = num(m, 'gussetBaseMm', 95);
+      const gusH = num(m, 'gussetHeightMm', 168);
+      const baseW = num(m, 'baseWidth', 300);
+      const baseD = num(m, 'baseDepth', 320);
+
+      // 1) Steel Z-Carriage Plate (1:1 Template with 4× SBR20UU bolt patterns + 4-bolt clamp holes + Tr12 nut bore)
+      addRect(0, 0, s(carriageW), s(carriageH), outlineLayer);
+      const cx0 = carriageW * 0.5;
+      const cy0 = carriageH * 0.5;
+      // 4× SBR20UU linear bearing blocks (35×35 mm M6 bolt pattern each, spaced at railSpacing horizontally & ±45 mm vertically)
+      for (const rxSign of [-1, 1]) {
+        for (const rySign of [-1, 1]) {
+          const bx = cx0 + rxSign * (railSpacing * 0.5);
+          const by = cy0 + rySign * 45;
+          for (const dx of [-17.5, 17.5]) {
+            for (const dy of [-17.5, 17.5]) {
+              addCircleAt(s(bx + dx), s(by + dy), s(3.3), boreLayer, 16);
+            }
+          }
+        }
+      }
+      // Center flanged bronze Tr12 nut bore + 4-bolt Ø55/Ø65 clamp mounting pattern
+      addCircleAt(s(cx0), s(cy0), s(11.5), boreLayer, 24);
+      for (const mx of [-26, 26]) {
+        for (const my of [-22, 22]) {
+          addCircleAt(s(cx0 + mx), s(cy0 + my), s(3.4), boreLayer, 16);
+        }
+      }
+
+      // 2) Column Side & Rear Triangular Stiffening Gusset (8 mm Plate, Qty 3 — 15 mm corner weld relief)
+      const gx = s(carriageW + 30);
+      addPoly(
+        [
+          [gx + s(15), 0],
+          [gx + s(gusBase), 0],
+          [gx, s(gusH)],
+          [gx, s(15)],
+        ],
+        outlineLayer
+      );
+
+      // 3) Top Tr12 Thrust-Bearing Cap Plate
+      const tx = gx + s(gusBase + 30);
+      const capW = colSize + 24;
+      const capD = colSize + 60;
+      addRect(tx, 0, s(capW), s(capD), outlineLayer);
+      addCircleAt(tx + s(capW * 0.5), s(capD - 24), s(6.5), boreLayer, 20); // Tr12 leadscrew bore
+      for (const bx of [14, capW - 14]) {
+        for (const by of [14, colSize - 10]) {
+          addCircleAt(tx + s(bx), s(by), s(4.5), boreLayer, 16);
+        }
+      }
+
+      // 4) Heavy Steel Baseplate Footprint Reference (with 4× M10 bench hold-downs & column outline)
+      const byOffset = s(Math.max(carriageH, gusH, capD) + 40);
+      addRect(0, byOffset, s(baseW), s(baseD), outlineLayer);
+      for (const hx of [24, baseW - 24]) {
+        for (const hy of [24, baseD - 24]) {
+          addCircleAt(s(hx), byOffset + s(hy), s(5.5), boreLayer, 18);
+        }
+      }
+      // SHS column weld zone reference (rear-centered)
+      addRect(
+        s((baseW - colSize) * 0.5),
+        byOffset + s(baseD - colSize - 42),
+        s(colSize),
+        s(colSize),
+        centerLayer ?? boreLayer
+      );
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET WELDED BENCHTOP VERTICAL MILL — ${colSize}x${colSize}x${colWall} SHS | Z-CARRIAGE (${carriageW}x${carriageH}), 3x GUSSETS (${gusBase}x${gusH}), TOP CAP & BASE (${baseW}x${baseD}) | CLAMP Ø${clampDia} THROAT ${throat} mm`,
+        7.5
+      );
+      break;
+    }
+
     case 'tube-beader': {
       const throatH = num(m, 'throatClearH', 94);
       const frameW = num(m, 'frameW', 118);
@@ -1145,6 +1311,250 @@ export function appendExtendedDXFEntities(
         0,
         -s(22),
         `FORMMET ROPER-WHITNEY SHEET PUNCH & FLANGE CRIMPER — C-CHEEK ×2 (REACH ${Math.round(throat)} mm), LEVER (${Math.round(leverLen)} mm) & DIE Ø${dieBore.toFixed(2)}`,
+        8
+      );
+      break;
+    }
+
+    case 'matched-bending-seamers': {
+      const jawW = num(m, 'jawWidth', 75);
+      const narrowW = num(m, 'narrowJawW', 32);
+      const jawD = num(m, 'jawDepth', 28);
+      const handleL = num(m, 'handleLen', 145);
+      const pinDia = num(m, 'pinDia', 6);
+      const cheekT = num(m, 'cheekPlateT', 4);
+      const toolCount = num(m, 'toolCount', 3);
+
+      // 1) CNC-Plasma Compound Cheek Link Plate (Qty toolCount * 2 pairs)
+      addPoly(
+        [
+          [0, 0],
+          [s(54), s(4)],
+          [s(62), s(26)],
+          [s(54), s(48)],
+          [0, s(52)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(s(14), s(14), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(14), s(38), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(40), s(16), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(40), s(36), s(pinDia * 0.5), boreLayer, 18);
+
+      // 2) Compact Compound Handle Arm Blank (Qty toolCount * 2)
+      const hx = s(86);
+      addPoly(
+        [
+          [hx, 0],
+          [hx + s(handleL), s(3)],
+          [hx + s(handleL), s(21)],
+          [hx, s(26)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(hx + s(12), s(13), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(hx + s(32), s(13), s(pinDia * 0.5), boreLayer, 18);
+
+      // 3) Wide Jaw Carrier + Bolt-On Non-Marring Liner Blank
+      const jx = hx;
+      const jy = s(44);
+      addRect(jx, jy, s(jawW), s(jawD + 24), outlineLayer);
+      addCircleAt(jx + s(14), jy + s(12), s(2.2), boreLayer, 14);
+      addCircleAt(jx + s(jawW - 14), jy + s(12), s(2.2), boreLayer, 14);
+
+      if (toolCount > 1) {
+        const nx = jx + s(jawW + 22);
+        addRect(nx, jy, s(narrowW), s(jawD + 24), outlineLayer);
+        addCircleAt(nx + s(narrowW * 0.5), jy + s(12), s(2.2), boreLayer, 14);
+      }
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET MATCHED COMPOUND HAND SEAMERS (${toolCount}X SET) — ${cheekT} MM PLASMA CHEEK LINKS, ${Math.round(handleL)} MM ARMS & ${Math.round(jawW)}/${Math.round(narrowW)} MM JAWS | PIN Ø${pinDia} H7`,
+        8
+      );
+      break;
+    }
+
+    case 'panel-slappers-dollies': {
+      const sLen = num(m, 'slapperLen', 285);
+      const sW = num(m, 'slapperW', 46);
+      const dL = num(m, 'dollyL', 87);
+      const dW = num(m, 'dollyW', 68);
+      const dH = num(m, 'dollyH', 46);
+      const crownR = num(m, 'crownR', 110);
+
+      // 1) Smooth Planishing Slapper Blade Blank (+ 3x Brass Handle Rivet Bores)
+      addRect(0, 0, s(sLen), s(sW), outlineLayer);
+      for (const rx of [28, 62, 96]) {
+        addCircleAt(s(rx), s(sW * 0.5), s(2.5), boreLayer, 16);
+      }
+
+      // 2) Cross-Scored Shrinking Slapper Blade Blank
+      const y2 = s(sW + 22);
+      addRect(0, y2, s(sLen), s(Math.max(26, sW - 4)), outlineLayer);
+      for (const rx of [28, 62, 96]) {
+        addCircleAt(s(rx), y2 + s(Math.max(26, sW - 4) * 0.5), s(2.5), boreLayer, 16);
+      }
+
+      // 3) Contoured Heel, Low Toe & Curved Comma Dolly Silhouettes
+      const dx = s(sLen + 30);
+      addPoly(
+        [
+          [dx, 0],
+          [dx + s(dL), 0],
+          [dx + s(dL * 0.94), s(dH * 0.85)],
+          [dx + s(dL * 0.5), s(dH)],
+          [dx + s(dL * 0.08), s(dH * 0.82)],
+        ],
+        outlineLayer
+      );
+      addPoly(
+        [
+          [dx, y2],
+          [dx + s(dL * 1.05), y2],
+          [dx + s(dL * 1.05), y2 + s(dH * 0.36)],
+          [dx, y2 + s(dH * 0.92)],
+        ],
+        outlineLayer
+      );
+      addPoly(
+        [
+          [dx + s(dL + 24), 0],
+          [dx + s(dL * 2 + 24), s(dH * 0.14)],
+          [dx + s(dL * 2 + 28), s(dH * 0.56)],
+          [dx + s(dL * 1.6 + 24), s(dH * 0.68)],
+          [dx + s(dL + 20), s(dH * 0.45)],
+        ],
+        outlineLayer
+      );
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET COACHBUILDING SLAPPERS & DOLLIES — ${Math.round(sLen)}×${Math.round(sW)} MM LEAF BLANKS + HEEL/TOE/COMMA DOLLIES (${Math.round(dL)}×${Math.round(dW)}×${Math.round(dH)} MM, CROWN R${Math.round(crownR)})`,
+        8
+      );
+      break;
+    }
+
+    case 'cleco-edge-pliers': {
+      const handleL = num(m, 'handleLen', 125);
+      const throat = num(m, 'throatDepth', 28);
+      const pinDia = num(m, 'pinDia', 6);
+      const cheekT = num(m, 'cheekPlateT', 4);
+      const forkSlot = num(m, 'forkSlotMm', 6.2);
+      const toolCount = num(m, 'toolCount', 2);
+
+      // 1) Twin CNC-Plasma Cheek Link Plate
+      addPoly(
+        [
+          [0, 0],
+          [s(48), s(4)],
+          [s(56), s(24)],
+          [s(48), s(44)],
+          [0, s(48)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(s(12), s(12), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(12), s(36), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(38), s(14), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(38), s(34), s(pinDia * 0.5), boreLayer, 18);
+
+      // 2) Compound Handle Arm Blank
+      const hx = s(76);
+      addPoly(
+        [
+          [hx, 0],
+          [hx + s(handleL), s(3)],
+          [hx + s(handleL), s(19)],
+          [hx, s(24)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(hx + s(12), s(12), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(hx + s(30), s(12), s(pinDia * 0.5), boreLayer, 18);
+
+      // 3) U-Fork Cleco Cradle Jaw Blank + Collar Slot
+      const fx = hx;
+      const fy = s(38);
+      const forkW = s(28);
+      const halfSlot = s(forkSlot * 0.5);
+      addPoly(
+        [
+          [fx, fy],
+          [fx + forkW, fy],
+          [fx + forkW, fy + s(throat + 12)],
+          [fx + forkW * 0.5 + halfSlot, fy + s(throat + 12)],
+          [fx + forkW * 0.5 + halfSlot, fy + s(14)],
+          [fx + forkW * 0.5 - halfSlot, fy + s(14)],
+          [fx + forkW * 0.5 - halfSlot, fy + s(throat + 12)],
+          [fx, fy + s(throat + 12)],
+        ],
+        outlineLayer
+      );
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET COMPOUND CLECO & EDGE-GRIP PLIERS (${toolCount}X SET) — ${cheekT} MM PLASMA CHEEKS, ${Math.round(handleL)} MM ARMS & ${forkSlot.toFixed(1)} MM U-FORK | PIN Ø${pinDia} H7`,
+        8
+      );
+      break;
+    }
+
+    case 'fluting-shrinking-pliers': {
+      const handleL = num(m, 'handleLen', 140);
+      const pitch = num(m, 'flutePitch', 16);
+      const throat = num(m, 'jawThroatMm', 22);
+      const pinDia = num(m, 'pinDia', 6);
+      const cheekT = num(m, 'cheekPlateT', 4);
+      const toolCount = num(m, 'toolCount', 2);
+
+      // 1) Twin CNC-Plasma Cheek Link Plate
+      addPoly(
+        [
+          [0, 0],
+          [s(52), s(4)],
+          [s(60), s(25)],
+          [s(52), s(46)],
+          [0, s(50)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(s(14), s(13), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(14), s(37), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(40), s(15), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(s(40), s(35), s(pinDia * 0.5), boreLayer, 18);
+
+      // 2) Compound Handle Arm Blank
+      const hx = s(80);
+      addPoly(
+        [
+          [hx, 0],
+          [hx + s(handleL), s(3)],
+          [hx + s(handleL), s(20)],
+          [hx, s(25)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(hx + s(12), s(12.5), s(pinDia * 0.5), boreLayer, 18);
+      addCircleAt(hx + s(32), s(12.5), s(pinDia * 0.5), boreLayer, 18);
+
+      // 3) Twin-Post Anvil Carrier + Central Nose Blade Blank
+      const jx = hx;
+      const jy = s(40);
+      addRect(jx, jy, s(pitch + 16), s(throat + 18), outlineLayer);
+      addCircleAt(jx + s(8), jy + s(10), s(3.0), boreLayer, 16);
+      addCircleAt(jx + s(8 + pitch), jy + s(10), s(3.0), boreLayer, 16);
+      addRect(jx + s(pitch + 30), jy, s(12), s(throat + 18), outlineLayer);
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET FLUTING & CURVED-FLANGE SHRINKING PLIERS (${toolCount}X SET) — ${cheekT} MM CHEEKS, PITCH ${Math.round(pitch)} MM & THROAT ${Math.round(throat)} MM | PIN Ø${pinDia} H7`,
         8
       );
       break;

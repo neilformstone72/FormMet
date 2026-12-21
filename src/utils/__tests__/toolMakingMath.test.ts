@@ -23,7 +23,7 @@ import {
 
 describe('toolMakingMath & catalog architecture', () => {
   it('places Cartridge C-Frame as Tool 01 followed by drop-in dies and grouped families', () => {
-    expect(TOOL_MAKING_CATALOG.length).toBe(36);
+    expect(TOOL_MAKING_CATALOG.length).toBe(45);
     expect(TOOL_MAKING_CATALOG[0].id).toBe('cartridge-c-frame');
     expect(TOOL_MAKING_CATALOG[1].id).toBe('shrinker-stretcher-jaws');
     expect(TOOL_MAKING_CATALOG[2].id).toBe('joggling-dies');
@@ -40,10 +40,14 @@ describe('toolMakingMath & catalog architecture', () => {
     const grinderIdx = ids.indexOf('belt-grinder-2x72');
     expect(grinderIdx - hacksawIdx).toBe(3);
 
-    // DIY Mini Lathe & Mini Mill grouped in Benchtop Machines right after H-Frame Press
+    // DIY Mini Lathe, Mini Mill & Welded Benchtop Vertical Mill grouped right after H-Frame Press
     const pressIdx = ids.indexOf('h-frame-press');
     expect(ids[pressIdx + 1]).toBe('mini-lathe');
     expect(ids[pressIdx + 2]).toBe('mini-mill');
+    expect(ids[pressIdx + 3]).toBe('benchtop-vertical-mill');
+
+    // CAD joke always stays last on the list
+    expect(TOOL_MAKING_CATALOG[TOOL_MAKING_CATALOG.length - 1].id).toBe('cardboard-cad-template');
   });
 
   it('computes Cartridge C-Frame (Tool 01) with valid BOM and positive mass', () => {
@@ -169,6 +173,54 @@ describe('toolMakingMath & catalog architecture', () => {
     expect(er11Res.extendedSummary!.metrics.clampDiaMm).toBe(52);
   });
 
+  it('sizes Welded Benchtop Vertical Mill (Zero-Lathe · DAEDALUS 600W · HE30) with exact SHS stiffness, cutting physics & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['benchtop-vertical-mill'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'benchtop-vertical-mill' as const,
+      extParams: getDefaultExtendedParams('benchtop-vertical-mill', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(8);
+    expect(res.machiningOps.length).toBe(5);
+    const m = res.extendedSummary!.metrics;
+    // Exact SHS I = (80^4 - 68^4) / 12 = 1,631,552 mm^4
+    expect(Number(m.colI_mm4)).toBe(1631552);
+    // Exact stiffness vs Ø25x2 round drill-stand pipe (9628.2 mm^4) = 169.5x
+    expect(Number(m.stiffnessVsDrillStand)).toBeCloseTo(169.5, 1);
+    // Exact Vc = pi * 6 * 9000 / 1000 = 169.6 m/min
+    expect(Number(m.vcMMin)).toBeCloseTo(169.6, 1);
+    // Exact chip load fz = 220 / (9000 * 1) = 0.0244 mm/tooth
+    expect(Number(m.chipLoadMm)).toBeCloseTo(0.0244, 4);
+    // Exact manual crank speed = 220 / 2.0 = 110.0 RPM (1.83 turns/sec)
+    expect(Number(m.manualCrankRpm)).toBeCloseTo(110.0, 1);
+    expect(Number(m.manualCrankHz)).toBeCloseTo(1.83, 2);
+    // Exact MRR = 1.0 * 2.0 * 220 = 440 mm^3/min; Pc = 440 * 800 / 60000 = 5.9 W
+    expect(Number(m.mrrMm3Min)).toBeCloseTo(440.0, 1);
+    expect(Number(m.netCutPowerW)).toBeCloseTo(5.9, 1);
+    // UK 230V PSU switch warning + uncoated carbide aluminium warning present
+    expect(res.warnings.some((w) => /220 V|S-600W-48/i.test(w))).toBe(true);
+    expect(res.warnings.some((w) => /TiAlN|uncoated/i.test(w))).toBe(true);
+
+    // Mild steel on high-RPM DAEDALUS should flag high-RPM steel burn warning
+    const steelWarnRes = calculateToolMaking(
+      {
+        ...input,
+        extParams: { ...input.extParams, workpieceAlloy: 'mild-steel', spindleRpm: 9000 },
+      },
+      'mm'
+    );
+    expect(steelWarnRes.warnings.some((w) => /mild steel|burn|ER20/i.test(w))).toBe(true);
+
+    // Exports (Blueprint SVG, DXF, AI PDF)
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('WELDED BENCHTOP VERTICAL MILL');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('FORMMET WELDED BENCHTOP VERTICAL MILL');
+    const aiText = new TextDecoder().decode(buildToolMakingAIBytes(input, res, 'mm'));
+    expect(aiText).toContain('%PDF-1.6');
+    expect(aiText).toContain('0_GEOMETRY');
+  });
+
   it('customizes English Wheel cleanly from Basic to Bodywork to All Options with smart warnings', () => {
     const baseInput = {
       ...createDefaultToolMakingInput('mm'),
@@ -263,6 +315,99 @@ describe('toolMakingMath & catalog architecture', () => {
     expect(Number(res.extendedSummary!.metrics.mechAdv)).toBeGreaterThan(10);
     expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
     expect(buildToolMakingDXFString(input, res, 'mm')).toContain('ROPER-WHITNEY SHEET PUNCH');
+  });
+
+  it('sizes Matched Compound-Lever Hand Seamers across 3-pc & twin sets, thin-gauge math & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['matched-bending-seamers'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'matched-bending-seamers' as const,
+      extParams: getDefaultExtendedParams('matched-bending-seamers', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(5);
+    expect(res.machiningOps.length).toBe(4);
+    expect(Number(res.extendedSummary!.metrics.toolCount)).toBe(3);
+    expect(Number(res.extendedSummary!.metrics.mechAdv)).toBeGreaterThanOrEqual(6.5);
+    expect(Number(res.extendedSummary!.metrics.pinFos)).toBeGreaterThan(1.0);
+    // Verify plastic hinge moment formula: 1.35 * 200 * 75 * 1.2^2 / 4 = 7290 N·mm
+    expect(Number(res.extendedSummary!.metrics.bendMomentNmm)).toBe(7290);
+    expect(Number(res.extendedSummary!.metrics.springbackDeg)).toBeGreaterThan(1.2);
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('MATCHED COMPOUND HAND SEAMERS');
+
+    // Twin matched straight pair preset check
+    const twinInput = {
+      ...input,
+      extParams: {
+        ...input.extParams,
+        setConfig: 'twin-matched-straight-pair',
+      },
+    };
+    const twinRes = calculateToolMaking(twinInput, 'mm');
+    expect(Number(twinRes.extendedSummary!.metrics.toolCount)).toBe(2);
+  });
+
+  it('sizes Coachbuilding Panel-Beating Slappers, Spoons & Dollies with spring whip, dolly inertia & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['panel-slappers-dollies'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'panel-slappers-dollies' as const,
+      extParams: getDefaultExtendedParams('panel-slappers-dollies', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(5);
+    expect(res.machiningOps.length).toBe(4);
+    expect(Number(res.extendedSummary!.metrics.slapperCount)).toBe(2);
+    expect(Number(res.extendedSummary!.metrics.dollyCount)).toBe(3);
+    expect(Number(res.extendedSummary!.metrics.modalWhipHz)).toBeGreaterThan(25);
+    expect(Number(res.extendedSummary!.metrics.primaryDollyKg)).toBeCloseTo(1.67, 1);
+    expect(Number(res.extendedSummary!.metrics.inertiaRatio)).toBeGreaterThan(2.2);
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('COACHBUILDING SLAPPERS & DOLLIES');
+  });
+
+  it('sizes Compound Cleco & Edge-Grip Bodywork Pliers across spring loads, fork slots & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['cleco-edge-pliers'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'cleco-edge-pliers' as const,
+      extParams: getDefaultExtendedParams('cleco-edge-pliers', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(5);
+    expect(res.machiningOps.length).toBe(4);
+    expect(Number(res.extendedSummary!.metrics.toolCount)).toBe(2);
+    expect(Number(res.extendedSummary!.metrics.springForceN)).toBe(145);
+    expect(Number(res.extendedSummary!.metrics.mechAdv)).toBeGreaterThanOrEqual(2.6);
+    expect(Number(res.extendedSummary!.metrics.handSqueezeN)).toBeLessThan(80);
+    expect(Number(res.extendedSummary!.metrics.pinFos)).toBeGreaterThan(2.0);
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('COMPOUND CLECO & EDGE-GRIP PLIERS');
+  });
+
+  it('sizes Sheet-Metal Fluting & Curved-Flange Shrinking Pliers with exact parabolic tuck math & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['fluting-shrinking-pliers'].length).toBe(4);
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'fluting-shrinking-pliers' as const,
+      extParams: getDefaultExtendedParams('fluting-shrinking-pliers', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(5);
+    expect(res.machiningOps.length).toBe(4);
+    expect(Number(res.extendedSummary!.metrics.toolCount)).toBe(2);
+    // Exact strain = 18 / 160 * 100 = 11.25%; shrink = 16 * 18 / 160 = 1.8 mm; tuck = sqrt(3*16*1.8/8) = 3.29 mm
+    expect(Number(res.extendedSummary!.metrics.flangeStrainPct)).toBeCloseTo(11.25, 2);
+    expect(Number(res.extendedSummary!.metrics.shrinkPerFluteMm)).toBeCloseTo(1.8, 2);
+    expect(Number(res.extendedSummary!.metrics.fluteDepthMm)).toBeCloseTo(3.29, 2);
+    expect(Number(res.extendedSummary!.metrics.pinFos)).toBeGreaterThan(1.5);
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FORMMET SHOP BLUEPRINT');
+    expect(buildToolMakingDXFString(input, res, 'mm')).toContain('FLUTING & CURVED-FLANGE SHRINKING PLIERS');
   });
 
   it('sizes Tube Centerline Saddle Protractor & Clocking Clamp with V-datum geometry & wrap arc', () => {

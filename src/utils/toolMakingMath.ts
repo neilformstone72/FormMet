@@ -33,6 +33,24 @@ import {
   getDefaultExtendedParams,
   isExtendedToolId,
 } from './toolMakingExtendedMath';
+import {
+  calculateEmergencySpanner,
+  createDefaultEmergencySpannerInput,
+} from './emergencySpannerMath';
+import {
+  calculateCornerTackJig,
+  calculateOutriggerStand,
+  createDefaultCornerTackJigInput,
+  createDefaultOutriggerStandInput,
+} from './everydayBenchJigsMath';
+import {
+  calculateFloorToolPost,
+  createDefaultFloorToolPostInput,
+} from './floorToolPostMath';
+import {
+  calculateCncPlasmaTable,
+  createDefaultCncPlasmaTableInput,
+} from './cncPlasmaTableMath';
 
 export interface ToolCatalogEntry {
   id: ToolMakingToolId;
@@ -125,11 +143,49 @@ const LEGACY_TOOL_MAP: Record<string, ToolCatalogEntry> = {
       'Adjustable 0°–90° swivel coper with optional 0°–90° compound pipe tilt cradle, sealed 4140 spindle & RPM guide.',
     status: 'active',
   },
+  'emergency-spanner-maker': {
+    id: 'emergency-spanner-maker',
+    name: 'Emergency Spanner Maker (0.1 mm Plate Template)',
+    shortName: 'Emergency Spanner',
+    category: 'Scalable Flat-Plate Wrench',
+    summary:
+      'Scalable 0.1 mm increment flat-plate spanner & 6-pt ring template generator (ISO 691 jaws, relief drills, torque audit, 1:1 HTML/DXF; wood/cardboard not recommended).',
+    status: 'active',
+  },
+  'everyday-bench-jigs': {
+    id: 'everyday-bench-jigs',
+    name: 'Everyday Bench Jigs & Vice Fixtures',
+    shortName: 'Everyday Bench Jigs',
+    category: 'Daily Welding, Sawing & Vice Jigs',
+    summary:
+      '90°/45° RHS corner tack jig (1:1 HTML & DXF), hacksaw/grinder square-cut saddle with half-kerf stop, folded soft jaws & copper weld backer, plus bench-height roller outrigger stand.',
+    status: 'active',
+  },
+  'floor-tool-post': {
+    id: 'floor-tool-post',
+    name: 'Quick-Change Floor Tool Post',
+    shortName: 'Floor Tool Post',
+    category: 'Concrete-Anchored Pedestal & Swap Plates',
+    summary:
+      'Floor-bolted heavy steel pedestal with individual quick-change plates for bench vice, metal shear, roller, and rotary bender (bending, torsion, anchor tension & 1:1 DXF plates).',
+    status: 'active',
+  },
+  'drop-on-cnc-plasma': {
+    id: 'drop-on-cnc-plasma',
+    name: 'Drop-On 600×600 CNC Plasma Table',
+    shortName: 'Drop-On CNC Plasma',
+    category: 'Welding-Table Lift-Off CNC Plasma & Water Tray',
+    summary:
+      'Space-saving two-piece lift-off water tray & pinned gantry sized for System-16 welding tables and UK non-HF blowback machines (GYS Cutter 45 CT / R-Tech P50CNC) with 1:1 DXF/HTML mounts.',
+    status: 'active',
+  },
 };
 
 const EXTENDED_TOOL_MAP: Record<string, ToolCatalogEntry> = Object.fromEntries(
   EXTENDED_TOOL_CATALOG.map((t) => [t.id, t])
 );
+
+const PINNED_LAST_TOOL_ID: ToolMakingToolId = 'cardboard-cad-template';
 
 const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   // 1. Cartridge C-Frame & Drop-In Die Sets (Tools 01–04)
@@ -154,6 +210,10 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'dimple-die-set',
   'tube-beader',
   'sheet-punch-crimper',
+  'matched-bending-seamers',
+  'panel-slappers-dollies',
+  'cleco-edge-pliers',
+  'fluting-shrinking-pliers',
   'tube-saddle-protractor',
 
   // 4. Cutting, Sawing, Coping & Stock Removal (Tools 16–19)
@@ -166,6 +226,7 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'h-frame-press',
   'mini-lathe',
   'mini-mill',
+  'benchtop-vertical-mill',
   't-slot-clamps',
   'broaching-guide',
   'lathe-ball-turner',
@@ -178,13 +239,24 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'axle-narrowing-jig',
   'engine-run-stand',
   'connector-pin-tool',
-  'cardboard-cad-template',
+  'emergency-spanner-maker',
+  'everyday-bench-jigs',
+  'floor-tool-post',
+  'drop-on-cnc-plasma',
+
+  // Always keep the CAD joke last on the list
+  PINNED_LAST_TOOL_ID,
 ];
 
-export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = ORDERED_TOOL_IDS.map((id) => {
-  if (id === CARTRIDGE_C_FRAME_TOOL_DEF.id) return CARTRIDGE_C_FRAME_TOOL_DEF;
-  return LEGACY_TOOL_MAP[id] ?? EXTENDED_TOOL_MAP[id];
-}).filter((entry): entry is ToolCatalogEntry => Boolean(entry));
+export const TOOL_MAKING_CATALOG: ToolCatalogEntry[] = [
+  ...ORDERED_TOOL_IDS.filter((id) => id !== PINNED_LAST_TOOL_ID),
+  PINNED_LAST_TOOL_ID,
+]
+  .map((id) => {
+    if (id === CARTRIDGE_C_FRAME_TOOL_DEF.id) return CARTRIDGE_C_FRAME_TOOL_DEF;
+    return LEGACY_TOOL_MAP[id] ?? EXTENDED_TOOL_MAP[id];
+  })
+  .filter((entry): entry is ToolCatalogEntry => Boolean(entry));
 
 export interface EnglishWheelOptionDef {
   id: EnglishWheelOptionId;
@@ -924,6 +996,268 @@ export function calculateToolMaking(
   input: ToolMakingInput,
   unit: UnitSystem
 ): ToolMakingResult {
+  if (input.toolId === 'emergency-spanner-maker') {
+    const sp = calculateEmergencySpanner(createDefaultEmergencySpannerInput(), unit);
+    const matHeat = JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat;
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 0,
+      housingBlockWidth: sp.minBlankLengthMm,
+      housingBlockHeight: sp.minBlankWidthMm,
+      housingBlockDepth: sp.plateThicknessMm,
+      jawHalfWidth: sp.head1.cheekWidthMm,
+      jawHalfHeight: sp.head1.headDiaMm,
+      jawHalfDepth: sp.plateThicknessMm,
+      wedgeRampRun: 0,
+      wedgeRampRise: 0,
+      wedgeSlopeRatio: 0,
+      mechanicalAdvantage: 1,
+      horizontalSlidePerStroke: 0,
+      recommendedRamForceKN: 0,
+      recommendedRamForceTons: 0,
+      effectiveJawClampKN: 0,
+      serrationToothCountPerHalf: 0,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `ISO 691 +${sp.head1.targetClearanceMm.toFixed(2)} mm`,
+      pinFitSpec: `Relief Ø${sp.head1.reliefDrillDiaMm.toFixed(1)} mm`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      totalFinishedMassKg: sp.finishedPartMassKg,
+      totalRawStockMassKg: sp.rawBlankMassKg,
+      heatTreatJaw: matHeat,
+      heatTreatHousing: matHeat,
+      bom: [
+        {
+          itemNo: 1,
+          partName: `${sp.head1.nominalAfMm.toFixed(1)} mm AF Emergency Spanner Blank`,
+          qty: 1,
+          material: sp.material.name,
+          rawStockSize: `${sp.minBlankLengthMm} × ${sp.minBlankWidthMm} × ${sp.plateThicknessMm.toFixed(1)} mm plate`,
+          finishedSize: `${sp.overallLengthMm.toFixed(1)} × ${sp.overallWidthMm.toFixed(1)} mm · Jaw ${sp.head1.cutJawOpeningMm.toFixed(2)} mm`,
+          toleranceSpec: `ISO 691 +${sp.head1.targetClearanceMm.toFixed(2)} mm · Relief Ø${sp.head1.reliefDrillDiaMm.toFixed(1)} mm`,
+          notes: 'Flat steel/metal plate only (wood/cardboard not recommended for torque).',
+        },
+      ],
+      machiningOps: sp.fabricationSteps.map((instruction, idx) => ({
+        opNumber: `OP ${(idx + 1) * 10}`,
+        operation: `Step ${idx + 1}`,
+        machine: 'Drill Press / Hacksaw / Bastard File',
+        workholding: 'Bench Vise (soft jaws)',
+        datumAndTolerance: `Cut Jaw ${sp.head1.cutJawOpeningMm.toFixed(2)} mm`,
+        instruction,
+      })),
+      warnings: sp.warnings,
+    };
+  }
+  if (input.toolId === 'everyday-bench-jigs') {
+    const cornerIn = createDefaultCornerTackJigInput();
+    const corner = calculateCornerTackJig(cornerIn, unit);
+    const stand = calculateOutriggerStand(createDefaultOutriggerStandInput(), unit);
+    const matHeat = JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat;
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 0,
+      housingBlockWidth: corner.plateOverallWidthMm,
+      housingBlockHeight: corner.plateOverallHeightMm,
+      housingBlockDepth: cornerIn.plateThicknessMm,
+      jawHalfWidth: cornerIn.stockWidthMm,
+      jawHalfHeight: cornerIn.stockHeightMm,
+      jawHalfDepth: cornerIn.plateThicknessMm,
+      wedgeRampRun: 0,
+      wedgeRampRise: 0,
+      wedgeSlopeRatio: 0,
+      mechanicalAdvantage: 1,
+      horizontalSlidePerStroke: 0,
+      recommendedRamForceKN: 0,
+      recommendedRamForceTons: 0,
+      effectiveJawClampKN: 0,
+      serrationToothCountPerHalf: 0,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `Telescope Δ ${stand.telescopeClearanceMm.toFixed(2)} mm`,
+      pinFitSpec: `Corner Diag ${corner.diagonalCheckMm.toFixed(2)} mm @ ${corner.referenceCheckDistMm} mm`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      totalFinishedMassKg: corner.plateMassKg,
+      totalRawStockMassKg: Number((corner.plateMassKg * 1.15).toFixed(2)),
+      heatTreatJaw: matHeat,
+      heatTreatHousing: matHeat,
+      bom: [
+        {
+          itemNo: 1,
+          partName: '90°/45° RHS Corner Tack-Welding Baseplate + Fences',
+          qty: 1,
+          material: 'Mild Steel Plate + 20×20 Keysteel',
+          rawStockSize: `${corner.plateOverallWidthMm} × ${corner.plateOverallHeightMm} × ${cornerIn.plateThicknessMm.toFixed(1)} mm plate`,
+          finishedSize: `L-Plate + Ø${cornerIn.weldReliefDiaMm} mm corner relief · Diag ${corner.diagonalCheckMm.toFixed(2)} mm`,
+          toleranceSpec: `Fence setback ${corner.fenceSetbackMm.toFixed(2)} mm`,
+          notes: 'Export 1:1 printable HTML or DXF template from the Corner Tack Jig tab.',
+        },
+        {
+          itemNo: 2,
+          partName: 'Bench-Height Outrigger Roller Support Stand',
+          qty: 1,
+          material: '40×40×3 & 30×30×2.5 RHS + Ø48.3 Tube',
+          rawStockSize: `Outer ${stand.outerColumnCutLenMm} mm + Inner ${stand.innerStemCutLenMm} mm`,
+          finishedSize: `Height ${stand.minHeightMm}–${stand.maxHeightMm} mm · SF ${stand.bucklingSafetyFactor.toFixed(1)}×`,
+          toleranceSpec: `Telescope gap ${stand.telescopeClearanceMm.toFixed(2)} mm (clears weld seam)`,
+          notes: 'Matched to twin corner-vice jaw height with 20 mm pin spacing.',
+        },
+      ],
+      machiningOps: corner.buildSteps.map((instruction, idx) => ({
+        opNumber: `OP ${(idx + 1) * 10}`,
+        operation: `Jig Build Step ${idx + 1}`,
+        machine: 'Drilling / Folder / Welder / Grinder',
+        workholding: 'Bench Vice & F-Clamps',
+        datumAndTolerance: `Diag ${corner.diagonalCheckMm.toFixed(2)} mm`,
+        instruction,
+      })),
+      warnings: [...corner.warnings, ...stand.warnings],
+    };
+  }
+  if (input.toolId === 'floor-tool-post') {
+    const ftpIn = createDefaultFloorToolPostInput();
+    const ftp = calculateFloorToolPost(ftpIn, unit);
+    const matHeat = JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat;
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 0,
+      housingBlockWidth: ftpIn.basePlateWidthMm,
+      housingBlockHeight: ftpIn.postHeightMm,
+      housingBlockDepth: ftpIn.basePlateThicknessMm,
+      jawHalfWidth: ftpIn.toolPlateWidthMm,
+      jawHalfHeight: ftpIn.toolPlateDepthMm,
+      jawHalfDepth: ftpIn.swapPlateThicknessMm,
+      wedgeRampRun: 0,
+      wedgeRampRise: 0,
+      wedgeSlopeRatio: 0,
+      mechanicalAdvantage: 1,
+      horizontalSlidePerStroke: 0,
+      recommendedRamForceKN: Number(ftp.peakAnchorTensionKN.toFixed(2)),
+      recommendedRamForceTons: Number((ftp.peakAnchorTensionKN / 9.80665).toFixed(2)),
+      effectiveJawClampKN: Number(ftp.anchorShearPerBoltKN.toFixed(2)),
+      serrationToothCountPerHalf: 0,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `SF ${ftp.columnSafetyFactor.toFixed(2)}× · Defl ${ftp.tipDeflectionMm.toFixed(2)} mm`,
+      pinFitSpec: `${ftpIn.anchorPattern} ${ftpIn.anchorSize} (Ø${ftp.anchorSteelHoleMm} mm plate / Ø${ftp.anchorConcreteHoleMm} mm concrete)`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      totalFinishedMassKg: ftp.totalPostMassKg,
+      totalRawStockMassKg: Number((ftp.totalPostMassKg * 1.12).toFixed(1)),
+      heatTreatJaw: matHeat,
+      heatTreatHousing: matHeat,
+      bom: ftp.cutList.map((row) => ({
+        itemNo: row.itemNo,
+        partName: row.partName,
+        qty: row.qty,
+        material: row.material,
+        rawStockSize: row.dimensionsMm,
+        finishedSize: row.dimensionsMm,
+        toleranceSpec: `${ftpIn.anchorSize} concrete anchor spec`,
+        notes: row.notes,
+      })),
+      machiningOps: ftp.buildSteps.map((instruction, idx) => ({
+        opNumber: `OP ${(idx + 1) * 10}`,
+        operation: `Pedestal Step ${idx + 1}`,
+        machine: 'Welder / Drill Press / Hammer Drill',
+        workholding: 'Square & Plumb Datum Floor Check',
+        datumAndTolerance: `Pitch ${ftp.anchorPitchMm} mm · SF ${ftp.columnSafetyFactor.toFixed(2)}×`,
+        instruction,
+      })),
+      warnings: ftp.warnings,
+    };
+  }
+  if (input.toolId === 'drop-on-cnc-plasma') {
+    const cncIn = createDefaultCncPlasmaTableInput();
+    const cnc = calculateCncPlasmaTable(cncIn, unit);
+    const matHeat = JAW_MATERIAL_SPECS['chromoly-4140'].heatTreat;
+    return {
+      toolId: input.toolId,
+      cartridgeCount: 1,
+      totalSlidingBlocks: 0,
+      housingBlockWidth: cnc.gantryOuterFootprintXMm,
+      housingBlockHeight: cnc.waterTrayHeightMm,
+      housingBlockDepth: cnc.gantryOuterFootprintYMm,
+      jawHalfWidth: cncIn.cutWidthMm,
+      jawHalfHeight: cncIn.cutDepthMm,
+      jawHalfDepth: cncIn.zTravelMm,
+      wedgeRampRun: 0,
+      wedgeRampRise: 0,
+      wedgeSlopeRatio: 0,
+      mechanicalAdvantage: 1,
+      horizontalSlidePerStroke: 0,
+      recommendedRamForceKN: Number((cnc.accelForceN / 1000).toFixed(2)),
+      recommendedRamForceTons: Number((cnc.accelForceN / 9806.65).toFixed(3)),
+      effectiveJawClampKN: Number(cnc.requiredPulleyTorqueNm.toFixed(3)),
+      serrationToothCountPerHalf: 0,
+      springWireDia: 0,
+      springFreeLength: 0,
+      springSolidLength: 0,
+      springCompressionTravel: 0,
+      springBindClearance: 0,
+      slidingFitClearance: `Flex ${cnc.bridgeDeflectionMm.toFixed(3)} mm · Step ${cnc.stepResolutionMm.toFixed(4)} mm`,
+      pinFitSpec: `${cnc.locatorPinSpanXMm}×${cnc.locatorPinSpanYMm} mm (${cnc.gridSpec.label})`,
+      joggleHorizontalClearance: 0,
+      joggleTransitionAngleDeg: 0,
+      joggleArcAllowance: 0,
+      beadFemaleWidth: 0,
+      beadFemaleDepth: 0,
+      beadDrawStrainPct: 0,
+      beadGuidePinDia: 0,
+      totalFinishedMassKg: Number((cnc.gantryLiftMassKg + cnc.trayDryMassKg).toFixed(1)),
+      totalRawStockMassKg: Number(((cnc.gantryLiftMassKg + cnc.trayDryMassKg) * 1.12).toFixed(1)),
+      heatTreatJaw: matHeat,
+      heatTreatHousing: matHeat,
+      bom: cnc.cutList.map((row) => ({
+        itemNo: row.itemNo,
+        partName: row.partName,
+        qty: row.qty,
+        material: row.material,
+        rawStockSize: row.dimensionsMm,
+        finishedSize: row.dimensionsMm,
+        toleranceSpec: `${cnc.locatorPinSpanXMm}×${cnc.locatorPinSpanYMm} mm grid`,
+        notes: row.notes,
+      })),
+      machiningOps: cnc.buildSteps.map((instruction, idx) => ({
+        opNumber: `OP ${(idx + 1) * 10}`,
+        operation: `CNC Build Step ${idx + 1}`,
+        machine: 'Welder / Drill / Sheet Folder',
+        workholding: 'Welding Fixture Table Datum Pins',
+        datumAndTolerance: `${cnc.plasmaSpec.shortName} · ${cnc.airHeadroomPct >= 0 ? '+' : ''}${cnc.airHeadroomPct}% Air FAD`,
+        instruction,
+      })),
+      warnings: cnc.warnings,
+    };
+  }
   if (isExtendedToolId(input.toolId)) {
     return calculateExtendedToolMaking(input, unit);
   }

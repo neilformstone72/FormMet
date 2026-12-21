@@ -29,6 +29,12 @@ import {
   exportDrillingShopCardHTML,
   exportDrillingTableCSV,
 } from '../utils/exporters';
+import { createDefaultDrillSharpeningInput } from '../utils/drillSharpeningMath';
+import { createDefaultChainDrillingInput } from '../utils/chainDrillingMath';
+import { DrillSharpeningPanel } from './DrillSharpeningPanel';
+import { ChainDrillingPanel } from './ChainDrillingPanel';
+import { ThreadRepairPanel } from './ThreadRepairPanel';
+import { ChainIndexingPanel } from './ChainIndexingPanel';
 
 interface DrillingWorkspaceProps {
   unit: UnitSystem;
@@ -146,22 +152,26 @@ export const DrillingWorkspace: React.FC<DrillingWorkspaceProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => exportDrillingShopCardHTML(input, result, referenceRows)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Printer className="w-3.5 h-3.5 text-blue-600" />
-            Print Speed Chart
-          </button>
-          <button
-            type="button"
-            onClick={() => exportDrillingTableCSV(input, result, referenceRows)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            Export Speeds CSV
-          </button>
+          {(input.activeMode ?? 'speeds-feeds') === 'speeds-feeds' && (
+            <>
+              <button
+                type="button"
+                onClick={() => exportDrillingShopCardHTML(input, result, referenceRows)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Printer className="w-3.5 h-3.5 text-blue-600" />
+                Print Speed Chart
+              </button>
+              <button
+                type="button"
+                onClick={() => exportDrillingTableCSV(input, result, referenceRows)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                Export Speeds CSV
+              </button>
+            </>
+          )}
 
           <div
             role="group"
@@ -191,6 +201,95 @@ export const DrillingWorkspace: React.FC<DrillingWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* Mode Switcher: Speeds & Feeds, Sharpening Jig, Chain Drilling */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Drilling workspace mode"
+          className="inline-flex flex-wrap items-center bg-slate-100 p-1 rounded-lg border border-slate-200 gap-0.5"
+        >
+          {(
+            [
+              { id: 'speeds-feeds', label: 'Speeds, Feeds & Tap Charts' },
+              { id: 'sharpening-jig', label: 'Sharpening Jig, 4-Facet & 1:1 Gauge' },
+              { id: 'chain-drilling', label: 'Chain Drilling Advisor' },
+              { id: 'thread-repair', label: 'Thread Repair & Extraction' },
+              { id: 'chain-indexing', label: 'Dividing Head & Chain Drive' },
+            ] as const
+          ).map((tab) => {
+            const isActive = (input.activeMode ?? 'speeds-feeds') === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() =>
+                  onChange({
+                    ...input,
+                    activeMode: tab.id,
+                    sharpening:
+                      input.sharpening ?? createDefaultDrillSharpeningInput(input.drillDiaMm),
+                    chainDrilling:
+                      input.chainDrilling ?? createDefaultChainDrillingInput(input.drillDiaMm),
+                  })
+                }
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  isActive
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {(input.activeMode ?? 'speeds-feeds') === 'sharpening-jig' ? (
+        <DrillSharpeningPanel
+          unit={unit}
+          input={input.sharpening ?? createDefaultDrillSharpeningInput(input.drillDiaMm)}
+          onChange={(nextSharpening) =>
+            onChange({
+              ...input,
+              activeMode: 'sharpening-jig',
+              sharpening: nextSharpening,
+            })
+          }
+          onReset={() =>
+            onChange({
+              ...input,
+              activeMode: 'sharpening-jig',
+              sharpening: createDefaultDrillSharpeningInput(input.drillDiaMm),
+            })
+          }
+        />
+      ) : (input.activeMode ?? 'speeds-feeds') === 'chain-drilling' ? (
+        <ChainDrillingPanel
+          unit={unit}
+          input={input.chainDrilling ?? createDefaultChainDrillingInput(input.drillDiaMm)}
+          onChange={(nextChain) =>
+            onChange({
+              ...input,
+              activeMode: 'chain-drilling',
+              chainDrilling: nextChain,
+            })
+          }
+          onReset={() =>
+            onChange({
+              ...input,
+              activeMode: 'chain-drilling',
+              chainDrilling: createDefaultChainDrillingInput(input.drillDiaMm),
+            })
+          }
+        />
+      ) : (input.activeMode ?? 'speeds-feeds') === 'thread-repair' ? (
+        <ThreadRepairPanel unit={unit} />
+      ) : (input.activeMode ?? 'speeds-feeds') === 'chain-indexing' ? (
+        <ChainIndexingPanel unit={unit} />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Configurator Sidebar */}
         <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
@@ -1023,6 +1122,7 @@ export const DrillingWorkspace: React.FC<DrillingWorkspaceProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

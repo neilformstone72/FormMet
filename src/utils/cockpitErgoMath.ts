@@ -113,14 +113,18 @@ export function createDefaultCockpitErgoInput(
   const isRhdDefault =
     templateId === 'escort-gr4' ||
     templateId === 'haynes-roadster' ||
-    templateId === 'locost-chassis';
+    templateId === 'locost-chassis' ||
+    templateId === 'rs200-spaceframe';
 
   const isSingleRowCompact = templateId === 'haynes-roadster' || templateId === 'locost-chassis';
+  const isMidEngine = templateId === 'rs200-spaceframe';
   const is95th = templateId === 'escort-gr4';
 
   const seatOffset = isSingleRowCompact
     ? Math.max(210, Math.min(275, Math.round(widthMm * 0.24)))
-    : Math.max(280, Math.min(365, Math.round(widthMm * 0.258)));
+    : isMidEngine
+      ? Math.max(275, Math.min(310, Math.round(widthMm * 0.215)))
+      : Math.max(280, Math.min(365, Math.round(widthMm * 0.258)));
 
   const hForward = Math.max(150, Math.min(340, Math.round(cabinMm * 0.24)));
 
@@ -130,13 +134,13 @@ export function createDefaultCockpitErgoInput(
     driverHeightCm: is95th ? 188.0 : 175.5,
     helmetRadiusMm: is95th ? 145 : 140,
     seatHPointForwardMm: hForward,
-    seatHPointHeightMm: isSingleRowCompact ? 105 : 120,
+    seatHPointHeightMm: isSingleRowCompact ? 105 : isMidEngine ? 112 : 120,
     seatOffsetFromClMm: seatOffset,
-    seatReclineDeg: isSingleRowCompact ? 26 : 19,
-    wheelForwardOfHPointMm: isSingleRowCompact ? 320 : 285,
-    wheelHeightMm: isSingleRowCompact ? 485 : 595,
-    wheelDiaMm: isSingleRowCompact ? 300 : 350,
-    pedalPlaneForwardOfHPointMm: isSingleRowCompact ? 910 : 865,
+    seatReclineDeg: isSingleRowCompact ? 26 : isMidEngine ? 24 : 19,
+    wheelForwardOfHPointMm: isSingleRowCompact ? 320 : isMidEngine ? 310 : 285,
+    wheelHeightMm: isSingleRowCompact ? 485 : isMidEngine ? 545 : 595,
+    wheelDiaMm: isSingleRowCompact ? 300 : isMidEngine ? 320 : 350,
+    pedalPlaneForwardOfHPointMm: isSingleRowCompact ? 910 : isMidEngine ? 900 : 865,
     requiredHelmetClearanceMm: 50,
   };
 }

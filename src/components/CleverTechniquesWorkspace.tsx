@@ -9,12 +9,16 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  FileDown,
   Lightbulb,
+  Loader2,
+  Maximize2,
   Printer,
   Search,
   ShieldAlert,
   Sparkles,
   Wrench,
+  X,
 } from 'lucide-react';
 import { UnitSystem, WorkspaceTab } from '../types/engineering';
 import {
@@ -41,6 +45,11 @@ import {
   ThermalShrinkFitInput,
 } from '../utils/cleverTechniquesMath';
 import { safeStorageGetJson, safeStorageSetJson } from '../utils/safeStorage';
+import {
+  exportCleverTechniquesPlaybookPdf,
+  PlaybookExportScope,
+} from '../utils/cleverTechniquesPdfExporter';
+import { CleverTechniqueDiagram } from './CleverTechniqueDiagram';
 import { EquationsVerifierDrawer } from './EquationsVerifierDrawer';
 
 interface CleverTechniquesWorkspaceProps {
@@ -111,6 +120,8 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
   });
 
   const [activeCalc, setActiveCalc] = useState<CleverCalculatorId>('kerf-bend');
+  const [zoomedTech, setZoomedTech] = useState<CleverTechniqueItem | null>(null);
+  const [exportingPdfScope, setExportingPdfScope] = useState<PlaybookExportScope | null>(null);
 
   // Calculator states (stored canonically in mm / °C / MPa / deg)
   const [kerfInput, setKerfInput] = useState<KerfBendInput>({
@@ -269,6 +280,44 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
     return counts;
   }, []);
 
+  const pinnedTechniques = useMemo(
+    () => CLEVER_TECHNIQUES_CATALOG.filter((t) => pinnedIds.includes(t.id)),
+    [pinnedIds]
+  );
+
+  const handleExportPlaybookPdf = async (scope: PlaybookExportScope) => {
+    if (exportingPdfScope) return;
+    const list =
+      scope === 'pinned'
+        ? pinnedTechniques
+        : scope === 'filtered'
+          ? filteredTechniques
+          : CLEVER_TECHNIQUES_CATALOG;
+    if (list.length === 0) return;
+
+    const scopeLabel =
+      scope === 'pinned'
+        ? `Pinned Shop Favorites (${list.length} Techniques)`
+        : scope === 'filtered'
+          ? selectedCategory !== 'all' && selectedCategory !== 'pinned'
+            ? `${CLEVER_CATEGORY_META[selectedCategory].label} Pack (${list.length} Techniques)`
+            : `Filtered Workshop Pack (${list.length} Techniques)`
+          : `Complete ${CLEVER_TECHNIQUES_CATALOG.length}-Technique Workshop Playbook`;
+
+    setExportingPdfScope(scope);
+    try {
+      await exportCleverTechniquesPlaybookPdf({
+        techniques: list,
+        scope,
+        scopeLabel,
+        unit,
+        includeFormulasCard: true,
+      });
+    } finally {
+      setExportingPdfScope(null);
+    }
+  };
+
   const lenUnit = unit === 'in' ? 'in' : 'mm';
 
   return (
@@ -320,11 +369,44 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
 
             <button
               type="button"
+              disabled={exportingPdfScope !== null}
+              onClick={() => handleExportPlaybookPdf('all')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer no-print"
+            >
+              {exportingPdfScope === 'all' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5" />
+              )}
+              Playbook PDF (All {CLEVER_TECHNIQUES_CATALOG.length})
+            </button>
+
+            <button
+              type="button"
+              disabled={exportingPdfScope !== null || pinnedTechniques.length === 0}
+              onClick={() => handleExportPlaybookPdf('pinned')}
+              title={
+                pinnedTechniques.length === 0
+                  ? 'Pin at least one technique first'
+                  : `Export ${pinnedTechniques.length} pinned favorite techniques as an illustrated PDF binder`
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-45 border border-amber-400/40 text-xs font-semibold text-amber-200 transition-colors cursor-pointer no-print"
+            >
+              {exportingPdfScope === 'pinned' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <BookmarkCheck className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              Pinned PDF ({pinnedTechniques.length})
+            </button>
+
+            <button
+              type="button"
               onClick={() => window.print()}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer no-print"
             >
               <Printer className="w-3.5 h-3.5 text-blue-400" />
-              Print Reference
+              Print
             </button>
           </div>
         </div>
@@ -1061,15 +1143,33 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
               </p>
             </div>
 
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search machine, tool, or technique..."
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-              />
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+              <div className="relative flex-1 md:w-80">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search machine, tool, or technique..."
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+              </div>
+              {filteredTechniques.length > 0 &&
+                filteredTechniques.length < CLEVER_TECHNIQUES_CATALOG.length && (
+                  <button
+                    type="button"
+                    disabled={exportingPdfScope !== null}
+                    onClick={() => handleExportPlaybookPdf('filtered')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer no-print"
+                  >
+                    {exportingPdfScope === 'filtered' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FileDown className="w-3.5 h-3.5 text-blue-400" />
+                    )}
+                    Export Shown ({filteredTechniques.length}) PDF
+                  </button>
+                )}
             </div>
           </div>
 
@@ -1123,6 +1223,7 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
                 isExpanded={Boolean(expandedIds[tech.id])}
                 onTogglePin={() => togglePin(tech.id)}
                 onToggleExpand={() => toggleExpand(tech.id)}
+                onZoomDiagram={() => setZoomedTech(tech)}
                 onOpenCalculator={
                   tech.calculatorId ? () => jumpToCalculator(tech.calculatorId!) : undefined
                 }
@@ -1134,6 +1235,57 @@ export const CleverTechniquesWorkspace: React.FC<CleverTechniquesWorkspaceProps>
           </div>
         )}
       </section>
+
+      {/* Enlarged Blueprint Illustration Lightbox Modal */}
+      {zoomedTech && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+          onClick={() => setZoomedTech(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-4xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10.5px] font-mono uppercase tracking-wider text-amber-400">
+                  Workshop Technical Illustration · Replaces {zoomedTech.replacesMachine}
+                </div>
+                <h3 className="text-sm sm:text-base font-bold truncate">{zoomedTech.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomedTech(null)}
+                aria-label="Close diagram preview"
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 bg-slate-100">
+              <CleverTechniqueDiagram techniqueId={zoomedTech.id} className="shadow-sm" />
+            </div>
+
+            <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="text-slate-700">
+                <span className="font-bold text-slate-900">Typical Accuracy: </span>
+                <span className="font-mono">{zoomedTech.typicalAccuracy}</span>
+                <span className="mx-2 text-slate-300">|</span>
+                <span className="font-bold text-amber-800">Safety: </span>
+                <span>{zoomedTech.safetyNote}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomedTech(null)}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold shrink-0 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -1148,6 +1300,7 @@ const TechniqueCard: React.FC<{
   isExpanded: boolean;
   onTogglePin: () => void;
   onToggleExpand: () => void;
+  onZoomDiagram: () => void;
   onOpenCalculator?: () => void;
   onNavigateTab?: () => void;
 }> = ({
@@ -1156,6 +1309,7 @@ const TechniqueCard: React.FC<{
   isExpanded,
   onTogglePin,
   onToggleExpand,
+  onZoomDiagram,
   onOpenCalculator,
   onNavigateTab,
 }) => {
@@ -1192,6 +1346,20 @@ const TechniqueCard: React.FC<{
             {isPinned ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
           </button>
         </div>
+
+        {/* Technical Blueprint Illustration Preview (Click to Enlarge) */}
+        <button
+          type="button"
+          onClick={onZoomDiagram}
+          title="Click to enlarge technical illustration"
+          className="group relative w-full rounded-lg overflow-hidden border border-slate-200 hover:border-blue-400 transition-colors text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+        >
+          <CleverTechniqueDiagram techniqueId={tech.id} compact />
+          <span className="no-print absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/80 text-white text-[10px] font-semibold opacity-80 group-hover:opacity-100 transition-opacity">
+            <Maximize2 className="w-3 h-3" />
+            Enlarge
+          </span>
+        </button>
 
         {/* Replaces vs Simple Tools */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">

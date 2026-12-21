@@ -75,6 +75,11 @@ import {
 import { buildVehicleInternalPanels3D } from '../utils/vehicleInternalPanels3d';
 import { CockpitErgoInput, CockpitErgoReport } from '../utils/cockpitErgoMath';
 import { buildCockpitErgo3D } from '../utils/cockpitErgo3d';
+import {
+  buildRs200SolidModel,
+  RS200_LIVERY_OPTIONS,
+  Rs200LiveryId,
+} from '../utils/rs200SolidRenderer3d';
 
 interface Cage3DViewportProps {
   result: CageAssemblyResult;
@@ -196,7 +201,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   const [selectedVehicleModel, setSelectedVehicleModel] = useState<VehicleWireframeModel>(() =>
     getDefaultVehicleForTemplate(templateId ?? 'escort-gr4')
   );
-  const [vehicleDisplayMode, setVehicleDisplayMode] = useState<'ghost' | 'wire' | 'off'>('ghost');
+  const [vehicleDisplayMode, setVehicleDisplayMode] = useState<'solid' | 'ghost' | 'wire' | 'off'>('ghost');
+  const [rs200Livery, setRs200Livery] = useState<Rs200LiveryId>('rally-livery');
+  const [showCageInSolid, setShowCageInSolid] = useState(false);
   const [showInternalPanels, setShowInternalPanels] = useState(false);
   const [internalZones, setInternalZones] = useState<{
     engineBay: boolean;
@@ -237,7 +244,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       activeKit?: LocostKitSpec,
       dims?: CageDimensions,
       vModel?: VehicleWireframeModel,
-      vMode?: 'ghost' | 'wire' | 'off',
+      vMode?: 'solid' | 'ghost' | 'wire' | 'off',
       tplId?: CageTemplateId,
       rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
@@ -254,7 +261,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       internalZonesArg?: { engineBay: boolean; cabin: boolean; boot: boolean },
       driverErgoVis?: boolean,
       ergoReportArg?: CockpitErgoReport,
-      wheelDiaMmArg?: number
+      wheelDiaMmArg?: number,
+      liveryArg?: Rs200LiveryId,
+      cageInSolidArg?: boolean
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -484,6 +493,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const clickableMeshes: THREE.Object3D[] = [];
     const disposableGeos: THREE.BufferGeometry[] = [];
     const disposableMats: THREE.Material[] = [];
+    const disposableTextures: THREE.Texture[] = [];
     let escortController: EscortHardwareController | null = null;
 
     function afterDraw(cb: () => void) {
@@ -633,8 +643,10 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       }
       for (const g of disposableGeos) g.dispose();
       for (const m of disposableMats) m.dispose();
+      for (const t of disposableTextures) t.dispose();
       disposableGeos.length = 0;
       disposableMats.length = 0;
+      disposableTextures.length = 0;
       memberEntries.length = 0;
       clickableMeshes.length = 0;
       escortController = null;
@@ -658,7 +670,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       activeKit?: LocostKitSpec,
       dims?: CageDimensions,
       vModel: VehicleWireframeModel = selectedVehicleModel,
-      vMode: 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
+      vMode: 'solid' | 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
       tplId?: CageTemplateId,
       rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
@@ -679,10 +691,29 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       },
       driverErgoVis = false,
       ergoReportArg?: CockpitErgoReport,
-      wheelDiaMmArg = 350
+      wheelDiaMmArg = 350,
+      liveryArg: Rs200LiveryId = 'rally-livery',
+      cageInSolidArg = false
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
+      const isSolidRs200Showcase = vMode === 'solid' && vModel === 'rs200-groupb';
+      const hideCageForSolid = isSolidRs200Showcase && !cageInSolidArg;
+      if (isSolidRs200Showcase) {
+        (scene.background as THREE.Color).setHex(0x162032);
+        if (scene.fog instanceof THREE.FogExp2) scene.fog.color.setHex(0x162032);
+        groundMat.color.setHex(0x1b2434);
+        renderer.toneMappingExposure = 1.24;
+        hemiLight.intensity = 1.1;
+        keyLight.intensity = 2.25;
+      } else {
+        (scene.background as THREE.Color).setHex(0x0b1120);
+        if (scene.fog instanceof THREE.FogExp2) scene.fog.color.setHex(0x0b1120);
+        groundMat.color.setHex(0x0f172a);
+        renderer.toneMappingExposure = 1.12;
+        hemiLight.intensity = 0.85;
+        keyLight.intensity = 1.85;
+      }
 
       // Always convert scene geometry to millimeters using the active unit system
       const unitScale = unitSystem === 'in' ? 25.4 : 1;
@@ -728,7 +759,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const dynamicLinks: EscortDynamicLinkRef[] = [];
       const rearAxleOffsetGroups: THREE.Group[] = [];
 
-      for (const m of res.members) {
+      for (const m of (hideCageForSolid ? [] : res.members)) {
         if (m.points3D.length < 2) continue;
 
         const isSelected = m.spec.id === selId;
@@ -983,7 +1014,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       }
 
       // 3D Weld Heatmap Collars & Gap Alert Indicators
-      if (heatmapVis && res.weldJoints.length > 0 && !activeKit) {
+      if (!hideCageForSolid && heatmapVis && res.weldJoints.length > 0 && !activeKit) {
         const optimalGeo = new THREE.SphereGeometry(14, 12, 10);
         const cautionGeo = new THREE.SphereGeometry(20, 14, 12);
         const alertGeo = new THREE.SphereGeometry(27, 16, 12);
@@ -1028,7 +1059,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       }
 
       // Highlight weld nodes for active step or node reference dots (only during step/cage inspection or non-Locost)
-      if (nodeList.length > 0 && (!activeKit || activeStep !== null)) {
+      if (!hideCageForSolid && nodeList.length > 0 && (!activeKit || activeStep !== null)) {
         const dotGeo = new THREE.SphereGeometry(9, 10, 10);
         const ringGeo = new THREE.TorusGeometry(32, 5, 10, 24);
         disposableGeos.push(dotGeo, ringGeo);
@@ -1082,10 +1113,23 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         windshieldRakeDeg: 36,
         harnessHeight: 460,
       };
-      if (vMode !== 'off') {
+      if (isSolidRs200Showcase) {
+        const solidScene = buildRs200SolidModel(effectiveDims, unitScale, {
+          livery: liveryArg,
+          showWheels: !activeKit,
+          showContactShadow: true,
+          isSoftwareGl,
+          maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+        });
+        solidScene.group.position.y = rideHeightMm;
+        cageRoot.add(solidScene.group);
+        disposableGeos.push(...solidScene.geometries);
+        disposableMats.push(...solidScene.materials);
+        disposableTextures.push(...solidScene.textures);
+      } else if (vMode !== 'off') {
         const vfScene = buildVehicleWireframe(vModel, effectiveDims, unitScale, {
           wireColor: 0x38bdf8,
-          ghostPanelOpacity: vMode === 'ghost' ? 0.08 : 0,
+          ghostPanelOpacity: vMode === 'solid' ? 0.56 : vMode === 'ghost' ? 0.08 : 0,
           showWheels: !activeKit,
           templateId: tplId,
         });
@@ -1304,7 +1348,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       internalZones,
       showDriverErgo,
       cockpitErgoReport,
-      cockpitErgoInput?.wheelDiaMm
+      cockpitErgoInput?.wheelDiaMm,
+      rs200Livery,
+      showCageInSolid
     );
   }, [
     result,
@@ -1336,6 +1382,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     showDriverErgo,
     cockpitErgoReport,
     cockpitErgoInput?.wheelDiaMm,
+    rs200Livery,
+    showCageInSolid,
   ]);
 
   useEffect(() => {
@@ -1874,7 +1922,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               </select>
 
               <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded border border-slate-700">
-                {(['ghost', 'wire', 'off'] as const).map((mode) => (
+                {(['solid', 'ghost', 'wire', 'off'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
@@ -1885,10 +1933,45 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {mode === 'ghost' ? 'Ghost' : mode === 'wire' ? 'Wire' : 'Off'}
+                    {mode === 'solid'
+                      ? 'Solid'
+                      : mode === 'ghost'
+                        ? 'Ghost'
+                        : mode === 'wire'
+                          ? 'Wire'
+                          : 'Off'}
                   </button>
                 ))}
               </div>
+
+              {vehicleDisplayMode === 'solid' && selectedVehicleModel === 'rs200-groupb' && (
+                <>
+                  <select
+                    value={rs200Livery}
+                    onChange={(e) => setRs200Livery(e.target.value as Rs200LiveryId)}
+                    className="bg-slate-800 text-slate-200 border border-slate-700 rounded px-1.5 py-1 text-[10px] font-medium cursor-pointer"
+                    title="Select RS200 Evolution finish / livery"
+                  >
+                    {RS200_LIVERY_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowCageInSolid((v) => !v)}
+                    className={`px-1.5 py-1 text-[10px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
+                      showCageInSolid
+                        ? 'bg-amber-600 border-amber-400 text-white'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                    }`}
+                    title="Show or hide the spaceframe roll cage inside the solid car"
+                  >
+                    {showCageInSolid ? 'Cage On' : 'Cage Off'}
+                  </button>
+                </>
+              )}
 
               {/* Internal Steel Bodywork Panels Toggle (Engine Bay, Cabin, Boot) */}
               <button

@@ -98,6 +98,9 @@ function getConfigSummary(input: CageAssemblyInput): string {
   if (input.templateId === 'spec-miata') {
     return 'Spec Miata NA/NB (SCCA GCR §9.4)';
   }
+  if (input.templateId === 'rs200-spaceframe') {
+    return 'RS200-Inspired Mid-Engine Spaceframe (Path 1 · Transverse FWD Donor Mid-Rear RWD)';
+  }
   return `Chassis & Rollcage Template (${input.templateId.toUpperCase()})`;
 }
 
@@ -1015,6 +1018,57 @@ export function buildSuspensionPartsList(
       partName: 'M10/M12 Gr. 10.9 Subframe/Wishbone Bolts, Sump Guard Bolts & FIA M8 Cage Bolts',
       specification: '6× M10 countersunk skid-plate bolts + 8× M10/M12 wishbone/strut brace bolts + 18× M8 8.8 plinth bolts + Nylocs + washers',
       qty: 96,
+      unitLabel: 'pcs',
+      isFastener: true,
+    });
+  } else if (input.templateId === 'rs200-spaceframe') {
+    push({
+      partCode: 'RS2-DM-01',
+      category: 'dampers-springs-arb',
+      subAssembly: '4-Corner Adjustable Coilovers',
+      partName: 'Double-Wishbone Alloy Coilover Dampers & 2.25" Springs (2,530 mm WB)',
+      specification: '4× Protech/Nitron/Gaz 2-way coilover dampers (340–370 mm open length, 42/58% F/R spring bias) + spherical rose-joint eyelets',
+      qty: 4,
+      unitLabel: 'ea',
+      isFastener: false,
+    });
+    push({
+      partCode: 'RS2-UP-01',
+      category: 'dampers-springs-arb',
+      subAssembly: 'Front & Path-1 Rear Uprights',
+      partName: '4-Corner Donor Hub Uprights, Quick Steering Rack & Locked Rear Toe Arms',
+      specification: '2× front double-wishbone uprights + 2× donor FWD front uprights adapted mid-rear + 1× 2.4-turn steering rack + 2× rigid rear toe-control tie-rods',
+      qty: 7,
+      unitLabel: 'pcs',
+      isFastener: false,
+    });
+    push({
+      partCode: 'RS2-PT-01',
+      category: 'links-arms-brackets',
+      subAssembly: 'Path-1 Transverse Cradle & Cooling Spine',
+      partName: 'Transverse Engine/Transaxle Poly Mounts, Subframe Shear Bolts & 38 mm Coolant Pipes',
+      specification: '4× poly-bushed transverse engine/gearbox mounts + 8× M12 subframe crush-sleeve shear bolts + 2× Ø38 mm beaded alloy backbone coolant pipes',
+      qty: 14,
+      unitLabel: 'pcs',
+      isFastener: false,
+    });
+    push({
+      partCode: 'RS2-RJ-01',
+      category: 'joints-bushes-bearings',
+      subAssembly: 'Wishbone & Toe-Link Spherical Joints',
+      partName: 'M14/M16 Chromoly Male Rod Ends, Top-Hat Misalignment Bushes & Weld Bungs',
+      specification: '16× wishbone inner bushes/rod ends + 4× outer ball-joints + 4× M12×1.5 RH/LH locked rear toe-link rod ends & weld bungs',
+      qty: 24,
+      unitLabel: 'pcs',
+      isFastener: false,
+    });
+    push({
+      partCode: 'FST-RS2-01',
+      category: 'fasteners',
+      subAssembly: 'Spaceframe Subframe, Wishbone & IVA Hardware',
+      partName: 'M10/M12 Gr. 10.9 Wishbone/Toe-Link Bolts, Subframe M12 Bolts, Nylocs & Hard Washers',
+      specification: '24× M10/M12 Gr. 10.9 shear bolts + matching Nylocs + heavy flat washers + jam nuts + IVA M8 bulkhead dome fasteners',
+      qty: 112,
       unitLabel: 'pcs',
       isFastener: true,
     });

@@ -2156,6 +2156,92 @@ export function calculateCageAssembly(
         notes: '3.18 mm (1/8") SCCA GCR §9.3.19 floor-pan adapter dropping containment seat rails onto rear floor humps.',
       },
     ];
+  } else if (input.templateId === 'rs200-spaceframe') {
+    const alDensity = 2680; // 5052-H32
+    const steelDensity = 7850;
+    const sheetMass = (lMm: number, wMm: number, tMm: number, rho: number, qty = 1) =>
+      Number(((lMm * 1e-3) * (wMm * 1e-3) * (tMm * 1e-3) * rho * qty).toFixed(2));
+
+    fabricatedPanels = [
+      {
+        id: 'rs200-rear-fire-bulkhead',
+        name: 'Sealed Cockpit Rear Fire Bulkhead (IVA / FIA)',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 1.6,
+        flatLengthMm: 1080,
+        widthMm: 540,
+        bendsCount: 2,
+        flangesMm: [30, 480, 30],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(1080, 540, 1.6, alDensity),
+        notes: '1.6 mm 5052-H32 cockpit firewall sealed with fireproof mastic & blind rivets behind main hoop against transverse engine bay.',
+      },
+      {
+        id: 'rs200-flat-floor-pan',
+        name: 'Cockpit & Side-Pod Flat Aero Floor Pan',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 2.0,
+        flatLengthMm: 1360,
+        widthMm: 1120,
+        bendsCount: 2,
+        flangesMm: [25, 1070, 25],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(1360, 1120, 2.0, alDensity),
+        notes: '2.0 mm structural stress-skinned alloy belly pan bonded & riveted under tub & outer crush side-pods (flush countersunk underside).',
+      },
+      {
+        id: 'rs200-backbone-tunnel',
+        name: 'Backbone Tunnel & Coolant Pipe U-Channel',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 1.5,
+        flatLengthMm: 1120,
+        widthMm: 710,
+        bendsCount: 2,
+        flangesMm: [240, 230, 240],
+        bendAngles: [90, 90],
+        weightKg: sheetMass(1120, 710, 1.5, alDensity),
+        notes: '1.5 mm folded U-channel enclosing twin Ø38 mm alloy coolant pipes, fuel/brake hardlines, and Path-1 cable shifter.',
+      },
+      {
+        id: 'rs200-front-rad-shroud',
+        name: 'Front Radiator Wedge Duct & Extractor Tray',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 1.2,
+        flatLengthMm: 620,
+        widthMm: 460,
+        bendsCount: 3,
+        flangesMm: [35, 220, 175, 30],
+        bendAngles: [90, 38, 90],
+        weightKg: sheetMass(620, 460, 1.2, alDensity),
+        notes: '1.2 mm 5052 duct sealing forward radiator core to bonnet extraction vents (prevents hot-air recirculation).',
+      },
+      {
+        id: 'rs200-clamshell-skin-blanks',
+        name: 'Hand-Wheeled Alloy Clamshell & Arch Skin Set (Pair)',
+        materialId: 'alu-5052-h32',
+        thicknessMm: 1.2,
+        flatLengthMm: 1450,
+        widthMm: 780,
+        bendsCount: 2,
+        flangesMm: [45, 690, 45],
+        bendAngles: [18, 18],
+        weightKg: sheetMass(1450, 780, 1.2, alDensity, 2),
+        notes: '1.2 mm 5052-H32 wheeling blanks for Group-B flared arches & side NACA pods with ≥ 2.5 mm rolled IVA-safe lip radii.',
+      },
+      {
+        id: 'rs200-subframe-shear-plates',
+        name: 'Bolt-On Subframe Clevis & Harness Boss Plates (Set)',
+        materialId: 'mild-steel-a36',
+        thicknessMm: 3.0,
+        flatLengthMm: 140,
+        widthMm: 110,
+        bendsCount: 1,
+        flangesMm: [55, 55],
+        bendAngles: [90],
+        weightKg: sheetMass(140, 110, 3.0, steelDensity, 8),
+        notes: '3.0 mm mild steel double-shear wishbone/toe-link clevis tabs and 7/16" UNF 3-pt + harness anchor plates.',
+      },
+    ];
   }
 
   // Build 3D Weld Joint Heatmap & Gap Audit across every member endpoint

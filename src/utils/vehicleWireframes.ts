@@ -25,7 +25,8 @@ export type VehicleWireframeModel =
   | 'escort-mk2'
   | 'peugeot-205'
   | 'miata-na-nb'
-  | 'haynes-locost';
+  | 'haynes-locost'
+  | 'rs200-groupb';
 
 export interface VehicleWireframeOption {
   id: VehicleWireframeModel;
@@ -76,6 +77,14 @@ export const VEHICLE_WIREFRAME_OPTIONS: VehicleWireframeOption[] = [
     era: 'Chris Gibbs / Champion',
     description: 'Minimalist roadster: tapered louvred bonnet, radiator nose cone, cycle wings & clamshell rear fenders',
     defaultForTemplates: ['haynes-roadster', 'locost-chassis'],
+  },
+  {
+    id: 'rs200-groupb',
+    name: 'RS200 Group B Clamshell Silhouette',
+    badge: 'Mid-Engine Group B',
+    era: '1984–1986 Homologation',
+    description: 'Authentic Ghia/Evolution clamshell: flat bumper fascia with Hella lamps, raised twin headlamp pods, dual bonnet NACA ducts, flat Sierra glass & mirrors, twin-ear roof scoops & tall wrap-around spoiler (3,998 × 1,763 × 1,321 mm)',
+    defaultForTemplates: ['rs200-spaceframe'],
   },
 ];
 
@@ -1519,6 +1528,544 @@ export function buildVehicleWireframe(
     }
   }
 
+  // -------------------------------------------------------------
+  // Model 6: RS200 Evolution Group B Mid-Engine Silhouette (FISA B-280)
+  // Exact 2,530 mm WB, 1,502 / 1,497 mm track, 3,998 × 1,763 × 1,321 mm curb envelope
+  // Modeled against authentic 1986 RS200 Evolution reference (flat bumper fascia + Hella pods,
+  // raised circular headlamp cowls, dual bonnet NACA ducts, flat Sierra roof & D-glass + mirrors,
+  // twin-ear roof intercooler scoops + bridge, lower side ducts & tall wrap-around wing buttresses)
+  // -------------------------------------------------------------
+  else if (model === 'rs200-groupb') {
+    const frontAxleX = L + Math.min(FL - 180 * unitScale, 430 * unitScale); // 1550 mm
+    const rearAxleX = frontAxleX - 2530 * unitScale; // -980 mm -> WB = 2530 mm exact
+    const frontNoseX = frontAxleX + 679 * unitScale; // 2229 mm
+    const rearTailX = rearAxleX - 789 * unitScale; // -1769 mm -> 3,998 mm overall length
+
+    const archLipW = 881.5 * unitScale; // 1,763 mm exact FISA B-280 width
+    const doorW = Math.max(805 * unitScale, W2 + 125 * unitScale); // 805 mm waist/door face
+    const sillW = Math.max(775 * unitScale, W2 + 95 * unitScale); // wide flat Group-B rocker skirt
+    const roofW = Math.max(548 * unitScale, RW2 + 28 * unitScale); // broad flat Sierra roof
+    const roofZ = H + 51 * unitScale; // 1201 + 120 ride height = 1,321 mm exact curb height
+    const doorBeltFrontZ = Math.max(668 * unitScale, H * 0.581); // 668 mm at A-pillar base
+    const doorBeltRearZ = Math.max(718 * unitScale, H * 0.624); // 718 mm rising cleanly to B-pillar
+    const cowlCrownZ = Math.max(706 * unitScale, doorBeltFrontZ + 38 * unitScale);
+    const cowlEdgeZ = Math.max(672 * unitScale, doorBeltFrontZ + 4 * unitScale);
+    const wheelZ = 195 * unitScale; // 195 + 120 ride height = 315 mm -> tire flush on y=0
+
+    // Authentic Sierra-derived windscreen anchor points (clear of cage A-pillars)
+    const rakeRad = (Math.min(55, Math.max(15, dims.windshieldRakeDeg)) * Math.PI) / 180;
+    const cowlCenterX = L + 58 * unitScale; // 1178 mm
+    const cowlSweep = 44 * unitScale;
+    const cowlEdgeX = cowlCenterX - cowlSweep; // 1134 mm
+    const headerEdgeZ = roofZ - 22 * unitScale; // 1179 mm
+    const headerSweep = 28 * unitScale;
+    const headerEdgeX = Math.max(
+      360 * unitScale,
+      cowlEdgeX - (headerEdgeZ - cowlEdgeZ) * Math.tan(rakeRad)
+    );
+    const headerCenterX = headerEdgeX + headerSweep;
+    const roofPeakX = -85 * unitScale;
+    const roofRearX = -275 * unitScale;
+    const bPillarX = -65 * unitScale;
+    const cPillarBaseX = -685 * unitScale;
+
+    // Smooth flat-topped rounded station builder (RS200 roof & bonnet are broad & flat, NOT pointy bubbles)
+    const makeBroadStation = (
+      xCenter: number,
+      zCenter: number,
+      halfW: number,
+      zEdge: number,
+      xSweep: number,
+      crownExp = 2.8,
+      sweepExp = 2.0
+    ): Pt3[] => {
+      const pts: Pt3[] = [];
+      const uSteps = [0, 0.24, 0.48, 0.72, 0.88, 0.96, 1.0];
+      for (const u of uSteps) {
+        const z = zCenter - (zCenter - zEdge) * Math.pow(u, crownExp);
+        const x = xCenter - xSweep * Math.pow(u, sweepExp);
+        pts.push({ x, z, y: halfW * u });
+      }
+      return pts;
+    };
+
+    const screenLerp = (t: number) => {
+      const bow = Math.sin(t * Math.PI);
+      return makeBroadStation(
+        cowlCenterX * (1 - t) + headerCenterX * t + 14 * unitScale * bow,
+        cowlCrownZ + (roofZ - 4 * unitScale - cowlCrownZ) * t + 8 * unitScale * bow,
+        (doorW - 12 * unitScale) * (1 - t) + roofW * t + 10 * unitScale * bow,
+        cowlEdgeZ + (headerEdgeZ - cowlEdgeZ) * t,
+        cowlSweep * (1 - t) + headerSweep * t,
+        3.2,
+        2.0
+      );
+    };
+
+    // 1. Upper Clamshell Bonnet, Sierra Windscreen, Flat Broad Roof & Fastback Rear Deck
+    const upperStations: Pt3[][] = [
+      // 0: Blunt rounded front bumper shelf directly above amber indicators (NOT a drooping wedge!)
+      makeBroadStation(frontNoseX - 18, 286, archLipW - 76, 272, 66, 3.6, 2.2),
+      // 1: Nose bridge rising cleanly around twin circular headlamp bezels
+      makeBroadStation(frontNoseX - 36, 405, archLipW - 58, 372, 72, 3.2, 2.2),
+      // 2: Rounded front brow crest just above headlamps
+      makeBroadStation(frontNoseX - 96, 512, archLipW - 38, 478, 62, 3.0, 2.1),
+      // 3: Broad flat-domed clamshell bonnet over front wheel arch peak
+      makeBroadStation(frontAxleX, 598, archLipW - 22, 566, 24, 3.0, 2.0),
+      // 4: Rear bonnet rising gently to scuttle / wipers
+      makeBroadStation(frontAxleX - 245, 658, doorW + 10, 632, 28, 3.0, 2.0),
+      // 5: Base of windscreen / scuttle cowl
+      makeBroadStation(cowlCenterX, cowlCrownZ, doorW - 8, cowlEdgeZ, cowlSweep, 3.1, 2.0),
+      // 6-7: Smoothly bowed tall Sierra windscreen
+      screenLerp(0.35),
+      screenLerp(0.72),
+      // 8: Flat broad windscreen top header
+      makeBroadStation(headerCenterX, roofZ - 4, roofW, headerEdgeZ, headerSweep, 3.4, 2.0),
+      // 9: Mid-roof crown (flat broad Sierra panel at 1,321 mm total height)
+      makeBroadStation(roofPeakX, roofZ, roofW + 4, roofZ - 18, 0, 3.6, 2.0),
+      // 10: Rear roof header directly under twin-ear intercooler bridge
+      makeBroadStation(roofRearX, roofZ - 10, roofW - 4, roofZ - 26, -10, 3.4, 2.0),
+      // 11: Fastback rear glass / engine-bay louvre slope
+      makeBroadStation(cPillarBaseX, doorBeltRearZ + 225, doorW - 10, doorBeltRearZ + 96, -18, 2.8, 2.0),
+      // 12: Rear deck over axle meeting rising tall wing buttresses
+      makeBroadStation(rearAxleX, doorBeltRearZ + 148, archLipW - 36, doorBeltRearZ + 118, -14, 3.0, 2.0),
+      // 13: Spoiler valley base at rear tail
+      makeBroadStation(rearTailX + 210, doorBeltRearZ + 105, archLipW - 48, doorBeltRearZ + 150, -10, 2.6, 2.0),
+      // 14: Rear spoiler transom edge ahead of wrap-around wall
+      makeBroadStation(rearTailX + 52, doorBeltRearZ + 82, archLipW - 58, doorBeltRearZ + 195, -18, 2.4, 2.0),
+    ];
+    addMirroredLoft(upperStations, {
+      drawLongitudinalIndices: [0, 3, 6],
+      drawStationIndices: [0, 2, 5, 8, 9, 10, 12],
+    });
+
+    // 2. Three-Zone Lower Body (keeps both wheel-arch cutouts cleanly open around the 17" tires!)
+    // 2a. Flat-Faced Vertical Front Bumper Fascia & Chin Air Dam (ahead of front wheel arch)
+    addMirroredLoft(
+      [
+        [
+          { x: frontNoseX - 8, z: 286, y: archLipW - 76 },
+          { x: frontNoseX - 2, z: 215, y: archLipW - 64 },
+          { x: frontNoseX, z: 75, y: archLipW - 72 },
+          { x: frontNoseX, z: 2, y: archLipW - 92 },
+          { x: frontNoseX, z: 2, y: 0 },
+        ],
+        [
+          { x: frontAxleX + 358, z: 458, y: archLipW - 30 },
+          { x: frontAxleX + 358, z: 280, y: archLipW - 14 },
+          { x: frontAxleX + 358, z: 120, y: archLipW - 22 },
+          { x: frontAxleX + 358, z: 12, y: archLipW - 56 },
+          { x: frontAxleX + 358, z: 12, y: 0 },
+        ],
+      ],
+      { drawLongitudinalIndices: [0, 1, 2, 3], drawStationIndices: [0, 1] }
+    );
+
+    // 2b. Flat Slab-Sided Doors & Low Rocker Skirt (strictly between wheel arches)
+    addMirroredLoft(
+      [
+        [
+          { x: frontAxleX - 355, z: doorBeltFrontZ, y: doorW - 2 },
+          { x: frontAxleX - 355, z: 410, y: doorW + 18 },
+          { x: frontAxleX - 355, z: 185, y: sillW + 10 },
+          { x: frontAxleX - 355, z: 16, y: sillW },
+          { x: frontAxleX - 355, z: 16, y: 0 },
+        ],
+        [
+          { x: 480, z: doorBeltFrontZ + 22, y: doorW + 4 },
+          { x: 480, z: 420, y: doorW + 24 },
+          { x: 480, z: 188, y: sillW + 14 },
+          { x: 480, z: 16, y: sillW },
+          { x: 480, z: 16, y: 0 },
+        ],
+        [
+          { x: bPillarX, z: doorBeltRearZ, y: doorW + 8 },
+          { x: bPillarX, z: 430, y: doorW + 28 },
+          { x: bPillarX, z: 192, y: sillW + 24 },
+          { x: bPillarX, z: 16, y: sillW + 8 },
+          { x: bPillarX, z: 16, y: 0 },
+        ],
+        [
+          { x: rearAxleX + 365, z: doorBeltRearZ + 68, y: archLipW - 18 },
+          { x: rearAxleX + 365, z: 455, y: archLipW - 2 },
+          { x: rearAxleX + 365, z: 205, y: archLipW - 14 },
+          { x: rearAxleX + 365, z: 24, y: archLipW - 36 },
+          { x: rearAxleX + 365, z: 24, y: 0 },
+        ],
+      ],
+      { drawLongitudinalIndices: [0, 1, 2, 3], drawStationIndices: [0, 3] }
+    );
+
+    // 2c. Rising Wedge Rear Quarter & Flat Rear Transom Bumper (behind rear wheel arch)
+    addMirroredLoft(
+      [
+        [
+          { x: rearAxleX - 355, z: doorBeltRearZ + 165, y: archLipW - 22 },
+          { x: rearAxleX - 355, z: 540, y: archLipW - 18 },
+          { x: rearAxleX - 355, z: 265, y: archLipW - 34 },
+          { x: rearAxleX - 355, z: 96, y: archLipW - 60 },
+          { x: rearAxleX - 355, z: 96, y: 0 },
+        ],
+        [
+          { x: rearTailX + 46, z: 925, y: archLipW - 58 },
+          { x: rearTailX + 42, z: 625, y: archLipW - 56 },
+          { x: rearTailX + 48, z: 405, y: archLipW - 68 },
+          { x: rearTailX + 68, z: 175, y: archLipW - 92 },
+          { x: rearTailX + 68, z: 175, y: 0 },
+        ],
+      ],
+      { drawLongitudinalIndices: [0, 1, 2, 3], drawStationIndices: [0, 1] }
+    );
+
+    // 3. Tall Integrated Wrap-Around Shark-Fin Rear Spoiler (unmistakable RS200 wedge rear!)
+    // Side walls climb sharply from rear wheel-arch shoulder up to z=968 mm (1,088 mm curb height)
+    const spoilerPeakZ = 968 * unitScale;
+    addMirroredLoft(
+      [
+        // Forward anchor emerging seamlessly from rear quarter shoulder behind B-pillar
+        [
+          { x: rearAxleX + 260, z: doorBeltRearZ + 96, y: archLipW - 44 },
+          { x: rearAxleX + 180, z: doorBeltRearZ + 116, y: archLipW - 115 },
+          { x: rearAxleX + 180, z: doorBeltRearZ + 116, y: archLipW - 155 },
+        ],
+        // Tall upward-sweeping wing side buttress over rear wheel
+        [
+          { x: rearAxleX - 240, z: 895, y: archLipW - 26 },
+          { x: rearAxleX - 260, z: 885, y: archLipW - 88 },
+          { x: rearAxleX - 260, z: 815, y: archLipW - 140 },
+        ],
+        // Full-width trailing spoiler bridge wrapping crisply across the rear transom (x = -1769!)
+        [
+          { x: rearTailX + 28, z: spoilerPeakZ - 14, y: archLipW - 48 },
+          { x: rearTailX + 16, z: spoilerPeakZ - 4, y: archLipW - 108 },
+          { x: rearTailX, z: spoilerPeakZ, y: 0 },
+        ],
+      ],
+      { drawLongitudinalIndices: [0, 1, 2], drawStationIndices: [1, 2] }
+    );
+    // Crisp lower trailing edge connecting wrap-around spoiler blade back to rear transom vents
+    for (const sign of [1, -1]) {
+      addCurve([
+        { x: rearTailX + 46, z: 925, y: sign * (archLipW - 58) },
+        { x: rearTailX + 28, z: spoilerPeakZ - 14, y: sign * (archLipW - 48) },
+        { x: rearTailX, z: spoilerPeakZ, y: 0 },
+      ]);
+      // Side buttress outer ridge from C-pillar base straight up to tail tip
+      addCurve([
+        { x: cPillarBaseX, z: doorBeltRearZ + 96, y: sign * (doorW - 10) },
+        { x: rearAxleX + 260, z: doorBeltRearZ + 96, y: sign * (archLipW - 44) },
+        { x: rearAxleX - 240, z: 895, y: sign * (archLipW - 26) },
+        { x: rearTailX + 28, z: spoilerPeakZ - 14, y: sign * (archLipW - 48) },
+      ]);
+    }
+
+    // 4. Iconic Twin-"Ear" Roof Intercooler Scoops + Low-Profile Horizontal Roof Bridge
+    // (Nestled tightly on rear roof corners just behind the door frame: max z = 1234 -> 1,354 mm curb height!)
+    const bridgeBotZ = roofZ - 4;
+    const bridgeTopZ = roofZ + 33; // 1234 mm (+120 = 1354 mm, matches sleek low-hug profile in photo)
+    const earY = 445 * unitScale;
+    const earX = -115 * unitScale;
+    addMirroredLoft(
+      [
+        [
+          { x: earX, z: bridgeTopZ, y: 0 },
+          { x: earX, z: bridgeTopZ, y: earY - 38 },
+          { x: earX, z: bridgeBotZ, y: earY - 38 },
+        ],
+        [
+          { x: earX - 210, z: bridgeTopZ - 6, y: 0 },
+          { x: earX - 210, z: bridgeTopZ - 6, y: earY - 30 },
+          { x: earX - 210, z: bridgeBotZ - 14, y: earY - 30 },
+        ],
+      ],
+      { drawLongitudinalIndices: [0, 1, 2], drawStationIndices: [0, 1] }
+    );
+
+    // Sculpted Forward-Facing Round/Oval "Ear" Intake Pods on Left & Right Roof Shoulders
+    for (const sign of [1, -1]) {
+      const podFrontPts: Pt3[] = [];
+      const podInnerPts: Pt3[] = [];
+      const podRearPts: Pt3[] = [];
+      const podR = 38;
+      const podCenterZ = roofZ - 6;
+      const segs = 16;
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const py = sign * (earY + ca * (podR * 1.15));
+        const pz = Math.min(bridgeTopZ, podCenterZ + sa * podR);
+        podFrontPts.push({ x: earX + 26, z: pz, y: py });
+        podInnerPts.push({ x: earX + 18, z: podCenterZ + sa * (podR * 0.72), y: sign * (earY + ca * (podR * 0.85)) });
+        podRearPts.push({
+          x: earX - 315,
+          z: Math.min(bridgeTopZ - 16, podCenterZ - 26 + sa * (podR * 0.62)),
+          y: sign * (earY + ca * (podR * 0.82)),
+        });
+      }
+      addCurve(podFrontPts);
+      addCurve(podInnerPts);
+      addCurve(podRearPts);
+      for (let i = 0; i < segs; i += 4) {
+        lineSegments.push([
+          toScene(podFrontPts[i].x, podFrontPts[i].z, podFrontPts[i].y),
+          toScene(podRearPts[i].x, podRearPts[i].z, podRearPts[i].y),
+        ]);
+      }
+    }
+
+    // 5. Crisp Front Fascia Details, Raised Semi-Shrouded Headlamp Pods, Bonnet NACA Ducts,
+    //    Sierra Side Glass + Teardrop Mirrors, Quarter Vents, Side Intakes & Mudflaps
+    const addCylinderForward = (cx: number, cy: number, cz: number, r: number, depth: number, segs = 18) => {
+      const geo = makeHeadlampWireframe(toScene(cx, cz, cy), r, depth);
+      geometries.push(geo);
+      group.add(new THREE.LineSegments(geo, wireMat));
+      if (segs > 0) {
+        const ring: Pt3[] = [];
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          ring.push({ x: cx + depth * 0.5, z: cz + Math.cos(a) * (r * 0.76), y: cy + Math.sin(a) * (r * 0.76) });
+        }
+        addCurve(ring);
+      }
+    };
+
+    // Central rectangular radiator mesh grille opening between Hella Rallye 1000 spotlights
+    addCurve(
+      [
+        { x: frontNoseX - 2, z: 108, y: -380 },
+        { x: frontNoseX - 2, z: 108, y: 380 },
+        { x: frontNoseX - 2, z: 248, y: 380 },
+        { x: frontNoseX - 2, z: 248, y: -380 },
+      ],
+      true
+    );
+    // Horizontal Ford bumper rub-strip / crossbar across front fascia
+    addCurve([
+      { x: frontNoseX - 10, z: 274, y: -(archLipW - 76) },
+      { x: frontNoseX - 4, z: 274, y: -380 },
+      { x: frontNoseX - 4, z: 274, y: 380 },
+      { x: frontNoseX - 10, z: 274, y: archLipW - 76 },
+    ]);
+    // Lower chin splitter lip accent crease
+    addCurve([
+      { x: frontNoseX, z: 68, y: -(archLipW - 86) },
+      { x: frontNoseX, z: 68, y: archLipW - 86 },
+    ]);
+    // Ford oval emblem outline on center nose bridge
+    const badgePts: Pt3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      badgePts.push({
+        x: frontNoseX - 24,
+        z: 356 + Math.sin(a) * 18,
+        y: Math.cos(a) * 46,
+      });
+    }
+    addCurve(badgePts);
+
+    for (const sign of [1, -1]) {
+      // Raised Circular Headlamp Pod + Semi-Shrouded Eyebrow Housing (faces straight forward!)
+      const lampX = frontNoseX - 78; // 2151 mm
+      const lampY = sign * 590;
+      const lampZ = 415;
+      addCylinderForward(lampX, lampY, lampZ, 84, 52, 16);
+
+      // Smooth blended raised circular cowl fairing sweeping from headlamp bezel back into bonnet brow
+      const cowlArcFront: Pt3[] = [];
+      const cowlArcRear: Pt3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = -0.35 + (Math.PI + 0.7) * (i / 12);
+        const dy = Math.cos(a) * 102;
+        const dz = Math.sin(a) * 100;
+        cowlArcFront.push({ x: lampX + 24, z: lampZ + dz, y: lampY + sign * dy });
+        cowlArcRear.push({ x: frontAxleX + 255, z: lampZ + dz * 0.92 + 54, y: lampY + sign * dy * 1.04 });
+      }
+      addCurve(cowlArcFront);
+      addCurve(cowlArcRear);
+      for (let i = 0; i <= 12; i += 3) {
+        lineSegments.push([
+          toScene(cowlArcFront[i].x, cowlArcFront[i].z, cowlArcFront[i].y),
+          toScene(cowlArcRear[i].x, cowlArcRear[i].z, cowlArcRear[i].y),
+        ]);
+      }
+
+      // Twin iconic round Hella Rallye 1000 spotlights mounted in front of central grille (x <= 2227!)
+      addCylinderForward(frontNoseX - 21, sign * 308, 190, 78, 38, 16);
+
+      // Flush wrap-around amber front indicator strip directly below headlamp bezel
+      addCurve(
+        [
+          { x: frontNoseX - 18, z: 222, y: sign * 475 },
+          { x: frontNoseX - 58, z: 222, y: sign * 755 },
+          { x: frontNoseX - 58, z: 266, y: sign * 755 },
+          { x: frontNoseX - 18, z: 266, y: sign * 475 },
+        ],
+        true
+      );
+
+      // Outboard lower rectangular brake-cooling duct
+      addCurve(
+        [
+          { x: frontNoseX - 12, z: 108, y: sign * 485 },
+          { x: frontNoseX - 38, z: 108, y: sign * 695 },
+          { x: frontNoseX - 38, z: 168, y: sign * 695 },
+          { x: frontNoseX - 12, z: 168, y: sign * 485 },
+        ],
+        true
+      );
+
+      // Symmetrical Dual Recessed Bonnet Radiator-Exit NACA Ducts (seen above "Shell" in photo!)
+      addCurve(
+        [
+          { x: frontAxleX + 185, z: 572, y: sign * 255 },
+          { x: frontAxleX + 185, z: 564, y: sign * 470 },
+          { x: frontAxleX - 95, z: 622, y: sign * 490 },
+          { x: frontAxleX - 95, z: 634, y: sign * 245 },
+        ],
+        true
+      );
+      addCurve([
+        { x: frontAxleX + 160, z: 556, y: sign * 270 },
+        { x: frontAxleX + 160, z: 550, y: sign * 455 },
+        { x: frontAxleX - 85, z: 624, y: sign * 475 },
+      ]);
+
+      // Sierra Windscreen Perimeter Frame & Wiper Blades
+      addCurve([
+        { x: cowlCenterX - 6, z: cowlCrownZ + 4, y: 0 },
+        { x: cowlEdgeX + 18, z: cowlEdgeZ + 12, y: sign * (doorW - 22) },
+        { x: headerEdgeX + 20, z: headerEdgeZ - 8, y: sign * (roofW - 14) },
+        { x: headerCenterX - 4, z: roofZ - 8, y: 0 },
+      ]);
+
+      // Authentic Sierra D-Shaped Side Door Glass + Wide B-Pillar Shroud
+      addCurve(
+        [
+          { x: cowlEdgeX - 8, z: doorBeltFrontZ + 12, y: sign * (doorW - 4) },
+          { x: headerEdgeX + 16, z: headerEdgeZ - 14, y: sign * (roofW + 2) },
+          { x: -125, z: roofZ - 18, y: sign * (roofW + 4) },
+          { x: -155, z: doorBeltRearZ + 12, y: sign * (doorW + 6) },
+        ],
+        true
+      );
+
+      // Teardrop Sierra Door Mirror bolted to front glass corner (stays within 1,763 mm envelope!)
+      addCurve(
+        [
+          { x: 1055, z: 696, y: sign * (doorW - 2) },
+          { x: 1035, z: 718, y: sign * 876 },
+          { x: 965, z: 742, y: sign * 876 },
+          { x: 955, z: 780, y: sign * 845 },
+          { x: 1015, z: 774, y: sign * (doorW - 2) },
+        ],
+        true
+      );
+
+      // Signature Triangular Dark Rear Quarter-Window / Louvred C-Pillar Vent
+      addCurve(
+        [
+          { x: -245, z: roofZ - 28, y: sign * (roofW - 6) },
+          { x: -670, z: doorBeltRearZ + 106, y: sign * (doorW - 8) },
+          { x: -245, z: doorBeltRearZ + 22, y: sign * (doorW + 4) },
+        ],
+        true
+      );
+
+      // Front Clamshell & Door Shut Lines
+      addCurve([
+        { x: cowlEdgeX - 16, z: doorBeltFrontZ, y: sign * (doorW - 2) },
+        { x: frontAxleX - 355, z: 410, y: sign * (doorW + 18) },
+        { x: frontAxleX - 355, z: 16, y: sign * sillW },
+      ]);
+      addCurve([
+        { x: -155, z: doorBeltRearZ + 12, y: sign * (doorW + 6) },
+        { x: bPillarX - 110, z: 430, y: sign * (doorW + 26) },
+        { x: bPillarX - 110, z: 16, y: sign * (sillW + 8) },
+      ]);
+
+      // Sculpted Rear-Flank Mid-Engine Cooling Intake Scoop ahead of rear blister
+      addCurve(
+        [
+          { x: -210, z: 225, y: sign * (sillW + 20) },
+          { x: -575, z: 210, y: sign * (archLipW - 20) },
+          { x: -595, z: 455, y: sign * (archLipW - 14) },
+          { x: -555, z: 655, y: sign * (archLipW - 24) },
+          { x: -255, z: 560, y: sign * (doorW + 18) },
+        ],
+        true
+      );
+      // Horizontal splitter vane inside side intake scoop
+      addCurve([
+        { x: -235, z: 405, y: sign * (doorW + 22) },
+        { x: -590, z: 425, y: sign * (archLipW - 16) },
+      ]);
+
+      // Twin Rear Engine Heat-Extraction Vents tucked directly under wrap-around spoiler
+      addCurve(
+        [
+          { x: rearTailX + 46, z: 715, y: sign * 110 },
+          { x: rearTailX + 46, z: 715, y: sign * 585 },
+          { x: rearTailX + 34, z: 892, y: sign * 585 },
+          { x: rearTailX + 34, z: 892, y: sign * 110 },
+        ],
+        true
+      );
+
+      // Twin Rectangular RS200 Tail-Lamp Clusters
+      addCurve(
+        [
+          { x: rearTailX + 42, z: 515, y: sign * 425 },
+          { x: rearTailX + 42, z: 515, y: sign * 725 },
+          { x: rearTailX + 42, z: 635, y: sign * 725 },
+          { x: rearTailX + 42, z: 635, y: sign * 425 },
+        ],
+        true
+      );
+
+      // Subtle Rally Mudflaps hanging behind front & rear wheel arches (z = -65 > -120 ground)
+      addCurve(
+        [
+          { x: frontAxleX - 365, z: 165, y: sign * 625 },
+          { x: frontAxleX - 365, z: 165, y: sign * 845 },
+          { x: frontAxleX - 365, z: -65, y: sign * 845 },
+          { x: frontAxleX - 365, z: -65, y: sign * 625 },
+        ],
+        true
+      );
+      addCurve(
+        [
+          { x: rearAxleX - 365, z: 165, y: sign * 620 },
+          { x: rearAxleX - 365, z: 165, y: sign * 840 },
+          { x: rearAxleX - 365, z: -65, y: sign * 840 },
+          { x: rearAxleX - 365, z: -65, y: sign * 620 },
+        ],
+        true
+      );
+    }
+
+    // 6. Muscular Flat-Rimmed Group-B Wheel Arch Blisters (exact 1,763 mm overall width!)
+    //    (Using addWheelArch with wide muscular blister flare joining door/sill/bumper seamlessly)
+    addWheelArch(frontAxleX, wheelZ, 358, doorW, archLipW, 'gr4-box', 30);
+    addWheelArch(rearAxleX, wheelZ, 362, doorW + 10, archLipW, 'gr4-box', 30);
+
+    // 7. 17" Tarmac Rally Wheels (rimR = 216 mm, tireR = 315 mm) resting flush on y=0 ground at 120 mm ride height
+    if (showWheels) {
+      const tireR = 315;
+      const rimR = 216; // 17" Speedline/Compomotive rally wheel
+      const wheelW = 235;
+      for (const sign of [1, -1]) {
+        const fCenter = toScene(frontAxleX, wheelZ, sign * 751); // Exact 1,502 mm front track
+        const rCenter = toScene(rearAxleX, wheelZ, sign * 748.5); // Exact 1,497 mm rear track
+        const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
+        const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
+        geometries.push(fWheelGeo, rWheelGeo);
+        group.add(new THREE.LineSegments(fWheelGeo, wireMat));
+        group.add(new THREE.LineSegments(rWheelGeo, wireMat));
+      }
+    }
+  }
+
   if (lineSegments.length > 0) {
     const wireGeo = makeSegmentsGeo(lineSegments);
     geometries.push(wireGeo);
@@ -1594,6 +2141,11 @@ export function calculateVehicleClearance(
     expectedDoorSkinY = W2 + 15;
     expectedScreenPillarOffset = 45;
     expectedBackstaySkinOffset = 50;
+  } else if (model === 'rs200-groupb') {
+    expectedRoofSkinZ = H + 51;
+    expectedDoorSkinY = Math.max(W2 + 38, 810);
+    expectedScreenPillarOffset = 34;
+    expectedBackstaySkinOffset = 42;
   }
 
   let maxCageZ = 0;
@@ -1628,7 +2180,12 @@ export function calculateVehicleClearance(
 
   let aPillarMinDist = expectedScreenPillarOffset;
   let aPillarCode = 'A-Pillar / Front Leg';
-  const refRakeDeg = model === 'escort-mk1' || model === 'escort-mk2' ? 36 : 32;
+  const refRakeDeg =
+    model === 'escort-mk1' || model === 'escort-mk2'
+      ? 36
+      : model === 'rs200-groupb'
+        ? 38
+        : 32;
   for (const m of members) {
     if (m.spec.role === 'pillar' || m.spec.code.startsWith('A') || m.spec.code.startsWith('FH')) {
       aPillarCode = m.spec.code;
