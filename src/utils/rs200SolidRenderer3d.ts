@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { CageDimensions } from '../types/engineering';
 
-export type Rs200LiveryId = 'rally-livery' | 'diamond-white' | 'ford-blue' | 'rosso-red';
+export type Rs200LiveryId =
+  | 'rally-livery'
+  | 'diamond-white'
+  | 'ford-blue'
+  | 'rosso-red'
+  | 'signal-yellow'
+  | 'signal-orange'
+  | 'signal-red'
+  | 'signal-green'
+  | 'signal-blue';
 
 export const RS200_LIVERY_OPTIONS: ReadonlyArray<{
   id: Rs200LiveryId;
@@ -12,7 +21,111 @@ export const RS200_LIVERY_OPTIONS: ReadonlyArray<{
   { id: 'diamond-white', label: 'Diamond White', swatch: '#f1f5f9' },
   { id: 'ford-blue', label: 'Motorsport Blue', swatch: '#1d4ed8' },
   { id: 'rosso-red', label: 'Corsa Red', swatch: '#b91c1c' },
+  { id: 'signal-yellow', label: 'Signal Yellow (Ford KL)', swatch: '#fcdb38' },
+  { id: 'signal-orange', label: 'Signal Orange (Ford HN)', swatch: '#e8481d' },
+  { id: 'signal-red', label: 'Signal Red (Ford XSC1383)', swatch: '#aa041a' },
+  { id: 'signal-green', label: 'Signal Green (RAL 6032)', swatch: '#21774f' },
+  { id: 'signal-blue', label: 'Signal Blue (RAL 5005)', swatch: '#005387' },
 ];
+
+export interface ShowroomWheelTireSpec {
+  rimDiaIn: number;
+  tireWidthMm: number;
+  aspectRatioPct: number;
+  offsetDeltaMm?: number;
+}
+
+export interface ComputedTireGeometryMm {
+  rimDiaMm: number;
+  rimRadiusMm: number;
+  sidewallMm: number;
+  tireDiaMm: number;
+  tireRadiusMm: number;
+  tireWidthMm: number;
+  rollingCircMm: number;
+  offsetDeltaMm: number;
+  label: string;
+}
+
+export interface WheelTirePreset {
+  id: string;
+  label: string;
+  spec: ShowroomWheelTireSpec;
+}
+
+/**
+ * Exact ISO metric tyre sizing calculation:
+ *   rimDiaMm   = rimDiaIn * 25.4
+ *   sidewallMm = tireWidthMm * (aspectRatioPct / 100)
+ *   tireDiaMm  = rimDiaMm + 2 * sidewallMm
+ */
+export function computeTireGeometryMm(
+  spec: ShowroomWheelTireSpec
+): ComputedTireGeometryMm {
+  const rimDiaIn = Math.max(10, Math.min(22, spec.rimDiaIn));
+  const tireWidthMm = Math.max(125, Math.min(355, spec.tireWidthMm));
+  const aspectRatioPct = Math.max(25, Math.min(85, spec.aspectRatioPct));
+  const offsetDeltaMm = Math.max(-40, Math.min(40, spec.offsetDeltaMm ?? 0));
+
+  const rimDiaMm = rimDiaIn * 25.4;
+  const rimRadiusMm = rimDiaMm * 0.5;
+  const sidewallMm = tireWidthMm * (aspectRatioPct / 100);
+  const tireDiaMm = rimDiaMm + 2 * sidewallMm;
+  const tireRadiusMm = rimRadiusMm + sidewallMm;
+  const rollingCircMm = Math.PI * tireDiaMm;
+  const label = `${Math.round(tireWidthMm)}/${Math.round(aspectRatioPct)}R${rimDiaIn}`;
+
+  return {
+    rimDiaMm,
+    rimRadiusMm,
+    sidewallMm,
+    tireDiaMm,
+    tireRadiusMm,
+    tireWidthMm,
+    rollingCircMm,
+    offsetDeltaMm,
+    label,
+  };
+}
+
+export function getDefaultWheelTireForVehicle(
+  vehicleModel: string
+): ShowroomWheelTireSpec {
+  if (vehicleModel === 'escort-mk2' || vehicleModel === 'escort-mk1') {
+    return { rimDiaIn: 13, tireWidthMm: 225, aspectRatioPct: 60, offsetDeltaMm: 0 };
+  }
+  if (vehicleModel === 'rs200-groupb') {
+    return { rimDiaIn: 17, tireWidthMm: 245, aspectRatioPct: 40, offsetDeltaMm: 0 };
+  }
+  return { rimDiaIn: 15, tireWidthMm: 205, aspectRatioPct: 50, offsetDeltaMm: 0 };
+}
+
+export function getWheelTirePresetsForVehicle(
+  vehicleModel: string
+): ReadonlyArray<WheelTirePreset> {
+  if (vehicleModel === 'escort-mk2' || vehicleModel === 'escort-mk1') {
+    return [
+      { id: 'escort-road', label: '185/70R13 Road', spec: { rimDiaIn: 13, tireWidthMm: 185, aspectRatioPct: 70, offsetDeltaMm: 0 } },
+      { id: 'escort-gr4', label: '225/60R13 Gr.4', spec: { rimDiaIn: 13, tireWidthMm: 225, aspectRatioPct: 60, offsetDeltaMm: 0 } },
+      { id: 'escort-trackday15', label: '195/50R15 Track/Road', spec: { rimDiaIn: 15, tireWidthMm: 195, aspectRatioPct: 50, offsetDeltaMm: 0 } },
+      { id: 'escort-tarmac15', label: '205/50R15 Tarmac', spec: { rimDiaIn: 15, tireWidthMm: 205, aspectRatioPct: 50, offsetDeltaMm: 0 } },
+      { id: 'escort-track15', label: '225/45R15 Track', spec: { rimDiaIn: 15, tireWidthMm: 225, aspectRatioPct: 45, offsetDeltaMm: 0 } },
+      { id: 'escort-mod16', label: '225/40R16 Modern', spec: { rimDiaIn: 16, tireWidthMm: 225, aspectRatioPct: 40, offsetDeltaMm: 0 } },
+    ];
+  }
+  if (vehicleModel === 'rs200-groupb') {
+    return [
+      { id: 'rs200-gravel16', label: '225/45R16 Gravel', spec: { rimDiaIn: 16, tireWidthMm: 225, aspectRatioPct: 45, offsetDeltaMm: 0 } },
+      { id: 'rs200-evo17', label: '245/40R17 Evo', spec: { rimDiaIn: 17, tireWidthMm: 245, aspectRatioPct: 40, offsetDeltaMm: 0 } },
+      { id: 'rs200-tarmac18', label: '255/35R18 Tarmac', spec: { rimDiaIn: 18, tireWidthMm: 255, aspectRatioPct: 35, offsetDeltaMm: 0 } },
+    ];
+  }
+  return [
+    { id: 'gen-15', label: '205/50R15', spec: { rimDiaIn: 15, tireWidthMm: 205, aspectRatioPct: 50, offsetDeltaMm: 0 } },
+    { id: 'gen-16', label: '225/45R16', spec: { rimDiaIn: 16, tireWidthMm: 225, aspectRatioPct: 45, offsetDeltaMm: 0 } },
+    { id: 'gen-17', label: '235/40R17', spec: { rimDiaIn: 17, tireWidthMm: 235, aspectRatioPct: 40, offsetDeltaMm: 0 } },
+  ];
+}
 
 export interface Rs200SolidBuildOptions {
   livery?: Rs200LiveryId;
@@ -20,6 +133,7 @@ export interface Rs200SolidBuildOptions {
   showContactShadow?: boolean;
   isSoftwareGl?: boolean;
   maxAnisotropy?: number;
+  wheelTire?: ShowroomWheelTireSpec;
 }
 
 export interface Rs200SolidSceneResult {
@@ -337,6 +451,13 @@ function makeSideLiveryTexture(
   const uOf = (x: number) => ((x - -1769) / 3998) * W;
   const vOf = (z: number) => H - (z / 1260) * H;
 
+  const signalHexMap: Partial<Record<Rs200LiveryId, string>> = {
+    'signal-yellow': '#fcdb38',
+    'signal-orange': '#e8481d',
+    'signal-red': '#aa041a',
+    'signal-green': '#21774f',
+    'signal-blue': '#005387',
+  };
   if (livery === 'ford-blue') {
     ctx.fillStyle = '#16356b';
     ctx.fillRect(0, 0, W, H);
@@ -344,6 +465,12 @@ function makeSideLiveryTexture(
   }
   if (livery === 'rosso-red') {
     ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(0, 0, W, H);
+    return finalizeTexture(canvas, true, anisotropy);
+  }
+  const signalHex = signalHexMap[livery];
+  if (signalHex) {
+    ctx.fillStyle = signalHex;
     ctx.fillRect(0, 0, W, H);
     return finalizeTexture(canvas, true, anisotropy);
   }
@@ -959,12 +1086,40 @@ export function buildRs200SolidModel(
   trackTex(tireTex.color);
   trackTex(tireTex.bump);
 
+  const isSignalLivery =
+    livery === 'signal-yellow' ||
+    livery === 'signal-orange' ||
+    livery === 'signal-red' ||
+    livery === 'signal-green' ||
+    livery === 'signal-blue';
   const paintBaseHex =
-    livery === 'ford-blue' ? 0x16356b : livery === 'rosso-red' ? 0xb91c1c : 0xf2f4f7;
+    livery === 'ford-blue'
+      ? 0x16356b
+      : livery === 'rosso-red'
+        ? 0xb91c1c
+        : livery === 'signal-yellow'
+          ? 0xfcdb38
+          : livery === 'signal-orange'
+            ? 0xe8481d
+            : livery === 'signal-red'
+              ? 0xaa041a
+              : livery === 'signal-green'
+                ? 0x21774f
+                : livery === 'signal-blue'
+                  ? 0x005387
+                  : 0xf2f4f7;
   const scoopColorHex =
-    livery === 'rosso-red' ? 0x111827 : livery === 'diamond-white' ? 0x1f2937 : 0x16356b;
+    livery === 'rosso-red' || isSignalLivery
+      ? 0x1f2937
+      : livery === 'diamond-white'
+        ? 0x1f2937
+        : 0x16356b;
   const mudflapHex =
-    livery === 'rosso-red' ? 0x991b1b : livery === 'diamond-white' ? 0x111827 : 0x1d4ed8;
+    livery === 'rosso-red'
+      ? 0x991b1b
+      : livery === 'diamond-white' || isSignalLivery
+        ? 0x111827
+        : 0x1d4ed8;
 
   // PBR Materials
   const matBodySolid = trackMat(
@@ -1294,7 +1449,7 @@ export function buildRs200SolidModel(
     [
       makeBroadStation(rearAxleX - 120, doorBeltRearZ + 148, archLipW - 36, doorBeltRearZ + 118, -14, 3.0, 2.0),
       makeBroadStation(rearTailX + 210, doorBeltRearZ + 105, archLipW - 48, doorBeltRearZ + 150, -10, 2.6, 2.0),
-      makeBroadStation(rearTailX + 46, doorBeltRearZ + 82, archLipW - 58, doorBeltRearZ + 195, -18, 2.4, 2.0),
+      makeBroadStation(rearTailX + 46, doorBeltRearZ + 82, archLipW - 58, 925, -18, 2.4, 2.0),
     ],
     matBodySolid,
     upAndOut,
@@ -1302,32 +1457,182 @@ export function buildRs200SolidModel(
     2
   );
 
-  // ------------------------------------------------------------------
-  // 2. Three-Zone Lower Body with Seamless Side-Wrapped Works Livery
-  // ------------------------------------------------------------------
-  // Front bumper fascia & vertical chin air dam
-  addLoftMesh(
-    [
+  // Fastback Side Sail Panels bridging exact rear glass outer edge -> rear quarter top deck (zero wedge gap!)
+  for (const sign of [1, -1] as const) {
+    const sailStations: Pt3[][] = [
       [
-        { x: frontNoseX - 8, z: 286, y: archLipW - 76 },
-        { x: frontNoseX - 2, z: 215, y: archLipW - 64 },
-        { x: frontNoseX, z: 75, y: archLipW - 72 },
-        { x: frontNoseX, z: 2, y: archLipW - 92 },
-        { x: frontNoseX, z: 2, y: 0 },
+        { x: roofRearX - 18, y: sign * (roofW - 12), z: roofZ - 30 },
+        { x: roofRearX - 18, y: sign * (roofW - 2), z: roofZ - 26 },
       ],
       [
-        { x: frontAxleX + 358, z: 458, y: archLipW - 30 },
-        { x: frontAxleX + 358, z: 280, y: archLipW - 14 },
-        { x: frontAxleX + 358, z: 120, y: archLipW - 22 },
-        { x: frontAxleX + 358, z: 12, y: archLipW - 56 },
-        { x: frontAxleX + 358, z: 12, y: 0 },
+        { x: -680, y: sign * (roofW + 120), z: doorBeltRearZ + 115 },
+        { x: -680, y: sign * (archLipW - 30), z: doorBeltRearZ + 118 },
       ],
-    ],
-    matBodySolid,
-    (p, sign) => new THREE.Vector3(0.85, 0.05, -sign * (Math.abs(p.y) / 700) * 0.55).normalize(),
-    2,
-    2
-  );
+      [
+        { x: rearAxleX - 150, y: sign * (roofW + 185), z: doorBeltRearZ + 122 },
+        { x: rearAxleX - 150, y: sign * (archLipW - 36), z: doorBeltRearZ + 118 },
+      ],
+    ];
+    const sailGeo = trackGeo(
+      buildOrientedLoft(
+        sailStations,
+        sideUV,
+        (_p, s) => new THREE.Vector3(-0.15, 0.72, -s * 0.68).normalize(),
+        sign,
+        false
+      )
+    );
+    const sailMesh = new THREE.Mesh(sailGeo, matBodyLivery);
+    sailMesh.castShadow = true;
+    sailMesh.receiveShadow = true;
+    group.add(sailMesh);
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Continuous Watertight Lower Body & Arch-Bridged Fenders/Quarters
+  //    (Zero gaps above front/rear wheels, doors match window beltline!)
+  // ------------------------------------------------------------------
+  const sampleLinear = (pts: Array<[number, number]>, x: number): number => {
+    if (x <= pts[0][0]) return pts[0][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, v0] = pts[i];
+      const [x1, v1] = pts[i + 1];
+      if (x <= x1) {
+        const t = x1 === x0 ? 0 : (x - x0) / (x1 - x0);
+        return v0 + (v1 - v0) * t;
+      }
+    }
+    return pts[pts.length - 1][1];
+  };
+
+  // Exact upper bonnet outer edge & side beltline profile (ascending X, mm)
+  const sideTopZPts: Array<[number, number]> = [
+    [rearTailX + 46, 925],
+    [rearAxleX - 362, 868],
+    [rearAxleX, 855],
+    [-690, doorBeltRearZ + 112], // exact C-pillar bottom-rear corner
+    [-135, doorBeltRearZ + 14],  // exact side glass bottom-rear corner
+    [cowlEdgeX - 8, doorBeltFrontZ + 16], // exact side glass bottom-front corner
+    [cowlCenterX, cowlEdgeZ],
+    [frontAxleX - 245, 632],
+    [frontAxleX, 566],
+    [frontNoseX - 96, 478],
+    [frontNoseX - 36, 372],
+    [frontNoseX - 8, 286],
+  ];
+  const sideTopYPts: Array<[number, number]> = [
+    [rearTailX + 46, archLipW - 58],
+    [rearAxleX - 362, archLipW - 36],
+    [rearAxleX, archLipW - 28],
+    [-690, doorW + 12],
+    [-135, doorW - 2],
+    [cowlEdgeX - 8, doorW - 8],
+    [cowlCenterX, doorW - 8],
+    [frontAxleX - 245, doorW + 10],
+    [frontAxleX, archLipW - 22],
+    [frontNoseX - 96, archLipW - 38],
+    [frontNoseX - 36, archLipW - 58],
+    [frontNoseX - 8, archLipW - 76],
+  ];
+  const sideMidYPts: Array<[number, number]> = [
+    [rearTailX + 46, archLipW - 52],
+    [rearAxleX - 362, archLipW - 18],
+    [rearAxleX, archLipW - 4],
+    [rearAxleX + 362, archLipW - 6],
+    [bPillarX, doorW + 26],
+    [frontAxleX - 358, doorW + 18],
+    [frontAxleX, archLipW - 4],
+    [frontAxleX + 358, archLipW - 14],
+    [frontNoseX - 8, archLipW - 64],
+  ];
+  const sideBotZPts: Array<[number, number]> = [
+    [rearTailX + 68, 182],
+    [rearAxleX - 362, 118],
+    [rearAxleX + 362, 24],
+    [frontAxleX - 358, 16],
+    [frontAxleX + 358, 12],
+    [frontNoseX, 2],
+  ];
+  const sideBotYPts: Array<[number, number]> = [
+    [rearTailX + 68, archLipW - 92],
+    [rearAxleX - 362, archLipW - 60],
+    [rearAxleX + 362, archLipW - 36],
+    [frontAxleX - 358, sillW],
+    [frontAxleX + 358, archLipW - 56],
+    [frontNoseX, archLipW - 92],
+  ];
+
+  // Collect exact non-uniform X stations clustering cleanly around both circular wheel openings
+  const rawXs = new Set<number>([
+    rearTailX + 46,
+    rearTailX + 180,
+    rearAxleX - 362,
+    rearAxleX + 362,
+    -690,
+    -420,
+    -135,
+    300,
+    720,
+    cowlEdgeX - 8,
+    cowlCenterX,
+    frontAxleX - 358,
+    frontAxleX + 358,
+    frontNoseX - 96,
+    frontNoseX - 36,
+    frontNoseX - 8,
+  ]);
+  for (const ax of [rearAxleX, frontAxleX]) {
+    const r = ax === frontAxleX ? 358 : 362;
+    for (let i = 0; i <= 16; i++) {
+      const a = Math.PI * (i / 16);
+      rawXs.add(ax + Math.cos(a) * r);
+    }
+  }
+  const skinXs = Array.from(rawXs).sort((a, b) => a - b);
+
+  const fArchR = 358;
+  const rArchR = 362;
+  const sideStations: Pt3[][] = skinXs.map((x) => {
+    const topZ = sampleLinear(sideTopZPts, x);
+    const topY = sampleLinear(sideTopYPts, x);
+    const midYBase = sampleLinear(sideMidYPts, x);
+    const botYBase = sampleLinear(sideBotYPts, x);
+    let botZ = sampleLinear(sideBotZPts, x);
+    let archFlareY = botYBase;
+    let inArch = false;
+
+    const dFront = Math.abs(x - frontAxleX);
+    const dRear = Math.abs(x - rearAxleX);
+    if (dFront < fArchR - 0.5) {
+      botZ = Math.max(botZ, wheelZ + Math.sqrt(Math.max(0, fArchR * fArchR - dFront * dFront)) * 0.96);
+      archFlareY = archLipW - (1 - Math.sqrt(Math.max(0, 1 - (dFront / fArchR) ** 2))) * 18;
+      inArch = true;
+    } else if (dRear < rArchR - 0.5) {
+      botZ = Math.max(botZ, wheelZ + Math.sqrt(Math.max(0, rArchR * rArchR - dRear * dRear)) * 0.96);
+      archFlareY = archLipW - (1 - Math.sqrt(Math.max(0, 1 - (dRear / rArchR) ** 2))) * 18;
+      inArch = true;
+    }
+
+    const span = Math.max(4, topZ - botZ);
+    const z1 = botZ + span * 0.66;
+    const z2 = botZ + span * 0.33;
+    const y1 = Math.max(topY, inArch ? archFlareY * 0.55 + topY * 0.45 : midYBase);
+    const y2 = inArch ? archFlareY : midYBase;
+    const botY = inArch ? archFlareY : botYBase;
+    const xBot = x <= rearTailX + 52 ? rearTailX + 68 : x >= frontNoseX - 12 ? frontNoseX : x;
+
+    return [
+      { x, z: topZ, y: topY },
+      { x, z: z1, y: y1 },
+      { x, z: z2, y: y2 },
+      { x: xBot, z: botZ, y: botY },
+    ];
+  });
+
+  // Render full-length continuous side skins (zero seam holes between bumper, fenders, doors & quarters!)
+  addLoftMesh(sideStations, matBodyLivery, sideOut, 1, 1);
+
+  // Front chin bumper face cap (z = 2 .. 286, full width to side seam!)
   for (const sign of [1, -1] as const) {
     const faceGeo = trackGeo(
       buildQuadGeo(
@@ -1342,67 +1647,6 @@ export function buildRs200SolidModel(
     group.add(faceMesh);
   }
 
-  // Flat Slab-Sided Doors & Rocker Skirts
-  addLoftMesh(
-    [
-      [
-        { x: frontAxleX - 355, z: doorBeltFrontZ, y: doorW - 2 },
-        { x: frontAxleX - 355, z: 410, y: doorW + 18 },
-        { x: frontAxleX - 355, z: 185, y: sillW + 10 },
-        { x: frontAxleX - 355, z: 16, y: sillW },
-        { x: frontAxleX - 355, z: 16, y: 0 },
-      ],
-      [
-        { x: 480, z: doorBeltFrontZ + 22, y: doorW + 4 },
-        { x: 480, z: 420, y: doorW + 24 },
-        { x: 480, z: 188, y: sillW + 14 },
-        { x: 480, z: 16, y: sillW },
-        { x: 480, z: 16, y: 0 },
-      ],
-      [
-        { x: bPillarX, z: doorBeltRearZ, y: doorW + 8 },
-        { x: bPillarX, z: 430, y: doorW + 28 },
-        { x: bPillarX, z: 192, y: sillW + 24 },
-        { x: bPillarX, z: 16, y: sillW + 8 },
-        { x: bPillarX, z: 16, y: 0 },
-      ],
-      [
-        { x: rearAxleX + 365, z: doorBeltRearZ + 68, y: archLipW - 18 },
-        { x: rearAxleX + 365, z: 455, y: archLipW - 2 },
-        { x: rearAxleX + 365, z: 205, y: archLipW - 14 },
-        { x: rearAxleX + 365, z: 24, y: archLipW - 36 },
-        { x: rearAxleX + 365, z: 24, y: 0 },
-      ],
-    ],
-    matBodyLivery,
-    sideOut,
-    2,
-    2
-  );
-
-  // Rear Quarter Panel & Flat Rear Bumper Apron (Image 1!)
-  addLoftMesh(
-    [
-      [
-        { x: rearAxleX - 355, z: doorBeltRearZ + 165, y: archLipW - 22 },
-        { x: rearAxleX - 355, z: 540, y: archLipW - 18 },
-        { x: rearAxleX - 355, z: 265, y: archLipW - 34 },
-        { x: rearAxleX - 355, z: 118, y: archLipW - 60 },
-        { x: rearAxleX - 355, z: 118, y: 0 },
-      ],
-      [
-        { x: rearTailX + 46, z: 925, y: archLipW - 58 },
-        { x: rearTailX + 42, z: 625, y: archLipW - 56 },
-        { x: rearTailX + 48, z: 405, y: archLipW - 68 },
-        { x: rearTailX + 68, z: 182, y: archLipW - 92 },
-        { x: rearTailX + 68, z: 182, y: 0 },
-      ],
-    ],
-    matBodyLivery,
-    sideOut,
-    2,
-    2
-  );
   // Rear Transom white face cap (z = 182 .. 925)
   const rearCapGeo = trackGeo(
     buildQuadGeo(
@@ -1416,12 +1660,17 @@ export function buildRs200SolidModel(
   rearCap.receiveShadow = true;
   group.add(rearCap);
 
-  // Dark solid underbody floorpan tray + rear drivetrain bay hint
-  const floorTrayGeo = trackGeo(new THREE.BoxGeometry(3650, 26, 1340));
+  // Dark solid underbody floorpan tray sealed right to sills + front/rear skid pans
+  const floorTrayGeo = trackGeo(new THREE.BoxGeometry(2120, 26, sillW * 2 - 12));
   const floorTray = new THREE.Mesh(floorTrayGeo, matWheelWell);
-  floorTray.position.copy(toScene(185, 29, 0));
+  floorTray.position.copy(toScene(285, 29, 0));
   floorTray.receiveShadow = true;
   group.add(floorTray);
+
+  const frontSkidGeo = trackGeo(new THREE.BoxGeometry(620, 22, (archLipW - 92) * 2));
+  const frontSkid = new THREE.Mesh(frontSkidGeo, matWheelWell);
+  frontSkid.position.copy(toScene(frontNoseX - 310, 14, 0));
+  group.add(frontSkid);
 
   // Exposed rear transaxle casing silhouette under bumper arch (Image 1!)
   const diffGeo = trackGeo(new THREE.BoxGeometry(360, 140, 420));
@@ -1436,9 +1685,9 @@ export function buildRs200SolidModel(
   addLoftMesh(
     [
       [
-        { x: rearAxleX + 260, z: doorBeltRearZ + 96, y: archLipW - 44 },
-        { x: rearAxleX + 180, z: doorBeltRearZ + 116, y: archLipW - 115 },
-        { x: rearAxleX + 180, z: doorBeltRearZ + 116, y: archLipW - 155 },
+        { x: rearAxleX + 260, z: doorBeltRearZ + 112, y: archLipW - 44 },
+        { x: rearAxleX + 180, z: doorBeltRearZ + 118, y: archLipW - 115 },
+        { x: rearAxleX + 180, z: doorBeltRearZ + 118, y: archLipW - 155 },
       ],
       [
         { x: rearAxleX - 240, z: 895, y: archLipW - 26 },
@@ -1479,18 +1728,18 @@ export function buildRs200SolidModel(
     sVent.position.copy(toScene(rearTailX + 26, spoilerPeakZ - 82, sign * 380));
     group.add(sVent);
 
-    // Side buttress solid outer walls closing the rising shark-fin profile
+    // Side buttress solid outer walls closing flush to rear quarter shoulder (zero step!)
     const buttressPts: Array<[number, number]> = [
-      [rearAxleX + 260, doorBeltRearZ + 96],
+      [rearAxleX + 260, doorBeltRearZ + 112],
       [rearAxleX - 240, 895],
       [rearTailX + 28, spoilerPeakZ - 14],
       [rearTailX + 46, 925],
-      [rearTailX + 42, 625],
-      [rearAxleX - 355, 540],
-      [rearAxleX + 260, 560],
+      [rearTailX + 46, 800],
+      [rearAxleX - 362, 810],
+      [rearAxleX + 260, 810],
     ];
     const bGeo = trackGeo(
-      buildSideSlab(buttressPts, sign * (archLipW - 84), sign * (archLipW - 44), sideUV)
+      buildSideSlab(buttressPts, sign * (archLipW - 72), sign * (archLipW - 36), sideUV)
     );
     const bMesh = new THREE.Mesh(bGeo, matBodyLivery);
     bMesh.castShadow = true;
@@ -1499,30 +1748,26 @@ export function buildRs200SolidModel(
   }
 
   // ------------------------------------------------------------------
-  // 4. Muscular Group-B Wheel-Arch Blisters & Dark Inner Liners
+  // 4. Muscular Group-B Wheel-Arch Inner Liners (tightly sealing the
+  //    continuous arch openings down to inner tub!)
   // ------------------------------------------------------------------
   const buildFlaredArch = (axleX: number, radius: number, innerY: number, outerY: number) => {
     const segs = 24;
     const archWallOuter: Pt3[] = [];
     const archWallInner: Pt3[] = [];
-    const lipFront: Pt3[] = [];
-    const lipBack: Pt3[] = [];
     for (let i = 0; i <= segs; i++) {
       const a = Math.PI * (i / segs);
       const cx = axleX + Math.cos(a) * radius;
-      const cz = Math.max(40, wheelZ + Math.sin(a) * (radius * 0.96));
+      const cz = Math.max(20, wheelZ + Math.sin(a) * (radius * 0.96));
       const flareOut = outerY - (1 - Math.sin(a)) * 18;
       archWallOuter.push({ x: cx, y: flareOut, z: cz });
-      archWallInner.push({ x: cx, y: innerY - 12, z: cz });
-      const topZ = Math.min(590, cz + 78 + Math.sin(a) * 18);
-      lipFront.push({ x: axleX + Math.cos(a) * (radius + 68), y: flareOut - 24, z: topZ });
-      lipBack.push({ x: axleX + Math.cos(a) * (radius + 78), y: innerY - 30, z: topZ + 12 });
+      archWallInner.push({ x: cx, y: innerY - 260, z: cz });
     }
 
     for (const sign of [1, -1] as const) {
       const wellGeo = trackGeo(
         buildOrientedLoft(
-          [archWallInner.map((p) => ({ x: p.x, y: innerY - 265, z: p.z })), archWallInner, archWallOuter],
+          [archWallInner, archWallOuter],
           sideUV,
           () => new THREE.Vector3(0, -1, 0),
           sign,
@@ -1531,23 +1776,30 @@ export function buildRs200SolidModel(
       );
       group.add(new THREE.Mesh(wellGeo, matWheelWell));
 
-      const flareGeo = trackGeo(
-        buildOrientedLoft(
-          [archWallOuter, lipFront, lipBack],
-          sideUV,
-          (p, s) => new THREE.Vector3(0, 0.55, -s * (Math.abs(p.y) / 800)).normalize(),
-          sign,
-          true
+      // Front & rear vertical wheel-well bulkhead caps closing the wells cleanly inside the fenders
+      const endXFront = axleX + radius;
+      const endXRear = axleX - radius;
+      const capF = trackGeo(
+        buildQuadGeo(
+          { x: endXFront, y: sign * (innerY - 260), z: 20 },
+          { x: endXFront, y: sign * (outerY - 18), z: 20 },
+          { x: endXFront, y: sign * (outerY - 18), z: wheelZ + 40 },
+          { x: endXFront, y: sign * (innerY - 260), z: wheelZ + 40 }
         )
       );
-      const flareMesh = new THREE.Mesh(flareGeo, matBodyLivery);
-      flareMesh.castShadow = true;
-      flareMesh.receiveShadow = true;
-      group.add(flareMesh);
+      const capR = trackGeo(
+        buildQuadGeo(
+          { x: endXRear, y: sign * (innerY - 260), z: 20 },
+          { x: endXRear, y: sign * (outerY - 18), z: 20 },
+          { x: endXRear, y: sign * (outerY - 18), z: wheelZ + 40 },
+          { x: endXRear, y: sign * (innerY - 260), z: wheelZ + 40 }
+        )
+      );
+      group.add(new THREE.Mesh(capF, matWheelWell), new THREE.Mesh(capR, matWheelWell));
     }
   };
-  buildFlaredArch(frontAxleX, 358, doorW, archLipW);
-  buildFlaredArch(rearAxleX, 362, doorW + 10, archLipW);
+  buildFlaredArch(frontAxleX, fArchR, doorW, archLipW);
+  buildFlaredArch(rearAxleX, rArchR, doorW + 10, archLipW);
 
   // ------------------------------------------------------------------
   // 5. Iconic Dark-Blue Twin-"Ear" Roof Intercooler Scoops + Bridge
@@ -2049,48 +2301,66 @@ export function buildRs200SolidModel(
   }
 
   // ------------------------------------------------------------------
-  // 9. High-Detail 17" 7-Spoke Speedline Multi-Piece Rally Wheels
-  //    (Exact tireR = 315, rimR = 216, wheelW = 235, flush on y = 0!)
+  // 9. High-Detail 7-Spoke Speedline Multi-Piece Rally Wheels
+  //    (Parametric when options.wheelTire is provided; defaults to exact
+  //    legacy tireR = 315, rimR = 216, wheelW = 235, flush on y = 0)
   // ------------------------------------------------------------------
+  const tireSpec = options.wheelTire ? computeTireGeometryMm(options.wheelTire) : null;
+  const tireR = tireSpec ? tireSpec.tireRadiusMm : 315;
+  const rimR = tireSpec ? tireSpec.rimRadiusMm : 216;
+  const wheelW = tireSpec ? tireSpec.tireWidthMm : 235;
+  const offsetDeltaMm = tireSpec ? tireSpec.offsetDeltaMm : 0;
+
   if (showWheels) {
-    const tireR = 315;
-    const rimR = 216;
-    const wheelW = 235;
+    const sidewallMm = Math.max(18, tireR - rimR);
     const halfW = wheelW * 0.5;
+    const shoulderDrop = Math.min(22, sidewallMm * 0.28);
+    const shoulderInset = Math.min(28, Math.max(12, halfW * 0.24));
+    const lipInset = Math.min(10, Math.max(4, halfW * 0.085));
+    const beadRise = Math.min(40, sidewallMm * 0.42);
+    const barrelLipInset = Math.min(14, Math.max(6, halfW * 0.12));
+    const barrelInnerR = Math.max(70, rimR - 30);
+    const discR = tireSpec ? Math.max(106, Math.min(176, rimR - 36)) : 168;
+    const caliperW = Math.min(82, discR * 0.49);
+    const caliperH = Math.min(130, discR * 0.77);
+    const hubR = Math.min(58, rimR * 0.27);
+    const spokeLen = Math.max(44, rimR - Math.max(64, hubR + 6));
+    const spokeFaceDepth = Math.min(44, Math.max(22, halfW * 0.37));
+    const faceInset = Math.min(58, Math.max(36, halfW * 0.49));
 
     const tireProfile: THREE.Vector2[] = [
-      new THREE.Vector2(rimR - 4, -halfW + 10),
-      new THREE.Vector2(rimR + 40, -halfW),
-      new THREE.Vector2(tireR - 22, -halfW + 6),
-      new THREE.Vector2(tireR, -halfW + 28),
-      new THREE.Vector2(tireR, halfW - 28),
-      new THREE.Vector2(tireR - 22, halfW - 6),
-      new THREE.Vector2(rimR + 40, halfW),
-      new THREE.Vector2(rimR - 4, halfW - 10),
-      new THREE.Vector2(rimR - 4, -halfW + 10),
+      new THREE.Vector2(rimR - 4, -halfW + lipInset),
+      new THREE.Vector2(rimR + beadRise, -halfW),
+      new THREE.Vector2(tireR - shoulderDrop, -halfW + Math.min(6, shoulderInset * 0.25)),
+      new THREE.Vector2(tireR, -halfW + shoulderInset),
+      new THREE.Vector2(tireR, halfW - shoulderInset),
+      new THREE.Vector2(tireR - shoulderDrop, halfW - Math.min(6, shoulderInset * 0.25)),
+      new THREE.Vector2(rimR + beadRise, halfW),
+      new THREE.Vector2(rimR - 4, halfW - lipInset),
+      new THREE.Vector2(rimR - 4, -halfW + lipInset),
     ];
     const sharedTireGeo = trackGeo(new THREE.LatheGeometry(tireProfile, 36));
     sharedTireGeo.rotateX(Math.PI / 2);
 
     const rimBarrelProfile: THREE.Vector2[] = [
-      new THREE.Vector2(rimR - 30, -halfW + 14),
-      new THREE.Vector2(rimR, -halfW + 10),
-      new THREE.Vector2(rimR, halfW - 10),
-      new THREE.Vector2(rimR - 18, halfW - 8),
-      new THREE.Vector2(rimR - 24, halfW - 44),
-      new THREE.Vector2(rimR - 30, -halfW + 14),
+      new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
+      new THREE.Vector2(rimR, -halfW + Math.min(10, barrelLipInset * 0.72)),
+      new THREE.Vector2(rimR, halfW - Math.min(10, barrelLipInset * 0.72)),
+      new THREE.Vector2(rimR - 18, halfW - Math.min(8, barrelLipInset * 0.58)),
+      new THREE.Vector2(rimR - 24, halfW - spokeFaceDepth),
+      new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
     ];
     const sharedBarrelGeo = trackGeo(new THREE.LatheGeometry(rimBarrelProfile, 32));
     sharedBarrelGeo.rotateX(Math.PI / 2);
 
-    const sharedDiscGeo = trackGeo(new THREE.CylinderGeometry(168, 168, 28, 28));
+    const sharedDiscGeo = trackGeo(new THREE.CylinderGeometry(discR, discR, 28, 28));
     sharedDiscGeo.rotateX(Math.PI / 2);
-    const sharedHubGeo = trackGeo(new THREE.CylinderGeometry(58, 66, 68, 20));
+    const sharedHubGeo = trackGeo(new THREE.CylinderGeometry(hubR, hubR + 8, 68, 20));
     sharedHubGeo.rotateX(Math.PI / 2);
-    const sharedSpokeGeo = trackGeo(new THREE.BoxGeometry(40, rimR - 64, 24));
+    const sharedSpokeGeo = trackGeo(new THREE.BoxGeometry(Math.min(40, rimR * 0.19), spokeLen, 24));
     const sharedBoltGeo = trackGeo(new THREE.CylinderGeometry(5, 5, 10, 6));
     sharedBoltGeo.rotateX(Math.PI / 2);
-    const sharedCaliperGeo = trackGeo(new THREE.BoxGeometry(82, 130, 56));
+    const sharedCaliperGeo = trackGeo(new THREE.BoxGeometry(caliperW, caliperH, 56));
 
     const wheelCoords: Array<{ x: number; y: number }> = [
       { x: frontAxleX, y: 751 },
@@ -2102,7 +2372,7 @@ export function buildRs200SolidModel(
     for (const wc of wheelCoords) {
       const sign = wc.y >= 0 ? 1 : -1;
       const wGroup = new THREE.Group();
-      wGroup.position.copy(toScene(wc.x, wheelZ, wc.y));
+      wGroup.position.copy(toScene(wc.x, wheelZ, wc.y + sign * offsetDeltaMm));
 
       const tireMesh = new THREE.Mesh(sharedTireGeo, matTire);
       tireMesh.castShadow = true;
@@ -2115,10 +2385,10 @@ export function buildRs200SolidModel(
       disc.position.z = -sign * 20;
       wGroup.add(disc);
       const caliper = new THREE.Mesh(sharedCaliperGeo, matCaliper);
-      caliper.position.set(-106, 70, -sign * 20);
+      caliper.position.set(-(discR * 0.63), discR * 0.42, -sign * 20);
       wGroup.add(caliper);
 
-      const faceZ = -sign * (halfW - 58);
+      const faceZ = -sign * Math.max(20, halfW - faceInset);
       const hub = new THREE.Mesh(sharedHubGeo, matAlloy);
       hub.position.z = faceZ;
       wGroup.add(hub);
@@ -2129,10 +2399,10 @@ export function buildRs200SolidModel(
       wGroup.add(centerCap);
 
       // Authentic 7-spoke Speedline multi-piece rally wheel (verified from Image 2!)
+      const midR = hubR * 0.82 + spokeLen * 0.5;
       for (let i = 0; i < 7; i++) {
         const ang = (i / 7) * Math.PI * 2;
         const spoke = new THREE.Mesh(sharedSpokeGeo, matAlloy);
-        const midR = 48 + (rimR - 64) * 0.5;
         spoke.position.set(Math.cos(ang) * midR, Math.sin(ang) * midR, faceZ);
         spoke.rotation.z = ang - Math.PI / 2;
         wGroup.add(spoke);
@@ -2160,7 +2430,7 @@ export function buildRs200SolidModel(
   if (showContactShadow) {
     const shTex = trackTex(makeContactShadowTexture(anisotropy));
     if (shTex) {
-      const shGeo = trackGeo(new THREE.PlaneGeometry(4500, 2280));
+      const shGeo = trackGeo(new THREE.PlaneGeometry(4500, 2280 + Math.max(0, offsetDeltaMm) * 2));
       shGeo.rotateX(-Math.PI / 2);
       shGeo.userData.isGroundShadow = true;
       const shMat = trackMat(
@@ -2175,7 +2445,7 @@ export function buildRs200SolidModel(
         })
       );
       const shMesh = new THREE.Mesh(shGeo, shMat);
-      shMesh.position.copy(toScene(230, -118.5, 0));
+      shMesh.position.copy(toScene(230, -(tireR - wheelZ) + 1.5, 0));
       shMesh.userData.isGroundShadow = true;
       shMesh.name = 'contact-shadow';
       group.add(shMesh);

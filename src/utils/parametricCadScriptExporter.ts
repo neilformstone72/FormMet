@@ -184,6 +184,71 @@ if __name__ == "__main__":
     return { filename: `${toolSlug}-cadquery.py`, content };
   }
 
+  if (input.toolId === 'fixed-bridge-cnc-mill') {
+    const xTravel = numMetric(m, 'xTravel', 400);
+    const yTravel = numMetric(m, 'yTravel', 300);
+    const zTravel = numMetric(m, 'zTravel', 130);
+    const clampDia = numMetric(m, 'clampDiaMm', 80);
+    const tableW = numMetric(m, 'tableW', 440);
+    const tableD = numMetric(m, 'tableD', 320);
+    const mountStyle = String(m?.mountStyle ?? 'round-clamp');
+    const isRound = mountStyle === 'round-clamp';
+    const content = `${header}
+# ==============================================================================
+# FIXED-BRIDGE MOVING-TABLE CNC MILL — PARAMETRIC PARTS (SI mm)
+# Travel envelope: ${xTravel.toFixed(0)} x ${yTravel.toFixed(0)} x ${zTravel.toFixed(0)} mm
+# ==============================================================================
+SPINDLE_BODY_OD_MM = ${clampDia.toFixed(2)}          # Verify exact OD with calipers before machining
+FIXTURE_TABLE_W_MM = ${tableW.toFixed(1)}
+FIXTURE_TABLE_D_MM = ${tableD.toFixed(1)}
+FIXTURE_PLATE_T_MM = 20.0
+Z_PLATE_W_MM = max(130.0, SPINDLE_BODY_OD_MM + 50.0)
+Z_PLATE_H_MM = ${(zTravel + 90).toFixed(1)}
+Z_PLATE_T_MM = 20.0
+GUSSET_BASE_MM = 140.0
+GUSSET_HEIGHT_MM = 180.0
+GUSSET_T_MM = 10.0
+
+# 1. Moving 6082-T6 Fixture Plate (M6 @ 50 mm grid, corner M8 hold-downs)
+fixture_plate = (
+    cq.Workplane("XY")
+    .box(FIXTURE_TABLE_W_MM, FIXTURE_TABLE_D_MM, FIXTURE_PLATE_T_MM)
+    .edges("|Z")
+    .fillet(OUTER_FILLET_MM)
+)
+
+# 2. Z-Axis Spindle Plate (${isRound ? 'split clamp block below' : 'SQUARE FLANGE: verify bolt centers off vendor drawing!'})
+z_plate = (
+    cq.Workplane("XY")
+    .box(Z_PLATE_W_MM, Z_PLATE_H_MM, Z_PLATE_T_MM)
+    .edges("|Z")
+    .fillet(OUTER_FILLET_MM)
+)
+
+${
+  isRound
+    ? `# 3. Round Spindle Split Clamp Block
+CLAMP_W_MM = max(110.0, SPINDLE_BODY_OD_MM + 38.0)
+CLAMP_H_MM = max(100.0, SPINDLE_BODY_OD_MM + 34.0)
+spindle_clamp = (
+    cq.Workplane("XY")
+    .box(CLAMP_W_MM, CLAMP_H_MM, 25.0)
+    .faces(">Z")
+    .workplane()
+    .hole(SPINDLE_BODY_OD_MM + SPINDLE_CLAMP_CLEARANCE_MM)
+)
+`
+    : `# 3. Square-Flange Mount: Add exact bolt pattern from spindle nameplate/drawing before export.
+`
+}
+if __name__ == "__main__":
+    cq.exporters.export(fixture_plate, "${toolSlug}_fixture_plate.step")
+    cq.exporters.export(z_plate, "${toolSlug}_z_plate.step")
+${isRound ? `    cq.exporters.export(spindle_clamp, "${toolSlug}_spindle_clamp.step")\n` : ''}    print("Exported Fixed-Bridge CNC Mill STEP files")
+`;
+    return { filename: `${toolSlug}-cadquery.py`, content };
+  }
+
   if (input.toolId === 'mini-lathe') {
     const centerH = numMetric(m, 'centerH', 70);
     const clampDia = numMetric(m, 'clampBoreDia', 43);
@@ -435,6 +500,51 @@ module mini_mill_spindle_clamp() {
 }
 
 mini_mill_spindle_clamp();
+`;
+    return { filename: `${toolSlug}-openscad.scad`, content };
+  }
+
+  if (input.toolId === 'fixed-bridge-cnc-mill') {
+    const clampDia = numMetric(m, 'clampDiaMm', 80);
+    const tableW = numMetric(m, 'tableW', 440);
+    const tableD = numMetric(m, 'tableD', 320);
+    const mountStyle = String(m?.mountStyle ?? 'round-clamp');
+    const content = `${header}
+// --- Fixed-Bridge CNC Mill Named Geometry Variables (SI mm) ---
+spindle_body_od_mm  = ${clampDia.toFixed(2)}; // Verify with calipers before boring
+fixture_table_w_mm  = ${tableW.toFixed(1)};
+fixture_table_d_mm  = ${tableD.toFixed(1)};
+fixture_plate_t_mm  = 20.0;
+clamp_w_mm          = max(110.0, spindle_body_od_mm + 38.0);
+clamp_h_mm          = max(100.0, spindle_body_od_mm + 34.0);
+clamp_t_mm          = 25.0;
+
+module fixture_plate() {
+    difference() {
+        rounded_plate(fixture_table_w_mm, fixture_table_d_mm, fixture_plate_t_mm, outer_fillet_mm);
+        for (sx = [-1, 1], sy = [-1, 1]) {
+            translate([sx * (fixture_table_w_mm / 2 - 20), sy * (fixture_table_d_mm / 2 - 20), -through_cut_overtravel_mm / 2])
+                cylinder(d = bolt_clearance_m8_mm, h = fixture_plate_t_mm + through_cut_overtravel_mm);
+        }
+    }
+}
+
+${
+  mountStyle === 'round-clamp'
+    ? `module spindle_split_clamp() {
+    difference() {
+        rounded_plate(clamp_w_mm, clamp_h_mm, clamp_t_mm, outer_fillet_mm);
+        translate([0, 4, -through_cut_overtravel_mm / 2])
+            cylinder(d = spindle_body_od_mm + spindle_clamp_clearance_mm, h = clamp_t_mm + through_cut_overtravel_mm);
+        translate([0, clamp_h_mm / 2 - 12, -through_cut_overtravel_mm / 2])
+            linear_extrude(height = clamp_t_mm + through_cut_overtravel_mm)
+                square([pinch_slot_width_mm, clamp_h_mm * 0.45], center = true);
+    }
+}
+spindle_split_clamp();`
+    : `// Square-flange spindle: verify exact hole centers off manufacturer drawing before drilling.
+fixture_plate();`
+}
 `;
     return { filename: `${toolSlug}-openscad.scad`, content };
   }

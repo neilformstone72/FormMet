@@ -227,6 +227,7 @@ const ORDERED_TOOL_IDS: ToolMakingToolId[] = [
   'mini-lathe',
   'mini-mill',
   'benchtop-vertical-mill',
+  'fixed-bridge-cnc-mill',
   't-slot-clamps',
   'broaching-guide',
   'lathe-ball-turner',

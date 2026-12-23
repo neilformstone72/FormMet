@@ -8,6 +8,7 @@ import {
   CageTubeGroupSpec,
   EscortRearLinkageType,
   EscortRearSpringType,
+  EscortStrutBraceType,
   LocostKitSpec,
   UnitSystem,
 } from '../types/engineering';
@@ -705,6 +706,210 @@ export function switchEscortRearLinkage(
   return { nodes: switched.nodes, members: switched.members };
 }
 
+export function buildEscortStrutBraceItems(
+  frontAxleX: number,
+  unit: UnitSystem,
+  braceType: EscortStrutBraceType = 'straight'
+): { nodes: CageNode[]; members: CageMemberSpec[] } {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const tube1InOd = roundVal(25.4 * s);
+  const cds12gaWall = roundVal(2.41 * s);
+  const clr3d = roundVal(tube1InOd * 3);
+
+  if (braceType !== 'octagon') {
+    return {
+      nodes: [],
+      members: [
+        {
+          id: 'es15',
+          code: 'SB1',
+          name: 'Front Strut Tower Brace (1"×12ga CDS — Sec 1.7)',
+          role: 'suspension',
+          kind: 'straight',
+          nodeIds: ['STL', 'STR'],
+          outerDiameter: tube1InOd,
+          wallThickness: cds12gaWall,
+          materialId: 'cds-e355',
+          clr: clr3d,
+          stepOrder: 3,
+          copeStart: false,
+          copeEnd: false,
+        },
+      ],
+    };
+  }
+
+  // Regular octagon centred above the engine bay at (frontAxleX, 0, zTop = 656 mm):
+  // Apothem a = 175.0 mm -> side = 2 * a * tan(22.5°) = 144.97 mm (~145.0 mm), half-side = 72.49 mm (~72.5 mm).
+  // Every corner bend is exact 45.0°; inner clear opening = 350.0 - 25.4 = 324.6 mm (X & Y).
+  // Tube top = 656.0 + 12.7 = 668.7 mm (17.3 mm under +686 mm Escort bonnet crown).
+  // Tube bottom = 656.0 - 12.7 = 643.3 mm (+79.0 mm higher than straight SB1 bottom +564.3 mm).
+  const apothemMm = 175.0;
+  const halfSideMm = apothemMm * Math.tan(Math.PI / 8); // 72.4874 mm
+  const a = roundVal(apothemMm * s);
+  const hs = roundVal(halfSideMm * s);
+  const zTop = roundVal(656.0 * s);
+
+  const nodes: CageNode[] = [
+    { id: 'OCT_ML', label: 'OCT_ML', x: frontAxleX, y: a, z: zTop, note: 'Octagon strut brace weld seam L (mid-flat)' },
+    { id: 'OCT_MR', label: 'OCT_MR', x: frontAxleX, y: -a, z: zTop, note: 'Octagon strut brace weld seam R (mid-flat)' },
+    { id: 'OCT1', label: 'OCT1', x: roundVal(frontAxleX + a), y: hs, z: zTop, note: 'Octagon brace front-left corner (45° bend)' },
+    { id: 'OCT2', label: 'OCT2', x: roundVal(frontAxleX + a), y: -hs, z: zTop, note: 'Octagon brace front-right corner (45° bend)' },
+    { id: 'OCT3', label: 'OCT3', x: roundVal(frontAxleX + hs), y: -a, z: zTop, note: 'Octagon brace mid-front-right corner (45° bend)' },
+    { id: 'OCT4', label: 'OCT4', x: roundVal(frontAxleX - hs), y: -a, z: zTop, note: 'Octagon brace mid-rear-right corner (45° bend)' },
+    { id: 'OCT5', label: 'OCT5', x: roundVal(frontAxleX - a), y: -hs, z: zTop, note: 'Octagon brace rear-right corner (45° bend)' },
+    { id: 'OCT6', label: 'OCT6', x: roundVal(frontAxleX - a), y: hs, z: zTop, note: 'Octagon brace rear-left corner (45° bend)' },
+    { id: 'OCT7', label: 'OCT7', x: roundVal(frontAxleX - hs), y: a, z: zTop, note: 'Octagon brace mid-rear-left corner (45° bend)' },
+    { id: 'OCT8', label: 'OCT8', x: roundVal(frontAxleX + hs), y: a, z: zTop, note: 'Octagon brace mid-front-left corner (45° bend)' },
+  ];
+
+  const members: CageMemberSpec[] = [
+    {
+      id: 'es15',
+      code: 'SB1',
+      name: 'Octagon Strut Brace — Front Half (4×45° bends, 1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'bent',
+      nodeIds: ['OCT_ML', 'OCT8', 'OCT1', 'OCT2', 'OCT3', 'OCT_MR'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: false,
+    },
+    {
+      id: 'es15_r',
+      code: 'SB1_R',
+      name: 'Octagon Strut Brace — Rear Half (4×45° bends, 1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'bent',
+      nodeIds: ['OCT_MR', 'OCT4', 'OCT5', 'OCT6', 'OCT7', 'OCT_ML'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: false,
+    },
+    {
+      id: 'es15_l1',
+      code: 'SB1_L1',
+      name: 'Octagon Brace Front-Left Riser Leg (1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'straight',
+      nodeIds: ['STL', 'OCT8'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: true,
+    },
+    {
+      id: 'es15_l2',
+      code: 'SB1_L2',
+      name: 'Octagon Brace Rear-Left Riser Leg (1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'straight',
+      nodeIds: ['STL', 'OCT7'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: true,
+    },
+    {
+      id: 'es15_r1',
+      code: 'SB1_R1',
+      name: 'Octagon Brace Front-Right Riser Leg (1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'straight',
+      nodeIds: ['STR', 'OCT3'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: true,
+    },
+    {
+      id: 'es15_r2',
+      code: 'SB1_R2',
+      name: 'Octagon Brace Rear-Right Riser Leg (1"×12ga CDS)',
+      role: 'suspension',
+      kind: 'straight',
+      nodeIds: ['STR', 'OCT4'],
+      outerDiameter: tube1InOd,
+      wallThickness: cds12gaWall,
+      materialId: 'cds-e355',
+      clr: clr3d,
+      stepOrder: 3,
+      copeStart: false,
+      copeEnd: true,
+    },
+  ];
+
+  return { nodes, members };
+}
+
+export function switchEscortStrutBrace(
+  nodes: CageNode[],
+  members: CageMemberSpec[],
+  braceType: EscortStrutBraceType,
+  unit: UnitSystem,
+  dims: CageDimensions
+): { nodes: CageNode[]; members: CageMemberSpec[]; escortStrutBrace: EscortStrutBraceType } {
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const stl = nodes.find((n) => n.id === 'STL');
+  const str = nodes.find((n) => n.id === 'STR');
+  const frontAxleX =
+    stl && str
+      ? roundVal((stl.x + str.x) * 0.5)
+      : roundVal(-dims.rearLength + 2400 * s);
+
+  const isOctNode = (id: string) => id.startsWith('OCT');
+  const isBraceMember = (id: string) => id === 'es15' || id.startsWith('es15_');
+
+  const braceItems = buildEscortStrutBraceItems(frontAxleX, unit, braceType);
+
+  const filteredNodes = nodes.filter((n) => !isOctNode(n.id));
+  const strIdx = filteredNodes.findIndex((n) => n.id === 'STR');
+  const nextNodes =
+    strIdx >= 0
+      ? [
+          ...filteredNodes.slice(0, strIdx + 1),
+          ...braceItems.nodes,
+          ...filteredNodes.slice(strIdx + 1),
+        ]
+      : [...filteredNodes, ...braceItems.nodes];
+
+  const firstBraceIdx = members.findIndex((m) => isBraceMember(m.id));
+  const filteredMembers = members.filter((m) => !isBraceMember(m.id));
+  const nextMembers =
+    firstBraceIdx >= 0
+      ? [
+          ...filteredMembers.slice(0, Math.min(firstBraceIdx, filteredMembers.length)),
+          ...braceItems.members,
+          ...filteredMembers.slice(Math.min(firstBraceIdx, filteredMembers.length)),
+        ]
+      : [...filteredMembers, ...braceItems.members];
+
+  return {
+    nodes: nextNodes,
+    members: nextMembers,
+    escortStrutBrace: braceType,
+  };
+}
+
 export function buildCageGeometryFromTemplate(
   templateId: CageTemplateId,
   dims: CageDimensions,
@@ -715,7 +920,8 @@ export function buildCageGeometryFromTemplate(
   secondaryClrMm = 114.3,
   kitSpec?: LocostKitSpec,
   escortRearLinkage: EscortRearLinkageType = '5-link-panhard',
-  escortRearSpring: EscortRearSpringType = 'coilover-4link'
+  escortRearSpring: EscortRearSpringType = 'coilover-4link',
+  escortStrutBrace: EscortStrutBraceType = 'straight'
 ): {
   nodes: CageNode[];
   members: CageMemberSpec[];
@@ -2529,9 +2735,12 @@ export function buildCageGeometryFromTemplate(
     const rld = lerpPt(tml, rl, 0.86);
     const rrd = lerpPt(tmr, rr, 0.86);
 
-    // Sec 1.7 Front Strut Brace aligned directly over front axle, seated ~100 mm below the 678 mm Escort bonnet crown
-    const stl = { x: frontAxleX, y: roundVal(W2 * 0.78), z: roundVal(H * 0.515) };
-    const str = { x: frontAxleX, y: roundVal(-W2 * 0.78), z: roundVal(H * 0.515) };
+    // Sec 1.7 / Ford Section 44-9 (Sec A-A) Front Strut Brace aligned directly over front axle:
+    // Exact factory strut top centre-to-centre span = 910.0 ± 0 mm (±455.0 mm); tower tilt 9°15' (9.25°).
+    // Brace height remains at H * 0.515 (~577 mm above sill) to preserve bonnet & engine cam-cover clearance.
+    const stl = { x: frontAxleX, y: roundVal(455.0 * s), z: roundVal(H * 0.515) };
+    const str = { x: frontAxleX, y: roundVal(-455.0 * s), z: roundVal(H * 0.515) };
+    const strutBraceItems = buildEscortStrutBraceItems(frontAxleX, unit, escortStrutBrace);
 
     // Sec 5.11–5.13 Group 4 23¼" Long-Arm 4-Link + 36½" Works Panhard Rod + Sec 6.2 Axle Brace
     // Wheel center is 310 mm above road; sill datum (z=0) is 135 mm above road -> axle centerline = 175 mm above sill
@@ -2598,8 +2807,9 @@ export function buildCageGeometryFromTemplate(
       { id: 'RR', label: 'RR', ...rr, note: 'Wheel-arch 6"×6" reinf. plate R (Sec 2.3b)' },
       { id: 'RLD', label: 'RLD', ...rld, note: 'Rear turret crossbar node L (above plate)' },
       { id: 'RRD', label: 'RRD', ...rrd, note: 'Rear turret crossbar & diagonal node R' },
-      { id: 'STL', label: 'STL', ...stl, note: 'Front McPherson strut top L (Sec 1.7)' },
-      { id: 'STR', label: 'STR', ...str, note: 'Front McPherson strut top R (Sec 1.7)' },
+      { id: 'STL', label: 'STL', ...stl, note: "Front strut top L (Ford Sec 44-9 A-A: 910 mm span · 9°15' tilt)" },
+      { id: 'STR', label: 'STR', ...str, note: "Front strut top R (Ford Sec 44-9 A-A: 910 mm span · 9°15' tilt)" },
+      ...strutBraceItems.nodes,
       ...rearSpringItems.nodes,
       ...rearLateralItems.nodes,
       { id: 'AXB_L', label: 'AXB_L', ...axbL, note: 'Axle casing spring-seat weld L' },
@@ -2847,21 +3057,7 @@ export function buildCageGeometryFromTemplate(
         copeStart: true,
         copeEnd: true,
       },
-      {
-        id: 'es15',
-        code: 'SB1',
-        name: 'Front Strut Tower Brace (1"×12ga CDS — Sec 1.7)',
-        role: 'suspension',
-        kind: 'straight',
-        nodeIds: ['STL', 'STR'],
-        outerDiameter: tube1InOd,
-        wallThickness: cds12gaWall,
-        materialId: 'cds-e355',
-        clr: roundVal(tube1InOd * 3),
-        stepOrder: 3,
-        copeStart: false,
-        copeEnd: false,
-      },
+      ...strutBraceItems.members,
       ...rearSpringItems.members,
       ...rearLateralItems.members,
       {
@@ -4492,6 +4688,7 @@ export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
     escortRearSpring: 'coilover-4link',
     escortRearLinkage: '5-link-panhard',
     escortFrontLocate: 'compression-strut',
+    escortStrutBrace: 'straight',
     escortEnginePreset: 'gm-ls-60-t5',
     escortGearboxOption: 'matched-default',
   };

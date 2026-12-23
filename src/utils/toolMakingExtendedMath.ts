@@ -249,6 +249,15 @@ export const EXTENDED_TOOL_CATALOG: ExtendedToolCatalogDef[] = [
     status: 'active',
   },
   {
+    id: 'fixed-bridge-cnc-mill',
+    name: 'Fixed-Bridge CNC Mill (2.2 kW ER20 / 400 W ER16)',
+    shortName: 'Fixed-Bridge CNC Mill',
+    category: 'CNC Bridge Milling',
+    summary:
+      'Blank-sheet dual-column fixed-bridge (moving-table) CNC mill sized around a 2.2 kW 220 V 400 Hz ER20 air-cooled spindle (with 400 W 48 V ER16 Ø55.6 mm, 600 W ER11 & 800 W options), HGR20/25 profile rails, SFU1605/1610/2005 ballscrews, beam deflection & critical speed maths.',
+    status: 'active',
+  },
+  {
     id: 'tube-beader',
     name: 'Hand-Crank Hardline Tube Beader',
     shortName: 'Hardline Tube Beader',
@@ -927,6 +936,7 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
       defaultMmOrVal: 'daedalus-600w-er11',
       options: [
         { value: 'daedalus-600w-er11', label: 'DAEDALUS 600 W Brushless ER11 (Ø55 mm Clamp · 3k–12k RPM · 48 V)' },
+        { value: 'bldc-400w-er16', label: '400 W 3-Wire BLDC ER16 (Ø55.6 mm / 2-3/16" · 0–12k RPM · 48 V · Mach3 + LCD)' },
         { value: 'vfd-800w-er16', label: '800 W Air-Cooled 3-Phase VFD ER16 (Ø65 mm Clamp · 6k–24k RPM)' },
         { value: 'trim-router-65mm', label: 'Corded Variable-Speed Trim Router (Ø65 mm Clamp · 10k–30k RPM)' },
         { value: 'drill-er20-cartridge', label: 'Decoupled Drill + Isolated ER20 Angular-Contact Quill (Ø65 · 400–2k RPM)' },
@@ -962,6 +972,83 @@ export const EXTENDED_TOOL_PARAM_SCHEMAS: Record<ExtendedToolMakingId, ExtendedP
     { key: 'docMm', label: 'Axial Depth of Cut (ap)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.0, min: 0.2, max: 4.0, step: 0.2 },
     { key: 'stepoverMm', label: 'Radial Stepover / Width (ae)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.0, min: 0.5, max: 10.0, step: 0.5 },
     { key: 'targetFeedMmMin', label: 'Manual Feed Rate (Vf · mm/min)', type: 'number', unitKind: 'none', defaultMmOrVal: 220, min: 30, max: 600, step: 10 },
+  ],
+  'fixed-bridge-cnc-mill': [
+    {
+      key: 'spindlePackage',
+      label: 'Spindle Package & Mount',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'rattmmotor-2200w-er20-round',
+      options: [
+        { value: 'rattmmotor-2200w-er20-round', label: 'RATTMMOTOR 2.2 kW ER20 Air-Cooled · Ø80 Round (10k–24k RPM · 400 Hz)' },
+        { value: 'rattmmotor-2200w-er20-square', label: 'RATTMMOTOR 2.2 kW ER20 Air-Cooled · Square Flange (10k–24k RPM · 400 Hz)' },
+        { value: 'bldc-400w-er16', label: '400 W 48 V 3-Wire BLDC ER16 · Ø55.6 mm (2-3/16" · 0–12k · Mach3 + LCD)' },
+        { value: 'daedalus-600w-er11', label: 'DAEDALUS 600 W 48 V Hall BLDC ER11 · Ø55.0 mm (3k–12k RPM)' },
+        { value: 'vfd-800w-er16', label: '800 W 220 V VFD ER16 · Ø65.0 mm (6k–24k RPM · 400 Hz)' },
+      ],
+    },
+    {
+      key: 'workpieceAlloy',
+      label: 'Target Workpiece Material',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'he30-6082t6',
+      options: [
+        { value: 'he30-6082t6', label: 'HE30 / EN AW-6082-T6 Aluminium (Kc = 800 N/mm²)' },
+        { value: 'alu-6061t6', label: '6061-T6 Aluminium (Kc = 750 N/mm²)' },
+        { value: 'brass-cz121', label: 'Brass CZ121 / C360 (Kc = 650 N/mm²)' },
+        { value: 'delrin-acetal', label: 'Delrin / POM Acetal (Kc = 280 N/mm²)' },
+        { value: 'hardwood-oak', label: 'Hardwood / Birch Ply (Kc = 90 N/mm²)' },
+        { value: 'mild-steel', label: 'Mild Steel EN3B / 1018 (Kc = 2100 N/mm² · Low-RPM Only)' },
+      ],
+    },
+    {
+      key: 'bridgeSection',
+      label: 'Fixed Bridge Beam Section',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: '120x120x8',
+      options: [
+        { value: '100x100x6', label: '100×100×6 SHS (Compact / 400 W–800 W)' },
+        { value: '120x120x8', label: '120×120×8 SHS (2.2 kW Standard)' },
+        { value: '150x100x8', label: '150×100×8 RHS (Heavy Span / High Z Rigidity)' },
+      ],
+    },
+    {
+      key: 'railSeries',
+      label: 'Profile Linear Guide Series',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'hgr20',
+      options: [
+        { value: 'hgr20', label: 'HGR20 + HGH20CA (Preloaded Z0/Z1)' },
+        { value: 'hgr25', label: 'HGR25 + HGH25CA (Heavy Duty)' },
+      ],
+    },
+    {
+      key: 'screwSpec',
+      label: 'Ballscrew Specification (BK–BF)',
+      type: 'select',
+      unitKind: 'none',
+      defaultMmOrVal: 'sfu1605',
+      options: [
+        { value: 'sfu1605', label: 'SFU1605 (Ø16 · 5 mm pitch · High Thrust)' },
+        { value: 'sfu1610', label: 'SFU1610 (Ø16 · 10 mm pitch · Fast Rapids)' },
+        { value: 'sfu2005', label: 'SFU2005 (Ø20 · 5 mm pitch · High Critical RPM)' },
+      ],
+    },
+    { key: 'xTravel', label: 'X-Axis Travel (Across Bridge)', type: 'number', unitKind: 'length', defaultMmOrVal: 400, min: 250, max: 650, step: 25 },
+    { key: 'yTravel', label: 'Y-Axis Travel (Moving Table)', type: 'number', unitKind: 'length', defaultMmOrVal: 300, min: 200, max: 500, step: 25 },
+    { key: 'zTravel', label: 'Z-Axis Travel (Spindle Stroke)', type: 'number', unitKind: 'length', defaultMmOrVal: 130, min: 80, max: 200, step: 10 },
+    { key: 'columnSize', label: 'Upright Column SHS Width', type: 'number', unitKind: 'length', defaultMmOrVal: 120, min: 100, max: 150, step: 10 },
+    { key: 'columnWall', label: 'Upright Column Wall Thickness', type: 'number', unitKind: 'length', defaultMmOrVal: 8, min: 6, max: 10, step: 1 },
+    { key: 'spindleRpm', label: 'Operating Spindle Speed (RPM)', type: 'number', unitKind: 'rpm', defaultMmOrVal: 14000, min: 1000, max: 24000, step: 500 },
+    { key: 'cutterDia', label: 'End Mill Diameter (ER20 up to 13 mm)', type: 'number', unitKind: 'length', defaultMmOrVal: 8.0, min: 2.0, max: 13.0, step: 0.5 },
+    { key: 'fluteCount', label: 'Cutter Flute Count (z)', type: 'number', unitKind: 'none', defaultMmOrVal: 1, min: 1, max: 4, step: 1 },
+    { key: 'docMm', label: 'Axial Depth of Cut (ap)', type: 'number', unitKind: 'length', defaultMmOrVal: 1.5, min: 0.2, max: 6.0, step: 0.2 },
+    { key: 'stepoverMm', label: 'Radial Stepover (ae)', type: 'number', unitKind: 'length', defaultMmOrVal: 2.5, min: 0.5, max: 13.0, step: 0.5 },
+    { key: 'targetFeedMmMin', label: 'CNC Feed Rate (Vf · mm/min)', type: 'number', unitKind: 'none', defaultMmOrVal: 600, min: 100, max: 3500, step: 50 },
   ],
   'tube-beader': [
     {
@@ -1765,6 +1852,98 @@ export const EXTENDED_TOOL_PRESETS: Record<ExtendedToolMakingId, ExtendedToolPre
         docMm: 0.4,
         stepoverMm: 1.5,
         targetFeedMmMin: 60,
+      },
+    },
+    {
+      id: 'bvm-bldc-400w-er16-he30',
+      label: '400W 48V ER16 (Ø55.6 mm) · HE30 Alu · Mach3/LCD',
+      paramsMm: {
+        spindleType: 'bldc-400w-er16',
+        workpieceAlloy: 'he30-6082t6',
+        columnSize: 80,
+        columnWall: 6,
+        columnHeight: 480,
+        throatReach: 140,
+        baseWidth: 300,
+        baseDepth: 320,
+        baseThick: 12,
+        zTravel: 160,
+        zLeadPitch: 2.0,
+        xyLeadPitch: 2.0,
+        spindleRpm: 9000,
+        cutterDia: 6.0,
+        fluteCount: 1,
+        docMm: 0.8,
+        stepoverMm: 2.0,
+        targetFeedMmMin: 180,
+      },
+    },
+  ],
+  'fixed-bridge-cnc-mill': [
+    {
+      id: 'fb-2200w-alu-400x300',
+      label: '2.2 kW ER20 Round · 400×300×130 HE30 Alu (Default)',
+      paramsMm: {
+        spindlePackage: 'rattmmotor-2200w-er20-round',
+        workpieceAlloy: 'he30-6082t6',
+        bridgeSection: '120x120x8',
+        railSeries: 'hgr20',
+        screwSpec: 'sfu1605',
+        xTravel: 400,
+        yTravel: 300,
+        zTravel: 130,
+        columnSize: 120,
+        columnWall: 8,
+        spindleRpm: 14000,
+        cutterDia: 8.0,
+        fluteCount: 1,
+        docMm: 1.5,
+        stepoverMm: 2.5,
+        targetFeedMmMin: 600,
+      },
+    },
+    {
+      id: 'fb-2200w-square-heavy',
+      label: '2.2 kW ER20 Square · 500×400×150 · 150×100 Beam',
+      paramsMm: {
+        spindlePackage: 'rattmmotor-2200w-er20-square',
+        workpieceAlloy: 'alu-6061t6',
+        bridgeSection: '150x100x8',
+        railSeries: 'hgr25',
+        screwSpec: 'sfu2005',
+        xTravel: 500,
+        yTravel: 400,
+        zTravel: 150,
+        columnSize: 140,
+        columnWall: 8,
+        spindleRpm: 16000,
+        cutterDia: 10.0,
+        fluteCount: 2,
+        docMm: 2.0,
+        stepoverMm: 3.0,
+        targetFeedMmMin: 1100,
+      },
+    },
+    {
+      id: 'fb-400w-er16-compact',
+      label: '400 W 48 V ER16 (Ø55.6) · 300×250×110 · Mach3/LCD',
+      paramsMm: {
+        spindlePackage: 'bldc-400w-er16',
+        workpieceAlloy: 'he30-6082t6',
+        bridgeSection: '100x100x6',
+        railSeries: 'hgr20',
+        screwSpec: 'sfu1605',
+        xTravel: 300,
+        yTravel: 250,
+        zTravel: 110,
+        columnSize: 100,
+        columnWall: 6,
+        spindleRpm: 9000,
+        cutterDia: 6.0,
+        fluteCount: 1,
+        docMm: 1.0,
+        stepoverMm: 2.0,
+        targetFeedMmMin: 300,
       },
     },
   ],
@@ -4682,49 +4861,60 @@ export function calculateExtendedToolMaking(
     const feedMmMin = Math.max(15, pNum.targetFeedMmMin);
 
     const spindleMeta =
-      spindleType === 'vfd-800w-er16'
+      spindleType === 'bldc-400w-er16'
         ? {
-            label: '800 W Air-Cooled 3-Phase VFD ER16',
-            clampDiaMm: 65,
-            colletSpec: 'ER16 (1–10 mm)',
-            powerW: 800,
-            minRpm: 6000,
-            maxRpm: 24000,
-            spindleMassKg: 3.1,
-            psuNote: 'Single-phase 230 V → 3-phase VFD inverter (program 400 Hz base & min freq 100 Hz)',
+            label: '400 W 3-Wire BLDC ER16 (48 V · Mach3 + LCD)',
+            clampDiaMm: 55.6,
+            colletSpec: 'ER16 (1–10 mm) · LCD Real-Time RPM Readout',
+            powerW: 400,
+            minRpm: 0,
+            maxRpm: 12000,
+            spindleMassKg: 2.1,
+            psuNote: '48 V DC ≥10 A PSU (8.33 A @ 400 W) · 3-wire sensorless BLDC driver + LCD readout · Mach3 compatible after driver upgrade (verify exact OD vs 2-3/16" = 55.56 mm before boring clamp)',
           }
-        : spindleType === 'trim-router-65mm'
+        : spindleType === 'vfd-800w-er16'
           ? {
-              label: 'Corded Variable-Speed Trim Router',
+              label: '800 W Air-Cooled 3-Phase VFD ER16',
               clampDiaMm: 65,
-              colletSpec: '6 mm / 1/4" Router Collet',
-              powerW: 710,
-              minRpm: 10000,
-              maxRpm: 30000,
-              spindleMassKg: 1.9,
-              psuNote: '230 V corded mains via NVR E-stop switch; expect higher brush noise & runout than ER11 BLDC',
+              colletSpec: 'ER16 (1–10 mm)',
+              powerW: 800,
+              minRpm: 6000,
+              maxRpm: 24000,
+              spindleMassKg: 3.1,
+              psuNote: 'Single-phase 230 V → 3-phase VFD inverter (program 400 Hz base & min freq 100 Hz)',
             }
-          : spindleType === 'drill-er20-cartridge'
+          : spindleType === 'trim-router-65mm'
             ? {
-                label: 'Decoupled Drill + ER20 Angular-Contact Quill',
+                label: 'Corded Variable-Speed Trim Router',
                 clampDiaMm: 65,
-                colletSpec: 'ER20 (1–13 mm)',
-                powerW: 750,
-                minRpm: 400,
-                maxRpm: 2000,
-                spindleMassKg: 4.0,
-                psuNote: 'Lovejoy spider coupling isolates drill chuck bearings from radial milling loads',
+                colletSpec: '6 mm / 1/4" Router Collet',
+                powerW: 710,
+                minRpm: 10000,
+                maxRpm: 30000,
+                spindleMassKg: 1.9,
+                psuNote: '230 V corded mains via NVR E-stop switch; expect higher brush noise & runout than ER11/ER16 BLDC',
               }
-            : {
-                label: 'DAEDALUS 600 W Brushless ER11 (48 V)',
-                clampDiaMm: 55,
-                colletSpec: 'Integral ER11 Rotor (13 Collets 1–7 mm)',
-                powerW: 600,
-                minRpm: 3000,
-                maxRpm: 12000,
-                spindleMassKg: 2.3,
-                psuNote: 'S-600W-48 PSU (48 V / 12.5 A) + WS55-220S 14 A Hall BLDC driver + LCD RPM readout',
-              };
+            : spindleType === 'drill-er20-cartridge'
+              ? {
+                  label: 'Decoupled Drill + ER20 Angular-Contact Quill',
+                  clampDiaMm: 65,
+                  colletSpec: 'ER20 (1–13 mm)',
+                  powerW: 750,
+                  minRpm: 400,
+                  maxRpm: 2000,
+                  spindleMassKg: 4.0,
+                  psuNote: 'Lovejoy spider coupling isolates drill chuck bearings from radial milling loads',
+                }
+              : {
+                  label: 'DAEDALUS 600 W Brushless ER11 (48 V)',
+                  clampDiaMm: 55,
+                  colletSpec: 'Integral ER11 Rotor (13 Collets 1–7 mm)',
+                  powerW: 600,
+                  minRpm: 3000,
+                  maxRpm: 12000,
+                  spindleMassKg: 2.3,
+                  psuNote: 'S-600W-48 PSU (48 V / 12.5 A) + WS55-220S 14 A Hall BLDC driver + LCD RPM readout',
+                };
 
     const alloyMeta =
       workpieceAlloy === 'alu-6061t6'
@@ -4812,6 +5002,11 @@ export function calculateExtendedToolMaking(
     if (spindleType === 'daedalus-600w-er11') {
       warnings.push(
         'UK 230 V SAFETY: Before first power-on, verify the recessed 110 V / 220 V slide switch on the side of the DAEDALUS S-600W-48 PSU is set to 220 V, and enclose the open screw terminals in a grounded box with an E-stop.'
+      );
+    }
+    if (spindleType === 'bldc-400w-er16') {
+      warnings.push(
+        '400 W 3-WIRE BLDC FIT & TORQUE: Measure the actual body OD with calipers before boring the split clamp (2-3/16" = 55.56 mm, which is 0.56 mm over standard Ø55 mm clamps). Rated torque at 12,000 RPM is 0.318 N·m (8.33 A @ 48 V); sensorless 3-wire BLDC torque drops sharply below ~3,000 RPM.'
       );
     }
     if (alloyMeta.isAlu) {
@@ -5106,6 +5301,511 @@ export function calculateExtendedToolMaking(
       STANDARD_STRUCTURAL_HT,
       `${colSize}×${colSize}×${colWall} SHS (${stiffnessVsDrillStand}× Rigid) · Ø${spindleMeta.clampDiaMm} mm`,
       `Vc ${vcMMin} m/min · fz ${chipLoadMm.toFixed(3)} · Crank ${manualCrankRpm} RPM`,
+      Number((peakLateralN / 1000).toFixed(3))
+    );
+  }
+
+  // =========================================================================
+  // 17A-3. FIXED-BRIDGE CNC MILL (2.2 kW ER20 / 400 W ER16 · HGR20 + SFU1605)
+  // =========================================================================
+  if (toolId === 'fixed-bridge-cnc-mill') {
+    const spindlePkg = pStr.spindlePackage ?? 'rattmmotor-2200w-er20-round';
+    const workpieceAlloy = pStr.workpieceAlloy ?? 'he30-6082t6';
+    const bridgeSection = pStr.bridgeSection ?? '120x120x8';
+    const railSeries = pStr.railSeries ?? 'hgr20';
+    const screwSpec = pStr.screwSpec ?? 'sfu1605';
+    const xTravel = Math.max(200, pNum.xTravel || 400);
+    const yTravel = Math.max(180, pNum.yTravel || 300);
+    const zTravel = Math.max(80, pNum.zTravel || 130);
+    const colSize = Math.max(80, pNum.columnSize || 120);
+    const colWall = Math.max(5, Math.min(colSize * 0.2, pNum.columnWall || 8));
+    const spindleRpm = Math.max(1000, pNum.spindleRpm || 14000);
+    const cutterDia = Math.max(2.0, pNum.cutterDia || 8.0);
+    const fluteCount = Math.max(1, Math.round(pNum.fluteCount || 1));
+    const docMm = Math.max(0.1, pNum.docMm || 1.5);
+    const stepoverMm = Math.max(0.2, Math.min(cutterDia, pNum.stepoverMm || 2.5));
+    const feedMmMin = Math.max(60, pNum.targetFeedMmMin || 600);
+
+    const spindleMeta =
+      spindlePkg === 'rattmmotor-2200w-er20-square'
+        ? {
+            label: 'RATTMMOTOR 2.2 kW ER20 Air-Cooled (Square Flange)',
+            mountStyle: 'square-flange' as const,
+            clampDiaMm: 80,
+            colletSpec: 'ER20 (1–13 mm) · 4 Bearings',
+            maxColletMm: 13,
+            powerW: 2200,
+            minRpm: 10000,
+            maxRpm: 24000,
+            massKg: 4.8,
+            currentLabel: '6–8 A @ 220 V 3Φ (verify nameplate)',
+            driveNote: '2.2 kW 230 V 1Φ → 3Φ VFD (400 Hz max) · Aviation plug 1→U, 2→V, 3→W, 4→GND (shielded CY cable)',
+          }
+        : spindlePkg === 'bldc-400w-er16'
+          ? {
+              label: '400 W 48 V 3-Wire BLDC ER16 (Mach3 + LCD)',
+              mountStyle: 'round-clamp' as const,
+              clampDiaMm: 55.6,
+              colletSpec: 'ER16 (1–10 mm) · LCD Readout',
+              maxColletMm: 10,
+              powerW: 400,
+              minRpm: 0,
+              maxRpm: 12000,
+              massKg: 2.1,
+              currentLabel: '8.33 A @ 48 V DC (≥10 A PSU)',
+              driveNote: '48 V DC ≥10 A PSU · 3-wire sensorless BLDC driver + LCD RPM readout · Mach3 PWM compatible after driver upgrade',
+            }
+          : spindlePkg === 'daedalus-600w-er11'
+            ? {
+                label: 'DAEDALUS 600 W 48 V Hall BLDC ER11',
+                mountStyle: 'round-clamp' as const,
+                clampDiaMm: 55.0,
+                colletSpec: 'ER11 (1–7 mm)',
+                maxColletMm: 7,
+                powerW: 600,
+                minRpm: 3000,
+                maxRpm: 12000,
+                massKg: 2.3,
+                currentLabel: '12.5 A @ 48 V DC',
+                driveNote: 'S-600W-48 PSU (verify 220 V selector!) + WS55-220S 14 A Hall BLDC controller',
+              }
+            : spindlePkg === 'vfd-800w-er16'
+              ? {
+                  label: '800 W 220 V Air-Cooled VFD ER16',
+                  mountStyle: 'round-clamp' as const,
+                  clampDiaMm: 65.0,
+                  colletSpec: 'ER16 (1–10 mm)',
+                  maxColletMm: 10,
+                  powerW: 800,
+                  minRpm: 6000,
+                  maxRpm: 24000,
+                  massKg: 3.1,
+                  currentLabel: '4–5 A @ 220 V 3Φ',
+                  driveNote: '0.8–1.5 kW 230 V 1Φ → 3Φ VFD (400 Hz base, 100 Hz min floor)',
+                }
+              : {
+                  label: 'RATTMMOTOR 2.2 kW ER20 Air-Cooled (Ø80 Round)',
+                  mountStyle: 'round-clamp' as const,
+                  clampDiaMm: 80,
+                  colletSpec: 'ER20 (1–13 mm) · 4 Bearings',
+                  maxColletMm: 13,
+                  powerW: 2200,
+                  minRpm: 10000,
+                  maxRpm: 24000,
+                  massKg: 4.7,
+                  currentLabel: '6–8 A @ 220 V 3Φ (verify nameplate)',
+                  driveNote: '2.2 kW 230 V 1Φ → 3Φ VFD (400 Hz max) · Aviation plug 1→U, 2→V, 3→W, 4→GND (shielded CY cable)',
+                };
+
+    const alloyMeta =
+      workpieceAlloy === 'alu-6061t6'
+        ? { label: '6061-T6 Aluminium', kc: 750, vcMin: 120, vcMax: 320, isAlu: true, isSteel: false }
+        : workpieceAlloy === 'brass-cz121'
+          ? { label: 'Brass CZ121 / C360', kc: 650, vcMin: 80, vcMax: 220, isAlu: false, isSteel: false }
+          : workpieceAlloy === 'delrin-acetal'
+            ? { label: 'Delrin / POM Acetal', kc: 280, vcMin: 150, vcMax: 450, isAlu: false, isSteel: false }
+            : workpieceAlloy === 'hardwood-oak'
+              ? { label: 'Hardwood (Oak / Birch Ply)', kc: 90, vcMin: 200, vcMax: 900, isAlu: false, isSteel: false }
+              : workpieceAlloy === 'mild-steel'
+                ? { label: 'Mild Steel EN3B / 1018', kc: 2100, vcMin: 20, vcMax: 65, isAlu: false, isSteel: true }
+                : { label: 'HE30 / EN AW-6082-T6 Aluminium', kc: 800, vcMin: 110, vcMax: 300, isAlu: true, isSteel: false };
+
+    const ratedTorqueNm = Number(((9549 * (spindleMeta.powerW / 1000)) / spindleMeta.maxRpm).toFixed(3));
+
+    // 1. EXACT FIXED-BRIDGE & DUAL-COLUMN STIFFNESS (Euler-Bernoulli Fixed-Fixed Beam)
+    const E_STEEL_MPA = 205000;
+    const bridgeDims =
+      bridgeSection === '150x100x8'
+        ? { label: '150×100×8 RHS', h: 150, b: 100, t: 8 }
+        : bridgeSection === '100x100x6'
+          ? { label: '100×100×6 SHS', h: 100, b: 100, t: 6 }
+          : { label: '120×120×8 SHS', h: 120, b: 120, t: 8 };
+    const bInnerH = bridgeDims.h - 2 * bridgeDims.t;
+    const bInnerB = bridgeDims.b - 2 * bridgeDims.t;
+    // I about vertical axis (resisting Y cutting force) and horizontal axis (resisting Z plunge)
+    const bridgeIY_mm4 = (bridgeDims.h * Math.pow(bridgeDims.b, 3) - bInnerH * Math.pow(bInnerB, 3)) / 12;
+    const bridgeIZ_mm4 = (bridgeDims.b * Math.pow(bridgeDims.h, 3) - bInnerB * Math.pow(bInnerH, 3)) / 12;
+
+    const colInner = Math.max(0, colSize - 2 * colWall);
+    const colI_mm4 = (Math.pow(colSize, 4) - Math.pow(colInner, 4)) / 12;
+
+    const tableW = xTravel + 140;
+    const tableD = yTravel + 140;
+    const bridgeSpanMm = Math.max(tableW + 120, xTravel + 260);
+    const clearanceUnderBridgeMm = zTravel + 115;
+    const columnHeightMm = clearanceUnderBridgeMm + bridgeDims.h + 100;
+    const baseFrameW = bridgeSpanMm + 2 * colSize + 40;
+    const baseFrameD = yTravel + tableD + 120;
+
+    // 2. EXACT CUTTING PHYSICS (Sandvik / Altintas)
+    const vcMMin = Number(((Math.PI * cutterDia * spindleRpm) / 1000).toFixed(1));
+    const chipLoadMm = Number((feedMmMin / (spindleRpm * fluteCount)).toFixed(4));
+    const mrrMm3Min = Number((docMm * stepoverMm * feedMmMin).toFixed(1));
+    const netCutPowerW = Number(((mrrMm3Min * alloyMeta.kc) / 60000).toFixed(1));
+    const elecSpindlePowerW = Number((netCutPowerW / 0.85).toFixed(1));
+    const powerUtilPct = Number(((elecSpindlePowerW / spindleMeta.powerW) * 100).toFixed(1));
+
+    const aeRatio = Math.min(1, stepoverMm / cutterDia);
+    const engageRad = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * aeRatio)));
+    const hMaxMm = stepoverMm >= cutterDia * 0.5 ? chipLoadMm : chipLoadMm * Math.sin(engageRad);
+    const peakFtN = Number((alloyMeta.kc * docMm * hMaxMm).toFixed(1));
+    const peakLateralN = Number((peakFtN * Math.hypot(1, 0.4)).toFixed(1));
+
+    // Fixed-fixed midspan bridge deflection: δ = F * L³ / (192 * E * I)
+    const bridgeDefl100NMm = Number(
+      ((100 * Math.pow(bridgeSpanMm, 3)) / (192 * E_STEEL_MPA * bridgeIY_mm4)).toFixed(5)
+    );
+    const bridgeDeflActiveMm = Number(
+      ((peakLateralN * Math.pow(bridgeSpanMm, 3)) / (192 * E_STEEL_MPA * bridgeIY_mm4)).toFixed(5)
+    );
+    // Twin columns share horizontal load F/2 each
+    const colEffH = clearanceUnderBridgeMm + bridgeDims.h * 0.5;
+    const colDefl100NMm = Number(
+      (((50 * Math.pow(colEffH, 3)) / (12 * E_STEEL_MPA * colI_mm4))).toFixed(5)
+    );
+    const totalFrameFlex100NMm = Number((bridgeDefl100NMm + colDefl100NMm).toFixed(5));
+
+    // 3. EXACT HIWIN/THK BALLSCREW CRITICAL SPEED & STEPPER TORQUE
+    const screwMeta =
+      screwSpec === 'sfu2005'
+        ? { label: 'SFU2005 (Ø20 · 5 mm pitch)', diaMm: 20, rootDiaMm: 17.5, pitchMm: 5.0 }
+        : screwSpec === 'sfu1610'
+          ? { label: 'SFU1610 (Ø16 · 10 mm pitch)', diaMm: 16, rootDiaMm: 13.5, pitchMm: 10.0 }
+          : { label: 'SFU1605 (Ø16 · 5 mm pitch)', diaMm: 16, rootDiaMm: 13.5, pitchMm: 5.0 };
+    const xScrewLenMm = bridgeSpanMm + 110;
+    const yScrewLenMm = baseFrameD - 60;
+    const zScrewLenMm = zTravel + 190;
+    const maxUnsuppLenMm = Math.max(xScrewLenMm - 60, yScrewLenMm - 60);
+    // BK–BF (fixed–supported) factor fa = 15.1; Nc = (fa * d_r / L²) * 10⁷ (RPM)
+    const criticalRpm = Math.round(((15.1 * screwMeta.rootDiaMm) / (maxUnsuppLenMm * maxUnsuppLenMm)) * 1e7);
+    const maxSafeRapidMmMin = Math.round(criticalRpm * 0.8 * screwMeta.pitchMm);
+    // Axial thrust torque margin (cutting + friction ~ 250 N nominal, η = 0.90)
+    const axialDesignLoadN = Math.max(250, peakLateralN * 1.5 + 120);
+    const stepperTorqueReqNm = Number(
+      ((axialDesignLoadN * screwMeta.pitchMm) / (2 * Math.PI * 0.9 * 1000)).toFixed(3)
+    );
+    const recStepperNm = stepperTorqueReqNm > 0.45 ? 'NEMA 24 · 3.0 N·m' : 'NEMA 23 · 2.2 N·m';
+
+    const railLabel = railSeries === 'hgr25' ? 'HGR25 + HGH25CA' : 'HGR20 + HGH20CA';
+    const xRailLenMm = bridgeSpanMm + 20;
+    const yRailLenMm = baseFrameD - 90;
+    const zRailLenMm = zTravel + 185;
+    const zPlateW = Math.max(150, spindleMeta.clampDiaMm + 70);
+    const zPlateH = zTravel + 135;
+
+    // 4. EXACT MATERIAL MASS (Steel ρ=7.85e-6 kg/mm³, 6082-T6 Alu ρ=2.70e-6 kg/mm³)
+    const RHO_STEEL = 7.85e-6;
+    const RHO_ALU = 2.70e-6;
+    const baseSideMassKg = 2 * ((80 * 80 - 68 * 68) * baseFrameD) * RHO_STEEL;
+    const baseCrossMassKg = 3 * ((80 * 80 - 68 * 68) * (baseFrameW - 160)) * RHO_STEEL;
+    const colMassKg = 2 * ((colSize * colSize - colInner * colInner) * columnHeightMm) * RHO_STEEL;
+    const bridgeMassKg = (bridgeDims.h * bridgeDims.b - bInnerH * bInnerB) * bridgeSpanMm * RHO_STEEL;
+    const gussetsMassKg = 4 * (0.5 * 140 * 180 * 10) * RHO_STEEL;
+    const saddlePlateKg = (tableW - 40) * (tableD - 40) * 16 * RHO_STEEL;
+    const structuralSteelKg = Number(
+      (baseSideMassKg + baseCrossMassKg + colMassKg + bridgeMassKg + gussetsMassKg + saddlePlateKg).toFixed(1)
+    );
+    const aluTableKg = tableW * tableD * 20 * RHO_ALU;
+    const zAluPlatesKg = 2 * (zPlateW * 180 * 16) * RHO_ALU;
+    const hardwareKg = railSeries === 'hgr25' ? 18.5 : 13.5;
+    const totalMassKg = Number(
+      (structuralSteelKg + aluTableKg + zAluPlatesKg + hardwareKg + spindleMeta.massKg).toFixed(1)
+    );
+
+    // 5. SMART ENGINEERING & SAFETY WARNINGS
+    if (spindlePkg.startsWith('rattmmotor-2200w')) {
+      warnings.push(
+        `VERIFY SPINDLE DIMENSIONS BEFORE MACHINING: RATTMMOTOR sells multiple 2.2 kW ER20 air-cooled variants. Confirm exact housing shape (${spindleMeta.mountStyle === 'round-clamp' ? 'Ø80 mm round' : 'square-flange bolt pattern'}), length, and nameplate amps (${spindleMeta.currentLabel}) before cutting the Z-mount or programming the VFD.`
+      );
+    }
+    if (spindlePkg === 'bldc-400w-er16') {
+      warnings.push(
+        '400 W 3-WIRE BLDC CHECK: Measure actual body OD with calipers (2-3/16" = 55.56 mm) before boring the split clamp. Expect softer low-RPM torque below ~3,000 RPM on a 3-wire sensorless driver.'
+      );
+    }
+    if (cutterDia > spindleMeta.maxColletMm) {
+      warnings.push(
+        `Cutter diameter Ø${cutterDia.toFixed(1)} mm exceeds ${spindleMeta.colletSpec} max shank capacity (Ø${spindleMeta.maxColletMm} mm). Choose a smaller end mill or switch to an ER20 spindle.`
+      );
+    }
+    if (alloyMeta.isSteel && spindleMeta.minRpm >= 6000) {
+      warnings.push(
+        `Mild steel safe Vc is 20–65 m/min — at ${spindleRpm.toLocaleString()} RPM, Ø${cutterDia} mm runs at ${vcMMin} m/min and will immediately burn end mills. Use a low-RPM belt/geared head for steel.`
+      );
+    }
+    if (alloyMeta.isAlu) {
+      warnings.push(
+        'Aluminium Tooling Rule: Use uncoated polished 1-flute or 2-flute O-flute solid carbide end mills (or ZrN) with IPA/air mist — never TiAlN/AlTiN coatings.'
+      );
+    }
+    if (chipLoadMm < 0.012) {
+      warnings.push(
+        `Chip load fz = ${chipLoadMm.toFixed(4)} mm/t is below 0.012 mm/t (rubbing threshold) — raise feed rate, drop flute count, or lower RPM.`
+      );
+    }
+    if (powerUtilPct > 75) {
+      warnings.push(
+        `Estimated spindle electrical load (${elecSpindlePowerW} W, ${powerUtilPct}% of ${spindleMeta.powerW} W) leaves low margin — reduce DOC (ap) or stepover (ae).`
+      );
+    }
+
+    const summary: ExtendedMachineSummary = {
+      toolId: 'fixed-bridge-cnc-mill',
+      title: `Fixed-Bridge CNC Mill (${xTravel}×${yTravel}×${zTravel} mm · ${spindleMeta.powerW} W)`,
+      shortTitle: 'Fixed-Bridge CNC Mill',
+      subtitle: `${spindleMeta.label} · ${bridgeDims.label} Bridge · ${railLabel} · ${screwMeta.label}`,
+      viewportTitle: `Fixed-Bridge CNC Mill (${xTravel}×${yTravel}×${zTravel} · ${bridgeDims.label})`,
+      viewportSubMeta: `· Span ${bridgeSpanMm} mm · ${spindleMeta.powerW} W (${ratedTorqueNm} N·m) · ${alloyMeta.label}`,
+      exportSummary: `${xTravel}×${yTravel}×${zTravel} · Bridge ${bridgeDims.label} (span ${bridgeSpanMm}) · ${railLabel} · ${screwMeta.label} · ${spindleMeta.powerW} W`,
+      slug: `fixed-bridge-cnc-${Math.round(xTravel)}x${Math.round(yTravel)}-${spindleMeta.powerW}w`,
+      diagramTitle: 'FIXED-BRIDGE MOVING-TABLE CNC MILL — DUAL-COLUMN PORTAL, HGR20/25 & BALLSCREWS',
+      diagramSubtitle:
+        'Front Elevation: Fixed Bridge Beam, Dual Columns, X-Axis Rails & Z-Head (left) · Side Elevation: Moving Y-Table, Throat Clearance & Gussets (right)',
+      specCardTitle: 'Bridge Stiffness, Ballscrew Critical Speed, Spindle Torque & Cutting Physics',
+      shopNote:
+        'Align master Y-axis profile rail to a precision straightedge first, level the fixed bridge on epoxy/jacking bolts before final torquing, and use 4-corner brass shim tramming on float glass until X/Y indicator sweep ≤ 0.02 mm over Ø120 mm.',
+      kpis: [
+        {
+          label: 'Bridge Deflection @ 100 N',
+          value: `${(totalFrameFlex100NMm * 1000).toFixed(2)} µm`,
+          subtext: `Bridge ${(bridgeDefl100NMm * 1000).toFixed(2)} µm + Cols ${(colDefl100NMm * 1000).toFixed(2)} µm (span ${bridgeSpanMm} mm)`,
+          accent: totalFrameFlex100NMm < 0.005 ? 'emerald' : 'amber',
+        },
+        {
+          label: 'Spindle Power & Torque',
+          value: `${ratedTorqueNm} N·m`,
+          subtext: `${spindleMeta.powerW} W @ ${spindleMeta.maxRpm.toLocaleString()} RPM · ${powerUtilPct}% load`,
+          accent: powerUtilPct <= 75 ? 'blue' : 'amber',
+        },
+        {
+          label: 'Screw Whip-Safe Rapid',
+          value: `${(maxSafeRapidMmMin / 1000).toFixed(1)} m/min`,
+          subtext: `Nc = ${criticalRpm.toLocaleString()} RPM · ${stepperTorqueReqNm} N·m req (${recStepperNm})`,
+          accent: 'emerald',
+        },
+        {
+          label: 'Cut Physics & Mass',
+          value: `${vcMMin} m/min`,
+          subtext: `fz ${chipLoadMm.toFixed(4)} mm/t · MRR ${Math.round(mrrMm3Min)} mm³/min · ~${fmtM(totalMassKg)}`,
+          accent: chipLoadMm >= 0.012 ? 'slate' : 'amber',
+        },
+      ],
+      specs: [
+        {
+          label: 'Spindle Package & Electrical',
+          value: `${spindleMeta.label} · ${spindleMeta.colletSpec} · ${spindleMeta.currentLabel}`,
+          highlight: 'blue',
+        },
+        {
+          label: 'Fixed-Bridge Beam & Columns',
+          value: `${bridgeDims.label} (Iy=${(bridgeIY_mm4 / 1e6).toFixed(2)}×10⁶, Iz=${(bridgeIZ_mm4 / 1e6).toFixed(2)}×10⁶ mm⁴) on 2× ${colSize}×${colSize}×${colWall} SHS (I=${(colI_mm4 / 1e6).toFixed(2)}×10⁶ mm⁴)`,
+          highlight: 'emerald',
+        },
+        {
+          label: 'Work Envelope & Overall Footprint',
+          value: `${xTravel} × ${yTravel} × ${zTravel} mm travel · Table ${tableW}×${tableD}×20 (6082-T6) · Frame ${baseFrameW}×${baseFrameD}×${columnHeightMm} mm`,
+        },
+        {
+          label: 'Linear Rails & Ballscrews',
+          value: `${railLabel} (X ${xRailLenMm} / Y ${yRailLenMm} / Z ${zRailLenMm} mm) · ${screwMeta.label} BK–BF (Nc=${criticalRpm} RPM)`,
+        },
+        {
+          label: 'Active Cut Load (Sandvik/Altintas)',
+          value: `${alloyMeta.label} (Kc=${alloyMeta.kc}) · ap ${docMm} × ae ${stepoverMm} @ ${feedMmMin} mm/min · Ft=${peakFtN} N · Active flex ${(bridgeDeflActiveMm * 1000).toFixed(2)} µm`,
+        },
+        {
+          label: 'VFD / Driver Wiring Note',
+          value: spindleMeta.driveNote,
+        },
+      ],
+      metrics: {
+        spindlePkg,
+        mountStyle: spindleMeta.mountStyle,
+        clampDiaMm: spindleMeta.clampDiaMm,
+        spindlePowerW: spindleMeta.powerW,
+        ratedTorqueNm,
+        xTravel,
+        yTravel,
+        zTravel,
+        tableW,
+        tableD,
+        bridgeSpanMm,
+        clearanceUnderBridgeMm,
+        columnHeightMm,
+        baseFrameW,
+        baseFrameD,
+        colSize,
+        colWall,
+        bridgeH: bridgeDims.h,
+        bridgeB: bridgeDims.b,
+        bridgeIY_mm4: Math.round(bridgeIY_mm4),
+        bridgeIZ_mm4: Math.round(bridgeIZ_mm4),
+        colI_mm4: Math.round(colI_mm4),
+        bridgeDefl100NMm,
+        bridgeDeflActiveMm,
+        colDefl100NMm,
+        totalFrameFlex100NMm,
+        vcMMin,
+        chipLoadMm,
+        mrrMm3Min,
+        netCutPowerW,
+        peakLateralN,
+        criticalRpm,
+        maxSafeRapidMmMin,
+        stepperTorqueReqNm,
+        cutterDia,
+        xRailLenMm,
+        yRailLenMm,
+        zRailLenMm,
+        xScrewLenMm,
+        yScrewLenMm,
+        zScrewLenMm,
+        zPlateW,
+        zPlateH,
+        structuralSteelKg,
+        totalMassKg,
+      },
+    };
+
+    const bom: ToolBillItem[] = [
+      {
+        itemNo: 1,
+        partName: 'Welded Heavy Base Bed Frame (80×80×6 SHS)',
+        qty: 1,
+        material: 'S355J2H Structural SHS (80×80×6 mm)',
+        rawStockSize: `2× ${baseFrameD} mm + 3× ${baseFrameW - 160} mm (Overall ${baseFrameW}×${baseFrameD} mm)`,
+        finishedSize: 'Machined or epoxy-leveled Y-rail pads + 4× adjustable levelling feet',
+        toleranceSpec: 'Top rail datum coplanar ≤ 0.05 mm',
+        notes: `Base steel mass ${fmtM(baseSideMassKg + baseCrossMassKg)} — stress-relieve or sand-fill tubes for vibration damping`,
+      },
+      {
+        itemNo: 2,
+        partName: `Dual Fixed-Bridge Upright Columns (${colSize}×${colSize}×${colWall} SHS) + 4× Gussets`,
+        qty: 2,
+        material: `S355J2H SHS + 4× 10 mm Plate Gussets (140×180 mm)`,
+        rawStockSize: `2× ${columnHeightMm} mm columns + 4× 140×180×10 mm gussets`,
+        finishedSize: `Symmetric dual-column portal carrying ${bridgeSpanMm} mm clear span`,
+        toleranceSpec: 'Square to Y-rail datum ≤ 0.05 mm over Z travel',
+        notes: `Dual-column mass ${fmtM(colMassKg + gussetsMassKg)}`,
+      },
+      {
+        itemNo: 3,
+        partName: `Fixed Bridge Beam (${bridgeDims.label})`,
+        qty: 1,
+        material: `S355J2H Structural ${bridgeDims.label} (Epoxy-granite / dry-sand fill optional)`,
+        rawStockSize: `${bridgeSpanMm} mm clear span (bolted to upright mounting plates)`,
+        finishedSize: `Twin front ${railSeries.toUpperCase()} rails + central ${screwMeta.label} pocket`,
+        toleranceSpec: `Iy = ${(bridgeIY_mm4 / 1e6).toFixed(2)}×10⁶ mm⁴ · Midspan 100 N flex = ${(bridgeDefl100NMm * 1000).toFixed(2)} µm`,
+        notes: `Beam mass ${fmtM(bridgeMassKg)} — jacking bolts allow precision X-squareness adjustment`,
+      },
+      {
+        itemNo: 4,
+        partName: `Moving Table Saddle (Steel) + 6082-T6 Fixture Plate`,
+        qty: 1,
+        material: `16 mm Steel Sub-plate + 20 mm EN AW-6082-T6 Jig Plate`,
+        rawStockSize: `Sub-plate ${tableW - 40}×${tableD - 40}×16 · Top plate ${tableW}×${tableD}×20 mm`,
+        finishedSize: 'M8 grid (50 mm pitch) + Ø8 H7 dowel pins (face-skimmed in place once running)',
+        toleranceSpec: 'Tram & skim cut flat ≤ 0.02 mm across full travel',
+        notes: `Combined mass ${fmtM(saddlePlateKg + aluTableKg)}`,
+      },
+      {
+        itemNo: 5,
+        partName: `Profile Linear Guide Rails (${railLabel})`,
+        qty: 1,
+        material: 'Hardened & Ground Square Profile Rails + Preloaded Blocks (12 blocks total)',
+        rawStockSize: `2× X (${xRailLenMm}) + 2× Y (${yRailLenMm}) + 2× Z (${zRailLenMm}) mm`,
+        finishedSize: `4× carriage blocks per axis for ${xTravel}×${yTravel}×${zTravel} mm travel`,
+        toleranceSpec: 'Zero backlash Z0/Z1 preload recommended for aluminium milling',
+        notes: 'Far stiffer in pitch/roll than round-supported SBR20 for a 2.2 kW spindle head',
+      },
+      {
+        itemNo: 6,
+        partName: `Ballscrew Assemblies (${screwMeta.label}) + BK/BF Bearings`,
+        qty: 3,
+        material: 'Rolled C7 Ground-End Ballscrews + Anti-Backlash Nut + BK/BF Supports',
+        rawStockSize: `X=${xScrewLenMm} mm · Y=${yScrewLenMm} mm · Z=${zScrewLenMm} mm`,
+        finishedSize: `Critical speed ${criticalRpm.toLocaleString()} RPM · Safe rapid ${(maxSafeRapidMmMin / 1000).toFixed(1)} m/min`,
+        toleranceSpec: 'Axial end-play ≤ 0.015 mm using angular-contact BK bearing block',
+        notes: `Recommended drives: 3× ${recStepperNm} + closed-loop drivers (DM556 / CL57T) + Mach3/LinuxCNC/GRBL`,
+      },
+      {
+        itemNo: 7,
+        partName: `Z-Axis Saddle & Spindle Plate (${zPlateW}×${zPlateH}×16 mm 6082-T6)`,
+        qty: 1,
+        material: 'EN AW-6082-T6 Tooling Plate + 4-corner Brass Tram Shims',
+        rawStockSize: `${zPlateW}×${zPlateH}×16 mm front spindle plate + ${zPlateW}×180×16 mm X-carriage`,
+        finishedSize:
+          spindleMeta.mountStyle === 'round-clamp'
+            ? `Ø${spindleMeta.clampDiaMm} mm machined split clamp (verify OD before boring!)`
+            : 'Square-flange bolt pattern plate (verify hole centers off spindle drawing!)',
+        toleranceSpec: 'Perpendicularity ≤ 0.02 mm across Ø120 mm float-glass sweep',
+        notes: 'Add a 60 N gas strut if Z-stepper drops under power-off holding loss',
+      },
+      {
+        itemNo: 8,
+        partName: `${spindleMeta.label} + Drive / Control Enclosure`,
+        qty: 1,
+        material: `${spindleMeta.label} (${spindleMeta.colletSpec})`,
+        rawStockSize: `${spindleMeta.currentLabel} · Mass ~${fmtM(spindleMeta.massKg)}`,
+        finishedSize: 'Grounded steel enclosure + E-stop + shielded motor cable + limit switches',
+        toleranceSpec: 'Spindle runout ≤ 0.01 mm at collet taper',
+        notes: spindleMeta.driveNote,
+      },
+    ];
+
+    const ops: MachiningStepSpec[] = [
+      {
+        opNumber: 'OP 10',
+        operation: 'Weld & Flatten Base Bed Frame (80×80×6 SHS)',
+        machine: 'MIG/TIG Welder + Precision Level / Straightedge',
+        workholding: 'Flat welding table with alternate stitch welds',
+        datumAndTolerance: 'Top Y-rail mounting pads flat & coplanar ≤ 0.05 mm',
+        instruction: `Cut and stitch-weld the ${baseFrameW}×${baseFrameD} mm bed frame from 80×80×6 SHS. Either surface-grind the rail pads or pour a self-levelling epoxy strip before bolting down the Y-axis ${railSeries.toUpperCase()} rails.`,
+      },
+      {
+        opNumber: 'OP 20',
+        operation: `Erect Dual ${colSize}×${colSize}×${colWall} Columns & ${bridgeDims.label} Fixed Bridge`,
+        machine: 'Bench Tools + Granite Square + Dial Indicator',
+        workholding: 'Bolted column feet with jacking screws for tramming',
+        datumAndTolerance: `Clear span ${bridgeSpanMm} mm; X-axis square to Y-axis ≤ 0.04 mm / 300 mm`,
+        instruction: `Bolt both uprights and 4× 10 mm gussets to the base bed, mount the ${bridgeDims.label} bridge beam on top, and sweep an accurate machinist square between X and Y travel until locked within 0.04 mm.`,
+      },
+      {
+        opNumber: 'OP 30',
+        operation: `Fit ${railLabel} Linear Rails & ${screwMeta.label} Ballscrews`,
+        machine: 'Hand Drill / Tap + Dial Test Indicator',
+        workholding: 'Indicator sled riding master rail',
+        datumAndTolerance: 'Rail parallelism ≤ 0.02 mm; zero binding across full travel',
+        instruction: `Tighten each master rail against a datum edge, align its partner rail with a DTI on the carriage, then shim the BK/BF ballscrew blocks so screws run dead parallel with zero axial play.`,
+      },
+      {
+        opNumber: 'OP 40',
+        operation: `Mount Z-Axis Plates, ${spindleMeta.label} & Wire Safety Enclosure`,
+        machine: 'Mill/Drill + Multimeter',
+        workholding: 'Verify spindle OD / flange bolt pattern before drilling!',
+        datumAndTolerance: 'Float-glass tram sweep ≤ 0.02 mm across Ø120 mm',
+        instruction: `${spindleMeta.driveNote}. Ground the spindle body & chassis earth solidly, wire E-stop + inductive home/limit switches, and verify rotation direction (CW looking down at cutter!) before cutting.`,
+      },
+      {
+        opNumber: 'OP 50',
+        operation: 'Skim-Face Fixture Plate & Run Aluminium Calibration Pocket',
+        machine: 'This CNC Mill',
+        workholding: 'Bolt 6082-T6 plate to steel saddle',
+        datumAndTolerance: 'Flatness ≤ 0.02 mm; circular pocket roundness ≤ 0.03 mm',
+        instruction: `Skim-face the ${tableW}×${tableD} mm fixture plate flat using the mill itself, then cut a 50 mm square/circle test pocket in ${alloyMeta.label} at ${spindleRpm.toLocaleString()} RPM, ap ${docMm} mm, ae ${stepoverMm} mm, ${feedMmMin} mm/min (${chipLoadMm.toFixed(4)} mm/tooth).`,
+      },
+    ];
+
+    return makeBaseResult(
+      'fixed-bridge-cnc-mill',
+      summary,
+      bom,
+      ops,
+      warnings,
+      totalMassKg,
+      STANDARD_STRUCTURAL_HT,
+      `${xTravel}×${yTravel}×${zTravel} · ${bridgeDims.label} (${(totalFrameFlex100NMm * 1000).toFixed(1)} µm/100N)`,
+      `${spindleMeta.powerW} W · Nc ${criticalRpm} RPM · ${feedMmMin} mm/min`,
       Number((peakLateralN / 1000).toFixed(3))
     );
   }

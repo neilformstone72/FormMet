@@ -4214,6 +4214,178 @@ export function buildExtendedTool3DAssembly(
   }
 
   // =========================================================================
+  // 21C. FIXED-BRIDGE CNC MILL (2.2 kW ER20 / 400 W ER16 · DUAL-COLUMN PORTAL)
+  // =========================================================================
+  if (toolId === 'fixed-bridge-cnc-mill') {
+    const isSquare = String(m.mountStyle ?? 'round-clamp') === 'square-flange';
+    const xTravMm = Number(m.xTravel ?? 400);
+    const yTravMm = Number(m.yTravel ?? 300);
+    const bridgeSpanMm = Number(m.bridgeSpanMm ?? 660);
+    const baseFrameWMm = Number(m.baseFrameW ?? 940);
+    const baseFrameDMm = Number(m.baseFrameD ?? 860);
+    const colSizeMm = Number(m.colSize ?? 120);
+    const colHMm = Number(m.columnHeightMm ?? 465);
+    const bridgeHMm = Number(m.bridgeH ?? 120);
+    const bridgeBMm = Number(m.bridgeB ?? 120);
+    const tableWMm = Number(m.tableW ?? 540);
+    const tableDMm = Number(m.tableD ?? 440);
+    const clampDiaMm = Number(m.clampDiaMm ?? 80);
+
+    const sc = 0.145;
+    const baseW = Math.max(92, Math.min(165, baseFrameWMm * sc));
+    const baseD = Math.max(84, Math.min(155, baseFrameDMm * sc));
+    const railH = 11.6;
+    const colW = Math.max(12, Math.min(24, colSizeMm * sc));
+    const colH = Math.max(54, Math.min(92, colHMm * sc));
+    const spanW = Math.max(66, Math.min(126, bridgeSpanMm * sc));
+    const bridgeH = Math.max(12, Math.min(24, bridgeHMm * sc));
+    const bridgeD = Math.max(12, Math.min(22, bridgeBMm * sc));
+    const tabW = Math.max(52, Math.min(108, tableWMm * sc));
+    const tabD = Math.max(44, Math.min(92, tableDMm * sc));
+
+    const bedY = -42;
+    const frameGrp = new THREE.Group();
+    const yTableGrp = new THREE.Group();
+    const xCarriageGrp = new THREE.Group();
+    const zHeadGrp = new THREE.Group();
+    const spinGrp = new THREE.Group();
+    root.add(frameGrp, yTableGrp, xCarriageGrp);
+    xCarriageGrp.add(zHeadGrp);
+    yTableGrp.add(workGroup);
+
+    // 1. Welded SHS Base Bed Frame + 4 Leveling Feet
+    for (const sx of [-baseW * 0.5 + 5.8, baseW * 0.5 - 5.8]) {
+      const sideBeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(11.6, railH, baseD)), mats.housing);
+      sideBeam.position.set(sx, bedY + railH * 0.5, 0);
+      addEdges(sideBeam);
+      frameGrp.add(sideBeam);
+    }
+    for (const cz of [-baseD * 0.5 + 5.8, 0, baseD * 0.5 - 5.8]) {
+      const crossBeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(baseW - 23.2, railH, 11.6)), mats.housing);
+      crossBeam.position.set(0, bedY + railH * 0.5, cz);
+      addEdges(crossBeam);
+      frameGrp.add(crossBeam);
+    }
+    for (const fx of [-baseW * 0.44, baseW * 0.44]) {
+      for (const fz of [-baseD * 0.44, baseD * 0.44]) {
+        const foot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 4.0, 3.2, 16)), mats.lowerDie);
+        foot.position.set(fx, bedY - 1.6, fz);
+        frameGrp.add(foot);
+      }
+    }
+
+    // 2. Twin Y-Axis HGR Profile Rails + Central SFU Ballscrew + Stepper
+    const yTopY = bedY + railH;
+    for (const ry of [-tabW * 0.36, tabW * 0.36]) {
+      const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 2.8, baseD - 10)), mats.pin);
+      rail.position.set(ry, yTopY + 1.4, 0);
+      frameGrp.add(rail);
+    }
+    const yScrew = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.4, 1.4, baseD - 6, 12)), mats.accent);
+    yScrew.rotation.x = Math.PI * 0.5;
+    yScrew.position.set(0, yTopY + 1.8, 0);
+    const yMotor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.5, 8.5, 9.0)), mats.lowerDie);
+    yMotor.position.set(0, yTopY + 1.8, baseD * 0.5 + 4.5);
+    frameGrp.add(yScrew, yMotor);
+
+    // 3. Dual Fixed-Bridge Upright Columns + 4 Gussets + Fixed Bridge Beam
+    const bridgeZ = -baseD * 0.08;
+    for (const sx of [-1, 1]) {
+      const col = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(colW, colH, colW)), mats.jaw);
+      col.position.set(sx * (spanW * 0.5 + colW * 0.5), yTopY + colH * 0.5, bridgeZ);
+      addEdges(col);
+      frameGrp.add(col);
+      const gus = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(colW * 0.85, colH * 0.32, colW * 1.4)), mats.housing);
+      gus.position.set(sx * (spanW * 0.5 + colW * 0.5), yTopY + colH * 0.16, bridgeZ);
+      frameGrp.add(gus);
+    }
+    const bridgeY = yTopY + colH - bridgeH * 0.5 - 6;
+    const bridgeBeam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(spanW, bridgeH, bridgeD)), mats.jaw);
+    bridgeBeam.position.set(0, bridgeY, bridgeZ);
+    addEdges(bridgeBeam);
+    frameGrp.add(bridgeBeam);
+
+    // Twin X-Axis HGR Rails + Ballscrew + Stepper
+    for (const dy of [-bridgeH * 0.32, bridgeH * 0.32]) {
+      const xRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(spanW - 4, 2.8, 2.8)), mats.pin);
+      xRail.position.set(0, bridgeY + dy, bridgeZ + bridgeD * 0.5 + 1.4);
+      frameGrp.add(xRail);
+    }
+    const xScrew = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.4, 1.4, spanW, 12)), mats.accent);
+    xScrew.rotation.z = Math.PI * 0.5;
+    xScrew.position.set(0, bridgeY, bridgeZ + bridgeD * 0.5 + 2.2);
+    const xMotor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9.0, 8.5, 8.5)), mats.lowerDie);
+    xMotor.position.set(spanW * 0.5 + colW + 4.5, bridgeY, bridgeZ + bridgeD * 0.5 + 2.2);
+    frameGrp.add(xScrew, xMotor);
+
+    // 4. Moving Y-Table Saddle + 6082-T6 Fixture Plate + Workpiece Billet
+    const saddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tabW - 6, 3.0, tabD - 6)), mats.lowerDie);
+    saddle.position.set(0, yTopY + 4.2, 0);
+    const aluTable = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tabW, 3.6, tabD)), mats.pin);
+    aluTable.position.set(0, yTopY + 7.5, 0);
+    addEdges(aluTable);
+    yTableGrp.add(saddle, aluTable);
+
+    const billet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tabW * 0.42, 4.4, tabD * 0.36)), mats.tubeWork);
+    billet.position.set(0, yTopY + 11.5, 0);
+    addEdges(billet);
+    workGroup.add(billet);
+
+    // 5. X-Carriage + Z-Axis Plate + Spindle (Round Clamp or Square Flange)
+    const xFaceZ = bridgeZ + bridgeD * 0.5 + 5.2;
+    const xSaddle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22, bridgeH + 10, 3.2)), mats.housing);
+    xSaddle.position.set(0, bridgeY, xFaceZ);
+    addEdges(xSaddle);
+    const zMotor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.5, 8.0, 7.5)), mats.lowerDie);
+    zMotor.position.set(0, bridgeY + bridgeH * 0.5 + 9.0, xFaceZ + 3.0);
+    xCarriageGrp.add(xSaddle, zMotor);
+
+    const zPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(22, 34, 3.2)), mats.pin);
+    zPlate.position.set(0, bridgeY - 2, xFaceZ + 4.6);
+    addEdges(zPlate);
+    zHeadGrp.add(zPlate);
+
+    const spR = Math.max(4.4, Math.min(7.8, clampDiaMm * 0.088));
+    const spH = clampDiaMm >= 75 ? 30 : 24;
+    const spGeo = isSquare
+      ? trackGeo(new THREE.BoxGeometry(spR * 2.0, spH, spR * 2.0))
+      : trackGeo(new THREE.CylinderGeometry(spR, spR, spH, 24));
+    const spBody = new THREE.Mesh(spGeo, mats.jaw);
+    spBody.position.set(0, bridgeY - 2, xFaceZ + 6.2 + spR);
+    addEdges(spBody);
+    const clampBlk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(spR * 2.6, 10, spR * 2.2)), mats.housing);
+    clampBlk.position.set(0, bridgeY - 6, xFaceZ + 6.2 + spR * 0.9);
+    zHeadGrp.add(spBody, clampBlk);
+
+    spinGrp.position.set(0, bridgeY - 2 - spH * 0.5, xFaceZ + 6.2 + spR);
+    zHeadGrp.add(spinGrp);
+    const colletNut = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.6, 2.2, 4.2, 6)), mats.lowerDie);
+    colletNut.position.set(0, -2.1, 0);
+    const endMill = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 9.5, 12)), mats.accent);
+    endMill.position.set(0, -8.8, 0);
+    spinGrp.add(colletNut, endMill);
+
+    const xAmp = Math.min(spanW * 0.3, xTravMm * sc * 0.35);
+    const yAmp = Math.min(baseD * 0.22, yTravMm * sc * 0.35);
+
+    return {
+      group: root,
+      sheetMesh: workGroup,
+      spanDist: Math.max(210, baseW * 1.48),
+      handle: {
+        toolId: 'fixed-bridge-cnc-mill',
+        apply: (s, e) => {
+          xCarriageGrp.position.x = Math.sin(s * Math.PI * 2) * xAmp;
+          yTableGrp.position.z = Math.cos(s * Math.PI * 2) * yAmp + e * 14;
+          zHeadGrp.position.y = -4 - Math.sin(s * Math.PI) * 8 + e * 14;
+          spinGrp.rotation.y = s * Math.PI * 2 * 20;
+          workGroup.position.y = e * 8;
+        },
+      },
+    };
+  }
+
+  // =========================================================================
   // 18A. HAND-CRANK HARDLINE TUBE BEADER
   // =========================================================================
   if (toolId === 'tube-beader') {

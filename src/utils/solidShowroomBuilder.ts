@@ -4,6 +4,7 @@ import {
   CageDimensions,
   CageNode,
   CageTemplateId,
+  DoorBarMountType,
   UnitSystem,
 } from '../types/engineering';
 import {
@@ -12,8 +13,12 @@ import {
 } from './vehicleWireframes';
 import {
   buildRs200SolidModel,
+  computeTireGeometryMm,
   Rs200LiveryId,
+  ShowroomWheelTireSpec,
 } from './rs200SolidRenderer3d';
+import { buildEscortMk2SolidModel } from './escortMk2SolidRenderer3d';
+import { buildEscortMk2ChassisDatum3d } from './escortMk2Chassis3d';
 
 export type ShowroomBodyMode = 'solid' | 'xray' | 'cage-only' | 'body-only';
 export type ShowroomCageFinish = 'chromoly' | 'amber' | 'cobalt';
@@ -42,6 +47,10 @@ export interface ShowroomBuildOptions {
   highlightClearance?: boolean;
   clearanceStatusByCode?: Record<string, 'clear' | 'tight' | 'interference'>;
   selectedMemberId?: string | null;
+  wheelTire?: ShowroomWheelTireSpec;
+  showChassisDatum?: boolean;
+  doorBarMount?: DoorBarMountType;
+  doorBarsInstalled?: boolean;
 }
 
 export interface ShowroomSceneAssets {
@@ -67,6 +76,16 @@ function getSolidPaintHex(livery: Rs200LiveryId): { color: number; metalness: nu
       return { color: 0x1a3e8c, metalness: 0.36 };
     case 'rosso-red':
       return { color: 0xb91c1c, metalness: 0.22 };
+    case 'signal-yellow':
+      return { color: 0xfcdb38, metalness: 0.08 };
+    case 'signal-orange':
+      return { color: 0xe8481d, metalness: 0.08 };
+    case 'signal-red':
+      return { color: 0xaa041a, metalness: 0.08 };
+    case 'signal-green':
+      return { color: 0x21774f, metalness: 0.08 };
+    case 'signal-blue':
+      return { color: 0x005387, metalness: 0.08 };
     case 'rally-livery':
     default:
       return { color: 0xf1f5f9, metalness: 0.1 };
@@ -144,10 +163,19 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
     highlightClearance = false,
     clearanceStatusByCode = {},
     selectedMemberId = null,
+    wheelTire,
+    showChassisDatum,
   } = options;
 
   const unitScale = unit === 'in' ? 25.4 : 1;
-  const rideHeightMm = getDefaultRideHeightMm(vehicleModel, templateId, cageResult);
+  const defaultRideHeightMm = getDefaultRideHeightMm(vehicleModel, templateId, cageResult);
+  const tireGeo = wheelTire ? computeTireGeometryMm(wheelTire) : null;
+  const rideHeightMm =
+    tireGeo && vehicleModel === 'escort-mk2'
+      ? Math.max(0, tireGeo.tireRadiusMm - 165)
+      : tireGeo && vehicleModel === 'rs200-groupb'
+        ? Math.max(0, tireGeo.tireRadiusMm - 195)
+        : defaultRideHeightMm;
 
   const root = new THREE.Group();
   root.name = 'solid-showroom-root';
@@ -174,19 +202,30 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   // 1. Solid Game-Quality Vehicle Bodywork
   // ------------------------------------------------------------------
   if (showBody) {
-    if (vehicleModel === 'rs200-groupb') {
-      const rs200 = buildRs200SolidModel(dims, unitScale, {
-        livery,
-        showWheels: true,
-        showContactShadow: showFloorShadow,
-        isSoftwareGl,
-        maxAnisotropy,
-      });
-      rs200.group.position.y = rideHeightMm;
+    if (vehicleModel === 'rs200-groupb' || vehicleModel === 'escort-mk2') {
+      const solidResult =
+        vehicleModel === 'rs200-groupb'
+          ? buildRs200SolidModel(dims, unitScale, {
+              livery,
+              showWheels: true,
+              showContactShadow: showFloorShadow,
+              isSoftwareGl,
+              maxAnisotropy,
+              wheelTire,
+            })
+          : buildEscortMk2SolidModel(dims, unitScale, {
+              livery,
+              showWheels: true,
+              showContactShadow: showFloorShadow,
+              isSoftwareGl,
+              maxAnisotropy,
+              wheelTire,
+            });
+      solidResult.group.position.y = rideHeightMm;
 
       if (isXray) {
         const clonedMap = new Map<THREE.Material, THREE.Material>();
-        rs200.group.traverse((obj) => {
+        solidResult.group.traverse((obj) => {
           if (obj.userData.isGroundShadow) return;
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh || !mesh.material) return;
@@ -210,10 +249,10 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
         });
       }
 
-      root.add(rs200.group);
-      geometries.push(...rs200.geometries);
-      materials.push(...rs200.materials);
-      textures.push(...rs200.textures);
+      root.add(solidResult.group);
+      geometries.push(...solidResult.geometries);
+      materials.push(...solidResult.materials);
+      textures.push(...solidResult.textures);
     } else {
       // Upgrade any other vehicle profile's wireframe shell into a glossy clearcoat solid body + seam lines
       const wf = buildVehicleWireframe(vehicleModel, dims, unitScale, {
@@ -282,6 +321,19 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
         }
       }
     }
+  }
+
+  // ------------------------------------------------------------------
+  // 1B. Escort Mk2 Factory Chassis Datum & Strut Towers (Ford Section 44-9)
+  // ------------------------------------------------------------------
+  const shouldShowChassisDatum =
+    vehicleModel === 'escort-mk2' && (Boolean(showChassisDatum) || isXray);
+  if (shouldShowChassisDatum) {
+    const chassis = buildEscortMk2ChassisDatum3d(unitScale, 1400 * unitScale);
+    chassis.group.position.y = rideHeightMm;
+    root.add(chassis.group);
+    geometries.push(...chassis.geometries);
+    materials.push(...chassis.materials);
   }
 
   // ------------------------------------------------------------------
@@ -363,11 +415,65 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
     const sharedUnitCyl = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 16, 1, false));
     const sharedUnitBox = trackGeo(new THREE.BoxGeometry(2, 1, 2));
     const sharedNodeSphere = trackGeo(new THREE.SphereGeometry(1, 12, 10));
+    const isBoltInDoorBar = options.doorBarMount === 'bolt-in';
+    const areDoorBarsInstalled = options.doorBarsInstalled !== false;
+    const matClevisSteel = isBoltInDoorBar
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x334155,
+            metalness: 0.78,
+            roughness: 0.34,
+          })
+        )
+      : null;
+    const matClevisBolt =
+      isBoltInDoorBar && areDoorBarsInstalled
+        ? trackMat(
+            new THREE.MeshStandardMaterial({
+              color: 0xd9a441,
+              metalness: 0.85,
+              roughness: 0.28,
+            })
+          )
+        : null;
 
     for (const m of cageResult.members) {
       if (m.points3D.length < 2) continue;
-      const isSquare = m.spec.shape === 'square';
+      const isDoorBar = m.spec.role === 'door-bar';
       const radius = Math.max(6, m.spec.outerDiameter * unitScale * 0.5);
+
+      if (isDoorBar && isBoltInDoorBar && matClevisSteel) {
+        const pStart = toSceneVec(m.points3D[0], new THREE.Vector3());
+        const pEnd = toSceneVec(m.points3D[m.points3D.length - 1], new THREE.Vector3());
+        const dir = new THREE.Vector3().subVectors(pEnd, pStart).normalize();
+        const collarQuat = new THREE.Quaternion().setFromUnitVectors(vUp, dir);
+        const boltDir = new THREE.Vector3(0, 0, 1);
+        const boltQuat = new THREE.Quaternion().setFromUnitVectors(vUp, boltDir);
+
+        for (const [endPt, sign] of [
+          [pStart, 1],
+          [pEnd, -1],
+        ] as const) {
+          const collar = new THREE.Mesh(sharedUnitCyl, matClevisSteel);
+          collar.position.copy(endPt).addScaledVector(dir, sign * 28);
+          collar.quaternion.copy(collarQuat);
+          collar.scale.set(radius * 1.24, 56, radius * 1.24);
+          collar.name = `doorbar-clevis-${m.spec.code}`;
+          cageGroup.add(collar);
+
+          if (matClevisBolt) {
+            const bolt = new THREE.Mesh(sharedUnitCyl, matClevisBolt);
+            bolt.position.copy(endPt).addScaledVector(dir, sign * 40);
+            bolt.quaternion.copy(boltQuat);
+            bolt.scale.set(6.5, radius * 2.9, 6.5);
+            cageGroup.add(bolt);
+          }
+        }
+      }
+
+      if (isDoorBar && isBoltInDoorBar && !areDoorBarsInstalled) continue;
+
+      const isSquare = m.spec.shape === 'square';
       const isSel = selectedMemberId !== null && m.spec.id === selectedMemberId;
       const cStatus = highlightClearance
         ? clearanceStatusByCode[m.spec.code] ?? clearanceStatusByCode[m.spec.code.toUpperCase()]

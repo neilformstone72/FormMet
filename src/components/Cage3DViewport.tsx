@@ -30,6 +30,7 @@ import {
   CageNode,
   CageTemplateId,
   ComputedCageMember,
+  DoorBarMountType,
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
@@ -119,6 +120,8 @@ interface Cage3DViewportProps {
   cockpitErgoReport?: CockpitErgoReport;
   showDriverErgo?: boolean;
   onToggleDriverErgo?: () => void;
+  doorBarMount?: DoorBarMountType;
+  doorBarsInstalled?: boolean;
 }
 
 type FutureVisibility = 'ghost' | 'solid' | 'hidden';
@@ -187,6 +190,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   cockpitErgoReport,
   showDriverErgo = false,
   onToggleDriverErgo,
+  doorBarMount = 'welded',
+  doorBarsInstalled = true,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [explodePct, setExplodePct] = useState(0);
@@ -263,7 +268,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       ergoReportArg?: CockpitErgoReport,
       wheelDiaMmArg?: number,
       liveryArg?: Rs200LiveryId,
-      cageInSolidArg?: boolean
+      cageInSolidArg?: boolean,
+      doorBarMountArg?: DoorBarMountType,
+      doorBarsInstalledArg?: boolean
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -693,7 +700,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       ergoReportArg?: CockpitErgoReport,
       wheelDiaMmArg = 350,
       liveryArg: Rs200LiveryId = 'rally-livery',
-      cageInSolidArg = false
+      cageInSolidArg = false,
+      doorBarMountArg: DoorBarMountType = 'welded',
+      doorBarsInstalledArg = true
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -759,12 +768,66 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const dynamicLinks: EscortDynamicLinkRef[] = [];
       const rearAxleOffsetGroups: THREE.Group[] = [];
 
+      const matClevisSteel =
+        doorBarMountArg === 'bolt-in'
+          ? new THREE.MeshStandardMaterial({
+              color: 0x334155,
+              metalness: 0.78,
+              roughness: 0.34,
+            })
+          : null;
+      const matClevisBolt =
+        doorBarMountArg === 'bolt-in' && doorBarsInstalledArg
+          ? new THREE.MeshStandardMaterial({
+              color: 0xd9a441,
+              metalness: 0.85,
+              roughness: 0.28,
+            })
+          : null;
+      if (matClevisSteel) disposableMats.push(matClevisSteel);
+      if (matClevisBolt) disposableMats.push(matClevisBolt);
+
       for (const m of (hideCageForSolid ? [] : res.members)) {
         if (m.points3D.length < 2) continue;
 
+        const isDoorBar = m.spec.role === 'door-bar';
         const isSelected = m.spec.id === selId;
         const isCurrentStep = step !== null && m.spec.stepOrder === step;
         const isFuture = step !== null && m.spec.stepOrder > step;
+
+        if (isDoorBar && doorBarMountArg === 'bolt-in' && matClevisSteel && !(isFuture && fut === 'hidden')) {
+          const dRadius = Math.max(6, m.spec.outerDiameter * unitScale * 0.5);
+          const pS = toSceneVec(m.points3D[0], unitScale, rideHeightMm);
+          const pE = toSceneVec(m.points3D[m.points3D.length - 1], unitScale, rideHeightMm);
+          const dVec = _vDir.subVectors(pE, pS).clone().normalize();
+          const cQuat = _quat.setFromUnitVectors(_vUp, dVec).clone();
+          const bQuat = new THREE.Quaternion().setFromUnitVectors(_vUp, new THREE.Vector3(0, 0, 1));
+          const collarGeo = new THREE.CylinderGeometry(dRadius * 1.24, dRadius * 1.24, 56, 16);
+          disposableGeos.push(collarGeo);
+          const boltGeo = matClevisBolt
+            ? new THREE.CylinderGeometry(6.5, 6.5, dRadius * 2.9, 10)
+            : null;
+          if (boltGeo) disposableGeos.push(boltGeo);
+
+          for (const [endPt, sign] of [
+            [pS, 1],
+            [pE, -1],
+          ] as const) {
+            const collar = new THREE.Mesh(collarGeo, matClevisSteel);
+            collar.position.copy(endPt).addScaledVector(dVec, sign * 28);
+            collar.quaternion.copy(cQuat);
+            cageRoot.add(collar);
+
+            if (boltGeo && matClevisBolt) {
+              const bolt = new THREE.Mesh(boltGeo, matClevisBolt);
+              bolt.position.copy(endPt).addScaledVector(dVec, sign * 40);
+              bolt.quaternion.copy(bQuat);
+              cageRoot.add(bolt);
+            }
+          }
+        }
+
+        if (isDoorBar && doorBarMountArg === 'bolt-in' && !doorBarsInstalledArg) continue;
 
         if (isFuture && fut === 'hidden') continue;
 
@@ -1350,7 +1413,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       cockpitErgoReport,
       cockpitErgoInput?.wheelDiaMm,
       rs200Livery,
-      showCageInSolid
+      showCageInSolid,
+      doorBarMount,
+      doorBarsInstalled
     );
   }, [
     result,
@@ -1384,6 +1449,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     cockpitErgoInput?.wheelDiaMm,
     rs200Livery,
     showCageInSolid,
+    doorBarMount,
+    doorBarsInstalled,
   ]);
 
   useEffect(() => {

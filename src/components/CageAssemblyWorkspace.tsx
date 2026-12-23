@@ -37,6 +37,7 @@ import {
   CageRuleStandard,
   CageTemplateId,
   ComputedCageMember,
+  DoorBarMountType,
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
@@ -46,6 +47,7 @@ import {
   EscortFrontLocateType,
   EscortGearboxType,
   EscortPedalBoxType,
+  EscortStrutBraceType,
   EscortPropshaftSpecType,
   EscortRearLinkageType,
   EscortRearSpringType,
@@ -103,6 +105,7 @@ import {
   createDefaultSecondarySpec,
   createDefaultSpecMiataDimensions,
   switchEscortRearSetup,
+  switchEscortStrutBrace,
 } from '../utils/cageTemplates';
 import {
   exportCageAssemblyPDF,
@@ -304,6 +307,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       input.escortRearSpring ?? 'coilover-4link';
     const escortLinkage: EscortRearLinkageType =
       input.escortRearLinkage ?? '5-link-panhard';
+    const escortStrutBrace: EscortStrutBraceType =
+      input.escortStrutBrace ?? 'straight';
     const built = buildCageGeometryFromTemplate(
       templateId,
       dims,
@@ -314,7 +319,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       sProf?.clrMm ?? defaultSClr,
       nextKit,
       escortLinkage,
-      escortRearSpring
+      escortRearSpring,
+      escortStrutBrace
     );
     const escortFrontLocate: EscortFrontLocateType =
       input.escortFrontLocate ?? 'compression-strut';
@@ -351,6 +357,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
         templateId === 'escort-gr4' ? escortRearSpring : input.escortRearSpring,
       escortRearLinkage: templateId === 'escort-gr4' ? escortLinkage : input.escortRearLinkage,
       escortFrontLocate: templateId === 'escort-gr4' ? escortFrontLocate : input.escortFrontLocate,
+      escortStrutBrace: templateId === 'escort-gr4' ? escortStrutBrace : input.escortStrutBrace,
       escortEnginePreset: templateId === 'escort-gr4' ? escortEnginePreset : input.escortEnginePreset,
       escortGearboxOption:
         templateId === 'escort-gr4' ? escortGearboxOption : input.escortGearboxOption,
@@ -418,6 +425,75 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     onChange({
       ...input,
       escortFrontLocate: nextLocate,
+    });
+  };
+
+  const handleEscortStrutBraceChange = (nextBrace: EscortStrutBraceType) => {
+    const current = input.escortStrutBrace ?? 'straight';
+    if (current === nextBrace && input.templateId === 'escort-gr4') return;
+    const switched = switchEscortStrutBrace(
+      input.nodes,
+      input.members,
+      nextBrace,
+      unit,
+      input.dimensions
+    );
+    onChange({
+      ...input,
+      nodes: switched.nodes,
+      members: switched.members,
+      escortStrutBrace: switched.escortStrutBrace,
+    });
+  };
+
+  const isEscortFastRoadTrackPresetActive =
+    (input.escortEnginePreset ?? 'none') === 'ford-duratec-nc6' &&
+    (input.escortGearboxOption ?? 'matched-default') === 'bgh-type9-hd' &&
+    (input.escortRearSpring ?? 'coilover-4link') === 'coilover-4link' &&
+    (input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts' &&
+    (input.escortFrontLocate ?? 'compression-strut') === 'compression-strut' &&
+    (input.escortStrutBrace ?? 'straight') === 'straight' &&
+    (input.escortPedalBox ?? 'floor-bias') === 'floor-bias' &&
+    (input.escortBrakeSystem ?? 'twin-bias-cylinders') === 'twin-bias-cylinders' &&
+    (input.escortExhaustRoute ?? 'over-axle-lh') === 'over-axle-lh' &&
+    (input.escortExhaustMuffler ?? 'resonator-plus-rear') === 'resonator-plus-rear' &&
+    (input.escortExhaustPlacement ?? 'boot-recess-lh') === 'boot-recess-lh' &&
+    (input.escortPropshaftSpec ?? 'one-piece-hd-steel') === 'one-piece-hd-steel' &&
+    (input.escortDrivelineAngle ?? 'matched-parallel') === 'matched-parallel';
+
+  const handleApplyEscortFastRoadTrackPreset = () => {
+    const rearSwitched = switchEscortRearSetup(
+      input.nodes,
+      input.members,
+      'coilover-4link',
+      '6-link-watts',
+      unit,
+      input.dimensions
+    );
+    const braceSwitched = switchEscortStrutBrace(
+      rearSwitched.nodes,
+      rearSwitched.members,
+      'straight',
+      unit,
+      input.dimensions
+    );
+    onChange({
+      ...input,
+      nodes: braceSwitched.nodes,
+      members: braceSwitched.members,
+      escortRearSpring: rearSwitched.escortRearSpring,
+      escortRearLinkage: rearSwitched.escortRearLinkage,
+      escortFrontLocate: 'compression-strut',
+      escortStrutBrace: braceSwitched.escortStrutBrace,
+      escortEnginePreset: 'ford-duratec-nc6',
+      escortGearboxOption: 'bgh-type9-hd',
+      escortPedalBox: 'floor-bias',
+      escortBrakeSystem: 'twin-bias-cylinders',
+      escortExhaustRoute: 'over-axle-lh',
+      escortExhaustMuffler: 'resonator-plus-rear',
+      escortExhaustPlacement: 'boot-recess-lh',
+      escortPropshaftSpec: 'one-piece-hd-steel',
+      escortDrivelineAngle: 'matched-parallel',
     });
   };
 
@@ -681,6 +757,18 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       next.members = switched.members;
       next.escortRearSpring = switched.escortRearSpring;
       next.escortRearLinkage = switched.escortRearLinkage;
+    }
+    if (p.escortStrutBrace !== undefined) {
+      const switchedBrace = switchEscortStrutBrace(
+        next.nodes,
+        next.members,
+        p.escortStrutBrace,
+        unit,
+        next.dimensions
+      );
+      next.nodes = switchedBrace.nodes;
+      next.members = switchedBrace.members;
+      next.escortStrutBrace = switchedBrace.escortStrutBrace;
     }
     if (p.escortEnginePreset !== undefined) next.escortEnginePreset = p.escortEnginePreset;
     if (p.escortGearboxOption !== undefined) next.escortGearboxOption = p.escortGearboxOption;
@@ -1103,7 +1191,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
         sProf?.clrMm ?? (isFiaTemplate ? 120 : 114.3),
         next.kitSpec,
         next.escortRearLinkage,
-        next.escortRearSpring ?? 'coilover-4link'
+        next.escortRearSpring ?? 'coilover-4link',
+        next.escortStrutBrace ?? 'straight'
       );
       next = {
         ...next,
@@ -1513,8 +1602,127 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                 </button>
               )}
 
+            {result.members.some((m) => m.spec.role === 'door-bar') && (() => {
+              const doorBarCount = result.members.filter((m) => m.spec.role === 'door-bar').length;
+              const isBoltIn = (input.doorBarMount ?? 'welded') === 'bolt-in';
+              const isInstalled = input.doorBarsInstalled !== false;
+              return (
+                <div className="pt-1 space-y-1.5 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Door Bars (Access / Track)</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {doorBarCount} {doorBarCount === 1 ? 'bar' : 'bars'} ·{' '}
+                      {isBoltIn
+                        ? isInstalled
+                          ? 'Bolt-In (Track)'
+                          : 'Removed (Street)'
+                        : 'Welded'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {(
+                      [
+                        { id: 'welded' as DoorBarMountType, label: 'Welded' },
+                        { id: 'bolt-in' as DoorBarMountType, label: 'Bolt-In (Removable)' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (input.doorBarMount ?? 'welded') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onChange({
+                              ...input,
+                              doorBarMount: opt.id,
+                              doorBarsInstalled:
+                                opt.id === 'welded' ? true : input.doorBarsInstalled ?? true,
+                            })
+                          }
+                          className={`px-2 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-slate-800 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isBoltIn && (
+                    <>
+                      <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => onChange({ ...input, doorBarsInstalled: true })}
+                          className={`px-2 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            isInstalled
+                              ? 'bg-emerald-700 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Track (Bars In)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChange({ ...input, doorBarsInstalled: false })}
+                          className={`px-2 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            !isInstalled
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Street (Removed)
+                        </button>
+                      </div>
+                      <div
+                        className={`rounded border px-2 py-1.5 text-[10px] leading-snug ${
+                          isInstalled
+                            ? 'border-slate-200 bg-slate-50 text-slate-600'
+                            : 'border-amber-300 bg-amber-50 text-amber-950'
+                        }`}
+                      >
+                        {isInstalled
+                          ? `${doorBarCount * 2} demountable double-shear clevis joints shown in 3D (specify M10/M12 Grade 8.8/10.9; confirm event-specific FIA App. J Art. 253.6.2 / MSUK NCR rules).`
+                          : 'Street mode — door bars hidden in 3D for easy access while clevis sockets remain on A-pillars & main hoop (tubes stay in BOM/cut list). Re-install & torque bolts before track use.'}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
+
             {input.templateId === 'escort-gr4' && (
               <div className="pt-1 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={handleApplyEscortFastRoadTrackPreset}
+                  className={`w-full px-2.5 py-2 rounded-md border text-left transition-colors cursor-pointer ${
+                    isEscortFastRoadTrackPresetActive
+                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                      : 'bg-slate-900 border-slate-900 text-white hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                    <span className="truncate">
+                      {isEscortFastRoadTrackPresetActive
+                        ? 'Fast Road & Dry Track Preset Active'
+                        : 'Apply Fast Road & Dry Track Preset'}
+                    </span>
+                    {isEscortFastRoadTrackPresetActive && (
+                      <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    )}
+                  </div>
+                  <div
+                    className={`text-[10px] leading-snug mt-0.5 ${
+                      isEscortFastRoadTrackPresetActive ? 'text-emerald-800' : 'text-slate-300'
+                    }`}
+                  >
+                    Duratec HE · BGH HD Type-9 · Coilover 4-Link + Watts · Comp. Strut · Straight
+                    Brace · Floor Bias · Over-Axle LH
+                  </div>
+                </button>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
                     <span>Rear Suspension Springing</span>
@@ -1635,6 +1843,57 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                       );
                     })}
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Front Strut Brace (Sec 1.7)</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(input.escortStrutBrace ?? 'straight') === 'octagon'
+                        ? 'Bot +643 mm · 17 mm to bonnet'
+                        : 'Bot +564 mm · Straight 1"'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded border border-slate-200">
+                    {(
+                      [
+                        {
+                          id: 'straight' as EscortStrutBraceType,
+                          label: 'Straight 1" Bar',
+                          title: 'Classic Sec 1.7 straight 1"×12ga CDS brace spanning STL ↔ STR (+564 mm bottom).',
+                        },
+                        {
+                          id: 'octagon' as EscortStrutBraceType,
+                          label: 'Octagon (+79 mm)',
+                          title: 'Regular-octagon raised clearance brace (325 mm clear opening, 45° bends, +643 mm bottom, +669 mm top).',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = (input.escortStrutBrace ?? 'straight') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleEscortStrutBraceChange(opt.id)}
+                          title={opt.title}
+                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-sky-700 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(input.escortStrutBrace ?? 'straight') === 'octagon' && (
+                    <div className="rounded border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[10px] text-sky-900 leading-snug">
+                      Regular octagon (145 mm sides · 4×45° bends per half · 324.6 mm clear opening)
+                      on 4 triangulated 15.3° legs from factory 910.0 mm towers. Top +668.7 mm (17.3 mm
+                      below +686 mm bonnet crown); verify forward bonnet skin near x=1575.
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -2732,11 +2991,16 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     }`}
                     onClick={() => setSelectedMemberId(m.spec.id)}
                   >
-                    <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900 mr-1.5">
+                    <div
+                      className="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden"
+                      title={`${m.spec.code} — ${m.spec.name}`}
+                    >
+                      <span className="font-mono font-semibold text-slate-900 shrink-0 whitespace-nowrap">
                         {m.spec.code}
                       </span>
-                      <span className="truncate text-slate-700">{m.spec.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-slate-700">
+                        {m.spec.name}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="font-mono text-[11px] tabular-nums text-slate-500">
@@ -3325,6 +3589,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   cockpitErgoReport={cockpitErgoReport}
                   showDriverErgo={showDriverErgo}
                   onToggleDriverErgo={() => setShowDriverErgo((v) => !v)}
+                  doorBarMount={input.doorBarMount}
+                  doorBarsInstalled={input.doorBarsInstalled}
                 />
               </WorkspaceErrorBoundary>
 

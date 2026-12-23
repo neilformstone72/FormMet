@@ -23,7 +23,7 @@ import {
 
 describe('toolMakingMath & catalog architecture', () => {
   it('places Cartridge C-Frame as Tool 01 followed by drop-in dies and grouped families', () => {
-    expect(TOOL_MAKING_CATALOG.length).toBe(45);
+    expect(TOOL_MAKING_CATALOG.length).toBe(46);
     expect(TOOL_MAKING_CATALOG[0].id).toBe('cartridge-c-frame');
     expect(TOOL_MAKING_CATALOG[1].id).toBe('shrinker-stretcher-jaws');
     expect(TOOL_MAKING_CATALOG[2].id).toBe('joggling-dies');
@@ -40,11 +40,12 @@ describe('toolMakingMath & catalog architecture', () => {
     const grinderIdx = ids.indexOf('belt-grinder-2x72');
     expect(grinderIdx - hacksawIdx).toBe(3);
 
-    // DIY Mini Lathe, Mini Mill & Welded Benchtop Vertical Mill grouped right after H-Frame Press
+    // DIY Mini Lathe, Mini Mill, Welded Benchtop Vertical Mill & Fixed-Bridge CNC Mill grouped right after H-Frame Press
     const pressIdx = ids.indexOf('h-frame-press');
     expect(ids[pressIdx + 1]).toBe('mini-lathe');
     expect(ids[pressIdx + 2]).toBe('mini-mill');
     expect(ids[pressIdx + 3]).toBe('benchtop-vertical-mill');
+    expect(ids[pressIdx + 4]).toBe('fixed-bridge-cnc-mill');
 
     // CAD joke always stays last on the list
     expect(TOOL_MAKING_CATALOG[TOOL_MAKING_CATALOG.length - 1].id).toBe('cardboard-cad-template');
@@ -174,7 +175,7 @@ describe('toolMakingMath & catalog architecture', () => {
   });
 
   it('sizes Welded Benchtop Vertical Mill (Zero-Lathe · DAEDALUS 600W · HE30) with exact SHS stiffness, cutting physics & exports', () => {
-    expect(EXTENDED_TOOL_PRESETS['benchtop-vertical-mill'].length).toBe(4);
+    expect(EXTENDED_TOOL_PRESETS['benchtop-vertical-mill'].length).toBe(5);
     const input = {
       ...createDefaultToolMakingInput('mm'),
       toolId: 'benchtop-vertical-mill' as const,
@@ -213,9 +214,83 @@ describe('toolMakingMath & catalog architecture', () => {
     );
     expect(steelWarnRes.warnings.some((w) => /mild steel|burn|ER20/i.test(w))).toBe(true);
 
+    // 400 W 48 V DC 3-wire BLDC ER16 (Ø2-3/16" = 55.6 mm, Mach3 + LCD readout) option
+    const bldc400Res = calculateToolMaking(
+      {
+        ...input,
+        extParams: {
+          ...input.extParams,
+          spindleType: 'bldc-400w-er16',
+        },
+      },
+      'mm'
+    );
+    expect(bldc400Res.extendedSummary!.metrics.clampDiaMm).toBeCloseTo(55.6, 1);
+    expect(bldc400Res.extendedSummary!.metrics.spindlePowerW).toBe(400);
+    expect(bldc400Res.warnings.some((w) => /55\.56|2-3\/16|3-wire|caliper/i.test(w))).toBe(true);
+
     // Exports (Blueprint SVG, DXF, AI PDF)
     expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('WELDED BENCHTOP VERTICAL MILL');
     expect(buildToolMakingDXFString(input, res, 'mm')).toContain('FORMMET WELDED BENCHTOP VERTICAL MILL');
+    const aiText = new TextDecoder().decode(buildToolMakingAIBytes(input, res, 'mm'));
+    expect(aiText).toContain('%PDF-1.6');
+    expect(aiText).toContain('0_GEOMETRY');
+  });
+
+  it('sizes Fixed-Bridge CNC Mill around RATTMMOTOR 2.2 kW ER20 (round & square) and 400 W ER16 spindles with exact maths & exports', () => {
+    expect(EXTENDED_TOOL_PRESETS['fixed-bridge-cnc-mill'].length).toBe(3);
+
+    const input = {
+      ...createDefaultToolMakingInput('mm'),
+      toolId: 'fixed-bridge-cnc-mill' as const,
+      extParams: getDefaultExtendedParams('fixed-bridge-cnc-mill', 'mm'),
+    };
+    const res = calculateToolMaking(input, 'mm');
+    expect(res.extendedSummary).toBeDefined();
+    expect(res.bom.length).toBe(8);
+    expect(res.machiningOps.length).toBe(5);
+    const m = res.extendedSummary!.metrics;
+    expect(m.spindlePowerW).toBe(2200);
+    expect(Number(m.ratedTorqueNm)).toBeCloseTo(0.875, 3);
+    expect(Number(m.bridgeDefl100NMm)).toBeGreaterThan(0);
+    expect(Number.isFinite(Number(m.bridgeDefl100NMm))).toBe(true);
+    expect(Number(m.criticalRpm)).toBeGreaterThan(1000);
+    expect(res.totalFinishedMassKg).toBeGreaterThan(60);
+    expect(res.warnings.some((w) => /VERIFY SPINDLE DIMENSIONS/i.test(w))).toBe(true);
+
+    // Square-flange 2.2 kW variant
+    const squareRes = calculateToolMaking(
+      {
+        ...input,
+        extParams: { ...input.extParams, spindlePackage: 'rattmmotor-2200w-er20-square' },
+      },
+      'mm'
+    );
+    expect(squareRes.extendedSummary!.metrics.mountStyle).toBe('square-flange');
+    expect(squareRes.warnings.some((w) => /square-flange/i.test(w))).toBe(true);
+
+    // Compact 400 W 48 V ER16 BLDC variant
+    const bldcRes = calculateToolMaking(
+      {
+        ...input,
+        extParams: { ...input.extParams, spindlePackage: 'bldc-400w-er16' },
+      },
+      'mm'
+    );
+    expect(Number(bldcRes.extendedSummary!.metrics.clampDiaMm)).toBeCloseTo(55.6, 1);
+    expect(bldcRes.extendedSummary!.metrics.spindlePowerW).toBe(400);
+    expect(bldcRes.warnings.some((w) => /55\.56|2-3\/16|caliper/i.test(w))).toBe(true);
+
+    // Exports (Blueprint SVG, DXF, AI PDF)
+    expect(buildExtendedBlueprintSVGString(res, 'mm')).toContain('FIXED-BRIDGE CNC MILL');
+    const dxf = buildToolMakingDXFString(input, res, 'mm');
+    expect(dxf).toContain('FORMMET FIXED-BRIDGE CNC MILL');
+    const squareDxf = buildToolMakingDXFString(
+      { ...input, extParams: { ...input.extParams, spindlePackage: 'rattmmotor-2200w-er20-square' } },
+      squareRes,
+      'mm'
+    );
+    expect(squareDxf).toContain('VERIFY BOLT PATTERN');
     const aiText = new TextDecoder().decode(buildToolMakingAIBytes(input, res, 'mm'));
     expect(aiText).toContain('%PDF-1.6');
     expect(aiText).toContain('0_GEOMETRY');

@@ -211,10 +211,30 @@ export function getEscortGearboxOutputAnchor(
       bellLen = 165;
       maxEngineRpm = 8200;
       break;
+    case 'ford-ecoboost-10-i3':
+      rearBlockX = frontAxleX - 210;
+      bellLen = 165;
+      maxEngineRpm = 6500;
+      break;
+    case 'ford-ecoboost-23-i4':
+      rearBlockX = frontAxleX - 235;
+      bellLen = 165;
+      maxEngineRpm = 6800;
+      break;
     case 'ford-millington-qbe60g':
       rearBlockX = frontAxleX - 235;
       bellLen = 165;
       maxEngineRpm = 9000;
+      break;
+    case 'rover-k18-t9':
+      rearBlockX = frontAxleX - 225;
+      bellLen = 165;
+      maxEngineRpm = 7200;
+      break;
+    case 'rover-k19-vhpd-t9':
+      rearBlockX = frontAxleX - 225;
+      bellLen = 165;
+      maxEngineRpm = 8000;
       break;
     case 'vauxhall-c20xe-t9':
       rearBlockX = frontAxleX - 255;

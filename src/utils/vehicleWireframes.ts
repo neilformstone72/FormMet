@@ -1029,7 +1029,7 @@ export function buildVehicleWireframe(
     const ptsArchW = 825;
     const roofW = Math.max(515, RW2 + 10);
     const sillW = Math.max(650, W2 + 10);
-    const roofZ = H + 40;
+    const roofZ = Math.max(H + 40, 1206); // 1,206 + 18 crown + 130 rideHeight = 1,354 mm factory height
     const cowlZ = 560;
     const beltZ = 605;
 
@@ -1191,16 +1191,16 @@ export function buildVehicleWireframe(
       { x: rearTailX - 15, z: 205, y: -(bodyW - 48) },
     ]);
 
-    addWheelArch(frontAxleX, 170, 342, bodyW, ptsArchW, 'pts-lip', 14);
-    addWheelArch(rearAxleX, 170, 342, bodyW, ptsArchW, 'pts-lip', 14);
+    addWheelArch(frontAxleX, 160, 342, bodyW, ptsArchW, 'pts-lip', 14);
+    addWheelArch(rearAxleX, 160, 342, bodyW, ptsArchW, 'pts-lip', 14);
 
     if (showWheels) {
       const tireR = 290;
       const rimR = 185;
       const wheelW = 195;
       for (const sign of [1, -1]) {
-        const fCenter = toScene(frontAxleX, 170, sign * 705);
-        const rCenter = toScene(rearAxleX, 170, sign * 705);
+        const fCenter = toScene(frontAxleX, 160, sign * 705);
+        const rCenter = toScene(rearAxleX, 160, sign * 705);
         const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
         const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
         geometries.push(fWheelGeo, rWheelGeo);
@@ -1219,7 +1219,7 @@ export function buildVehicleWireframe(
     const archLipW = 855;
     const roofW = Math.max(510, RW2 + 10);
     const sillW = Math.max(640, W2 + 10);
-    const roofZ = H + 35;
+    const roofZ = Math.max(H + 35, 1104); // 1,104 + 16 crown + 110 rideHeight = 1,230 mm factory height
     const cowlZ = 510;
     const waistZ = 535;
 
@@ -1366,16 +1366,16 @@ export function buildVehicleWireframe(
       { x: rearTailX + 45, z: 185, y: -(bodyW - 120) },
     ]);
 
-    addWheelArch(frontAxleX, 165, 342, bodyW - 15, archLipW, 'rolled', 14);
-    addWheelArch(rearAxleX, 165, 342, bodyW - 15, archLipW, 'rolled', 14);
+    addWheelArch(frontAxleX, 180, 342, bodyW - 15, archLipW, 'rolled', 14);
+    addWheelArch(rearAxleX, 180, 342, bodyW - 15, archLipW, 'rolled', 14);
 
     if (showWheels) {
       const tireR = 290;
       const rimR = 190;
       const wheelW = 205;
       for (const sign of [1, -1]) {
-        const fCenter = toScene(frontAxleX, 165, sign * 715);
-        const rCenter = toScene(rearAxleX, 165, sign * 715);
+        const fCenter = toScene(frontAxleX, 180, sign * 715);
+        const rCenter = toScene(rearAxleX, 180, sign * 715);
         const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
         const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
         geometries.push(fWheelGeo, rWheelGeo);
@@ -1517,8 +1517,8 @@ export function buildVehicleWireframe(
       const rimR = 185;
       const wheelW = 205;
       for (const sign of [1, -1]) {
-        const fCenter = toScene(frontAxleX, 170, sign * 720);
-        const rCenter = toScene(rearAxleX, 170, sign * 720);
+        const fCenter = toScene(frontAxleX, 175, sign * 720);
+        const rCenter = toScene(rearAxleX, 175, sign * 720);
         const fWheelGeo = makeWheelWireframe(fCenter, tireR, rimR, wheelW);
         const rWheelGeo = makeWheelWireframe(rCenter, tireR, rimR, wheelW);
         geometries.push(fWheelGeo, rWheelGeo);
@@ -2336,11 +2336,14 @@ export function calculateVehicleClearance(
       eng === 'ford-bda-zf' ||
       eng === 'ford-duratec-nc6' ||
       eng === 'ford-millington-qbe60g' ||
+      eng === 'rover-k18-t9' ||
+      eng === 'rover-k19-vhpd-t9' ||
       eng === 'vauxhall-c20xe-t9';
     const isRhHeaderEngine =
       eng === 'ford-pinto-t9' ||
       eng === 'ford-zetec-t9' ||
-      eng === 'ford-st170-t9';
+      eng === 'ford-st170-t9' ||
+      eng === 'ford-ecoboost-23-i4';
 
     let brakeClearMm = 54;
     let brakeStatus: 'clear' | 'tight' | 'interference' = 'clear';
@@ -2694,7 +2697,10 @@ export function calculateVehicleClearance(
         : 577;
     const sb1RadiusMm = sb1Member ? sb1Member.spec.outerDiameter * unitScale * 0.5 : 19;
     const sb1BottomZMm = sb1CenterZMm - sb1RadiusMm;
-    const sb1RaiseDeltaMm = Math.max(0, Math.min(35, Math.round(622 - sb1CenterZMm)));
+    const isOctagonSb1 = members.some(
+      (m) => m.spec.code === 'SB1_R' || m.spec.nodeIds?.includes('OCT1')
+    );
+    const sb1Label = isOctagonSb1 ? 'octagon SB1' : 'straight SB1';
 
     const presetZones: Array<{
       zone: string;
@@ -2708,21 +2714,28 @@ export function calculateVehicleClearance(
         ? [
             {
               zone: 'LS2 Intake Plenum vs Front Strut Brace',
-              targetTube: 'SB1 · Front Strut Brace (x=1400)',
+              targetTube: isOctagonSb1
+                ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                : 'SB1 · Front Strut Brace (x=1400)',
               clearanceMm: Number((sb1BottomZMm - 630).toFixed(1)),
-              status: sb1BottomZMm - 630 >= 20 ? 'clear' : sb1BottomZMm - 630 >= 8 ? 'tight' : 'interference',
-              note: 'LS2 intake crest sits at +630 mm above floor vs straight SB1 bottom at +564 mm (-66 mm clash). Escort bonnet crown (+686 mm) clears car intake by ~56 mm, whereas tall LQ4 truck intake (+745 mm) protrudes ~59 mm above bonnet. Needs cranked/arched strut brace or drop-in Ford Gr.4 engine.',
-              suggestedSolution: {
-                id: 'fix-ls-dropin-millington',
-                label: 'Switch to Drop-In Millington + QBE60G Gr.4 Spec',
-                description:
-                  'Replaces the LS V8 swap with a drop-in all-alloy Millington Diamond + Quaife QBE60G 6-speed sequential that clears the standard Gr.4 shell, SB1 brace & WCXM.',
-                patch: {
-                  escortEnginePreset: 'ford-millington-qbe60g',
-                  escortGearboxOption: 'quaife-qbe60g-6seq',
-                  escortBrakeSystem: 'twin-bias-cylinders',
-                },
-              },
+              status:
+                sb1BottomZMm - 630 >= 20
+                  ? 'clear'
+                  : sb1BottomZMm - 630 >= 8
+                    ? 'tight'
+                    : 'interference',
+              note: isOctagonSb1
+                ? `LS2 intake crest (+630 mm) clears raised octagon SB1 bottom (+${sb1BottomZMm.toFixed(1)} mm) by +${(sb1BottomZMm - 630).toFixed(1)} mm (tube top +668.7 mm, 17.3 mm under +686 mm bonnet crown). Tall LQ4 truck intake (+745 mm) still protrudes above bonnet.`
+                : `LS2 intake crest sits at +630 mm above floor vs straight SB1 bottom at +${sb1BottomZMm.toFixed(0)} mm (${(sb1BottomZMm - 630).toFixed(0)} mm clash). Escort bonnet crown (+686 mm) clears car intake by ~56 mm, whereas tall LQ4 truck intake (+745 mm) protrudes ~59 mm above bonnet. Switch to the raised Octagon Strut Brace (+643 mm bottom) or drop-in Ford Gr.4 engine.`,
+              suggestedSolution: isOctagonSb1
+                ? undefined
+                : {
+                    id: 'fix-ls-octagon-sb1',
+                    label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                    description:
+                      'Replaces the straight SB1 bar with a regular-octagon raised brace (bottom +643.3 mm, top +668.7 mm) clearing the LS2 intake plenum by +13.3 mm beneath the +686 mm bonnet.',
+                    patch: { escortStrutBrace: 'octagon' },
+                  },
             },
             {
               zone: 'LS Bellhousing & Heads vs Firewall / Tunnel Mouth',
@@ -2845,17 +2858,20 @@ export function calculateVehicleClearance(
                 return [
                   {
                     zone: 'Pinto OHC Cam Cover vs Front Strut Brace',
-                    targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                    targetTube: isOctagonSb1
+                      ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                      : 'SB1 · Front Strut Brace (x=1400)',
                     clearanceMm: pintoSb1ClearMm,
                     status: pintoSb1Status,
-                    note: 'Tall OHC cam cover (+546 mm) clears straight SB1 strut brace (+564 mm) by ~18 mm; watch engine mount rock under hard rally landings.',
+                    note: `Tall OHC cam cover (+540–546 mm) clears ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm) by +${pintoSb1ClearMm.toFixed(0)} mm${isOctagonSb1 ? ' with wide 325 mm wrench access around the cam cover.' : '; watch engine mount rock under hard rally landings.'}`,
                     suggestedSolution:
-                      pintoSb1Status !== 'clear' && sb1RaiseDeltaMm >= 8
+                      pintoSb1Status !== 'clear' && !isOctagonSb1
                         ? {
-                            id: 'fix-pinto-sb1-raise',
-                            label: `Raise SB1 Strut Brace +${Math.min(20, sb1RaiseDeltaMm)} mm`,
-                            description: `Elevates SB1 strut tower brace nodes within the 686 mm bonnet envelope for ≥30 mm OHC cam cover clearance.`,
-                            patch: { raiseStrutBraceMm: Math.min(20, sb1RaiseDeltaMm) },
+                            id: 'fix-pinto-sb1-octagon',
+                            label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                            description:
+                              'Installs the raised regular-octagon clearance brace (bottom +643.3 mm) for >95 mm margin above the Pinto OHC cam cover & oil cap.',
+                            patch: { escortStrutBrace: 'octagon' },
                           }
                         : undefined,
                   },
@@ -3071,17 +3087,20 @@ export function calculateVehicleClearance(
                           return [
                             {
                               zone: 'Duratec HE Tall Deck & Cover vs SB1 Strut Brace / Bonnet',
-                              targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                              targetTube: isOctagonSb1
+                                ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                                : 'SB1 · Front Strut Brace (x=1400)',
                               clearanceMm: duratecSb1ClearMm,
                               status: duratecSb1Status,
-                              note: 'All-alloy Duratec HE saves ~20 kg over iron blocks; taller deck puts cam cover at +529 mm (~24–29 mm under SB1 strut brace / generous bonnet clearance).',
+                              note: `All-alloy Duratec HE saves ~20 kg over iron blocks; cam cover (+529 mm) has +${duratecSb1ClearMm.toFixed(0)} mm under ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm).`,
                               suggestedSolution:
-                                duratecSb1Status !== 'clear' && sb1RaiseDeltaMm >= 6
+                                duratecSb1Status !== 'clear' && !isOctagonSb1
                                   ? {
-                                      id: 'fix-duratec-sb1-raise',
-                                      label: `Raise SB1 Strut Brace +${Math.min(16, sb1RaiseDeltaMm)} mm`,
-                                      description: `Lifts SB1 strut brace nodes safely beneath the Escort bonnet to open ≥35 mm above the Duratec cam cover.`,
-                                      patch: { raiseStrutBraceMm: Math.min(16, sb1RaiseDeltaMm) },
+                                      id: 'fix-duratec-sb1-octagon',
+                                      label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                                      description:
+                                        'Lifts the SB1 brace into a regular octagon (bottom +643.3 mm) for generous clearance above the Duratec cam cover.',
+                                      patch: { escortStrutBrace: 'octagon' },
                                     }
                                   : undefined,
                             },
@@ -3118,7 +3137,166 @@ export function calculateVehicleClearance(
                               note: 'Shallow billet dry-sump tray + LH 3-stage scavenge pump maximize sump guard clearance; LH exhaust keeps RHD steering completely unobstructed.',
                             },
                           ]
-                        : [
+                        : options.escortEnginePreset === 'ford-ecoboost-10-i3'
+                          ? (() => {
+                              const eb10Sb1ClearMm = Number((sb1BottomZMm - 531).toFixed(1));
+                              const eb10Sb1Status: 'clear' | 'tight' | 'interference' =
+                                eb10Sb1ClearMm >= 25 ? 'clear' : eb10Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                              return [
+                                {
+                                  zone: '1.0L EcoBoost I3 Height & Coil Packs vs SB1 Strut Brace',
+                                  targetTube: isOctagonSb1
+                                    ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                                    : 'SB1 · Front Strut Brace (x=1400)',
+                                  clearanceMm: eb10Sb1ClearMm,
+                                  status: eb10Sb1Status,
+                                  note: `Ford 1.0L EcoBoost I3 (999 cc, 71.9×82.0 mm, 86–97 kg dry) sits compactly behind WCXM with 145 mm firewall gap; +${eb10Sb1ClearMm.toFixed(0)} mm under ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm).`,
+                                  suggestedSolution:
+                                    eb10Sb1Status !== 'clear' && !isOctagonSb1
+                                      ? {
+                                          id: 'fix-eb10-sb1-octagon',
+                                          label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                                          description:
+                                            'Replaces the straight SB1 bar with the raised regular-octagon brace (+643.3 mm bottom) clearing the 3-cyl cam cover & coil packs.',
+                                          patch: { escortStrutBrace: 'octagon' },
+                                        }
+                                      : undefined,
+                                },
+                                {
+                                  zone: 'Fox I3 Bellhousing Pattern vs RWD Type-9 Gearbox',
+                                  targetTube: 'Engine-to-Bellhousing Flange (x=1190)',
+                                  clearanceMm: 0,
+                                  status: 'tight',
+                                  note: 'No mass-market OEM RWD bellhousing exists for the transverse 1.0L Fox 3-cyl pattern (distinct from Zetec-E & Duratec HE). A custom CNC adapter plate / bellhousing is required; Type-9 clears Gr.4 tunnel once adapted.',
+                                },
+                                {
+                                  zone: 'Pre-2018 Wet-Belt LH Turbo & Downpipe vs RHD Steering',
+                                  targetTube: 'RHD Steering Shaft & LH Rail',
+                                  clearanceMm: 42,
+                                  status: 'clear',
+                                  note: 'Rotating pre-2018 wet-belt head 90° CCW puts the integrated exhaust port, turbo & 57 mm downpipe on LH (-Z), leaving RHD steering completely free. (Note: 2018+ chain-cam heads reverse turbo to RH +Z.)',
+                                },
+                              ];
+                            })()
+                          : options.escortEnginePreset === 'ford-ecoboost-23-i4'
+                            ? (() => {
+                                const eb23Sb1ClearMm = Number((sb1BottomZMm - 543).toFixed(1));
+                                const eb23Sb1Status: 'clear' | 'tight' | 'interference' =
+                                  eb23Sb1ClearMm >= 25 ? 'clear' : eb23Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                                return [
+                                  {
+                                    zone: '2.3L EcoBoost RH Twin-Scroll Turbo & Downpipe vs RHD Steering',
+                                    targetTube: 'RHD Steering Shaft & Brake Cylinders',
+                                    clearanceMm: -18,
+                                    status: 'interference',
+                                    note: 'Mustang/Ranger longitudinal RWD 2.3L EcoBoost (2,261 cc, 87.5×94.0 mm, ~140–145 kg dry, 643×665×746 mm dressed) places the turbo & 68 mm downpipe on RH (+Z), clashing with the RHD Escort steering shaft. Requires double-U/offset steering shaft or LH conversion.',
+                                    suggestedSolution: {
+                                      id: 'fix-eb23-switch-eb10',
+                                      label: 'Switch to 1.0L EcoBoost I3 (LH Turbo · RHD Clear)',
+                                      description:
+                                        'Switches to the pre-2018 1.0L EcoBoost I3 whose turbo sits on LH (-Z), completely clearing the RHD steering shaft.',
+                                      patch: {
+                                        escortEnginePreset: 'ford-ecoboost-10-i3',
+                                        escortGearboxOption: 'matched-default',
+                                      },
+                                    },
+                                  },
+                                  {
+                                    zone: '2.3L EcoBoost Tall Head / GDI Pump vs SB1 Strut Brace',
+                                    targetTube: isOctagonSb1
+                                      ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                                      : 'SB1 · Front Strut Brace (x=1400)',
+                                    clearanceMm: eb23Sb1ClearMm,
+                                    status: eb23Sb1Status,
+                                    note: `Aluminum block + tall DOHC head + top GDI HPFP (~543 mm above floor datum); +${eb23Sb1ClearMm.toFixed(0)} mm under ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm).`,
+                                    suggestedSolution:
+                                      eb23Sb1Status !== 'clear' && !isOctagonSb1
+                                        ? {
+                                            id: 'fix-eb23-sb1-octagon',
+                                            label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                                            description:
+                                              'Switches to the raised regular-octagon strut brace (+643.3 mm bottom) for ~100 mm margin above the EcoBoost cam cover and HPFP.',
+                                            patch: { escortStrutBrace: 'octagon' },
+                                          }
+                                        : undefined,
+                                  },
+                                  {
+                                    zone: 'Duratec/MZR Bellhousing Pattern & FMIC Core Package',
+                                    targetTube: 'Gr.4 Tunnel Mouth & Front Slam Panel',
+                                    clearanceMm: 14,
+                                    status: 'tight',
+                                    note: 'Shares core Duratec HE / Mazda MZR rear bolt pattern (bolts directly to NC 6-spd vertical kit or Duratec-to-T9 / QuickTime bellhousings); twin-puller radiator + 540×240 mm FMIC fit tight behind front grille.',
+                                  },
+                                ];
+                              })()
+                            : options.escortEnginePreset === 'rover-k18-t9'
+                              ? (() => {
+                                  const k18Sb1ClearMm = Number((sb1BottomZMm - 507).toFixed(1));
+                                  const k18Sb1Status: 'clear' | 'tight' | 'interference' =
+                                    k18Sb1ClearMm >= 25 ? 'clear' : k18Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                                  return [
+                                    {
+                                      zone: 'Rover K-Series 1.8 Height vs SB1 Strut Brace / Bonnet',
+                                      targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                                      clearanceMm: k18Sb1ClearMm,
+                                      status: k18Sb1Status,
+                                      note: 'Ultra-compact all-alloy LM25 block (1,796 cc, 80.0×89.3 mm, 133.1 mm rod, 88 mm bore spacing, ~93–110 kg dry, approx. 550–600×500–530×600 mm dressed) sits low (~507 mm cam cover datum) with 130 mm firewall gap.',
+                                    },
+                                    {
+                                      zone: 'LH 4-2-1 Exhaust vs RHD Steering & RH ITBs vs Brake Cylinders',
+                                      targetTube: 'RHD Steering Shaft & RH Footwell',
+                                      clearanceMm: 42,
+                                      status: 'clear',
+                                      note: 'Matches verified UK RHD Caterham 7 orientation: 4-2-1 exhaust exits LH (-Z, nearside) completely clear of the RHD steering shaft; RH (+Z) roller-barrel ITBs clear twin bias cylinders cleanly.',
+                                    },
+                                    {
+                                      zone: 'Caterham K-Series-to-Type-9 Bellhousing & Clutch Release',
+                                      targetTube: 'Gr.4 Tunnel Mouth & Type-9 Input Shaft',
+                                      clearanceMm: 16,
+                                      status: 'tight',
+                                      note: 'RWD conversions use a dedicated K-Series-to-Type-9 alloy bellhousing (long input shaft on Caterham). Top-exit clutch arm or hydraulic concentric slave clears tunnel; dry-sump tank-in-bellhousing castings hold ~4.5 L oil and require checking lower tunnel lip.',
+                                    },
+                                  ];
+                                })()
+                              : options.escortEnginePreset === 'rover-k19-vhpd-t9'
+                                ? (() => {
+                                    const k19Sb1ClearMm = Number((sb1BottomZMm - 509).toFixed(1));
+                                    const k19Sb1Status: 'clear' | 'tight' | 'interference' =
+                                      k19Sb1ClearMm >= 25 ? 'clear' : k19Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                                    return [
+                                      {
+                                        zone: 'Custom K-Series 1.9 VHPD (218 bhp @ 8,000 rpm) vs SB1',
+                                        targetTube: 'SB1 · Front Strut Brace (x=1400)',
+                                        clearanceMm: k19Sb1ClearMm,
+                                        status: k19Sb1Status,
+                                        note: '1,909.4 cc (82.5 × 89.3 mm Scholar EVO 4), 218 bhp (162.6 kW) @ 8,000 rpm — 114.2 bhp/L, 143.1 lb-ft / 194.0 N·m peak-power torque, 23.81 m/s mean piston speed. Same outer block envelope as K-Series 1.8 (~130 mm firewall gap, ~509 mm cam cover datum with vernier gears).',
+                                      },
+                                      {
+                                        zone: 'RH Twin Jenvey 45 mm DTH & LH 4-2-1 2.5" Exhaust',
+                                        targetTube: 'RHD Steering Shaft & RH Footwell',
+                                        clearanceMm: 42,
+                                        status: 'clear',
+                                        note: 'VHPD head (31.5 mm inlet / 27.0 mm exhaust valves) with paired Jenvey DBRVK-45 DTH ITBs on RH (+Z) clears twin bias cylinders; 63.5 mm (2.5") 4-2-1 exhaust exits LH (-Z, nearside) completely clear of the RHD steering shaft.',
+                                      },
+                                      {
+                                        zone: 'Dry-Sump Bellhousing & 8,000 rpm Gearbox Rating',
+                                        targetTube: 'Gr.4 Tunnel Mouth & Type-9 Input Shaft',
+                                        clearanceMm: 16,
+                                        status: 'tight',
+                                        note: 'Caterham tank-in-bellhousing dry-sump casting (~4.5 L oil) + top-exit clutch arm sits snug inside Gr.4 tunnel mouth. At 218 bhp / 8,000 rpm, BGH HD Close-Ratio Type-9 or Quaife QBE60G 6-Spd Sequential is recommended over a stock iron Type-9.',
+                                        suggestedSolution: {
+                                          id: 'fix-k19-qbe60g',
+                                          label: 'Upgrade Gearbox to Quaife QBE60G 6-Spd Seq',
+                                          description:
+                                            'Pairs the 218 bhp @ 8,000 rpm VHPD 1.9 build with a 375–500 bhp rated dog sequential on the Ford Type-9 pattern.',
+                                          patch: {
+                                            escortGearboxOption: 'quaife-qbe60g-6seq',
+                                          },
+                                        },
+                                      },
+                                    ];
+                                  })()
+                                : [
                             {
                               zone: 'C20XE Rear Cam Distributor vs Escort Bulkhead',
                               targetTube: 'Firewall Bulkhead (x=1045..1095)',

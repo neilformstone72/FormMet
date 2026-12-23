@@ -655,6 +655,8 @@ export type EscortRearSpringType =
   | 'standard-leaf';
 export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts' | 'leaf-only';
 export type EscortFrontLocateType = 'compression-strut' | 'double-width-arb';
+export type EscortStrutBraceType = 'straight' | 'octagon';
+export type DoorBarMountType = 'welded' | 'bolt-in';
 export type EscortEnginePreset =
   | 'none'
   | 'ford-xflow-rocket'
@@ -664,7 +666,11 @@ export type EscortEnginePreset =
   | 'ford-zetec-t9'
   | 'ford-st170-t9'
   | 'ford-duratec-nc6'
+  | 'ford-ecoboost-10-i3'
+  | 'ford-ecoboost-23-i4'
   | 'ford-millington-qbe60g'
+  | 'rover-k18-t9'
+  | 'rover-k19-vhpd-t9'
   | 'vauxhall-c20xe-t9'
   | 'gm-ls-60-t5';
 
@@ -837,6 +843,7 @@ export interface CageAssemblyInput {
   escortRearSpring?: EscortRearSpringType;
   escortRearLinkage?: EscortRearLinkageType;
   escortFrontLocate?: EscortFrontLocateType;
+  escortStrutBrace?: EscortStrutBraceType;
   escortEnginePreset?: EscortEnginePreset;
   escortGearboxOption?: EscortGearboxType;
   escortPedalBox?: EscortPedalBoxType;
@@ -846,6 +853,8 @@ export interface CageAssemblyInput {
   escortExhaustPlacement?: EscortExhaustPlacementType;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   escortDrivelineAngle?: EscortDrivelineAngleType;
+  doorBarMount?: DoorBarMountType;
+  doorBarsInstalled?: boolean;
 }
 
 export interface CageEndCopeSummary {
@@ -889,6 +898,7 @@ export interface SuggestedSolutionPatch {
   dimensionsMmPatch?: Partial<CageDimensions>;
   tuckEnvelopeNodes?: { zone: 'roof' | 'door' | 'rear'; deltaMm: number };
   raiseStrutBraceMm?: number;
+  escortStrutBrace?: EscortStrutBraceType;
   escortRearSpring?: EscortRearSpringType;
   escortRearLinkage?: EscortRearLinkageType;
   escortEnginePreset?: EscortEnginePreset;
@@ -1551,6 +1561,7 @@ export type ExtendedToolMakingId =
   | 'mini-lathe'
   | 'mini-mill'
   | 'benchtop-vertical-mill'
+  | 'fixed-bridge-cnc-mill'
   | 'tube-beader'
   | 'sheet-punch-crimper'
   | 'matched-bending-seamers'

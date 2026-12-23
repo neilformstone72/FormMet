@@ -203,6 +203,33 @@ export const FRONT_KINEMATICS_PRESETS: FrontKinematicsPreset[] = [
     },
   },
   {
+    id: 'macpherson-escort-sec44-9',
+    label: 'Escort Mk2 Factory Datum (Ford Sec 44-9)',
+    subtitle: "910.0 mm strut tops · 615.4 mm inner rails · 512.45 mm above Datum O (tower 9°15')",
+    input: {
+      ...createDefaultFrontKinematicsInput(),
+      presetName: 'Escort Mk2 Factory Datum (Ford Sec 44-9)',
+      architecture: 'macpherson-strut',
+      frontTrackMm: 1410,
+      wheelbaseMm: 2400,
+      cgHeightMm: 455,
+      loadedTireRadiusMm: 295,
+      wheelRimInnerDiaMm: 354,
+      staticCamberDeg: -1.5,
+      casterDeg: 4.5,
+      // Factory inner rail datum = 615.4 ± 0 mm -> ±307.7 mm half-width
+      lcaInnerYMm: 307.7,
+      lcaInnerZMm: 178,
+      lbjYMm: 625,
+      lbjZMm: 164,
+      // Factory Sec A-A strut top = 910.0 ± 0 mm -> ±455.0 mm; height = 135 (datum O) + 512.45 = 647.45 mm
+      strutTopYMm: 455.0,
+      strutTopZMm: 647.5,
+      lcaSideViewPitchDeg: 3.0,
+      ucaSideViewPitchDeg: 0,
+    },
+  },
+  {
     id: 'macpherson-lowered',
     label: 'MacPherson Strut (Lowered — RC Warning Demo)',
     subtitle: 'Shows LCA angled upward at static & underground Roll Centre',

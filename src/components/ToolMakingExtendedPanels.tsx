@@ -1231,7 +1231,7 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
               SHS {String(metrics.colSize)}×{String(metrics.colSize)}×{String(metrics.colWall)} ({String(metrics.stiffnessVsDrillStand)}× Rigid) · 100N Flex {fmtL(Number(metrics.colDefl100NGussetMm), 4)}
             </text>
             <text x={24} y={294} fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
-              Clamp Ø{Number(metrics.clampDiaMm).toFixed(0)} mm · Z-Dial {Number(metrics.zDialResMm).toFixed(2)}/div · Base {fmtL(Number(metrics.baseWidth), 0)}×{fmtL(Number(metrics.baseDepth), 0)}
+              Clamp Ø{Number(metrics.clampDiaMm).toFixed(Number.isInteger(Number(metrics.clampDiaMm)) ? 0 : 1)} mm · Z-Dial {Number(metrics.zDialResMm).toFixed(2)}/div · Base {fmtL(Number(metrics.baseWidth), 0)}×{fmtL(Number(metrics.baseDepth), 0)}
             </text>
 
             {/* Right: Front Elevation & Float-Glass Tramming */}
@@ -1273,6 +1273,80 @@ export const ExtendedToolBlueprintSVG: React.FC<ExtendedBlueprintProps> = ({
             </text>
             <text x={570} y={294} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
               MRR {String(metrics.mrrMm3Min)} mm³/min · {String(metrics.netCutPowerW)} W · {String(metrics.peakLateralN)} N · {String(metrics.railCenterSpacingMm)} mm Pitch
+            </text>
+          </>
+        );
+      }
+
+      case 'fixed-bridge-cnc-mill': {
+        const isSquare = String(metrics.mountStyle ?? 'round-clamp') === 'square-flange';
+        const is2200w = Number(metrics.spindlePowerW ?? 2200) >= 2000;
+        return (
+          <>
+            <text x={24} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              FRONT ELEVATION — DUAL-COLUMN FIXED BRIDGE &amp; X/Z HEAD
+            </text>
+            {/* Base Bed Frame */}
+            <rect x={36} y={230} width={316} height={20} fill="#475569" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Left & Right Fixed-Bridge Upright Columns */}
+            <rect x={48} y={62} width={34} height={168} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={306} y={62} width={34} height={168} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            {/* Heavy Fixed Bridge Beam + Twin X Profile Rails */}
+            <rect x={44} y={76} width={300} height={42} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.8} />
+            <line x1={82} y1={86} x2={306} y2={86} stroke="#334155" strokeWidth={3.5} />
+            <line x1={82} y1={108} x2={306} y2={108} stroke="#334155" strokeWidth={3.5} />
+            <line x1={82} y1={97} x2={306} y2={97} stroke="#d97706" strokeWidth={2.5} strokeDasharray="4,2" />
+            {/* X Stepper Motor */}
+            <rect x={340} y={84} width={22} height={24} rx={2} fill="#1e293b" stroke="#0f172a" strokeWidth={1.4} />
+            {/* Z-Axis Carriage & Spindle Mount */}
+            <rect x={166} y={80} width={56} height={74} fill="#64748b" stroke="#0f172a" strokeWidth={1.5} />
+            <rect
+              x={isSquare ? 174 : 176}
+              y={54}
+              width={isSquare ? 40 : 36}
+              height={102}
+              rx={isSquare ? 2 : 5}
+              fill={is2200w ? '#1e3a8a' : '#1e293b'}
+              stroke="#0f172a"
+              strokeWidth={1.6}
+            />
+            <rect x={182} y={156} width={24} height={14} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.3} />
+            <line x1={194} y1={170} x2={194} y2={196} stroke="#dc2626" strokeWidth={3.5} />
+            {/* Moving 6082-T6 Table & Saddle */}
+            <rect x={110} y={214} width={168} height={16} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={96} y={198} width={196} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            {/* Span dimension */}
+            <line x1={82} y1={52} x2={306} y2={52} stroke="#1d4ed8" strokeWidth={1.2} strokeDasharray="3,2" />
+            <text x={194} y={48} textAnchor="middle" fontSize={8.8} fontFamily="monospace" fill="#1d4ed8">
+              Span {String(metrics.bridgeSpanMm)} mm · X {String(metrics.xTravel)} mm
+            </text>
+            <text x={24} y={276} fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Bridge {String(metrics.bridgeH)}×{String(metrics.bridgeB)} · Flex {(Number(metrics.totalFrameFlex100NMm) * 1000).toFixed(2)} µm/100N
+            </text>
+            <text x={24} y={294} fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              {String(metrics.spindlePowerW)} W · {String(metrics.ratedTorqueNm)} N·m · Ø{Number(metrics.clampDiaMm).toFixed(1)} {isSquare ? '(Sq)' : '(Rnd)'}
+            </text>
+
+            {/* Right: Side Elevation — Moving Y-Table & Gussets */}
+            <text x={404} y={28} fontSize={10.2} fontWeight={600} fill="#0f172a">
+              SIDE ELEVATION — MOVING Y-TABLE &amp; PORTAL GUSSET
+            </text>
+            <rect x={420} y={230} width={300} height={20} fill="#475569" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={534} y={62} width={44} height={168} fill="#94a3b8" stroke="#0f172a" strokeWidth={1.6} />
+            <polygon points="534,230 468,230 534,158" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <polygon points="578,230 638,230 578,162" fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={578} y={76} width={34} height={42} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1.6} />
+            <rect x={612} y={80} width={16} height={74} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={628} y={54} width={36} height={102} rx={isSquare ? 2 : 5} fill={is2200w ? '#1e3a8a' : '#1e293b'} stroke="#0f172a" strokeWidth={1.6} />
+            <line x1={646} y1={156} x2={646} y2={196} stroke="#dc2626" strokeWidth={3.5} />
+            <rect x={516} y={214} width={162} height={16} fill="#64748b" stroke="#0f172a" strokeWidth={1.4} />
+            <rect x={498} y={198} width={198} height={16} fill="#e2e8f0" stroke="#0f172a" strokeWidth={1.5} />
+            <rect x={720} y={218} width={22} height={22} rx={2} fill="#1e293b" stroke="#0f172a" strokeWidth={1.3} />
+            <text x={570} y={276} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1e293b">
+              Y {String(metrics.yTravel)} · Z {String(metrics.zTravel)} · Clear {String(metrics.clearanceUnderBridgeMm)} mm
+            </text>
+            <text x={570} y={294} textAnchor="middle" fontSize={9.2} fontFamily="monospace" fill="#1d4ed8">
+              Nc {String(metrics.criticalRpm)} RPM · Rapid {(Number(metrics.maxSafeRapidMmMin) / 1000).toFixed(1)} m/min · ~{Number(metrics.totalMassKg).toFixed(0)} kg
             </text>
           </>
         );

@@ -409,11 +409,12 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
   if (enginePreset === 'ford-xflow-rocket') pipeRadius = 25.5; // 51 mm (2.0")
   if (
     enginePreset === 'ford-duratec-nc6' ||
-    enginePreset === 'ford-millington-qbe60g'
+    enginePreset === 'ford-millington-qbe60g' ||
+    enginePreset === 'rover-k19-vhpd-t9'
   ) {
     pipeRadius = 31.75; // 63.5 mm (2.5") competition rally/track system
   }
-  if (enginePreset === 'ford-yb-t5') pipeRadius = 34; // 68 mm (~2.75") turbo
+  if (enginePreset === 'ford-yb-t5' || enginePreset === 'ford-ecoboost-23-i4') pipeRadius = 34; // 68 mm (~2.75") turbo
   if (enginePreset === 'gm-ls-60-t5') pipeRadius = isDualRoute ? 31.75 : 36; // Twin 2.5" or Single 3.0"
 
   // Track primary feed point(s) entering the underfloor system around x = 440..500
@@ -447,8 +448,8 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       );
       floorFeedPoints.push({ zChannel: zFloorRH, feedX: 460 });
     }
-  } else if (enginePreset === 'ford-yb-t5') {
-    // YB 2.75"/3" turbo downpipe drops beneath sloped toe-board and exits under floorpan at (firewallX-60 = 985, underFloorY, -225)
+  } else if (enginePreset === 'ford-yb-t5' || enginePreset === 'ford-ecoboost-10-i3') {
+    // YB 2.75"/3" or 1.0L EcoBoost 2.25" LH (-Z) turbo downpipe drops beneath sloped toe-board at (firewallX-60, underFloorY, -225)
     const turboJoin = new THREE.Vector3(firewallX - 60, underFloorY, zFloorLH);
     addVBand(turboJoin, pipeRadius);
     addTube(
@@ -476,6 +477,49 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       );
       addVBand(new THREE.Vector3(580, underFloorY, zFloorLH), pipeRadius);
       floorFeedPoints.push({ zChannel: zFloorRH, feedX: 420 });
+    }
+  } else if (enginePreset === 'ford-ecoboost-23-i4') {
+    // 2.3L EcoBoost (Mustang RWD layout) RH (+Z) turbo downpipe joins under toe-board then crosses to LH channel (single) or stays RH (dual)
+    const turboJoinRh = new THREE.Vector3(firewallX - 60, underFloorY, zFloorRH);
+    addVBand(turboJoinRh, pipeRadius);
+    if (isDualRoute) {
+      addTube(
+        [
+          turboJoinRh,
+          new THREE.Vector3(740, underFloorY, zFloorRH),
+          new THREE.Vector3(460, underFloorY, zFloorRH),
+        ],
+        pipeRadius,
+        matHeatTint,
+        24
+      );
+      addTube(
+        [
+          new THREE.Vector3(580, underFloorY, zFloorRH),
+          new THREE.Vector3(500, floorY - 50, 0),
+          new THREE.Vector3(420, underFloorY, zFloorLH),
+        ],
+        pipeRadius * 0.82,
+        matStainlessPipe,
+        22
+      );
+      addVBand(new THREE.Vector3(580, underFloorY, zFloorRH), pipeRadius);
+      floorFeedPoints.push({ zChannel: zFloorLH, feedX: 420 });
+      floorFeedPoints.push({ zChannel: zFloorRH, feedX: 460 });
+    } else {
+      addTube(
+        [
+          turboJoinRh,
+          new THREE.Vector3(740, underFloorY, 210),
+          new THREE.Vector3(585, floorY - 52, 0),
+          new THREE.Vector3(460, underFloorY, zFloorLH),
+        ],
+        pipeRadius,
+        matHeatTint,
+        28
+      );
+      addVBand(new THREE.Vector3(460, underFloorY, zFloorLH), pipeRadius);
+      floorFeedPoints.push({ zChannel: zFloorLH, feedX: 460 });
     }
   } else if (
     enginePreset === 'ford-pinto-t9' ||
@@ -620,13 +664,20 @@ export function buildEscortExhaust3D(ctx: EscortExhaust3DContext): void {
       floorFeedPoints.push({ zChannel: zFloorLH, feedX: yMerge.x - 52 });
     }
   } else {
-    // X-Flow, BDA, C20XE, Duratec HE, Millington Diamond (LH -Z 4-into-1 / 4-2-1 collector)
+    // X-Flow, BDA, C20XE, Duratec HE, Millington Diamond, Rover K-Series (LH -Z 4-into-1 / 4-2-1 collector)
     const rearBlockX =
-      enginePreset === 'vauxhall-c20xe-t9' ? frontAxleX - 255 : frontAxleX - 235;
+      enginePreset === 'vauxhall-c20xe-t9'
+        ? frontAxleX - 255
+        : enginePreset === 'rover-k18-t9' || enginePreset === 'rover-k19-vhpd-t9'
+          ? frontAxleX - 225
+          : frontAxleX - 235;
     const startOffset =
       enginePreset === 'ford-bda-zf' || enginePreset === 'ford-millington-qbe60g'
         ? 12
-        : enginePreset === 'vauxhall-c20xe-t9' || enginePreset === 'ford-duratec-nc6'
+        : enginePreset === 'vauxhall-c20xe-t9' ||
+            enginePreset === 'ford-duratec-nc6' ||
+            enginePreset === 'rover-k18-t9' ||
+            enginePreset === 'rover-k19-vhpd-t9'
           ? 10
           : 0;
     const cZ = enginePreset === 'ford-xflow-rocket' ? -195 : -205;

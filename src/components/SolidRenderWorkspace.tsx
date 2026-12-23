@@ -27,8 +27,12 @@ import {
   VehicleWireframeModel,
 } from '../utils/vehicleWireframes';
 import {
+  computeTireGeometryMm,
+  getDefaultWheelTireForVehicle,
+  getWheelTirePresetsForVehicle,
   RS200_LIVERY_OPTIONS,
   Rs200LiveryId,
+  ShowroomWheelTireSpec,
 } from '../utils/rs200SolidRenderer3d';
 import {
   buildShowroomScene,
@@ -43,6 +47,13 @@ import {
   buildCageOrthographicDxf,
   buildUnifiedStudioPacketZip,
 } from '../utils/dxfAuditAndPacket';
+import {
+  ESCORT_MK2_DATUM_TABLE,
+  ESCORT_MK2_MAGNUM_PANELS,
+  getEscortMk2JigCheckDiagonals,
+  getEscortMk2StrutTowerGeometry,
+} from '../data/escortMk2ChassisData';
+import { exportEscortMk2JigCheckPDF } from '../utils/escortMk2JigPdf';
 
 type CameraAngleId =
   | 'front-3q'
@@ -229,6 +240,20 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const [clipOffset, setClipOffset] = useState(0);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [packetNotice, setPacketNotice] = useState<string | null>(null);
+  const [wheelTire, setWheelTire] = useState<ShowroomWheelTireSpec>(() =>
+    getDefaultWheelTireForVehicle(getDefaultVehicleForTemplate(cageInput.templateId))
+  );
+  const [showChassisDatum, setShowChassisDatum] = useState(false);
+  const [datumSubTab, setDatumSubTab] = useState<'dims' | 'diags' | 'panels'>('dims');
+  const strutGeo = useMemo(() => getEscortMk2StrutTowerGeometry(), []);
+  const jigDiagonals = useMemo(() => getEscortMk2JigCheckDiagonals(), []);
+  const activeCageStrutSpanMm = useMemo(() => {
+    const stl = cageInput.nodes.find((n) => n.id === 'STL');
+    const str = cageInput.nodes.find((n) => n.id === 'STR');
+    if (!stl || !str) return null;
+    const scale = unit === 'in' ? 25.4 : 1;
+    return Math.abs(stl.y - str.y) * scale;
+  }, [cageInput.nodes, unit]);
 
   const [contextLost, setContextLost] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -236,6 +261,26 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   useEffect(() => {
     setVehicleModel(getDefaultVehicleForTemplate(cageInput.templateId));
   }, [cageInput.templateId]);
+
+  useEffect(() => {
+    setWheelTire(getDefaultWheelTireForVehicle(vehicleModel));
+  }, [vehicleModel]);
+
+  const wheelTirePresets = useMemo(
+    () => getWheelTirePresetsForVehicle(vehicleModel),
+    [vehicleModel]
+  );
+  const defaultTireGeo = useMemo(
+    () => computeTireGeometryMm(getDefaultWheelTireForVehicle(vehicleModel)),
+    [vehicleModel]
+  );
+  const activeTireGeo = useMemo(
+    () => computeTireGeometryMm(wheelTire),
+    [wheelTire]
+  );
+  const rideDeltaMm = activeTireGeo.tireRadiusMm - defaultTireGeo.tireRadiusMm;
+  const hasSolidWheelModel =
+    vehicleModel === 'escort-mk2' || vehicleModel === 'rs200-groupb';
 
   const activeVehicleMeta = useMemo(
     () =>
@@ -330,6 +375,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       explodePct: number;
       clipAxis: ClipAxis;
       clipOffset: number;
+      wheelTire: ShowroomWheelTireSpec;
+      showChassisDatum: boolean;
     }) => void;
     applyStudio: (preset: ShowroomStudioPreset, gridVis: boolean) => void;
     applyExplode: (pct: number) => void;
@@ -548,6 +595,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       explodePct: number;
       clipAxis: ClipAxis;
       clipOffset: number;
+      wheelTire: ShowroomWheelTireSpec;
+      showChassisDatum: boolean;
     }) => {
       const isFirst = currentAssets === null;
       if (currentAssets) {
@@ -571,6 +620,10 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         highlightClearance: opts.highlightClearance,
         clearanceStatusByCode: opts.clearanceStatusByCode,
         selectedMemberId: opts.selectedMemberId,
+        wheelTire: opts.wheelTire,
+        showChassisDatum: opts.showChassisDatum,
+        doorBarMount: opts.cageInput.doorBarMount,
+        doorBarsInstalled: opts.cageInput.doorBarsInstalled,
       });
       next.applyExplode(opts.explodePct);
       next.setClippingPlane(makeClipPlane(opts.clipAxis, opts.clipOffset));
@@ -647,6 +700,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       explodePct,
       clipAxis,
       clipOffset,
+      wheelTire,
+      showChassisDatum,
     });
     applyStudio(studioPreset, showGrid);
 
@@ -726,6 +781,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       explodePct,
       clipAxis,
       clipOffset,
+      wheelTire,
+      showChassisDatum,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -739,6 +796,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     highlightClearance,
     clearanceStatusByCode,
     selectedMemberId,
+    wheelTire,
+    showChassisDatum,
   ]);
 
   useEffect(() => {
@@ -920,7 +979,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             >
               {RS200_LIVERY_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
-                  {vehicleModel === 'rs200-groupb'
+                  {vehicleModel === 'rs200-groupb' || vehicleModel === 'escort-mk2'
                     ? opt.label
                     : opt.id === 'rally-livery'
                       ? 'Pearl White'
@@ -1140,6 +1199,263 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               </div>
             )}
           </div>
+
+          {/* 3b. Parametric Wheel & Tyre Size Controls */}
+          <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium">Wheel &amp; Tyre Size</span>
+              <button
+                type="button"
+                onClick={() => setWheelTire(getDefaultWheelTireForVehicle(vehicleModel))}
+                className={`px-1.5 py-0.5 text-[11px] rounded cursor-pointer ${btnInactiveCls}`}
+                title="Reset wheel and tyre size to vehicle default"
+              >
+                Reset
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1">
+              {wheelTirePresets.map((preset) => {
+                const isActive =
+                  wheelTire.rimDiaIn === preset.spec.rimDiaIn &&
+                  wheelTire.tireWidthMm === preset.spec.tireWidthMm &&
+                  wheelTire.aspectRatioPct === preset.spec.aspectRatioPct &&
+                  (wheelTire.offsetDeltaMm ?? 0) === (preset.spec.offsetDeltaMm ?? 0);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setWheelTire({ ...preset.spec })}
+                    className={`px-2 py-0.5 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                      isActive ? btnActiveCls : btnInactiveCls
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2">
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={hudMutedCls}>Rim Diameter</span>
+                  <span className="tabular-nums font-medium">{wheelTire.rimDiaIn}&quot;</span>
+                </div>
+                <input
+                  type="range"
+                  min={13}
+                  max={18}
+                  step={1}
+                  value={wheelTire.rimDiaIn}
+                  onChange={(e) =>
+                    setWheelTire((prev) => ({ ...prev, rimDiaIn: Number(e.target.value) }))
+                  }
+                  className="w-full accent-sky-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={hudMutedCls}>Tyre Width</span>
+                  <span className="tabular-nums font-medium">{wheelTire.tireWidthMm} mm</span>
+                </div>
+                <input
+                  type="range"
+                  min={175}
+                  max={275}
+                  step={5}
+                  value={wheelTire.tireWidthMm}
+                  onChange={(e) =>
+                    setWheelTire((prev) => ({ ...prev, tireWidthMm: Number(e.target.value) }))
+                  }
+                  className="w-full accent-sky-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={hudMutedCls}>Aspect Ratio</span>
+                  <span className="tabular-nums font-medium">{wheelTire.aspectRatioPct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={35}
+                  max={70}
+                  step={5}
+                  value={wheelTire.aspectRatioPct}
+                  onChange={(e) =>
+                    setWheelTire((prev) => ({ ...prev, aspectRatioPct: Number(e.target.value) }))
+                  }
+                  className="w-full accent-sky-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className={hudMutedCls}>Track / Offset Δ</span>
+                  <span className="tabular-nums font-medium">
+                    {(wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
+                    {wheelTire.offsetDeltaMm ?? 0} mm
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-25}
+                  max={25}
+                  step={1}
+                  value={wheelTire.offsetDeltaMm ?? 0}
+                  onChange={(e) =>
+                    setWheelTire((prev) => ({ ...prev, offsetDeltaMm: Number(e.target.value) }))
+                  }
+                  className="w-full accent-sky-500 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            <div className={`text-[11px] leading-relaxed tabular-nums ${hudMutedCls}`}>
+              <strong>{activeTireGeo.label}</strong> · Ø{activeTireGeo.tireDiaMm.toFixed(1)} mm · Circ{' '}
+              {(activeTireGeo.rollingCircMm / 1000).toFixed(3)} m · Δ Ride{' '}
+              {rideDeltaMm >= 0 ? '+' : ''}
+              {rideDeltaMm.toFixed(1)} mm
+              {!hasSolidWheelModel && (
+                <div className="mt-0.5 text-[10px] opacity-80">
+                  Live 3D wheel geometry updates on Escort Mk2 Gr.4 &amp; RS200 Evolution.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3B. Escort Mk2 Factory Frame Datum (Ford Section 44-9) & Magnum Panel Ref */}
+          {vehicleModel === 'escort-mk2' && (
+            <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-medium">Chassis Datum (Ford 44-9)</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const active = showChassisDatum || bodyMode === 'xray';
+                    if (active) {
+                      setShowChassisDatum(false);
+                      if (bodyMode === 'xray') setBodyMode('solid');
+                    } else {
+                      setShowChassisDatum(true);
+                      if (bodyMode === 'solid') setBodyMode('xray');
+                    }
+                  }}
+                  className={`px-2 py-0.5 text-[10px] font-medium rounded border cursor-pointer transition-colors ${
+                    showChassisDatum || bodyMode === 'xray'
+                      ? 'bg-cyan-600 border-cyan-500 text-white'
+                      : btnInactiveCls
+                  }`}
+                >
+                  {showChassisDatum || bodyMode === 'xray' ? 'Shown in 3D' : 'Show in 3D'}
+                </button>
+              </div>
+              <div className={`text-[10px] leading-snug tabular-nums ${hudMutedCls}`}>
+                Struts (Sec A-A): <strong>{strutGeo.topWidthMm.toFixed(1)} mm</strong> top ·{' '}
+                <strong>9°15&apos;</strong> tilt · <strong>{strutGeo.heightAboveDatumOMm.toFixed(2)} mm</strong> H ·
+                O-proj <strong>{strutGeo.projectedWidthAtDatumOMm.toFixed(1)} mm</strong>
+                {activeCageStrutSpanMm !== null && (
+                  <div className="mt-0.5">
+                    Cage STL↔STR: <strong>{activeCageStrutSpanMm.toFixed(1)} mm</strong>{' '}
+                    <span
+                      className={
+                        Math.abs(activeCageStrutSpanMm - strutGeo.topWidthMm) <= 2
+                          ? 'text-emerald-400'
+                          : 'text-amber-400'
+                      }
+                    >
+                      (Δ {activeCageStrutSpanMm - strutGeo.topWidthMm >= 0 ? '+' : ''}
+                      {(activeCageStrutSpanMm - strutGeo.topWidthMm).toFixed(1)} mm)
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDatumSubTab('dims')}
+                  className={`flex-1 py-1 text-[10px] font-medium rounded border cursor-pointer ${
+                    datumSubTab === 'dims' ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  Datums (15)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDatumSubTab('diags')}
+                  className={`flex-1 py-1 text-[10px] font-medium rounded border cursor-pointer ${
+                    datumSubTab === 'diags' ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  Diag (5)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDatumSubTab('panels')}
+                  className={`flex-1 py-1 text-[10px] font-medium rounded border cursor-pointer ${
+                    datumSubTab === 'panels' ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  Parts (16)
+                </button>
+              </div>
+              <div className={`max-h-44 overflow-y-auto rounded border p-1.5 space-y-1 text-[10px] tabular-nums ${isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-slate-900/60'}`}>
+                {datumSubTab === 'dims'
+                  ? ESCORT_MK2_DATUM_TABLE.map((row) => (
+                      <div key={row.id} className="flex items-start justify-between gap-2 leading-tight">
+                        <span className={hudMutedCls}>
+                          {row.label}
+                          {row.binderConfirmed ? ' *' : ''}
+                        </span>
+                        <span className="font-medium shrink-0">
+                          {row.unit === 'deg'
+                            ? `${row.valueMm.toFixed(2)}°`
+                            : `${row.valueMm.toFixed(row.valueMm % 1 === 0 ? 1 : 2)} ±${row.toleranceMm.toFixed(1)}`}
+                        </span>
+                      </div>
+                    ))
+                  : datumSubTab === 'diags'
+                    ? jigDiagonals.map((d) => (
+                        <div key={d.id} className="flex items-start justify-between gap-2 leading-tight">
+                          <span className={hudMutedCls}>{d.label}</span>
+                          <span className="font-medium shrink-0">{d.nominalMm.toFixed(1)} mm</span>
+                        </div>
+                      ))
+                    : ESCORT_MK2_MAGNUM_PANELS.map((p) => (
+                        <div key={p.partNumber} className="flex items-start justify-between gap-2 leading-tight">
+                          <span className="font-mono text-sky-400 shrink-0">{p.partNumber}</span>
+                          <span className={`text-right ${hudMutedCls}`}>
+                            {p.name} (p.{p.brochurePage})
+                          </span>
+                        </div>
+                      ))}
+              </div>
+              {datumSubTab === 'dims' && (
+                <div className={`text-[9.5px] leading-tight ${hudMutedCls}`}>
+                  * Confirmed from printed Ford Escort &apos;75+ manual copy (Nov 1974).
+                </div>
+              )}
+              {datumSubTab === 'diags' && (
+                <div className={`text-[9.5px] leading-tight ${hudMutedCls}`}>
+                  Calculated from Section 44-9 nominal X/Y/Z (LH↔RH should match ≤3 mm).
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={exportEscortMk2JigCheckPDF}
+                className={`flex items-center justify-center gap-1.5 w-full px-3 py-1.5 text-[11px] font-medium rounded-md border cursor-pointer transition-colors ${
+                  isLight
+                    ? 'border-cyan-600/40 bg-cyan-50 text-cyan-900 hover:bg-cyan-100'
+                    : 'border-cyan-500/40 bg-cyan-950/50 text-cyan-200 hover:bg-cyan-900/60'
+                }`}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Jig Check Sheet (.pdf)</span>
+              </button>
+            </div>
+          )}
 
           {/* 4. DXF Layer & Geometry Audit + Unified Build Packet */}
           <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>

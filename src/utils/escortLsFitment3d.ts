@@ -8,6 +8,7 @@ export interface EscortLsFitmentContext {
   bulkheadX: number;
   hasFullExhaust?: boolean;
   gearboxOption?: EscortGearboxType;
+  hasOctagonStrutBrace?: boolean;
   isSoftwareGl: boolean;
   disposableGeos: THREE.BufferGeometry[];
   disposableMats: THREE.Material[];
@@ -421,7 +422,10 @@ export function buildEscortLsFitment3D(ctx: EscortLsFitmentContext): void {
   };
 
   // Conflict 1: SB1 Straight Strut Brace (x=1400, y=floorY+577) vs LS2 Intake Plenum (top=floorY+630)
-  addHighlightZone(frontAxleX, floorY + 592, 0, 128, 86, 228, 'red');
+  // Cleared when the raised Octagon Strut Brace (bottom +643.3 mm) is installed.
+  if (!ctx.hasOctagonStrutBrace) {
+    addHighlightZone(frontAxleX, floorY + 592, 0, 128, 86, 228, 'red');
+  }
 
   // Conflict 2: LS Bellhousing (width ±197, x=950..1115) vs Firewall (1045) & Gr.4 Tunnel Cheeks (±124)
   addHighlightZone(firewallX - 8, crankY + 12, 164, 185, 255, 86, 'red');

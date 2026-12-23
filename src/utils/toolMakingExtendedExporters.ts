@@ -296,6 +296,18 @@ function buildExtendedSchematicMarkup(ext: ExtendedMachineSummary): string {
         <rect x="178" y="214" width="54" height="14" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.4"/>
         <text x="44" y="324" font-family="monospace" font-size="9.5" fill="#1e293b">Welded Mill ${esc(String(m.colSize ?? 80))}×${esc(String(m.colSize ?? 80))}×${esc(String(m.colWall ?? 6))} SHS (${esc(String(m.stiffnessVsDrillStand ?? 169.5))}x) · Clamp Ø${esc(String(m.clampDiaMm ?? 55))} · Vc ${esc(String(m.vcMMin ?? 169.6))} m/min · Crank ${esc(String(m.manualCrankRpm ?? 110))} RPM</text>`;
 
+    case 'fixed-bridge-cnc-mill':
+      return `
+        <rect x="44" y="264" width="316" height="20" fill="#475569" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="56" y="88" width="36" height="176" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="312" y="88" width="36" height="176" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
+        <rect x="52" y="102" width="300" height="44" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
+        <rect x="174" y="108" width="56" height="72" fill="#64748b" stroke="#0f172a" stroke-width="1.5"/>
+        <rect x="184" y="80" width="36" height="96" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.6"/>
+        <line x1="202" y1="176" x2="202" y2="226" stroke="#dc2626" stroke-width="3.5"/>
+        <rect x="108" y="232" width="188" height="18" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.5"/>
+        <text x="44" y="324" font-family="monospace" font-size="9.5" fill="#1e293b">Fixed-Bridge ${esc(String(m.xTravel ?? 400))}×${esc(String(m.yTravel ?? 300))}×${esc(String(m.zTravel ?? 130))} mm · ${esc(String(m.spindlePowerW ?? 2200))} W (${esc(String(m.ratedTorqueNm ?? 0.875))} N·m) · Flex ${(Number(m.totalFrameFlex100NMm ?? 0.002) * 1000).toFixed(2)} µm/100N</text>`;
+
     case 'tube-beader':
       return `
         <rect x="118" y="264" width="76" height="28" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
@@ -1205,6 +1217,99 @@ export function appendExtendedDXFEntities(
         -s(22),
         `FORMMET WELDED BENCHTOP VERTICAL MILL — ${colSize}x${colSize}x${colWall} SHS | Z-CARRIAGE (${carriageW}x${carriageH}), 3x GUSSETS (${gusBase}x${gusH}), TOP CAP & BASE (${baseW}x${baseD}) | CLAMP Ø${clampDia} THROAT ${throat} mm`,
         7.5
+      );
+      break;
+    }
+
+    case 'fixed-bridge-cnc-mill': {
+      const xTravel = num(m, 'xTravel', 400);
+      const yTravel = num(m, 'yTravel', 300);
+      const zTravel = num(m, 'zTravel', 130);
+      const colSize = num(m, 'colSize', 100);
+      const colWall = num(m, 'colWall', 6);
+      const bridgeH = num(m, 'bridgeH', 200);
+      const bridgeB = num(m, 'bridgeB', 100);
+      const bridgeSpan = num(m, 'bridgeSpanMm', 560);
+      const tableW = num(m, 'tableW', 440);
+      const tableD = num(m, 'tableD', 320);
+      const clampDia = num(m, 'clampDiaMm', 80);
+      const spindlePowerW = num(m, 'spindlePowerW', 2200);
+      const mountStyle = String(m.mountStyle ?? 'round-clamp');
+
+      // 1) Z-Axis Front Spindle Plate (20 mm 6082-T6 alu) + split clamp bore (or verify-hole note for square flange)
+      const zPlateW = Math.max(130, Math.round(clampDia + 50));
+      const zPlateH = Math.round(zTravel + 90);
+      addRect(0, 0, s(zPlateW), s(zPlateH), outlineLayer);
+      for (const hx of [18, zPlateW - 18]) {
+        for (const hy of [24, zPlateH * 0.5, zPlateH - 24]) {
+          addCircleAt(s(hx), s(hy), s(4.5), boreLayer, 18); // M8 HGR carriage holes
+        }
+      }
+      if (mountStyle === 'round-clamp') {
+        // Split-clamp block footprint reference + exact spindle bore
+        const clampW = Math.max(110, Math.round(clampDia + 38));
+        const clampH = Math.max(100, Math.round(clampDia + 34));
+        const cx = s(zPlateW + 36);
+        addRect(cx, 0, s(clampW), s(clampH), outlineLayer);
+        addCircleAt(cx + s(clampW * 0.5), s(clampH * 0.5 + 4), s(clampDia * 0.5), boreLayer, 48);
+        // Pinch slit (3 mm) from top edge to bore
+        addPoly(
+          [
+            [cx + s(clampW * 0.5), s(0)],
+            [cx + s(clampW * 0.5), s(clampH * 0.5 + 4 - clampDia * 0.5)],
+          ],
+          centerLayer ?? boreLayer
+        );
+        for (const bx of [16, clampW - 16]) {
+          for (const by of [18, clampH - 18]) {
+            addCircleAt(cx + s(bx), s(by), s(4.5), boreLayer, 16);
+          }
+        }
+      } else {
+        addText(
+          s(8),
+          s(zPlateH * 0.5),
+          'SQUARE FLANGE: VERIFY BOLT PATTERN FROM SPINDLE DRAWING BEFORE DRILLING',
+          5.0
+        );
+      }
+
+      // 2) Portal Column Triangular Gusset Plate (10 mm steel, Qty 4)
+      const gusBase = 140;
+      const gusH = 180;
+      const gx = s(zPlateW + (mountStyle === 'round-clamp' ? Math.max(110, Math.round(clampDia + 38)) + 72 : 40));
+      addPoly(
+        [
+          [gx, 0],
+          [gx + s(gusBase), 0],
+          [gx + s(gusBase), s(16)],
+          [gx + s(16), s(gusH)],
+          [gx, s(gusH)],
+        ],
+        outlineLayer
+      );
+      addCircleAt(gx + s(32), s(36), s(9.0), boreLayer, 20); // lightening / weld access hole
+
+      // 3) 6082-T6 Moving Fixture Plate (tableW x tableD) with 4× M8 corner hold-downs & 50 mm reference grid
+      const ty = s(Math.max(zPlateH, gusH) + 46);
+      addRect(0, ty, s(tableW), s(tableD), outlineLayer);
+      for (const hx of [20, tableW - 20]) {
+        for (const hy of [20, tableD - 20]) {
+          addCircleAt(s(hx), ty + s(hy), s(4.5), boreLayer, 18); // M8 hold-down clearance
+        }
+      }
+      // Center-mark grid (M6 threaded hole centers @ 50 mm pitch inside 40 mm border)
+      for (let gxMm = 45; gxMm <= tableW - 45; gxMm += 50) {
+        for (let gyMm = 45; gyMm <= tableD - 45; gyMm += 50) {
+          addCircleAt(s(gxMm), ty + s(gyMm), s(2.5), boreLayer, 12); // M6 tap drill Ø5.0 mm
+        }
+      }
+
+      addText(
+        0,
+        -s(22),
+        `FORMMET FIXED-BRIDGE CNC MILL — ${xTravel}x${yTravel}x${zTravel} mm | ${bridgeH}x${bridgeB} BRIDGE (SPAN ${bridgeSpan}) | ${colSize}x${colSize}x${colWall} COLS | ${spindlePowerW} W ${mountStyle === 'round-clamp' ? `CLAMP Ø${clampDia}` : 'SQUARE FLANGE (VERIFY HOLES)'} | TABLE ${tableW}x${tableD}`,
+        7.2
       );
       break;
     }

@@ -292,6 +292,17 @@ const ShopAlignmentStringBoxPanel = lazy(() =>
 const TurboForcedInductionPanel = lazy(() =>
   import('./WorkshopProToolsPanels').then((m) => ({ default: m.TurboForcedInductionPanel }))
 );
+const EscortMk2ReferenceDocsPanel = lazy(() =>
+  import('./EscortMk2ReferenceDocsPanel').then((m) => ({ default: m.EscortMk2ReferenceDocsPanel }))
+);
+const SierraPintoReferenceDocsPanel = lazy(() =>
+  import('./SierraPintoReferenceDocsPanel').then((m) => ({
+    default: m.SierraPintoReferenceDocsPanel,
+  }))
+);
+import { ESCORT_MK2_DATUM_TABLE } from '../data/escortMk2ChassisData';
+import { exportEscortMk2JigCheckPDF } from '../utils/escortMk2JigPdf';
+import { buildSierraPintoCsv } from '../data/sierraPintoData';
 
 interface EngineeringReferencesWorkspaceProps {
   unit: UnitSystem;
@@ -307,6 +318,7 @@ interface EngineeringReferencesWorkspaceProps {
 }
 
 type TracksideToolId = 'trackside-setup' | 'bump-steer-shim' | 'scrutineering-pack';
+type ReferenceDocToolId = 'escort-mk2-docs' | 'sierra-pinto-docs';
 
 type CombinedRefToolId =
   | EngineeringRefToolId
@@ -317,7 +329,8 @@ type CombinedRefToolId =
   | TracksideToolId
   | CustomWorkshopToolId
   | EngineChassisToolId
-  | WorkshopProToolId;
+  | WorkshopProToolId
+  | ReferenceDocToolId;
 
 const HANDBOOK_IDS: EngineeringRefToolId[] = [
   'limits-fits',
@@ -972,6 +985,20 @@ const WORKSHOP_PRO_CATALOG: CatalogCardItem[] = [
     summary: 'Interactive UK IVA checklist, anodize/powder-coat/zinc machining fit allowances & bare-metal bodywork/PWHT handbook.',
     icon: <ShieldCheck className="w-4 h-4" />,
   },
+  {
+    id: 'escort-mk2-docs',
+    code: 'Ref 56 · Shell & Bodywork',
+    title: 'Escort Mk2 Workshop Manual & Magnum Panel Catalogues',
+    summary: 'Ford Section 44-9 frame dimension scan, binder-confirmed datums, twist diagonals & embedded 56-page Magnum brochure PDF.',
+    icon: <BookOpen className="w-4 h-4" />,
+  },
+  {
+    id: 'sierra-pinto-docs',
+    code: 'Ref 57 · Engine & Gearbox Docs',
+    title: 'Haynes Ford Sierra Manual — SOHC "Pinto" & Gearbox Service',
+    summary: 'Verified 1.3–2.0 SOHC specs, torques, clearances, Weber 32/36 jetting, fluid specs & 340-page PDF (notes Ch. 6–9 absent).',
+    icon: <BookOpen className="w-4 h-4" />,
+  },
 ];
 
 export const EngineeringReferencesWorkspace: React.FC<
@@ -1163,6 +1190,34 @@ export const EngineeringReferencesWorkspace: React.FC<
           ].join('\n')
         );
       }
+    } else if (state.activeTool === 'escort-mk2-docs') {
+      const csvRows = [
+        'Datum,View,Nominal,Tolerance_mm,Binder_Confirmed,Note',
+        ...ESCORT_MK2_DATUM_TABLE.map(
+          (r) =>
+            `"${r.label}",${r.view},${r.valueMm},${r.toleranceMm},${r.binderConfirmed ? 'YES' : 'NO'},"${r.note ?? ''}"`
+        ),
+      ].join('\n');
+      const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'escort-mk2-section-44-9-datums.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } else if (state.activeTool === 'sierra-pinto-docs') {
+      const csv = buildSierraPintoCsv();
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'haynes-sierra-pinto-and-gearbox-specs.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } else {
       exportRaceRallyTableCSV(state.activeTool, state.raceRally, unit);
     }
@@ -1191,6 +1246,10 @@ export const EngineeringReferencesWorkspace: React.FC<
     } else if (isEngineChassisTool(state.activeTool)) {
       exportEngineChassisShopCardPDF(state.activeTool, state.engineChassis, unit);
     } else if (isWorkshopProTool(state.activeTool)) {
+      window.print();
+    } else if (state.activeTool === 'escort-mk2-docs') {
+      exportEscortMk2JigCheckPDF();
+    } else if (state.activeTool === 'sierra-pinto-docs') {
       window.print();
     } else {
       exportRaceRallyShopCardPDF(state.activeTool, state.raceRally, unit);
@@ -2133,6 +2192,8 @@ export const EngineeringReferencesWorkspace: React.FC<
         />
       )}
       {state.activeTool === 'iva-coatings-guide' && <IvaCoatingsGuidePanel />}
+      {state.activeTool === 'escort-mk2-docs' && <EscortMk2ReferenceDocsPanel />}
+      {state.activeTool === 'sierra-pinto-docs' && <SierraPintoReferenceDocsPanel />}
       </Suspense>
       </div>
     </div>

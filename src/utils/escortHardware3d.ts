@@ -2455,6 +2455,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       bulkheadX,
       hasFullExhaust: exhaustRoute !== 'none',
       gearboxOption,
+      hasOctagonStrutBrace: nodeById.has('OCT1') && nodeById.has('OCT5'),
       isSoftwareGl,
       disposableGeos,
       disposableMats,
