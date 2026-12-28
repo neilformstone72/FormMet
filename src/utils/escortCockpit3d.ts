@@ -83,11 +83,49 @@ export interface EscortCockpit3DContext {
 }
 
 /**
+ * Verified FIA Appendix J Art. 253.6 / FIA 8853-2016 & Motorsport UK NCR Ch. 7 App. 7
+ * Escort Mk2 cockpit harness mounting coordinates (mm, vehicle sill datum z = 0).
+ * Shared between 3D cockpit geometry and unit-test compliance verification.
+ */
+export const ESCORT_HARNESS_ANCHOR_SPEC = {
+  driverSeatBaseX: 230,
+  coDriverSeatBaseX: 235,
+  seatBaseAboveFloorMm: 28,
+  seatFrontBarX: 415,
+  seatRearBarX: 145,
+  seatCrossbarWidthMm: 35,
+  // Shoulder straps (Main Hoop M2 harness bar at x = -26.72, z = 665)
+  shoulderSlotOffsetX: -165, // local to seatBaseX -> x = 65 (driver)
+  shoulderSlotHeightAboveSeatBase: 655, // z = 683 above floor
+  shoulderSlotHalfSpacingMm: 72, // 144 mm C-to-C at seat slots
+  shoulderBarHalfSpacingMm: 54, // 108 mm C-to-C at M2 bar -> 20.1° total FHR/HANS convergence
+  // Lap belts (tunnel wall & inner sill independent ≥40 cm² × 5 mm counterplates, collinear 49.8°)
+  lapAnchorOffsetX: -28, // x = 202 (driver), clears rear seat crossbar doubler (z = 0..63)
+  lapAnchorHeightAboveFloorMm: 95,
+  lapHipSlotOffsetX: -4, // x = 226 (driver), collinear between anchor (202,95) and buckle (262,166)
+  lapHipSlotHeightAboveSeatBase: 95.4, // z = 123.4 above floor
+  lapPlateSizeMm: 64, // 64 × 64 mm = 40.96 cm² (≥ 40 cm² FIA/MSUK min)
+  lapPlateThickMm: 5, // ≥ 3 mm FIA/MSUK min
+  // 6-Point twin anti-submarine crotch straps (independent bodyshell floorpan plates, NEVER seat rails)
+  crotchSlotOffsetX: 36, // x = 266 (driver), centered in bucket shell trough (local x = 35)
+  crotchSlotHeightAboveSeatBase: 44, // z = 72 above floor
+  crotchFloorAnchorOffsetX: -4, // x = 226 (driver), 31 mm clear of rear seat rail, 16.8° rearward from buckle
+  crotchFloorAnchorHalfSpacingMm: 52, // 104 mm C-to-C twin FIA 8853-2016 floorpan eyebolts
+  crotchFloorAnchorEyeHeightMm: 8, // 7/16" UNF eyebolt mounted through bodyshell floorpan plate
+  crotchPlateSizeMm: 65, // 65 × 65 mm = 42.25 cm² each (≥ 40 cm² FIA/MSUK min)
+  crotchPlateThickMm: 5, // ≥ 3 mm FIA/MSUK min
+  // Rotary camlock buckle
+  buckleOffsetX: 32, // x = 262 (driver)
+  buckleHeightAboveSeatBase: 138, // z = 166 above floor
+} as const;
+
+/**
  * Builds the Ford Escort Mk1/Mk2 Group 4 rally cockpit interior:
  *  - Central Group 4 transmission tunnel with rectangular gear-shift cutout, gaiter bezel & shifter/handbrake
  *  - FIA Art. 253.16 transverse seat mounting crossmembers, sill/tunnel doublers & 2.5" L-rail side mounts
- *  - Contoured twin winged rally bucket seats with headrest & shoulder harness pass-through slots
- *  - 6-point FIA rally harnesses (shoulder wrap on HML-HMR, tunnel/sill lap belts, crotch straps) & forged 7/16" eyebolts
+ *  - Contoured twin winged rally bucket seats with headrest & shoulder/lap/crotch harness pass-through slots
+ *  - FIA 8853-2016 6-point rally harnesses (FHR-converged shoulder wrap on HML-HMR, collinear 49.8° tunnel/sill lap belts,
+ *    independent bodyshell floorpan twin crotch anchors angled rearward) & forged 7/16" UNF eyebolts on ≥40 cm² × 5 mm plates
  *  - RHD collapsible steering column, 350 mm deep-dish rally wheel with 12-o'clock marker, Group 4 dash binnacle,
  *    3-pedal bias box, and co-driver alloy footrest (Sec 2.6).
  */
@@ -364,8 +402,13 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   const barY = floorY + 22; // Low-slung 35×35 mm FIA Art. 253.16 box tube for optimal 6'2" driver headroom
 
   const crossBarGeo = trackGeo(new THREE.BoxGeometry(35, 35, barOuterZ - barInnerZ));
-  const crotchBridgeGeo = trackGeo(new THREE.BoxGeometry(seatFrontBarX - seatRearBarX + 35, 25, 42));
-  const crotchPlateGeo = trackGeo(new THREE.BoxGeometry(76, 5, 76));
+  const crotchPlateGeo = trackGeo(
+    new THREE.BoxGeometry(
+      ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateSizeMm,
+      ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateThickMm,
+      ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateSizeMm
+    )
+  );
   const sillDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
   const tunnelDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
   const railLGeo = trackGeo(new THREE.BoxGeometry(360, 28, 63)); // Sec 2.6 2½"×1" longitudinal L-rail base
@@ -479,12 +522,9 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       cageRoot.add(sillPlate, tunPlate);
     }
 
-    // Welded longitudinal anti-submarine crotch anchor bridge spanning between front & rear seat crossbars
-    // Isolates 5th-point crotch belt tension from upward or downward floorpan sheet deformation
-    const crotchBridge = new THREE.Mesh(crotchBridgeGeo, matBracketSteel);
-    crotchBridge.position.set((seatFrontBarX + seatRearBarX) * 0.5, barY - 4, seatZ);
-    crotchBridge.castShadow = !isSoftwareGl;
-    cageRoot.add(crotchBridge);
+    // Note: Per FIA Appendix J Art. 253.6.2 & Motorsport UK NCR Ch. 7 App. 7,
+    // harness straps are NEVER anchored to the seats or seat crossmember supports;
+    // the twin 6-point anti-sub crotch plates bolt independently to the bodyshell floorpan below.
 
     // 10b. Longitudinal Sec 2.6 L-Rail Mounts & Alloy Side-Mount Brackets
     for (const offsetZ of [-184, 184]) {
@@ -547,36 +587,44 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     }
     cageRoot.add(lumbarPad, midBackPad, headrestPad);
 
-    // 5-Point Harness Provisions (Molded Bezels):
+    // 6-Point FIA 8853-2016 Harness Provisions (Molded Bezels):
     // A. Twin Upper Shoulder-Belt Bezels
-    const slotY = seatBaseY + 655;
-    const slotX = seatBaseX - 165;
-    for (const sOff of [-72, 72]) {
+    const slotY = seatBaseY + ESCORT_HARNESS_ANCHOR_SPEC.shoulderSlotHeightAboveSeatBase;
+    const slotX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.shoulderSlotOffsetX;
+    for (const sOff of [
+      -ESCORT_HARNESS_ANCHOR_SPEC.shoulderSlotHalfSpacingMm,
+      ESCORT_HARNESS_ANCHOR_SPEC.shoulderSlotHalfSpacingMm,
+    ]) {
       const bez = new THREE.Mesh(bezelSlotGeo, matBilletSilver);
       bez.position.set(slotX, slotY, seatZ + sOff);
       bez.rotation.z = 0.24;
       cageRoot.add(bez);
     }
 
-    // B. Twin Lateral Lap-Belt Bezels (in hip bolsters)
+    // B. Twin Lateral Lap-Belt Bezels (aligned collinearly at 49.8° between eyebolts & camlock)
+    const lapHipX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.lapHipSlotOffsetX;
+    const lapHipY = seatBaseY + ESCORT_HARNESS_ANCHOR_SPEC.lapHipSlotHeightAboveSeatBase;
     for (const sOff of [-184, 184]) {
       const lBez = new THREE.Mesh(lapBezelSlotGeo, matBilletSilver);
-      lBez.position.set(seatBaseX - 35, seatBaseY + 115, seatZ + sOff);
-      lBez.rotation.z = 0.18;
+      lBez.position.set(lapHipX, lapHipY, seatZ + sOff);
+      lBez.rotation.z = 0.45;
       cageRoot.add(lBez);
     }
 
-    // C. Center Anti-Submarine Crotch Strap Slot Bezel (between split thigh pads)
-    const crotchSlotX = seatBaseX + 68;
-    const crotchSlotY = seatBaseY + 44;
+    // C. Center Anti-Submarine Crotch Strap Slot Bezel (centered in seat pan trough at local x = +36)
+    const crotchSlotX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.crotchSlotOffsetX;
+    const crotchSlotY = seatBaseY + ESCORT_HARNESS_ANCHOR_SPEC.crotchSlotHeightAboveSeatBase;
     const crotchBez = new THREE.Mesh(crotchBezelGeo, matBilletSilver);
     crotchBez.position.set(crotchSlotX, crotchSlotY, seatZ);
-    crotchBez.rotation.z = -0.22;
+    crotchBez.rotation.z = -0.18;
     cageRoot.add(crotchBez);
 
-    // 12. 5-Point FIA Rally Harness Straps & Rotary Camlock Buckle
-    // Central rotary camlock buckle resting on pelvis
-    const bucklePos = new THREE.Vector3(seatBaseX + 32, seatBaseY + 138, seatZ);
+    // 12. FIA 8853-2016 6-Point Rally Harness Straps & Rotary Camlock Buckle
+    const bucklePos = new THREE.Vector3(
+      seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.buckleOffsetX,
+      seatBaseY + ESCORT_HARNESS_ANCHOR_SPEC.buckleHeightAboveSeatBase,
+      seatZ
+    );
     const camlock = new THREE.Mesh(camlockGeo, matBilletSilver);
     camlock.position.copy(bucklePos);
     camlock.rotation.z = -0.32;
@@ -585,29 +633,31 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     camlockKnob.rotation.z = -0.32;
     cageRoot.add(camlock, camlockKnob);
 
-    // 1 & 2: Shoulder straps wrapping around HML–HMR harness bar -> upper seat slots -> chest -> camlock
-    for (const sOff of [-72, 72]) {
-      const barZ = seatZ + sOff;
+    // 1 & 2: Shoulder straps wrapping around HML–HMR harness bar with 20.1° FHR/HANS inward convergence
+    for (const sSign of [-1, 1]) {
+      const slotOff = sSign * ESCORT_HARNESS_ANCHOR_SPEC.shoulderSlotHalfSpacingMm;
+      const barOff = sSign * ESCORT_HARNESS_ANCHOR_SPEC.shoulderBarHalfSpacingMm;
+      const barZ = seatZ + barOff;
       const tBar = THREE.MathUtils.clamp((barZ - pHml.z) / Math.max(1, pHmr.z - pHml.z), 0, 1);
       const barAnchor = new THREE.Vector3(
         THREE.MathUtils.lerp(pHml.x, pHmr.x, tBar),
         THREE.MathUtils.lerp(pHml.y, pHmr.y, tBar),
         barZ
       );
-      const slotPos = new THREE.Vector3(slotX + 10, slotY, barZ);
-      const chestMid = new THREE.Vector3(seatBaseX - 105, seatBaseY + 395, seatZ + sOff * 0.72);
-      const buckleTop = new THREE.Vector3(bucklePos.x - 12, bucklePos.y + 14, seatZ + sOff * 0.32);
+      const slotPos = new THREE.Vector3(slotX + 10, slotY, seatZ + slotOff);
+      const chestMid = new THREE.Vector3(seatBaseX - 105, seatBaseY + 395, seatZ + slotOff * 0.72);
+      const buckleTop = new THREE.Vector3(bucklePos.x - 12, bucklePos.y + 14, seatZ + slotOff * 0.32);
 
       // Wrap collar around harness bar + flanking billet anti-slip locator shaft collars
       const wrapRing = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(23, 23, 52, 14)),
+        trackGeo(new THREE.CylinderGeometry(23, 23, 50, 14)),
         matHarnessRed
       );
       wrapRing.rotation.x = Math.PI * 0.5;
       wrapRing.position.copy(barAnchor);
       cageRoot.add(wrapRing);
 
-      for (const collarOff of [-31, 31]) {
+      for (const collarOff of [-30, 30]) {
         const collar = new THREE.Mesh(harnessCollarGeo, matBilletSilver);
         collar.position.set(barAnchor.x, barAnchor.y, barAnchor.z + collarOff);
         cageRoot.add(collar);
@@ -618,16 +668,16 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       addOrientedSpan(chestMid, buckleTop, (len) => strapHGeo(len), matHarnessRed);
     }
 
-    // 3 & 4: Lap Belts + FIA 7/16" Forged Eyebolts (seated flush on tunnel wall & inner sill)
-    const inAnchor = new THREE.Vector3(seatBaseX - 35, floorY + 102, sideSign * 92);
-    const outAnchor = new THREE.Vector3(seatBaseX - 35, floorY + 86, sideSign * 610);
-    for (const [anchor, plateRotY] of [
-      [inAnchor, 0],
-      [outAnchor, 0],
-    ] as const) {
+    // 3 & 4: Lap Belts + FIA 7/16" UNF Forged Eyebolts on 64×64×5 mm (40.96 cm²) tunnel & inner-sill plates
+    // Positioned at x = seatBaseX - 28, z = +95 mm above floor -> collinear 49.8° straight through hip slots
+    const lapAnchorX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.lapAnchorOffsetX;
+    const lapAnchorY = floorY + ESCORT_HARNESS_ANCHOR_SPEC.lapAnchorHeightAboveFloorMm;
+    const inAnchor = new THREE.Vector3(lapAnchorX, lapAnchorY, sideSign * 92);
+    const outAnchor = new THREE.Vector3(lapAnchorX, lapAnchorY, sideSign * 610);
+    for (const anchor of [inAnchor, outAnchor]) {
       const plate = new THREE.Mesh(eyeboltPlateGeo, matBracketSteel);
       plate.position.copy(anchor);
-      plate.rotation.y = Math.PI * 0.5 + plateRotY;
+      plate.rotation.y = Math.PI * 0.5;
       const eye = new THREE.Mesh(eyeboltRingGeo, matGoldCad);
       eye.position.set(anchor.x, anchor.y + 4, anchor.z + (anchor.z > seatZ ? -14 : 14));
       cageRoot.add(plate, eye);
@@ -638,29 +688,35 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
         bucklePos.z + (anchor.z > seatZ ? 28 : -28)
       );
       const hipPos = new THREE.Vector3(
-        seatBaseX - 35,
-        seatBaseY + 115,
+        lapHipX,
+        lapHipY,
         seatZ + (anchor.z > seatZ ? 180 : -180)
       );
       addOrientedSpan(anchor, hipPos, (len) => strapLapGeo(len), matHarnessRed);
       addOrientedSpan(hipPos, bSide, (len) => strapLapGeo(len), matHarnessRed);
     }
 
-    // 5: Single Center Anti-Submarine Crotch Strap (5-point competition harness)
-    // Anchored directly to the rigid sill-to-tunnel crotch cross-bridge (never bare sheet floorpan),
-    // keeping seat, pelvis, lap belts & anti-sub strap locked together if floor buckles
-    const flAnchor = new THREE.Vector3(crotchSlotX, barY + 11, seatZ);
-    const fPlate = new THREE.Mesh(crotchPlateGeo, matBracketSteel);
-    fPlate.position.set(crotchSlotX, barY + 9, seatZ);
-    const fEye = new THREE.Mesh(eyeboltRingGeo, matGoldCad);
-    fEye.position.set(flAnchor.x, flAnchor.y + 12, flAnchor.z);
-    cageRoot.add(fPlate, fEye);
+    // 5 & 6: Twin FIA 8853-2016 Anti-Submarine Crotch Straps (6-point harness)
+    // Bolted independently to the bodyshell floorpan via twin 65×65×5 mm (42.25 cm²) steel counterplates
+    // + 7/16" UNF eyebolts (NEVER anchored to seat rails), angled 16.8° rearward from the rotary buckle
+    const crotchFloorX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorOffsetX;
+    const crotchPlateY = floorY + ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateThickMm * 0.5;
+    const crotchEyeY = floorY + ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorEyeHeightMm;
+    for (const cSign of [-1, 1]) {
+      const cOff = cSign * ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorHalfSpacingMm;
+      const flAnchor = new THREE.Vector3(crotchFloorX, crotchEyeY, seatZ + cOff);
+      const fPlate = new THREE.Mesh(crotchPlateGeo, matBracketSteel);
+      fPlate.position.set(crotchFloorX, crotchPlateY, seatZ + cOff);
+      const fEye = new THREE.Mesh(eyeboltRingGeo, matGoldCad);
+      fEye.position.set(flAnchor.x, flAnchor.y + 8, flAnchor.z);
+      cageRoot.add(fPlate, fEye);
 
-    const slotCrotchPoint = new THREE.Vector3(crotchSlotX, crotchSlotY, seatZ);
-    const buckleBottom = new THREE.Vector3(bucklePos.x + 8, bucklePos.y - 12, seatZ);
+      const slotCrotchPoint = new THREE.Vector3(crotchSlotX, crotchSlotY, seatZ + cSign * 14);
+      const buckleBottom = new THREE.Vector3(bucklePos.x + 8, bucklePos.y - 12, seatZ + cSign * 12);
 
-    addOrientedSpan(flAnchor, slotCrotchPoint, (len) => strapHGeo(len), matHarnessRed);
-    addOrientedSpan(slotCrotchPoint, buckleBottom, (len) => strapHGeo(len), matHarnessRed);
+      addOrientedSpan(flAnchor, slotCrotchPoint, (len) => strapHGeo(len), matHarnessRed);
+      addOrientedSpan(slotCrotchPoint, buckleBottom, (len) => strapHGeo(len), matHarnessRed);
+    }
   }
 
   // =========================================================================

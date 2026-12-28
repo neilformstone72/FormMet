@@ -482,6 +482,59 @@ export function buildWorkshopBuildPacketPdf(
 
     y = getLastTableY(doc, y + 60) + 6;
 
+    // Rotary-Draw Bend Setup Table for every bent cage member
+    const bentCageMembers = cageResult.members.filter((m) => m.bends.length > 0);
+    if (bentCageMembers.length > 0) {
+      if (y > pageH - 46) {
+        y = startSectionPage('Rotary-Draw Bend Operator Schedule');
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text('Rotary-Draw Bend Schedule (SOB / Die / EOB from End A)', margin, y);
+      y += 3.5;
+
+      const bendBody: string[][] = [];
+      for (const m of bentCageMembers) {
+        m.bends.forEach((b, idx) => {
+          bendBody.push([
+            m.spec.code,
+            `B${idx + 1}/${m.bends.length}`,
+            b.sobPosition.toFixed(shortDec),
+            b.dieMarkPosition.toFixed(shortDec),
+            b.eobPosition.toFixed(shortDec),
+            `${b.bendAngleDeg.toFixed(1)}°`,
+            `${b.overbendAngleDeg.toFixed(1)}°`,
+            b.clr.toFixed(shortDec),
+            `${b.rotationDeg.toFixed(1)}°`,
+          ]);
+        });
+      }
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: margin, right: margin, bottom: 16 },
+        theme: 'grid',
+        headStyles: { fillColor: [30, 58, 138], textColor: 255, fontSize: 6.9, fontStyle: 'bold' },
+        bodyStyles: { fontSize: 6.8, textColor: [15, 23, 42], font: 'courier', cellPadding: 1.5 },
+        head: [
+          [
+            'Code',
+            'Bend',
+            `SOB (${unit})`,
+            `Die (${unit})`,
+            `EOB (${unit})`,
+            'Target',
+            'Pull °',
+            `CLR (${unit})`,
+            'Plane Rot.',
+          ],
+        ],
+        body: bendBody,
+      });
+      y = getLastTableY(doc, y + 36) + 6;
+    }
+
     // Bar-stock stick nesting visual bars
     if (cageResult.sticks.length > 0) {
       if (y > pageH - 42) {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BGH_GEARTECH_SOURCE,
+  BGH_TYPE9_SPORTING_SPECS,
   PINTO_CLEARANCE_SPECS,
   PINTO_ENGINE_VARIANTS,
   PINTO_TORQUE_SPECS,
@@ -8,6 +10,13 @@ import {
   buildSierraPintoCsv,
   getCalculatedDisplacementCc,
 } from '../../data/sierraPintoData';
+import { GEARBOX_PRESETS, calculateGearbox } from '../raceRallyRefMath';
+import {
+  COMMON_DIFF_RATIOS,
+  TRANSMISSION_PRESETS,
+  calculateTransmissionSetup,
+  createDefaultTransmissionSetup,
+} from '../transmissionMath';
 
 describe('Haynes Ford Sierra SOHC Pinto & Gearbox dataset', () => {
   it('computes exact cylinder displacement matching Haynes bore & stroke', () => {
@@ -35,14 +44,79 @@ describe('Haynes Ford Sierra SOHC Pinto & Gearbox dataset', () => {
     expect(pre85RingGap?.anomalyFlag).toBeTruthy();
   });
 
-  it('exports valid CSV covering engine variants, torques, clearances, and gearbox fluids', () => {
+  it('exports valid CSV covering engine variants, torques, clearances, gearbox fluids, and BGH Type 9 specs', () => {
     expect(PINTO_ENGINE_VARIANTS).toHaveLength(7);
     expect(PINTO_TORQUE_SPECS.length).toBeGreaterThanOrEqual(16);
     expect(SIERRA_GEARBOX_SERVICE_SPECS).toHaveLength(6);
+    expect(BGH_TYPE9_SPORTING_SPECS).toHaveLength(4);
+    expect(BGH_GEARTECH_SOURCE.url).toBe('https://www.bghgeartech.co.uk/html/5_speed.html');
 
     const csv = buildSierraPintoCsv();
     expect(csv).toContain('Section,Item,Applicability,Value,Notes,Source_Ref');
     expect(csv).toContain('2.0 SOHC (NES / NET)');
     expect(csv).toContain('5-speed Type N / Type 9');
+    expect(csv).toContain('BGH Type 9 Sporting');
+    expect(csv).toContain('E8 2.8 Sporting Close HD Synchro 3rd/4th');
+  });
+
+  it('registers verified BGH Geartech E2/E6/E7/E8 presets accurately without shifting default TRANSMISSION_PRESETS[1]', () => {
+    expect(TRANSMISSION_PRESETS[1].id).toBe('ford-type9-sccr');
+    expect(COMMON_DIFF_RATIOS).toContain(3.77);
+
+    const expected: Record<string, number[]> = {
+      'bgh-type9-e2': [2.98, 1.97, 1.37, 1.0, 0.82],
+      'bgh-type9-e6': [2.75, 1.81, 1.26, 1.0, 0.85],
+      'bgh-type9-e7': [2.66, 1.75, 1.26, 1.0, 0.84],
+      'bgh-type9-e8': [2.66, 1.75, 1.26, 1.0, 0.82],
+    };
+
+    for (const [id, ratios] of Object.entries(expected)) {
+      const txPreset = TRANSMISSION_PRESETS.find((p) => p.id === id);
+      const refPreset = GEARBOX_PRESETS.find((p) => p.id === id);
+      expect(txPreset?.ratios).toEqual(ratios);
+      expect(refPreset?.ratios).toEqual(ratios);
+    }
+  });
+
+  it('computes exact 195/50R15 speed-in-gear and 70 mph cruise RPM for BGH E8 with 4.11 diff', () => {
+    const e8 = GEARBOX_PRESETS.find((p) => p.id === 'bgh-type9-e8')!;
+    const res = calculateGearbox({
+      presetId: e8.id,
+      ratios: e8.ratios,
+      finalDrive: 4.11,
+      tireWidthMm: 195,
+      tireAspectPct: 50,
+      rimDiaIn: 15,
+      redlineRpm: 7500,
+      shiftRpm: 7500,
+      engineTorqueNm: 230,
+    });
+
+    // Exact 195/50R15 geometry: 15*25.4 + 2*(195*0.50) = 381 + 195 = 576.0 mm
+    expect(res.tireDiaMm).toBeCloseTo(576.0, 6);
+    const loadedCircMm = Math.PI * 576.0 * 0.97;
+    expect(res.tireCircMm).toBeCloseTo(loadedCircMm, 6);
+
+    // Exact 70 mph (112.65408 km/h) RPM in 0.82 5th with 4.11 diff:
+    const expected70MphRpm = ((112.65408 / ((loadedCircMm / 1_000_000) * 60)) * 0.82 * 4.11);
+    expect(res.rpmAt70MphTopGear).toBeCloseTo(expected70MphRpm, 1);
+
+    // Also verify Transmission workspace engine matches when tireGrowthPct = 0
+    const txSetup = {
+      ...createDefaultTransmissionSetup('BGH E8'),
+      presetId: e8.id,
+      ratios: e8.ratios,
+      finalDrive: 4.11,
+      tireWidthMm: 195,
+      tireAspectPct: 50,
+      rimDiaIn: 15,
+      loadedRadiusFactor: 0.97,
+      tireGrowthPct: 0,
+      redlineRpm: 7500,
+      shiftRpm: 7500,
+    };
+    const txRes = calculateTransmissionSetup(txSetup, 900, 72);
+    expect(txRes.tireDiaMm).toBeCloseTo(576.0, 6);
+    expect(txRes.rpmAt70MphTopGear).toBeCloseTo(expected70MphRpm, 1);
   });
 });

@@ -608,6 +608,105 @@ export const SIERRA_GEARBOX_SERVICE_SPECS: SierraGearboxServiceSpec[] = [
   },
 ];
 
+export interface BghType9Spec {
+  id: string;
+  code: 'E2' | 'E6' | 'E7' | 'E8';
+  tier: string;
+  title: string;
+  standardDutyRating: string;
+  standardDutyPrice: string;
+  heavyDutyRating: string;
+  heavyDutyPrice: string;
+  firstOptions: number[];
+  second: number;
+  third: number;
+  fourth: number;
+  fifthOptions: number[];
+  notes?: string;
+}
+
+export const BGH_GEARTECH_SOURCE = {
+  supplier: 'BGH Geartech',
+  title: 'Type 9 Ford 5 Speed Sporting Gearboxes',
+  subtitle: 'Very high specification third-generation helical gears for quiet, efficient performance',
+  url: 'https://www.bghgeartech.co.uk/html/5_speed.html',
+  standardDutyNote: 'Up to 1800cc · Needle bearing laygear',
+  heavyDutyNote: 'Lubrication mods and Large Roller Race Laygear',
+  terms: [
+    'Exchange price list — all prices exclude packing, carriage & VAT',
+    'Long or short input shafts throughout',
+    'All gearboxes built to order (40% deposit)',
+    'Surcharge against old unit to be returned: £625',
+  ],
+  hdSynchroNote:
+    'E8 Heavy Duty Synchro design addresses baulk rings breaking on 3rd and 4th gears under harsh racing conditions; also suitable for road use.',
+} as const;
+
+export const BGH_TYPE9_SPORTING_SPECS: BghType9Spec[] = [
+  {
+    id: 'bgh-e2',
+    code: 'E2',
+    tier: 'Road',
+    title: '2.0 Long 1st',
+    standardDutyRating: '145 bhp / 145 lb-ft',
+    standardDutyPrice: '£1,080',
+    heavyDutyRating: '240 bhp / 200 lb-ft',
+    heavyDutyPrice: '£1,335',
+    firstOptions: [2.98],
+    second: 1.97,
+    third: 1.37,
+    fourth: 1.0,
+    fifthOptions: [0.82, 0.89],
+    notes: '0.89 5th ratio £250 extra',
+  },
+  {
+    id: 'bgh-e6',
+    code: 'E6',
+    tier: 'Road & Track',
+    title: '2.8 Long 1st',
+    standardDutyRating: '155 bhp / 155 lb-ft',
+    standardDutyPrice: 'N/A',
+    heavyDutyRating: '260 bhp / 220 lb-ft',
+    heavyDutyPrice: '£1,890',
+    firstOptions: [2.75],
+    second: 1.81,
+    third: 1.26,
+    fourth: 1.0,
+    fifthOptions: [0.825, 0.85, 0.87, 0.89],
+  },
+  {
+    id: 'bgh-e7',
+    code: 'E7',
+    tier: 'Pro Road & Track',
+    title: '2.8 Sporting Close',
+    standardDutyRating: '—',
+    standardDutyPrice: 'N/A',
+    heavyDutyRating: '280 bhp / 250 lb-ft',
+    heavyDutyPrice: '£2,090',
+    firstOptions: [2.66, 2.75],
+    second: 1.75,
+    third: 1.26,
+    fourth: 1.0,
+    fifthOptions: [0.82, 0.84, 0.86, 0.89],
+  },
+  {
+    id: 'bgh-e8',
+    code: 'E8',
+    tier: 'HD Synchro Pro Track & Road',
+    title: '2.8 Sporting Close HD Synchro 3rd/4th',
+    standardDutyRating: '—',
+    standardDutyPrice: 'N/A',
+    heavyDutyRating: '280 bhp / 250 lb-ft',
+    heavyDutyPrice: '£2,465',
+    firstOptions: [2.66, 2.75],
+    second: 1.75,
+    third: 1.26,
+    fourth: 1.0,
+    fifthOptions: [0.82, 0.84, 0.86, 0.89],
+    notes: 'Heavy Duty Synchro 3rd/4th (baulk ring reinforcement) · suitable for track & road',
+  },
+];
+
 export const ESCORT_RS2000_MEXICO_NOTES: string[] = [
   'Gearbox, bellhousing & clutch: The Escort Mk2 never had the Type-9 5-speed from the factory, but the Sierra Type-9 5-speed is a common upgrade/swap paired with the RS2000 cast-alloy bellhousing and associated clutch system (Sierra iron bellhousing is heavier and positions the starter differently).',
   'Sump & oil pick-up: Sierra front/mid-bowl sump does not clear the Escort Mk2 crossmember/rack — RS2000 alloy sump (or baffled Escort swap pan) and matching pick-up pipe are required.',
@@ -645,6 +744,10 @@ export function buildSierraPintoCsv(): string {
     ...SIERRA_GEARBOX_SERVICE_SPECS.map(
       (g) =>
         `"Gearbox Service","${g.unit}","${g.oilSpec}","${g.capacityL} | Plug ${g.plugTorqueNm}","${g.oilLevelBelowFiller}","${g.sourceRef}"`
+    ),
+    ...BGH_TYPE9_SPORTING_SPECS.map(
+      (b) =>
+        `"BGH Type 9 Sporting","${b.code} ${b.title}","${b.tier} | Std ${b.standardDutyRating} (${b.standardDutyPrice}) | HD ${b.heavyDutyRating} (${b.heavyDutyPrice})","1st ${b.firstOptions.join('/')} | 2nd ${b.second} | 3rd ${b.third} | 4th ${b.fourth.toFixed(2)} | 5th ${b.fifthOptions.join('/')}","${b.notes ?? 'Excl. packing, carriage & VAT; £625 old unit surcharge; 40% deposit'}","BGH Geartech (${BGH_GEARTECH_SOURCE.url})"`
     ),
   ];
   return lines.join('\n');

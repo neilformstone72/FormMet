@@ -12,6 +12,10 @@ export interface QuickSearchTarget {
   toolMakingToolId?: ToolMakingToolId;
   action?:
     | 'open-car-profile'
+    | 'open-car-overview'
+    | 'open-export-hub'
+    | 'export-cage-cut-sheet'
+    | 'toggle-units'
     | 'open-projects'
     | 'open-samples'
     | 'save-as-file'
@@ -21,9 +25,13 @@ export interface QuickSearchTarget {
 
 const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   // Quick Actions
-  { id: 'act-car', title: 'Active Car Profile & Workshop Garage', category: 'Vehicle Setup', keywords: 'car profile vehicle garage sync weight wheelbase pcd escort bmw mx5', tab: 'engineering-ref', action: 'open-car-profile' },
-  { id: 'act-build-pack', title: 'One-Click Car Build Pack Export (Dossier + CAD Bundle)', category: 'Vehicle Setup', keywords: 'one click car build pack export dossier pdf json cadquery openscad bundle scrutineering', tab: 'engineering-ref', action: 'export-one-click-build-pack' },
-  { id: 'act-proj', title: 'Saved Models & Projects Library', category: 'Projects', keywords: 'save load open json project copy duplicate', tab: 'sheet', action: 'open-projects' },
+  { id: 'act-car-overview', title: 'Live Car Setup Overview (Gearing · Brakes · Suspension)', category: 'Quick Action', keywords: 'live car overview summary escort mk2 fast road track gearing brake bias spring rate ride frequency synced', tab: 'engineering-ref', action: 'open-car-overview' },
+  { id: 'act-car', title: 'Active Car Profile & Workshop Garage', category: 'Quick Action', keywords: 'car profile vehicle garage sync weight wheelbase pcd escort bmw mx5', tab: 'engineering-ref', action: 'open-car-profile' },
+  { id: 'act-cage-cut-pdf', title: 'Export Shop Cut, Cope & Bend Sheet (A4 Landscape PDF)', category: 'Quick Action', keywords: 'shop cut sheet bend pdf rollcage cope lra fabrication drawing printout', tab: 'cage', action: 'export-cage-cut-sheet' },
+  { id: 'act-export-hub', title: 'Print & CAD Export Hub (PDF · DXF · STEP · CSV)', category: 'Quick Action', keywords: 'export print hub dxf step pdf 1:1 template cut sheet cad', tab: 'sheet', action: 'open-export-hub' },
+  { id: 'act-toggle-units', title: 'Switch Measurement Units (Metric mm ↔ Imperial in)', category: 'Quick Action', keywords: 'units metric imperial mm inches toggle switch convert', tab: 'sheet', action: 'toggle-units' },
+  { id: 'act-build-pack', title: 'One-Click Car Build Pack Export (Dossier + CAD Bundle)', category: 'Quick Action', keywords: 'one click car build pack export dossier pdf json cadquery openscad bundle scrutineering', tab: 'engineering-ref', action: 'export-one-click-build-pack' },
+  { id: 'act-proj', title: 'Saved Models & Projects Library', category: 'Projects', keywords: 'save load open json project copy duplicate checklist quote', tab: 'sheet', action: 'open-projects' },
   { id: 'act-save-as', title: 'Save Project File As… (.formmet.json)', category: 'Projects', keywords: 'save as local file dialog export json disk', tab: 'sheet', action: 'save-as-file' },
   { id: 'act-open-file', title: 'Open Local Project File… (.formmet.json)', category: 'Projects', keywords: 'open load import file dialog json disk', tab: 'sheet', action: 'open-local-file' },
   { id: 'act-samples', title: 'Build Guides & Motorsport Samples', category: 'Guides', keywords: 'escort gr4 samples tutorial build guide template', tab: 'cage', action: 'open-samples' },
@@ -125,6 +133,7 @@ const STATIC_QUICK_SEARCH_ITEMS: QuickSearchTarget[] = [
   { id: 'ref-53', title: 'Ref 53 · Shop Alignment, String-Box & Caster Sweep', category: 'Suspension', keywords: 'alignment string box toe mm degrees caster sweep 20 ackermann camber shim tie rod turns', tab: 'engineering-ref', refToolId: 'shop-alignment-stringbox' },
   { id: 'ref-54', title: 'Ref 54 · Turbocharger Sizing, Charge-Pipe & Oil Plumbing', category: 'Forced Induction', keywords: 'turbo turbocharger supercharger boost bar kpa psi pressure ratio airflow kg s lb min charge pipe velocity wastegate oil restrictor drain garrett efr', tab: 'engineering-ref', refToolId: 'turbo-forced-induction' },
   { id: 'ref-55', title: 'Ref 55 · UK IVA / MOT, Coatings & Metal-Finishing Guide', category: 'Compliance & Finish', keywords: 'uk iva mot road legal exterior projection radius powder coat anodizing type iii zinc cerakote epoxy primer metal finishing pwht 4130 t45', tab: 'engineering-ref', refToolId: 'iva-coatings-guide' },
+  { id: 'ref-56', title: 'Ref 56 · Escort Mk2 Workshop Manual & Magnum Panel Catalogues', category: 'Shell & Bodywork', keywords: 'escort mk2 section 44-9 frame dimensions jig datum twist diagonal magnum panels bodywork floor sill chassis rail', tab: 'engineering-ref', refToolId: 'escort-mk2-docs' },
   { id: 'ref-57', title: 'Ref 57 · Haynes Ford Sierra Manual — SOHC Pinto & Gearbox Docs', category: 'Engine & Gearbox Docs', keywords: 'haynes ford sierra pinto sohc 1.3 1.6 1.8 2.0 torque clearance valve lash weber 32/36 dgav unleaded head type 9 type n mt75 gearbox oil rs2000 mexico', tab: 'engineering-ref', refToolId: 'sierra-pinto-docs' },
   { id: 'wiring-loom-pdm', title: 'Whole-Car Wiring Loom, PDM Budget & FIA Kill-Switch', category: 'Vehicle Systems', keywords: 'whole car wiring loom pdm fusebox alternator budget battery cca starter cable drop dr25 heatshrink deutsch dt fia 6 pole kill switch', tab: 'wiring' },
   { id: 'wiring-cold-crank-pinout', title: 'Cold-Crank Thermal, Alternator Cable & OEM / Superseal / Deutsch Pinout Sheet', category: 'Vehicle Systems', keywords: 'cold crank battery starter cable adiabatic thermal alternator amp superseal 1.5 oem sensor bosch ev6 jpt lsu 4.9 deutsch pinout harness board', tab: 'wiring' },

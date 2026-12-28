@@ -279,9 +279,9 @@ export function getEscortGearboxOutputAnchor(
       return {
         yokeUjX: rearBlockX - bellLen - 654,
         crankY,
-        gearboxName: 'BGH HD Type-9 5-Spd (0.87 OD)',
+        gearboxName: 'BGH HD Type-9 5-Spd (E6/E7/E8 · 0.82 OD worst-case)',
         maxEngineRpm,
-        topGearRatio: 0.87,
+        topGearRatio: 0.82,
       };
     case 'zf-s5':
       return {

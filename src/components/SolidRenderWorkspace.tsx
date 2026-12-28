@@ -18,15 +18,26 @@ import {
   CageAssemblyInput,
   CageAssemblyResult,
   ComputedCageMember,
+  EscortArchFlareType,
+  EscortFrontBumperStyle,
+  EscortFrontSpoilerStyle,
+  EscortHeadlampStyle,
+  EscortRearSpoilerFinish,
+  EscortSpotlightConfig,
+  SuspensionAnalysisInput,
   UnitSystem,
+  VehicleWheelDesign,
 } from '../types/engineering';
 import {
   calculateVehicleClearance,
+  ESCORT_FRONT_BUMPER_OPTIONS,
   getDefaultVehicleForTemplate,
+  VEHICLE_WHEEL_DESIGN_OPTIONS,
   VEHICLE_WIREFRAME_OPTIONS,
   VehicleWireframeModel,
 } from '../utils/vehicleWireframes';
 import {
+  computeRearTireGeometryMm,
   computeTireGeometryMm,
   getDefaultWheelTireForVehicle,
   getWheelTirePresetsForVehicle,
@@ -42,6 +53,14 @@ import {
   ShowroomStudioPreset,
 } from '../utils/solidShowroomBuilder';
 import {
+  ESCORT_ARCH_FLARE_OPTIONS,
+  getEscortArchFlareMetrics,
+} from '../utils/escortMk2SolidRenderer3d';
+import {
+  ESCORT_MK1_ARCH_FLARE_OPTIONS,
+  getEscortMk1ArchFlareMetrics,
+} from '../utils/escortMk1SolidRenderer3d';
+import {
   auditDxfContent,
   buildCageCutListCsv,
   buildCageOrthographicDxf,
@@ -54,6 +73,13 @@ import {
   getEscortMk2StrutTowerGeometry,
 } from '../data/escortMk2ChassisData';
 import { exportEscortMk2JigCheckPDF } from '../utils/escortMk2JigPdf';
+import { CarProfile } from '../utils/carProfileStorage';
+import {
+  calculateWheelArticulationAndClearance,
+  createDefaultWheelArticulationState,
+  WheelArticulationState,
+  WheelClearanceSummary,
+} from '../utils/wheelClearanceMath';
 
 type CameraAngleId =
   | 'front-3q'
@@ -211,14 +237,34 @@ export interface SolidRenderWorkspaceProps {
   unit: UnitSystem;
   cageInput: CageAssemblyInput;
   cageResult: CageAssemblyResult;
+  suspensionInput?: SuspensionAnalysisInput;
+  carProfile?: CarProfile | null;
   onOpenCageWorkspace: () => void;
+  onUpdateEscortArchFlare?: (flare: EscortArchFlareType) => void;
+  onUpdateEscortWheelDesign?: (design: VehicleWheelDesign) => void;
+  onUpdateEscortFrontBumpers?: (style: EscortFrontBumperStyle) => void;
+  onUpdateEscortRearSpoilerFinish?: (finish: EscortRearSpoilerFinish) => void;
+  onUpdateEscortHeadlampStyle?: (style: EscortHeadlampStyle) => void;
+  onUpdateEscortSpotlightConfig?: (config: EscortSpotlightConfig) => void;
+  onUpdateEscortFrontSpoiler?: (spoiler: EscortFrontSpoilerStyle) => void;
+  onUpdateEscortRearBumper?: (bumper: EscortFrontBumperStyle) => void;
 }
 
 export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   unit,
   cageInput,
   cageResult,
+  suspensionInput,
+  carProfile,
   onOpenCageWorkspace,
+  onUpdateEscortArchFlare,
+  onUpdateEscortWheelDesign,
+  onUpdateEscortFrontBumpers,
+  onUpdateEscortRearSpoilerFinish,
+  onUpdateEscortHeadlampStyle,
+  onUpdateEscortSpotlightConfig,
+  onUpdateEscortFrontSpoiler,
+  onUpdateEscortRearBumper,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [vehicleModel, setVehicleModel] = useState<VehicleWireframeModel>(() =>
@@ -245,6 +291,117 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   );
   const [showChassisDatum, setShowChassisDatum] = useState(false);
   const [datumSubTab, setDatumSubTab] = useState<'dims' | 'diags' | 'panels'>('dims');
+  const [archFlare, setArchFlare] = useState<EscortArchFlareType>(
+    () => cageInput.escortArchFlare ?? 'tarmac-1700'
+  );
+  const [wheelDesign, setWheelDesign] = useState<VehicleWheelDesign>(
+    () => cageInput.escortWheelDesign ?? 'minilite'
+  );
+  const [frontQuarterBumpers, setFrontQuarterBumpers] = useState<EscortFrontBumperStyle>(
+    () => cageInput.escortFrontBumpers ?? 'satin-black'
+  );
+  const [rearSpoilerFinish, setRearSpoilerFinish] = useState<EscortRearSpoilerFinish>(
+    () => cageInput.escortRearSpoilerFinish ?? 'matte-black-rubber'
+  );
+  const [headlampStyle, setHeadlampStyle] = useState<EscortHeadlampStyle>(
+    () => cageInput.escortHeadlampStyle ?? 'round'
+  );
+  const [spotlightConfig, setSpotlightConfig] = useState<EscortSpotlightConfig>(
+    () => cageInput.escortSpotlightConfig ?? 'quad'
+  );
+  const [frontSpoiler, setFrontSpoiler] = useState<EscortFrontSpoilerStyle>(
+    () => cageInput.escortFrontSpoiler ?? 'gr4-airdam'
+  );
+  const [rearBumper, setRearBumper] = useState<EscortFrontBumperStyle>(
+    () => cageInput.escortRearBumper ?? 'satin-black'
+  );
+  // Live Suspension-to-3D Articulation & Wheel Clearance state
+  const [articulation, setArticulation] = useState<WheelArticulationState>(
+    createDefaultWheelArticulationState
+  );
+  const [splitAxleTravel, setSplitAxleTravel] = useState(false);
+  useEffect(() => {
+    if (cageInput.escortArchFlare) {
+      setArchFlare(cageInput.escortArchFlare);
+    }
+  }, [cageInput.escortArchFlare]);
+  useEffect(() => {
+    if (cageInput.escortWheelDesign) {
+      setWheelDesign(cageInput.escortWheelDesign);
+    }
+  }, [cageInput.escortWheelDesign]);
+  useEffect(() => {
+    if (cageInput.escortFrontBumpers) {
+      setFrontQuarterBumpers(cageInput.escortFrontBumpers);
+    }
+  }, [cageInput.escortFrontBumpers]);
+  useEffect(() => {
+    if (cageInput.escortRearSpoilerFinish) {
+      setRearSpoilerFinish(cageInput.escortRearSpoilerFinish);
+    }
+  }, [cageInput.escortRearSpoilerFinish]);
+  useEffect(() => {
+    if (cageInput.escortHeadlampStyle) {
+      setHeadlampStyle(cageInput.escortHeadlampStyle);
+    }
+  }, [cageInput.escortHeadlampStyle]);
+  useEffect(() => {
+    if (cageInput.escortSpotlightConfig) {
+      setSpotlightConfig(cageInput.escortSpotlightConfig);
+    }
+  }, [cageInput.escortSpotlightConfig]);
+  useEffect(() => {
+    if (cageInput.escortFrontSpoiler) {
+      setFrontSpoiler(cageInput.escortFrontSpoiler);
+    }
+  }, [cageInput.escortFrontSpoiler]);
+  useEffect(() => {
+    if (cageInput.escortRearBumper) {
+      setRearBumper(cageInput.escortRearBumper);
+    }
+  }, [cageInput.escortRearBumper]);
+  const handleArchFlareChange = (next: EscortArchFlareType) => {
+    setArchFlare(next);
+    onUpdateEscortArchFlare?.(next);
+  };
+  const handleWheelDesignChange = (next: VehicleWheelDesign) => {
+    setWheelDesign(next);
+    onUpdateEscortWheelDesign?.(next);
+  };
+  const handleFrontQuarterBumpersChange = (next: EscortFrontBumperStyle) => {
+    setFrontQuarterBumpers(next);
+    onUpdateEscortFrontBumpers?.(next);
+  };
+  const handleRearSpoilerFinishChange = (next: EscortRearSpoilerFinish) => {
+    setRearSpoilerFinish(next);
+    onUpdateEscortRearSpoilerFinish?.(next);
+  };
+  const handleHeadlampStyleChange = (next: EscortHeadlampStyle) => {
+    setHeadlampStyle(next);
+    onUpdateEscortHeadlampStyle?.(next);
+  };
+  const handleSpotlightConfigChange = (next: EscortSpotlightConfig) => {
+    setSpotlightConfig(next);
+    onUpdateEscortSpotlightConfig?.(next);
+  };
+  const handleFrontSpoilerChange = (next: EscortFrontSpoilerStyle) => {
+    setFrontSpoiler(next);
+    onUpdateEscortFrontSpoiler?.(next);
+  };
+  const handleRearBumperChange = (next: EscortFrontBumperStyle) => {
+    setRearBumper(next);
+    onUpdateEscortRearBumper?.(next);
+  };
+  const isEscortVehicle = vehicleModel === 'escort-mk2' || vehicleModel === 'escort-mk1';
+  const activeArchOptions =
+    vehicleModel === 'escort-mk1' ? ESCORT_MK1_ARCH_FLARE_OPTIONS : ESCORT_ARCH_FLARE_OPTIONS;
+  const activeArchSpec = useMemo(
+    () =>
+      vehicleModel === 'escort-mk1'
+        ? getEscortMk1ArchFlareMetrics(archFlare)
+        : getEscortArchFlareMetrics(archFlare),
+    [archFlare, vehicleModel]
+  );
   const strutGeo = useMemo(() => getEscortMk2StrutTowerGeometry(), []);
   const jigDiagonals = useMemo(() => getEscortMk2JigCheckDiagonals(), []);
   const activeCageStrutSpanMm = useMemo(() => {
@@ -278,9 +435,59 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     () => computeTireGeometryMm(wheelTire),
     [wheelTire]
   );
+  const activeRearTireGeo = useMemo(
+    () => computeRearTireGeometryMm(wheelTire),
+    [wheelTire]
+  );
+  const isStaggeredWheels =
+    wheelTire.rearTireWidthMm !== undefined ||
+    wheelTire.rearAspectRatioPct !== undefined ||
+    wheelTire.rearOffsetDeltaMm !== undefined;
+  const matchedWheelPresetId = useMemo(() => {
+    const found = wheelTirePresets.find(
+      (preset) =>
+        wheelTire.rimDiaIn === preset.spec.rimDiaIn &&
+        wheelTire.tireWidthMm === preset.spec.tireWidthMm &&
+        wheelTire.aspectRatioPct === preset.spec.aspectRatioPct &&
+        (wheelTire.offsetDeltaMm ?? 0) === (preset.spec.offsetDeltaMm ?? 0) &&
+        (wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm) ===
+          (preset.spec.rearTireWidthMm ?? preset.spec.tireWidthMm) &&
+        (wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct) ===
+          (preset.spec.rearAspectRatioPct ?? preset.spec.aspectRatioPct) &&
+        (wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0) ===
+          (preset.spec.rearOffsetDeltaMm ?? preset.spec.offsetDeltaMm ?? 0)
+    );
+    return found ? found.id : '__custom__';
+  }, [wheelTire, wheelTirePresets]);
   const rideDeltaMm = activeTireGeo.tireRadiusMm - defaultTireGeo.tireRadiusMm;
   const hasSolidWheelModel =
-    vehicleModel === 'escort-mk2' || vehicleModel === 'rs200-groupb';
+    vehicleModel === 'escort-mk2' ||
+    vehicleModel === 'escort-mk1' ||
+    vehicleModel === 'rs200-groupb';
+
+  const maxBumpMm = Math.max(30, Math.min(130, Math.round(suspensionInput?.bumpTravelMm ?? 65)));
+  const maxDroopMm = Math.max(30, Math.min(130, Math.round(suspensionInput?.droopTravelMm ?? 65)));
+
+  const wheelClearance = useMemo(
+    () =>
+      calculateWheelArticulationAndClearance({
+        vehicleModel,
+        archFlare,
+        wheelTire,
+        articulation,
+        suspensionInput,
+        carProfile,
+      }),
+    [vehicleModel, archFlare, wheelTire, articulation, suspensionInput, carProfile]
+  );
+
+  const isArticulationActive =
+    Math.abs(articulation.frontTravelMm) > 0.01 ||
+    Math.abs(articulation.rearTravelMm) > 0.01 ||
+    Math.abs(articulation.steeringAngleDeg) > 0.01 ||
+    Math.abs(articulation.staticCamberDeg) > 0.01 ||
+    Math.abs(articulation.rideHeightDeltaMm) > 0.01 ||
+    articulation.syncCarProfileTrack;
 
   const activeVehicleMeta = useMemo(
     () =>
@@ -346,6 +553,16 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
   const specLine = useMemo(() => {
     const isRs200 = vehicleModel === 'rs200-groupb';
+    const isEscortMk2 = vehicleModel === 'escort-mk2';
+    const isEscortMk1 = vehicleModel === 'escort-mk1';
+    if (isEscortMk2 || isEscortMk1) {
+      const widthLabel =
+        activeArchSpec.frontOverallWidthMm === activeArchSpec.rearOverallWidthMm
+          ? `${activeArchSpec.frontOverallWidthMm.toLocaleString()}`
+          : `${activeArchSpec.frontOverallWidthMm}F/${activeArchSpec.rearOverallWidthMm}R`;
+      const curbHeightLabel = isEscortMk1 ? '1,361' : '1,384';
+      return `3,978 × ${widthLabel} × ${curbHeightLabel} mm · WB 2,400 mm · ${activeArchSpec.shortLabel} · ${cageResult.members.length} tubes`;
+    }
     const wbMm = isRs200
       ? 2530
       : Math.round((cageInput.dimensions.cabinLength + 1150) * unitScale);
@@ -358,7 +575,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     return isRs200
       ? `3,998 × 1,763 × 1,321 mm · WB 2,530 mm · Track 1,502 / 1,497 mm · ${cageResult.members.length} tubes`
       : `${widthMm} W × ${heightMm} H mm · Span ${wbMm} mm · ${cageResult.members.length} tubes`;
-  }, [cageInput.dimensions, cageResult.members.length, unitScale, vehicleModel]);
+  }, [activeArchSpec, cageInput.dimensions, cageResult.members.length, unitScale, vehicleModel]);
 
   const apiRef = useRef<{
     rebuild: (opts: {
@@ -377,10 +594,19 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       clipOffset: number;
       wheelTire: ShowroomWheelTireSpec;
       showChassisDatum: boolean;
+      escortArchFlare: EscortArchFlareType;
+      wheelDesign: VehicleWheelDesign;
+      frontQuarterBumpers: EscortFrontBumperStyle;
+      rearSpoilerFinish: EscortRearSpoilerFinish;
+      headlampStyle: EscortHeadlampStyle;
+      spotlightConfig: EscortSpotlightConfig;
+      frontSpoiler: EscortFrontSpoilerStyle;
+      rearBumper: EscortFrontBumperStyle;
     }) => void;
     applyStudio: (preset: ShowroomStudioPreset, gridVis: boolean) => void;
     applyExplode: (pct: number) => void;
     applyClip: (axis: ClipAxis, offsetMm: number) => void;
+    applyWheelArticulation: (summary: WheelClearanceSummary | null) => void;
     setAngle: (id: CameraAngleId, immediate?: boolean) => void;
     setTurntable: (enabled: boolean) => void;
     snapshot: () => void;
@@ -388,6 +614,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
   const onSelectMemberRef = useRef(setSelectedMemberId);
   onSelectMemberRef.current = setSelectedMemberId;
+  const wheelClearanceRef = useRef<WheelClearanceSummary | null>(null);
+  wheelClearanceRef.current =
+    isArticulationActive || wheelClearance.overallStatus !== 'clear' ? wheelClearance : null;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -597,6 +826,14 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       clipOffset: number;
       wheelTire: ShowroomWheelTireSpec;
       showChassisDatum: boolean;
+      escortArchFlare: EscortArchFlareType;
+      wheelDesign: VehicleWheelDesign;
+      frontQuarterBumpers: EscortFrontBumperStyle;
+      rearSpoilerFinish: EscortRearSpoilerFinish;
+      headlampStyle: EscortHeadlampStyle;
+      spotlightConfig: EscortSpotlightConfig;
+      frontSpoiler: EscortFrontSpoilerStyle;
+      rearBumper: EscortFrontBumperStyle;
     }) => {
       const isFirst = currentAssets === null;
       if (currentAssets) {
@@ -622,11 +859,20 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         selectedMemberId: opts.selectedMemberId,
         wheelTire: opts.wheelTire,
         showChassisDatum: opts.showChassisDatum,
+        escortArchFlare: opts.escortArchFlare,
+        wheelDesign: opts.wheelDesign,
+        frontQuarterBumpers: opts.frontQuarterBumpers,
+        rearSpoilerFinish: opts.rearSpoilerFinish,
+        headlampStyle: opts.headlampStyle,
+        spotlightConfig: opts.spotlightConfig,
+        frontSpoiler: opts.frontSpoiler,
+        rearBumper: opts.rearBumper,
         doorBarMount: opts.cageInput.doorBarMount,
         doorBarsInstalled: opts.cageInput.doorBarsInstalled,
       });
       next.applyExplode(opts.explodePct);
       next.setClippingPlane(makeClipPlane(opts.clipAxis, opts.clipOffset));
+      next.applyWheelArticulation(wheelClearanceRef.current);
       scene.add(next.root);
       currentAssets = next;
       modelCenter.copy(next.center);
@@ -679,6 +925,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       applyExplode: (pct: number) => currentAssets?.applyExplode(pct),
       applyClip: (axis: ClipAxis, offsetMm: number) =>
         currentAssets?.setClippingPlane(makeClipPlane(axis, offsetMm)),
+      applyWheelArticulation: (summary: WheelClearanceSummary | null) =>
+        currentAssets?.applyWheelArticulation(summary),
       setAngle,
       setTurntable: (enabled: boolean) => {
         controls.autoRotate = enabled;
@@ -702,6 +950,14 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       clipOffset,
       wheelTire,
       showChassisDatum,
+      escortArchFlare: archFlare,
+      wheelDesign,
+      frontQuarterBumpers,
+      rearSpoilerFinish,
+      headlampStyle,
+      spotlightConfig,
+      frontSpoiler,
+      rearBumper,
     });
     applyStudio(studioPreset, showGrid);
 
@@ -783,6 +1039,14 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       clipOffset,
       wheelTire,
       showChassisDatum,
+      escortArchFlare: archFlare,
+      wheelDesign,
+      frontQuarterBumpers,
+      rearSpoilerFinish,
+      headlampStyle,
+      spotlightConfig,
+      frontSpoiler,
+      rearBumper,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -798,6 +1062,14 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     selectedMemberId,
     wheelTire,
     showChassisDatum,
+    archFlare,
+    wheelDesign,
+    frontQuarterBumpers,
+    rearSpoilerFinish,
+    headlampStyle,
+    spotlightConfig,
+    frontSpoiler,
+    rearBumper,
   ]);
 
   useEffect(() => {
@@ -807,6 +1079,12 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   useEffect(() => {
     apiRef.current?.applyClip(clipAxis, clipOffset);
   }, [clipAxis, clipOffset]);
+
+  useEffect(() => {
+    apiRef.current?.applyWheelArticulation(
+      isArticulationActive || wheelClearance.overallStatus !== 'clear' ? wheelClearance : null
+    );
+  }, [wheelClearance, isArticulationActive]);
 
   useEffect(() => {
     apiRef.current?.applyStudio(studioPreset, showGrid);
@@ -914,9 +1192,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Top-Left Identity & Exact Dimensional Summary */}
-      <div className="pointer-events-none absolute top-4 left-4 z-10 max-w-xl">
-        <div className={`pointer-events-auto rounded-lg border px-4 py-2.5 backdrop-blur-sm ${hudPanelCls}`}>
+      {/* Top HUD Bar: Identity Summary + Compact Showroom & Inspection Toolbar (wraps cleanly with zero overlap) */}
+      <div className="pointer-events-none absolute top-4 inset-x-4 z-10 flex flex-wrap items-start justify-between gap-2">
+        <div className={`pointer-events-auto max-w-xl rounded-lg border px-4 py-2.5 backdrop-blur-sm ${hudPanelCls}`}>
           <h1 className="text-base font-semibold tracking-tight leading-snug">
             {activeVehicleMeta.name}
           </h1>
@@ -926,11 +1204,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             <span>{specLine}</span>
           </div>
         </div>
-      </div>
 
-      {/* Top-Right Compact Showroom & Inspection Toolbar */}
-      <div className="absolute top-4 right-4 z-10 flex flex-wrap items-center justify-end gap-2 max-w-[calc(100%-340px)]">
-        <div className={`flex flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5 backdrop-blur-sm ${hudPanelCls}`}>
+        <div className={`pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 rounded-lg border px-2 py-1.5 backdrop-blur-sm max-w-full ${hudPanelCls}`}>
           <select
             value={vehicleModel}
             onChange={(e) => setVehicleModel(e.target.value as VehicleWireframeModel)}
@@ -979,7 +1254,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             >
               {RS200_LIVERY_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
-                  {vehicleModel === 'rs200-groupb' || vehicleModel === 'escort-mk2'
+                  {vehicleModel === 'rs200-groupb' ||
+                  vehicleModel === 'escort-mk2' ||
+                  vehicleModel === 'escort-mk1'
                     ? opt.label
                     : opt.id === 'rally-livery'
                       ? 'Pearl White'
@@ -987,6 +1264,117 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                 </option>
               ))}
             </select>
+          )}
+
+          {bodyMode !== 'cage-only' && vehicleModel !== 'rs200-groupb' && (
+            <select
+              value={wheelDesign}
+              onChange={(e) => handleWheelDesignChange(e.target.value as VehicleWheelDesign)}
+              aria-label="Period alloy wheel style"
+              className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+                isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+              }`}
+              title="Period alloy wheel style (synced with Cage 3D Viewport)"
+            >
+              {VEHICLE_WHEEL_DESIGN_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {bodyMode !== 'cage-only' &&
+            (vehicleModel === 'escort-mk2' || vehicleModel === 'escort-mk1') && (
+              <div
+                className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}
+                title="Escort Mexico front quarter bumpers (Off moves Mk2 indicators to valance; synced with Cage 3D)"
+              >
+                <span className={`px-1.5 text-[11px] font-medium select-none whitespace-nowrap ${hudMutedCls}`}>
+                  Qtr Bumpers
+                </span>
+                {ESCORT_FRONT_BUMPER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleFrontQuarterBumpersChange(opt.id)}
+                    className={`px-2 py-0.5 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      frontQuarterBumpers === opt.id ? btnActiveCls : btnInactiveCls
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
+            )}
+
+          {bodyMode !== 'cage-only' && isEscortVehicle && (
+            <>
+              <select
+                value={archFlare}
+                onChange={(e) => handleArchFlareChange(e.target.value as EscortArchFlareType)}
+                aria-label="Escort arch flare width"
+                className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+                  isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+                }`}
+              >
+                {activeArchOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={matchedWheelPresetId}
+                onChange={(e) => {
+                  const chosen = wheelTirePresets.find((p) => p.id === e.target.value);
+                  if (chosen) setWheelTire({ ...chosen.spec });
+                }}
+                aria-label="Escort wheel and tyre fitment"
+                className={`rounded border px-2 py-1 text-xs font-medium cursor-pointer focus:outline-none ${
+                  isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-slate-900 border-slate-700 text-slate-100'
+                }`}
+              >
+                {wheelTirePresets.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.label}
+                  </option>
+                ))}
+                {matchedWheelPresetId === '__custom__' && (
+                  <option value="__custom__">
+                    Custom ({activeTireGeo.label}
+                    {isStaggeredWheels ? ` / ${activeRearTireGeo.label}` : ''})
+                  </option>
+                )}
+              </select>
+              {vehicleModel === 'escort-mk2' && (
+                <div
+                  className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}
+                  title="RS1800 rear boot spoiler finish (synced with Cage 3D)"
+                >
+                  <span className={`px-1.5 text-[11px] font-medium select-none whitespace-nowrap ${hudMutedCls}`}>
+                    Spoiler
+                  </span>
+                  {(
+                    [
+                      { id: 'matte-black-rubber', label: 'Rubber' },
+                      { id: 'body-grp', label: 'Body GRP' },
+                    ] as const
+                  ).map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => handleRearSpoilerFinishChange(sp.id)}
+                      className={`px-2 py-0.5 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                        rearSpoilerFinish === sp.id ? btnActiveCls : btnInactiveCls
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           {bodyMode !== 'body-only' && (
@@ -1216,11 +1604,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
             <div className="flex flex-wrap gap-1">
               {wheelTirePresets.map((preset) => {
-                const isActive =
-                  wheelTire.rimDiaIn === preset.spec.rimDiaIn &&
-                  wheelTire.tireWidthMm === preset.spec.tireWidthMm &&
-                  wheelTire.aspectRatioPct === preset.spec.aspectRatioPct &&
-                  (wheelTire.offsetDeltaMm ?? 0) === (preset.spec.offsetDeltaMm ?? 0);
+                const isActive = matchedWheelPresetId === preset.id;
                 return (
                   <button
                     key={preset.id}
@@ -1257,13 +1641,15 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className={hudMutedCls}>Tyre Width</span>
+                  <span className={hudMutedCls}>
+                    {isStaggeredWheels ? 'Front Tyre Width' : 'Tyre Width'}
+                  </span>
                   <span className="tabular-nums font-medium">{wheelTire.tireWidthMm} mm</span>
                 </div>
                 <input
                   type="range"
                   min={175}
-                  max={275}
+                  max={335}
                   step={5}
                   value={wheelTire.tireWidthMm}
                   onChange={(e) =>
@@ -1275,12 +1661,14 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className={hudMutedCls}>Aspect Ratio</span>
+                  <span className={hudMutedCls}>
+                    {isStaggeredWheels ? 'Front Aspect Ratio' : 'Aspect Ratio'}
+                  </span>
                   <span className="tabular-nums font-medium">{wheelTire.aspectRatioPct}%</span>
                 </div>
                 <input
                   type="range"
-                  min={35}
+                  min={30}
                   max={70}
                   step={5}
                   value={wheelTire.aspectRatioPct}
@@ -1293,7 +1681,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
 
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className={hudMutedCls}>Track / Offset Δ</span>
+                  <span className={hudMutedCls}>
+                    {isStaggeredWheels ? 'Front Track / Offset Δ' : 'Track / Offset Δ'}
+                  </span>
                   <span className="tabular-nums font-medium">
                     {(wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
                     {wheelTire.offsetDeltaMm ?? 0} mm
@@ -1302,7 +1692,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                 <input
                   type="range"
                   min={-25}
-                  max={25}
+                  max={70}
                   step={1}
                   value={wheelTire.offsetDeltaMm ?? 0}
                   onChange={(e) =>
@@ -1311,20 +1701,576 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                   className="w-full accent-sky-500 cursor-pointer"
                 />
               </div>
+
+              {isEscortVehicle && (
+                <div className="pt-1 space-y-2 border-t border-white/10">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-medium">Staggered Rear Fitment</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWheelTire((prev) =>
+                          isStaggeredWheels
+                            ? {
+                                rimDiaIn: prev.rimDiaIn,
+                                tireWidthMm: prev.tireWidthMm,
+                                aspectRatioPct: prev.aspectRatioPct,
+                                offsetDeltaMm: prev.offsetDeltaMm ?? 0,
+                              }
+                            : {
+                                ...prev,
+                                rearTireWidthMm: Math.min(335, Math.max(prev.tireWidthMm + 40, 285)),
+                                rearAspectRatioPct: Math.max(30, prev.aspectRatioPct - 5),
+                                rearOffsetDeltaMm: Math.min(70, Math.max((prev.offsetDeltaMm ?? 0) + 45, 45)),
+                              }
+                        )
+                      }
+                      className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer ${
+                        isStaggeredWheels ? btnActiveCls : btnInactiveCls
+                      }`}
+                    >
+                      {isStaggeredWheels ? 'On' : 'Off'}
+                    </button>
+                  </div>
+
+                  {isStaggeredWheels && (
+                    <>
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className={hudMutedCls}>Rear Tyre Width</span>
+                          <span className="tabular-nums font-medium">
+                            {wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm} mm
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={175}
+                          max={335}
+                          step={5}
+                          value={wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm}
+                          onChange={(e) =>
+                            setWheelTire((prev) => ({
+                              ...prev,
+                              rearTireWidthMm: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-sky-500 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className={hudMutedCls}>Rear Aspect Ratio</span>
+                          <span className="tabular-nums font-medium">
+                            {wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={30}
+                          max={70}
+                          step={5}
+                          value={wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}
+                          onChange={(e) =>
+                            setWheelTire((prev) => ({
+                              ...prev,
+                              rearAspectRatioPct: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-sky-500 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className={hudMutedCls}>Rear Track / Offset Δ</span>
+                          <span className="tabular-nums font-medium">
+                            {(wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
+                            {wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0} mm
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={-25}
+                          max={70}
+                          step={1}
+                          value={wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0}
+                          onChange={(e) =>
+                            setWheelTire((prev) => ({
+                              ...prev,
+                              rearOffsetDeltaMm: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full accent-sky-500 cursor-pointer"
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className={`text-[11px] leading-relaxed tabular-nums ${hudMutedCls}`}>
-              <strong>{activeTireGeo.label}</strong> · Ø{activeTireGeo.tireDiaMm.toFixed(1)} mm · Circ{' '}
-              {(activeTireGeo.rollingCircMm / 1000).toFixed(3)} m · Δ Ride{' '}
-              {rideDeltaMm >= 0 ? '+' : ''}
-              {rideDeltaMm.toFixed(1)} mm
+              {isStaggeredWheels ? (
+                <>
+                  <div>
+                    <strong>F: {activeTireGeo.label}</strong> · Ø{activeTireGeo.tireDiaMm.toFixed(1)} mm
+                  </div>
+                  <div>
+                    <strong>R: {activeRearTireGeo.label}</strong> · Ø{activeRearTireGeo.tireDiaMm.toFixed(1)} mm · Δ Ride{' '}
+                    {rideDeltaMm >= 0 ? '+' : ''}
+                    {rideDeltaMm.toFixed(1)} mm
+                  </div>
+                </>
+              ) : (
+                <>
+                  <strong>{activeTireGeo.label}</strong> · Ø{activeTireGeo.tireDiaMm.toFixed(1)} mm · Circ{' '}
+                  {(activeTireGeo.rollingCircMm / 1000).toFixed(3)} m · Δ Ride{' '}
+                  {rideDeltaMm >= 0 ? '+' : ''}
+                  {rideDeltaMm.toFixed(1)} mm
+                </>
+              )}
               {!hasSolidWheelModel && (
                 <div className="mt-0.5 text-[10px] opacity-80">
-                  Live 3D wheel geometry updates on Escort Mk2 Gr.4 &amp; RS200 Evolution.
+                  Live 3D wheel geometry updates on Escort Mk1, Escort Mk2 Gr.4 &amp; RS200 Evolution.
                 </div>
               )}
             </div>
           </div>
+
+          {/* 3A. Escort Arch Flare Width & Period Trim Controls */}
+          {isEscortVehicle && (
+            <div className={`border-t pt-3 space-y-3 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-medium">
+                    {vehicleModel === 'escort-mk1' ? 'Bubble Arch Width' : 'Arch Flare Width'}
+                  </div>
+                  <span className={`text-[11px] font-mono tabular-nums ${hudMutedCls}`}>
+                    {activeArchSpec.frontOverallWidthMm === activeArchSpec.rearOverallWidthMm
+                      ? `${activeArchSpec.frontOverallWidthMm.toLocaleString()} mm`
+                      : `${activeArchSpec.frontOverallWidthMm}F / ${activeArchSpec.rearOverallWidthMm}R mm`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {activeArchOptions.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleArchFlareChange(opt.id)}
+                      className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                        archFlare === opt.id ? btnActiveCls : btnInactiveCls
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  ))}
+                </div>
+                <div className={`text-[11px] leading-snug ${hudMutedCls}`}>
+                  {activeArchSpec.notes}
+                  {activeArchSpec.frontFlarePerSideMm > 0 && (
+                    <span className="block mt-0.5 tabular-nums">
+                      Flare over {vehicleModel === 'escort-mk1' ? '1,570' : '1,595'} mm steel tub: +
+                      {activeArchSpec.frontFlarePerSideMm} mm/side F · +
+                      {activeArchSpec.rearFlarePerSideMm} mm/side R
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Period Escort Trim Options (Headlamps, Cibie Spots, Front Spoiler, Rear Bumper) */}
+              <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+                <div className="text-xs font-medium">Period Escort Trim</div>
+
+                <div className="space-y-1">
+                  <div className={`text-[11px] ${hudMutedCls}`}>Headlamps</div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        { id: 'round', label: 'Round 7"' },
+                        { id: 'square', label: 'Square' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleHeadlampStyleChange(opt.id)}
+                        className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                          headlampStyle === opt.id ? btnActiveCls : btnInactiveCls
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className={`text-[11px] ${hudMutedCls}`}>Cibie Spotlights</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'none', label: 'Off' },
+                        { id: 'pair-upper', label: '2 Upper' },
+                        { id: 'quad', label: '4 Quad' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSpotlightConfigChange(opt.id)}
+                        className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                          spotlightConfig === opt.id ? btnActiveCls : btnInactiveCls
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className={`text-[11px] ${hudMutedCls}`}>Front Spoiler / Air Dam</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'none', label: 'None' },
+                        { id: 'mexico-lip', label: 'Mexico Lip' },
+                        { id: 'gr4-airdam', label: 'Gr.4 Bib' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleFrontSpoilerChange(opt.id)}
+                        className={`px-1.5 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                          frontSpoiler === opt.id ? btnActiveCls : btnInactiveCls
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className={`text-[11px] ${hudMutedCls}`}>Rear Bumper</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {ESCORT_FRONT_BUMPER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleRearBumperChange(opt.id)}
+                        className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                          rearBumper === opt.id ? btnActiveCls : btnInactiveCls
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3A-2. Live Suspension-to-3D Wheel Articulation & Clearance Check */}
+          {hasSolidWheelModel && (
+            <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-medium">Suspension &amp; Wheel Clearance</div>
+                <div className="flex items-center gap-1">
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded ${
+                      wheelClearance.overallStatus === 'interference'
+                        ? 'bg-red-500/20 text-red-400'
+                        : wheelClearance.overallStatus === 'tight'
+                          ? 'bg-amber-500/20 text-amber-400'
+                          : isLight
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-emerald-500/20 text-emerald-400'
+                    }`}
+                  >
+                    {wheelClearance.overallStatus === 'interference'
+                      ? 'Clash'
+                      : wheelClearance.overallStatus === 'tight'
+                        ? 'Tight'
+                        : 'Clear'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArticulation(createDefaultWheelArticulationState());
+                      setSplitAxleTravel(false);
+                    }}
+                    className={`px-1.5 py-0.5 text-[10.5px] rounded cursor-pointer ${btnInactiveCls}`}
+                    title="Reset bump/rebound, steering lock, camber and ride height"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              {carProfile && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-[10.5px] truncate ${hudMutedCls}`} title={carProfile.name}>
+                    Car Profile: {carProfile.frontTrackMm}/{carProfile.rearTrackMm} mm track
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextSync = !articulation.syncCarProfileTrack;
+                      setArticulation((prev) => ({
+                        ...prev,
+                        syncCarProfileTrack: nextSync,
+                      }));
+                      if (nextSync) {
+                        setWheelTire((prev) => ({
+                          ...prev,
+                          rimDiaIn: carProfile.wheelRimDiaIn,
+                          tireWidthMm: carProfile.tireWidthMm,
+                          aspectRatioPct: carProfile.tireAspectPct,
+                        }));
+                      }
+                    }}
+                    className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer shrink-0 ${
+                      articulation.syncCarProfileTrack ? btnActiveCls : btnInactiveCls
+                    }`}
+                  >
+                    {articulation.syncCarProfileTrack ? 'Synced' : 'Sync Profile'}
+                  </button>
+                </div>
+              )}
+
+              {/* Quick Bump / Static / Droop Presets + Split F/R Toggle */}
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    { label: `Droop -${maxDroopMm}`, val: -maxDroopMm },
+                    { label: 'Static 0', val: 0 },
+                    { label: `Bump +${maxBumpMm}`, val: maxBumpMm },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      setArticulation((prev) => ({
+                        ...prev,
+                        frontTravelMm: preset.val,
+                        rearTravelMm: preset.val,
+                      }))
+                    }
+                    className={`flex-1 py-1 text-[10.5px] font-medium rounded cursor-pointer transition-colors ${
+                      articulation.frontTravelMm === preset.val &&
+                      articulation.rearTravelMm === preset.val
+                        ? btnActiveCls
+                        : btnInactiveCls
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSplitAxleTravel((v) => !v)}
+                  className={`px-1.5 py-1 text-[10.5px] font-medium rounded cursor-pointer ${
+                    splitAxleTravel ? btnActiveCls : btnInactiveCls
+                  }`}
+                  title="Split front and rear travel sliders to check dive/squat"
+                >
+                  F/R
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className={hudMutedCls}>
+                      {splitAxleTravel ? 'Front Bump / Rebound' : 'Bump / Rebound Travel'}
+                    </span>
+                    <span className="tabular-nums font-medium">
+                      {articulation.frontTravelMm > 0 ? '+' : ''}
+                      {articulation.frontTravelMm} mm
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-maxDroopMm}
+                    max={maxBumpMm}
+                    step={1}
+                    value={articulation.frontTravelMm}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setArticulation((prev) => ({
+                        ...prev,
+                        frontTravelMm: v,
+                        rearTravelMm: splitAxleTravel ? prev.rearTravelMm : v,
+                      }));
+                    }}
+                    className="w-full accent-sky-500 cursor-pointer"
+                  />
+                </div>
+
+                {splitAxleTravel && (
+                  <div className="space-y-0.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className={hudMutedCls}>Rear Bump / Rebound</span>
+                      <span className="tabular-nums font-medium">
+                        {articulation.rearTravelMm > 0 ? '+' : ''}
+                        {articulation.rearTravelMm} mm
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-maxDroopMm}
+                      max={maxBumpMm}
+                      step={1}
+                      value={articulation.rearTravelMm}
+                      onChange={(e) =>
+                        setArticulation((prev) => ({
+                          ...prev,
+                          rearTravelMm: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full accent-sky-500 cursor-pointer"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className={hudMutedCls}>Steering Lock (Ackermann)</span>
+                    <span className="tabular-nums font-medium">
+                      {articulation.steeringAngleDeg === 0
+                        ? '0°'
+                        : `${articulation.steeringAngleDeg > 0 ? 'L' : 'R'} ${Math.abs(articulation.steeringAngleDeg)}° (${wheelClearance.ackermannLeftDeg.toFixed(1)}°/${wheelClearance.ackermannRightDeg.toFixed(1)}°)`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-35}
+                    max={35}
+                    step={1}
+                    value={articulation.steeringAngleDeg}
+                    onChange={(e) =>
+                      setArticulation((prev) => ({
+                        ...prev,
+                        steeringAngleDeg: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-sky-500 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className={hudMutedCls}>Static Camber (Dyn {wheelClearance.dynamicFrontCamberDeg.toFixed(2)}°)</span>
+                    <span className="tabular-nums font-medium">
+                      {articulation.staticCamberDeg.toFixed(1)}°
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-5}
+                    max={1}
+                    step={0.25}
+                    value={articulation.staticCamberDeg}
+                    onChange={(e) =>
+                      setArticulation((prev) => ({
+                        ...prev,
+                        staticCamberDeg: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-sky-500 cursor-pointer"
+                  />
+                </div>
+
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className={hudMutedCls}>Ride Height Δ</span>
+                    <span className="tabular-nums font-medium">
+                      {articulation.rideHeightDeltaMm > 0 ? '+' : ''}
+                      {articulation.rideHeightDeltaMm} mm
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-40}
+                    max={40}
+                    step={2}
+                    value={articulation.rideHeightDeltaMm}
+                    onChange={(e) =>
+                      setArticulation((prev) => ({
+                        ...prev,
+                        rideHeightDeltaMm: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-sky-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Exact mm Clearance Table */}
+              <div
+                className={`rounded border p-2 space-y-1 text-[11px] tabular-nums ${
+                  isLight ? 'border-slate-200 bg-slate-50' : 'border-white/10 bg-slate-900/60'
+                }`}
+              >
+                {(
+                  [
+                    {
+                      label: 'Front Arch Lip',
+                      mm: wheelClearance.frontArchLipMm,
+                      status: wheelClearance.frontArchLipStatus,
+                    },
+                    {
+                      label: 'Front Arch Crown',
+                      mm: wheelClearance.frontArchCrownMm,
+                      status: wheelClearance.frontArchCrownStatus,
+                    },
+                    {
+                      label: 'Front Strut / 2.25" Spring',
+                      mm: wheelClearance.frontStrutClearanceMm,
+                      status: wheelClearance.frontStrutStatus,
+                    },
+                    {
+                      label: 'Rear Arch Lip',
+                      mm: wheelClearance.rearArchLipMm,
+                      status: wheelClearance.rearArchLipStatus,
+                    },
+                    {
+                      label: 'Rear Inner Wheel Tub',
+                      mm: wheelClearance.rearInnerTubMm,
+                      status: wheelClearance.rearInnerTubStatus,
+                    },
+                  ] as const
+                ).map((row) => (
+                  <div key={row.label} className="flex items-center justify-between gap-2">
+                    <span className={hudMutedCls}>{row.label}</span>
+                    <span
+                      className={
+                        row.status === 'interference'
+                          ? 'text-red-500 font-semibold'
+                          : row.status === 'tight'
+                            ? 'text-amber-500 font-semibold'
+                            : isLight
+                              ? 'text-emerald-700 font-medium'
+                              : 'text-emerald-400 font-medium'
+                      }
+                    >
+                      {row.mm >= 0 ? `+${row.mm.toFixed(1)}` : row.mm.toFixed(1)} mm
+                    </span>
+                  </div>
+                ))}
+                <div className={`pt-1 mt-1 border-t text-[10px] leading-snug ${isLight ? 'border-slate-200 text-slate-600' : 'border-white/10 text-slate-400'}`}>
+                  Track {wheelClearance.effectiveFrontTrackMm.toFixed(0)}F / {wheelClearance.effectiveRearTrackMm.toFixed(0)}R mm · LCA swing {wheelClearance.frontHalfTrackSwingMm >= 0 ? '+' : ''}{wheelClearance.frontHalfTrackSwingMm.toFixed(1)} mm
+                  {Math.abs(wheelClearance.rearPanhardShiftMm) > 0.05 &&
+                    ` · Panhard ${wheelClearance.rearPanhardShiftMm.toFixed(1)} mm`}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 3B. Escort Mk2 Factory Frame Datum (Ford Section 44-9) & Magnum Panel Ref */}
           {vehicleModel === 'escort-mk2' && (
@@ -1545,9 +2491,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Bottom-Center Multi-Angle Camera Switcher */}
-      <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] overflow-x-auto">
-        <div className={`flex items-center gap-1 rounded-lg border p-1 backdrop-blur-sm ${hudPanelCls}`}>
+      {/* Bottom-Center Multi-Angle Camera Switcher + Quiet Controls Hint */}
+      <div className="pointer-events-none absolute bottom-4 inset-x-4 z-10 flex flex-col items-center gap-1.5">
+        <div className={`pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-lg border p-1 backdrop-blur-sm max-w-full ${hudPanelCls}`}>
           {CAMERA_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -1561,7 +2507,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               {preset.label}
             </button>
           ))}
-          <div className={`mx-1 h-4 w-px ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} aria-hidden="true" />
+          <div className={`mx-1 h-4 w-px hidden sm:block ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} aria-hidden="true" />
           <button
             type="button"
             onClick={() => {
@@ -1577,11 +2523,10 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             <span>Reset</span>
           </button>
         </div>
-      </div>
 
-      {/* Bottom-Left Quiet Controls Hint */}
-      <div className={`pointer-events-none hidden lg:block absolute bottom-5 left-4 z-10 text-xs ${hudMutedCls}`}>
-        Drag to orbit · Scroll to zoom · Click any tube to inspect · Keys 1–7 views
+        <div className={`hidden sm:block text-xs text-center ${hudMutedCls}`}>
+          Drag to orbit · Scroll to zoom · Click any tube to inspect · Keys 1–7 views
+        </div>
       </div>
     </div>
   );

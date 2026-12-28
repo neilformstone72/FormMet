@@ -89,8 +89,8 @@ if %errorlevel% neq 0 (
 echo.
 echo ============================================================
 echo   Build complete! Files created in release\ :
-echo   - release\FormMet-Setup-1.2.0-x64.exe    (Windows Installer)
-echo   - release\FormMet-Portable-1.2.0-x64.exe (Standalone Portable)
+echo   - release\FormMet-Setup-1.3.0-x64.exe    (Windows Installer)
+echo   - release\FormMet-Portable-1.3.0-x64.exe (Standalone Portable)
 echo ============================================================
 echo.
 if exist "%~dp0release" (

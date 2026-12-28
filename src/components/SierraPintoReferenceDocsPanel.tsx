@@ -10,6 +10,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  BGH_GEARTECH_SOURCE,
+  BGH_TYPE9_SPORTING_SPECS,
   ESCORT_RS2000_MEXICO_NOTES,
   PINTO_CLEARANCE_SPECS,
   PINTO_ENGINE_VARIANTS,
@@ -153,7 +155,7 @@ export const SierraPintoReferenceDocsPanel: React.FC = () => {
           }`}
         >
           <Info className="w-3.5 h-3.5" />
-          <span>Carb, Ignition &amp; Gearbox Oil</span>
+          <span>Carb, Ignition &amp; Gearboxes</span>
         </button>
         <button
           type="button"
@@ -510,6 +512,92 @@ export const SierraPintoReferenceDocsPanel: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Separate Manufacturer Reference: BGH Geartech Type 9 Sporting Gearboxes */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-sky-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-slate-900">
+                  {BGH_GEARTECH_SOURCE.supplier} — {BGH_GEARTECH_SOURCE.title} (E2 · E6 · E7 · E8)
+                </div>
+                <div className="text-[11px] text-slate-600">
+                  {BGH_GEARTECH_SOURCE.subtitle} · Separate manufacturer spec sheet (not from Haynes PDF)
+                </div>
+              </div>
+              <span className="font-mono text-[11px] text-sky-800">
+                bghgeartech.co.uk/html/5_speed.html
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left py-2 px-3 font-medium">Model / Tier</th>
+                    <th className="text-left py-2 px-2 font-medium">
+                      Std Duty
+                      <span className="block text-[10px] font-normal text-slate-500">
+                        {BGH_GEARTECH_SOURCE.standardDutyNote}
+                      </span>
+                    </th>
+                    <th className="text-left py-2 px-2 font-medium">
+                      Heavy Duty
+                      <span className="block text-[10px] font-normal text-slate-500">
+                        {BGH_GEARTECH_SOURCE.heavyDutyNote}
+                      </span>
+                    </th>
+                    <th className="text-right py-2 px-2 font-medium">1st</th>
+                    <th className="text-right py-2 px-2 font-medium">2nd</th>
+                    <th className="text-right py-2 px-2 font-medium">3rd</th>
+                    <th className="text-right py-2 px-2 font-medium">4th</th>
+                    <th className="text-right py-2 px-3 font-medium">5th Options</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {BGH_TYPE9_SPORTING_SPECS.map((b) => (
+                    <tr key={b.id} className="hover:bg-slate-50/70">
+                      <td className="py-2 px-3">
+                        <div className="font-semibold text-slate-900">
+                          <span className="font-mono text-sky-700 mr-1.5">{b.code}</span>
+                          {b.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{b.tier}</div>
+                        {b.notes ? (
+                          <div className="text-[10.5px] text-amber-800 mt-0.5">{b.notes}</div>
+                        ) : null}
+                      </td>
+                      <td className="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                        <div>{b.standardDutyRating}</div>
+                        <div className="text-slate-500">{b.standardDutyPrice}</div>
+                      </td>
+                      <td className="py-2 px-2 font-mono text-[11px] text-slate-900 whitespace-nowrap">
+                        <div className="font-semibold">{b.heavyDutyRating}</div>
+                        <div className="text-sky-800 font-semibold">{b.heavyDutyPrice}</div>
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-900 whitespace-nowrap">
+                        {b.firstOptions.map((r) => r.toFixed(2)).join(' / ')}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-800">
+                        {b.second.toFixed(2)}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-800">
+                        {b.third.toFixed(2)}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-800">
+                        {b.fourth.toFixed(2)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-900 whitespace-nowrap">
+                        {b.fifthOptions.join(' / ')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 space-y-1 text-[11px] text-slate-600">
+              <div className="text-slate-800 font-medium">{BGH_GEARTECH_SOURCE.hdSynchroNote}</div>
+              <div>{BGH_GEARTECH_SOURCE.terms.join(' · ')}</div>
             </div>
           </div>
         </div>

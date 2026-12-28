@@ -46,14 +46,46 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallbackDenylist: [/^\/assets\//, /^\/api\//],
+          // Precache only the core shell so SW install never fires 100+ burst requests
+          globPatterns: [
+            'index.html',
+            'manifest.webmanifest',
+            'icon.svg',
+            'assets/index-*.{js,css}',
+            'assets/vendor-react-*.js',
+            'assets/vendor-icons-*.js',
+            'assets/rolldown-runtime-*.js',
+          ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.(?:js|css|woff2?|png|svg)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'formmetal-assets-v2',
+                cacheableResponse: {
+                  statuses: [200],
+                },
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+              },
+            },
+          ],
         },
         devOptions: {
           enabled: false,
         },
       }),
     ],
+    optimizeDeps: {
+      include: ['lucide-react', 'three', 'jspdf', 'jspdf-autotable'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
@@ -65,6 +97,7 @@ export default defineConfig(() => {
       rollupOptions: {
         output: {
           manualChunks(id) {
+            if (id.includes('node_modules/lucide-react/')) return 'vendor-icons';
             if (id.includes('node_modules/three/')) return 'vendor-three';
             if (
               id.includes('node_modules/jspdf') ||

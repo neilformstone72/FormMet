@@ -1141,10 +1141,10 @@ export function calculateCageAssembly(
 
   const floorIsolationRuleCheck: CageRuleCheck = {
     id: 'seat-floorpan-isolation',
-    label: 'Crash-Cell Seat, Lap & Crotch Anchor Isolation',
+    label: 'FIA Art. 253.6.2 / 253.16 Independent Seat & Harness Anchors',
     status: harnessSafetyOk ? 'pass' : 'warn',
     detail:
-      'Seat rails (≥35×35 mm sill-to-tunnel box crossmembers), lap-belt plates (120 cm² × 3 mm on sill/tunnel), & anti-sub crotch bridge tie to structural rails—preventing upward/downward floorpan buckling from dumping belt tension or inducing submarining.',
+      'Seat mounts use ≥35×35×2.5 mm sill-to-tunnel crossmembers (≥40 cm² × 3 mm end plates). Lap (45°–60°) & twin 6-pt anti-sub crotch straps anchor independently to the bodyshell/floorpan via ≥40 cm² × 3 mm steel counterplates & 7/16" UNF / M12 8.8 eyebolts — never to the seats or seat rails.',
   };
 
   const odDec = unit === 'in' ? 3 : 1;

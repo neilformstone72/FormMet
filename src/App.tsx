@@ -1,6 +1,22 @@
 import { ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
-import type { ProjectsModalMode } from './components/ProjectsModal';
+import type { FolderSyncUiState, ProjectsModalMode } from './components/ProjectsModal';
+import {
+  computeSyncLibrarySignature,
+  downloadSyncBundleFile,
+  getFolderSyncCapabilities,
+  inspectSavedSyncFolder,
+  loadFolderAutoSyncPreference,
+  loadLastFolderSyncTime,
+  mergeSyncLibraries,
+  parseSyncBundleJson,
+  pickSyncFolder,
+  readAllFromLinkedSyncFolder,
+  reconnectSavedSyncFolder,
+  saveFolderAutoSyncPreference,
+  unlinkSyncFolder,
+  writeAllToLinkedSyncFolder,
+} from './utils/folderSyncStorage';
 import { SheetBendingWorkspace } from './components/SheetBendingWorkspace';
 import type { CoachbuildingWorkspaceState } from './components/CoachbuildingWorkspace';
 import type { FestiveMetalcraftWorkspaceState } from './components/FestiveMetalcraftWorkspace';
@@ -37,6 +53,7 @@ import type { MotorsportFabToolId } from './components/MotorsportFabWorkspace';
 import type { QuickSearchTarget } from './data/quickSearchItems';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { WorkspaceErrorBoundary } from './components/WorkspaceErrorBoundary';
+import { attemptChunkErrorRecovery, isChunkLoadError } from './utils/chunkRecovery';
 
 function lazyWithRetry<T extends ComponentType<any>>(
   loader: () => Promise<{ default: T }>
@@ -44,13 +61,18 @@ function lazyWithRetry<T extends ComponentType<any>>(
   return lazy(async () => {
     try {
       return await loader();
-    } catch {
+    } catch (firstErr) {
       await new Promise((r) => setTimeout(r, 250));
       try {
         return await loader();
-      } catch {
-        await new Promise((r) => setTimeout(r, 600));
-        return await loader();
+      } catch (secondErr) {
+        if (isChunkLoadError(secondErr) || isChunkLoadError(firstErr)) {
+          if (attemptChunkErrorRecovery()) {
+            // Keep Suspense fallback active while browser reloads the fresh entry manifest
+            return await new Promise<{ default: T }>(() => {});
+          }
+        }
+        throw secondErr;
       }
     }
   });
@@ -75,6 +97,11 @@ const SaveFileAsModal = lazyWithRetry(() =>
 );
 const CarProfileModal = lazyWithRetry(() =>
   import('./components/CarProfileModal').then((m) => ({ default: m.CarProfileModal }))
+);
+const LiveCarOverviewModal = lazyWithRetry(() =>
+  import('./components/LiveCarOverviewModal').then((m) => ({
+    default: m.LiveCarOverviewModal,
+  }))
 );
 const ShopMachineLibraryModal = lazyWithRetry(() =>
   import('./components/ShopMachineLibraryModal').then((m) => ({
@@ -343,6 +370,7 @@ import {
   calculateJobQuote,
   createDefaultWorkshopFabState,
 } from './utils/workshopFabMath';
+import { recordRecentToolId } from './utils/toolNavigationStorage';
 
 const STORAGE_KEY = 'formmet.workspace.v4';
 const REF_STORAGE_KEY = 'formmet.engineeringRefs.v4';
@@ -987,7 +1015,35 @@ export default function App() {
   const [carProfiles, setCarProfiles] = useState<CarProfile[]>(initialCarBoot.profiles);
   const [activeCarProfileId, setActiveCarProfileId] = useState<string>(initialCarBoot.activeId);
   const [carProfileOpen, setCarProfileOpen] = useState(false);
+  const [carOverviewOpen, setCarOverviewOpen] = useState(false);
   const [shopLibraryOpen, setShopLibraryOpen] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const suppressDirtyRef = useRef(true);
+  const suppressPersistTimestampRef = useRef(false);
+  const [folderSyncState, setFolderSyncState] = useState<FolderSyncUiState>(() => {
+    const caps = getFolderSyncCapabilities();
+    return {
+      mode: caps.mode,
+      inCrossOriginIframe: caps.inCrossOriginIframe,
+      permission: 'unlinked',
+      folderName: null,
+      folderPath: null,
+      autoSync: loadFolderAutoSyncPreference(),
+      isSyncing: false,
+      lastSyncedAt: loadLastFolderSyncTime(),
+      lastSummary: null,
+      lastNotice: null,
+      error: null,
+    };
+  });
+  const folderSyncBusyRef = useRef(false);
+  const lastFolderSyncSignatureRef = useRef<string>('');
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  const carProfilesRef = useRef(carProfiles);
+  carProfilesRef.current = carProfiles;
+  const activeProjectIdRef = useRef(activeProjectId);
+  activeProjectIdRef.current = activeProjectId;
   const [carSyncVersion, setCarSyncVersion] = useState(0);
   const [carSyncToast, setCarSyncToast] = useState<string | null>(null);
   const [carSyncBackup, setCarSyncBackup] = useState<{
@@ -1099,6 +1155,47 @@ export default function App() {
   const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
   const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
+
+  // Track unsaved workspace changes cleanly (reset on save or project switch)
+  useEffect(() => {
+    suppressDirtyRef.current = true;
+    setHasUnsavedChanges(false);
+  }, [activeProjectId]);
+
+  useEffect(() => {
+    if (suppressDirtyRef.current) {
+      suppressDirtyRef.current = false;
+      return;
+    }
+    setHasUnsavedChanges(true);
+  }, [
+    unit,
+    sheetInput,
+    rollingInput,
+    shrinkStretchInput,
+    panelFormingInput,
+    bracketInput,
+    toolMakingInput,
+    torqueInput,
+    weldingInput,
+    drillInput,
+    latheTurningInput,
+    coachbuildingState,
+    festiveState,
+    hydroformingState,
+    shopGeometryState,
+    wireInput,
+    suspensionInput,
+    transmissionInput,
+    tubeInput,
+    jointInput,
+    cageInput,
+  ]);
+
+  const handleSelectTab = (tab: WorkspaceTab) => {
+    setActiveTab(tab);
+    recordRecentToolId(`tab-${tab}`);
+  };
 
   // Per-workspace Undo / Redo history (Ctrl+Z / Ctrl+Y / Cmd+Shift+Z)
   const historyRef = useRef<
@@ -1474,6 +1571,8 @@ export default function App() {
         'active workspace draft'
       );
 
+      const preserveRemoteTimestamp = suppressPersistTimestampRef.current;
+      suppressPersistTimestampRef.current = false;
       const now = new Date().toISOString();
       setProjects((prev) => {
         const idx = prev.findIndex((p) => p.id === activeProjectId);
@@ -1482,7 +1581,7 @@ export default function App() {
           p.id === activeProjectId
             ? {
                 ...p,
-                updatedAt: now,
+                updatedAt: preserveRemoteTimestamp ? p.updatedAt : now,
                 activeTab,
                 unit,
                 sheetInput,
@@ -2002,6 +2101,8 @@ export default function App() {
       return next;
     });
     saveActiveProjectId(activeProjectId);
+    suppressDirtyRef.current = true;
+    setHasUnsavedChanges(false);
     triggerSavedFlash();
   };
 
@@ -2625,6 +2726,349 @@ export default function App() {
     setFileBindVersion((v) => v + 1);
   };
 
+  // ---------------------------------------------------------------------------
+  // Local OneDrive Folder Sync Handlers (Zero Accounts, Zero Cloud Credentials)
+  // ---------------------------------------------------------------------------
+  const normalizeSyncedProject = (proj: SavedProjectRecord): SavedProjectRecord => ({
+    ...proj,
+    rollingInput: proj.rollingInput ?? createDefaultPlateRollInput(proj.unit),
+    shrinkStretchInput: proj.shrinkStretchInput ?? createDefaultShrinkStretchInput(proj.unit),
+    panelFormingInput: proj.panelFormingInput ?? createDefaultPanelFormingInput(proj.unit),
+    bracketInput: proj.bracketInput ?? createDefaultBracketInput(proj.unit),
+    toolMakingInput: proj.toolMakingInput ?? createDefaultToolMakingInput(proj.unit),
+    torqueInput:
+      proj.torqueInput ?? createDefaultTorqueInput(proj.unit === 'in' ? 'imperial' : 'metric'),
+    weldingInput: proj.weldingInput ?? createDefaultWeldingInput(),
+    drillInput: proj.drillInput ?? createDefaultDrillInput(),
+    latheTurningInput: normalizeLatheTurningInput(proj.latheTurningInput),
+    coachbuildingState: normalizeCoachbuildingState(proj.coachbuildingState),
+    festiveState: normalizeFestiveState(proj.festiveState),
+    hydroformingState: normalizeHydroformingState(proj.hydroformingState),
+    shopGeometryState: normalizeShopGeometryState(proj.shopGeometryState),
+    wireInput: proj.wireInput ?? createDefaultWireInput(),
+    suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
+    transmissionInput: proj.transmissionInput ?? createDefaultTransmissionInput(),
+    cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
+  });
+
+  const hydrateActiveProjectFromSync = (proj: SavedProjectRecord) => {
+    const normalized = normalizeSyncedProject(proj);
+    suppressPersistTimestampRef.current = true;
+    suppressDirtyRef.current = true;
+    setUnit(normalized.unit);
+    setSheetInput(normalized.sheetInput);
+    setRollingInput(normalized.rollingInput!);
+    setShrinkStretchInput(normalized.shrinkStretchInput!);
+    setPanelFormingInput(normalized.panelFormingInput!);
+    setBracketInput(normalized.bracketInput!);
+    setToolMakingInput(normalized.toolMakingInput!);
+    setWeldingInput(normalized.weldingInput!);
+    setDrillInput(normalized.drillInput!);
+    setLatheTurningInput(normalized.latheTurningInput!);
+    setCoachbuildingState(normalized.coachbuildingState!);
+    setFestiveState(normalized.festiveState!);
+    setHydroformingState(normalized.hydroformingState!);
+    setShopGeometryState(normalized.shopGeometryState!);
+    setWireInput(normalized.wireInput!);
+    setSuspensionInput(normalized.suspensionInput!);
+    setTransmissionInput(normalized.transmissionInput!);
+    setTubeInput(normalized.tubeInput);
+    setJointInput(normalized.jointInput);
+    setCageInput(normalized.cageInput);
+    if (normalized.engineeringRefsSnapshot) {
+      writeEngineeringRefsSnapshot(normalized.engineeringRefsSnapshot);
+    }
+    if (normalized.wiringLoomSnapshot) {
+      writeWiringLoomSnapshot(normalized.wiringLoomSnapshot);
+    }
+    if (normalized.shopChecklistsSnapshot) {
+      writeShopChecklistsSnapshot(normalized.shopChecklistsSnapshot);
+    }
+    if (normalized.cageWorkbookChecksSnapshot) {
+      writeCageWorkbookChecksSnapshot(normalized.cageWorkbookChecksSnapshot);
+    }
+    if (normalized.toolMakingPinsSnapshot) {
+      writeToolMakingPinsSnapshot(normalized.toolMakingPinsSnapshot);
+    }
+  };
+
+  const runBidirectionalFolderSync = async (noticeLabel?: string) => {
+    if (folderSyncBusyRef.current) return;
+    folderSyncBusyRef.current = true;
+    setFolderSyncState((prev) => ({ ...prev, isSyncing: true, error: null }));
+
+    try {
+      const readRes = await readAllFromLinkedSyncFolder();
+      if (!readRes.ok) {
+        setFolderSyncState((prev) => ({
+          ...prev,
+          isSyncing: false,
+          error: readRes.error || 'Unable to read linked OneDrive folder.',
+        }));
+        return;
+      }
+
+      const merge = mergeSyncLibraries(
+        projectsRef.current,
+        carProfilesRef.current,
+        readRes.projects,
+        readRes.carProfiles,
+        {
+          activeProjectId: activeProjectIdRef.current,
+          skippedInvalidFiles: readRes.skippedInvalidFiles,
+        }
+      );
+
+      const normalizedMergedProjects = merge.mergedProjects.map(normalizeSyncedProject);
+      const nextSignature = computeSyncLibrarySignature(
+        normalizedMergedProjects,
+        merge.mergedCarProfiles
+      );
+
+      // Persist merged library locally
+      setProjects(normalizedMergedProjects);
+      saveProjectLibrary(normalizedMergedProjects);
+      setCarProfiles(merge.mergedCarProfiles);
+      saveCarProfileLibrary(merge.mergedCarProfiles);
+
+      if (merge.summary.activeProjectUpdatedFromRemote) {
+        const updatedActive = normalizedMergedProjects.find(
+          (p) => p.id === activeProjectIdRef.current
+        );
+        if (updatedActive) {
+          hydrateActiveProjectFromSync(updatedActive);
+        }
+      }
+
+      // Push merged library back to OneDrive folder
+      const writeRes = await writeAllToLinkedSyncFolder(
+        normalizedMergedProjects,
+        merge.mergedCarProfiles
+      );
+      if (!writeRes.ok) {
+        setFolderSyncState((prev) => ({
+          ...prev,
+          isSyncing: false,
+          error: writeRes.error || 'Merged locally, but unable to write back to OneDrive folder.',
+        }));
+        return;
+      }
+
+      lastFolderSyncSignatureRef.current = nextSignature;
+      setFolderSyncState((prev) => ({
+        ...prev,
+        isSyncing: false,
+        lastSyncedAt: writeRes.updatedAt,
+        lastSummary: merge.summary,
+        lastNotice: noticeLabel || 'OneDrive folder synced cleanly',
+        error: null,
+      }));
+    } finally {
+      folderSyncBusyRef.current = false;
+    }
+  };
+
+  // Inspect saved OneDrive folder on startup (auto-sync immediately when permission is already granted)
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const info = await inspectSavedSyncFolder();
+      if (cancelled) return;
+      setFolderSyncState((prev) => ({
+        ...prev,
+        mode: info.mode,
+        permission: info.permission,
+        folderName: info.folderName,
+        folderPath: info.folderPath ?? null,
+      }));
+      if (info.permission === 'granted' && info.folderName) {
+        await runBidirectionalFolderSync('Synced with OneDrive folder on startup');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced Auto-Sync to linked OneDrive folder when projects or car profiles change
+  useEffect(() => {
+    if (
+      folderSyncState.permission !== 'granted' ||
+      !folderSyncState.folderName ||
+      !folderSyncState.autoSync
+    ) {
+      return;
+    }
+    const sig = computeSyncLibrarySignature(projects, carProfiles);
+    if (sig === lastFolderSyncSignatureRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      if (folderSyncBusyRef.current) return;
+      const latestProjects = projectsRef.current;
+      const latestCars = carProfilesRef.current;
+      const latestSig = computeSyncLibrarySignature(latestProjects, latestCars);
+      if (latestSig === lastFolderSyncSignatureRef.current) return;
+
+      folderSyncBusyRef.current = true;
+      setFolderSyncState((prev) => ({ ...prev, isSyncing: true }));
+      void writeAllToLinkedSyncFolder(latestProjects, latestCars)
+        .then((res) => {
+          if (res.ok) {
+            lastFolderSyncSignatureRef.current = latestSig;
+            setFolderSyncState((prev) => ({
+              ...prev,
+              isSyncing: false,
+              lastSyncedAt: res.updatedAt,
+              error: null,
+            }));
+          } else {
+            setFolderSyncState((prev) => ({
+              ...prev,
+              isSyncing: false,
+              error: res.error || 'Auto-sync to OneDrive folder failed.',
+            }));
+          }
+        })
+        .finally(() => {
+          folderSyncBusyRef.current = false;
+        });
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    projects,
+    carProfiles,
+    folderSyncState.permission,
+    folderSyncState.folderName,
+    folderSyncState.autoSync,
+  ]);
+
+  const handlePickSyncFolder = async () => {
+    const res = await pickSyncFolder();
+    if (res.status === 'cancelled') return;
+    if (res.status === 'linked' && res.connection) {
+      setFolderSyncState((prev) => ({
+        ...prev,
+        mode: res.connection!.mode,
+        permission: res.connection!.permission,
+        folderName: res.connection!.folderName,
+        folderPath: res.connection!.folderPath ?? null,
+        error: null,
+      }));
+      await runBidirectionalFolderSync(`Linked & synced "${res.connection.folderName}"`);
+      return;
+    }
+    setFolderSyncState((prev) => ({
+      ...prev,
+      error: res.error || 'Unable to link OneDrive folder.',
+    }));
+  };
+
+  const handleReconnectSyncFolder = async () => {
+    const res = await reconnectSavedSyncFolder();
+    if (res.status === 'granted' && res.connection) {
+      setFolderSyncState((prev) => ({
+        ...prev,
+        permission: 'granted',
+        folderName: res.connection!.folderName,
+        folderPath: res.connection!.folderPath ?? prev.folderPath,
+        error: null,
+      }));
+      await runBidirectionalFolderSync(`Reconnected & synced "${res.connection.folderName}"`);
+      return;
+    }
+    setFolderSyncState((prev) => ({
+      ...prev,
+      permission: res.connection?.permission ?? prev.permission,
+      error: res.error || 'Folder permission was not granted.',
+    }));
+  };
+
+  const handleUnlinkSyncFolder = async () => {
+    await unlinkSyncFolder();
+    lastFolderSyncSignatureRef.current = '';
+    setFolderSyncState((prev) => ({
+      ...prev,
+      permission: 'unlinked',
+      folderName: null,
+      folderPath: null,
+      lastSyncedAt: null,
+      lastSummary: null,
+      lastNotice: null,
+      error: null,
+    }));
+  };
+
+  const handleToggleFolderAutoSync = (enabled: boolean) => {
+    saveFolderAutoSyncPreference(enabled);
+    setFolderSyncState((prev) => ({ ...prev, autoSync: enabled }));
+  };
+
+  const handleExportSyncBundle = () => {
+    const fileName = downloadSyncBundleFile(projectsRef.current, carProfilesRef.current);
+    setFolderSyncState((prev) => ({
+      ...prev,
+      error: null,
+      lastNotice: `Exported full sync bundle: ${fileName}`,
+      lastSummary: {
+        totalProjects: projectsRef.current.length,
+        totalCarProfiles: carProfilesRef.current.length,
+        pulledNewProjects: 0,
+        pulledUpdatedProjects: 0,
+        pushedProjects: projectsRef.current.length,
+        pulledNewCarProfiles: 0,
+        pulledUpdatedCarProfiles: 0,
+        pushedCarProfiles: carProfilesRef.current.length,
+        skippedInvalidFiles: 0,
+        activeProjectUpdatedFromRemote: false,
+      },
+    }));
+  };
+
+  const handleImportSyncBundleFile = (rawText: string) => {
+    const parsed = parseSyncBundleJson(rawText);
+    if (!parsed) {
+      setFolderSyncState((prev) => ({
+        ...prev,
+        error:
+          'Invalid OneDrive Sync Bundle. Choose a FormMet-OneDrive-Sync-*.json or .formmet.json file.',
+      }));
+      return;
+    }
+    const merge = mergeSyncLibraries(
+      projectsRef.current,
+      carProfilesRef.current,
+      parsed.projects,
+      parsed.carProfiles,
+      {
+        activeProjectId: activeProjectIdRef.current,
+        skippedInvalidFiles: parsed.skippedInvalidFiles,
+      }
+    );
+    const normalizedMergedProjects = merge.mergedProjects.map(normalizeSyncedProject);
+    setProjects(normalizedMergedProjects);
+    saveProjectLibrary(normalizedMergedProjects);
+    setCarProfiles(merge.mergedCarProfiles);
+    saveCarProfileLibrary(merge.mergedCarProfiles);
+    if (merge.summary.activeProjectUpdatedFromRemote) {
+      const updatedActive = normalizedMergedProjects.find(
+        (p) => p.id === activeProjectIdRef.current
+      );
+      if (updatedActive) {
+        hydrateActiveProjectFromSync(updatedActive);
+      }
+    }
+    const nowIso = new Date().toISOString();
+    setFolderSyncState((prev) => ({
+      ...prev,
+      lastSyncedAt: nowIso,
+      lastSummary: merge.summary,
+      lastNotice: 'Imported & merged OneDrive Sync Bundle',
+      error: null,
+    }));
+  };
+
   const handleQuickOpenLocalFile = async () => {
     const res = await openProjectFileDialog();
     if (res.status === 'cancelled') return;
@@ -2867,8 +3311,31 @@ export default function App() {
   };
 
   const handleQuickSearchSelect = (target: QuickSearchTarget) => {
+    if (target.action === 'open-car-overview') {
+      setCarOverviewOpen(true);
+      return;
+    }
     if (target.action === 'open-car-profile') {
       setCarProfileOpen(true);
+      return;
+    }
+    if (target.action === 'open-export-hub') {
+      setExportOpen(true);
+      return;
+    }
+    if (target.action === 'export-cage-cut-sheet') {
+      if (cageResult) {
+        void import('./utils/cageShopCutSheetPdf').then(({ exportCageShopCutSheetPDF }) => {
+          exportCageShopCutSheetPDF(cageInput, cageResult, unit);
+          showStatusToast('Exported Shop Cut, Cope & Bend Sheet PDF');
+        });
+      }
+      return;
+    }
+    if (target.action === 'toggle-units') {
+      const nextUnit: UnitSystem = unit === 'mm' ? 'in' : 'mm';
+      handleUnitChange(nextUnit);
+      showStatusToast(`Switched workshop units to ${nextUnit === 'in' ? 'Imperial (in)' : 'Metric (mm)'}`);
       return;
     }
     if (target.action === 'open-projects') {
@@ -2915,6 +3382,7 @@ export default function App() {
       });
       return;
     }
+    recordRecentToolId(target.id);
     if (target.toolMakingToolId) {
       const nextToolId = target.toolMakingToolId;
       setToolMakingInput((prev) => selectToolMakingTool(prev, nextToolId, unit));
@@ -2957,7 +3425,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onOpenExport={() => setExportOpen(true)}
         onOpenEscortSamples={() => setEscortSamplesOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
@@ -2965,6 +3433,7 @@ export default function App() {
         linkedFileName={linkedFileName}
         projectCount={projects.length}
         justSaved={justSaved}
+        hasUnsavedChanges={hasUnsavedChanges}
         onSaveProject={() => {
           if (linkedFileName) {
             void handleSaveProjectFile();
@@ -2977,6 +3446,7 @@ export default function App() {
         onCreateNewProject={() => setProjectsModalMode('new')}
         activeCarName={activeCarProfile.name}
         onOpenCarProfile={() => setCarProfileOpen(true)}
+        onOpenCarOverview={() => setCarOverviewOpen(true)}
         onOpenShopLibrary={() => setShopLibraryOpen(true)}
         onOpenQuickSearch={() => setQuickSearchOpen(true)}
         onSelectQuickSearchTarget={handleQuickSearchSelect}
@@ -3197,7 +3667,33 @@ export default function App() {
             unit={unit}
             cageInput={cageInput}
             cageResult={cageResult}
+            suspensionInput={suspensionInput}
+            carProfile={activeCarProfile}
             onOpenCageWorkspace={() => setActiveTab('cage')}
+            onUpdateEscortArchFlare={(escortArchFlare) =>
+              setCageInput((prev) => ({ ...prev, escortArchFlare }))
+            }
+            onUpdateEscortWheelDesign={(escortWheelDesign) =>
+              setCageInput((prev) => ({ ...prev, escortWheelDesign }))
+            }
+            onUpdateEscortFrontBumpers={(escortFrontBumpers) =>
+              setCageInput((prev) => ({ ...prev, escortFrontBumpers }))
+            }
+            onUpdateEscortRearSpoilerFinish={(escortRearSpoilerFinish) =>
+              setCageInput((prev) => ({ ...prev, escortRearSpoilerFinish }))
+            }
+            onUpdateEscortHeadlampStyle={(escortHeadlampStyle) =>
+              setCageInput((prev) => ({ ...prev, escortHeadlampStyle }))
+            }
+            onUpdateEscortSpotlightConfig={(escortSpotlightConfig) =>
+              setCageInput((prev) => ({ ...prev, escortSpotlightConfig }))
+            }
+            onUpdateEscortFrontSpoiler={(escortFrontSpoiler) =>
+              setCageInput((prev) => ({ ...prev, escortFrontSpoiler }))
+            }
+            onUpdateEscortRearBumper={(escortRearBumper) =>
+              setCageInput((prev) => ({ ...prev, escortRearBumper }))
+            }
           />
         )}
 
@@ -3589,6 +4085,21 @@ export default function App() {
             carProfiles={carProfiles}
             activeCarProfileId={activeCarProfileId}
             onAssignProjectToCar={handleAssignProjectToCar}
+            onOpenJobQuote={() => {
+              handleSelectTab('engineering-ref');
+              setRequestedRefTool((prev) => ({
+                toolId: 'job-quote-estimator',
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            folderSyncState={folderSyncState}
+            onPickSyncFolder={handlePickSyncFolder}
+            onReconnectSyncFolder={handleReconnectSyncFolder}
+            onUnlinkSyncFolder={handleUnlinkSyncFolder}
+            onSyncFolderNow={() => runBidirectionalFolderSync('Synced with OneDrive folder')}
+            onToggleFolderAutoSync={handleToggleFolderAutoSync}
+            onExportSyncBundle={handleExportSyncBundle}
+            onImportSyncBundleFile={handleImportSyncBundleFile}
           />
         </Suspense>
       )}
@@ -3682,6 +4193,31 @@ export default function App() {
                   );
                 }
               );
+            }}
+          />
+        </Suspense>
+      )}
+
+      {carOverviewOpen && (
+        <Suspense fallback={null}>
+          <LiveCarOverviewModal
+            isOpen={carOverviewOpen}
+            onClose={() => setCarOverviewOpen(false)}
+            profiles={carProfiles}
+            activeProfile={activeCarProfile}
+            linkedProjectCount={projects.filter((p) => p.carProfileId === activeCarProfile.id).length}
+            onSelectProfile={handleSelectCarProfile}
+            onSyncProfile={handleSyncCarToAll}
+            onOpenCarProfile={() => setCarProfileOpen(true)}
+            onOpenProjects={() => setProjectsModalMode('library')}
+            onNavigateTool={(tab, refToolId) => {
+              handleSelectTab(tab);
+              if (refToolId) {
+                setRequestedRefTool((prev) => ({
+                  toolId: refToolId,
+                  seq: (prev?.seq ?? 0) + 1,
+                }));
+              }
             }}
           />
         </Suspense>

@@ -13,6 +13,8 @@ import {
   Redo2,
   Save,
   Search,
+  SlidersHorizontal,
+  Star,
   Undo2,
   Wrench,
   X,
@@ -20,6 +22,11 @@ import {
 import { WorkspaceTab } from '../types/engineering';
 import { PWAInstallButton } from './PWAInstallButton';
 import { QUICK_SEARCH_ITEMS, QuickSearchTarget } from '../data/quickSearchItems';
+import {
+  loadPinnedToolIds,
+  loadRecentTools,
+  NAV_PREFS_EVENT,
+} from '../utils/toolNavigationStorage';
 
 interface HeaderProps {
   activeTab: WorkspaceTab;
@@ -31,12 +38,14 @@ interface HeaderProps {
   linkedFileName: string | null;
   projectCount: number;
   justSaved: boolean;
+  hasUnsavedChanges?: boolean;
   onSaveProject: () => void;
   onSaveAsFile: () => void;
   onOpenProjects: () => void;
   onCreateNewProject: () => void;
   activeCarName: string;
   onOpenCarProfile: () => void;
+  onOpenCarOverview?: () => void;
   onOpenShopLibrary: () => void;
   onOpenQuickSearch: () => void;
   onSelectQuickSearchTarget: (target: QuickSearchTarget) => void;
@@ -134,12 +143,14 @@ export const Header: React.FC<HeaderProps> = ({
   linkedFileName,
   projectCount,
   justSaved,
+  hasUnsavedChanges = false,
   onSaveProject,
   onSaveAsFile,
   onOpenProjects,
   onCreateNewProject,
   activeCarName,
   onOpenCarProfile,
+  onOpenCarOverview,
   onOpenShopLibrary,
   onOpenQuickSearch,
   onSelectQuickSearchTarget,
@@ -154,6 +165,19 @@ export const Header: React.FC<HeaderProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchScope, setSearchScope] = useState<SearchScopeFilter>('all');
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedToolIds());
+  const [recentIds, setRecentIds] = useState<string[]>(() =>
+    loadRecentTools().map((entry) => entry.id)
+  );
+
+  useEffect(() => {
+    const syncNavPrefs = () => {
+      setPinnedIds(loadPinnedToolIds());
+      setRecentIds(loadRecentTools().map((entry) => entry.id));
+    };
+    window.addEventListener(NAV_PREFS_EVENT, syncNavPrefs);
+    return () => window.removeEventListener(NAV_PREFS_EVENT, syncNavPrefs);
+  }, []);
 
   const navRef = useRef<HTMLElement | null>(null);
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
@@ -167,7 +191,21 @@ export const Header: React.FC<HeaderProps> = ({
       return true;
     });
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return scoped.slice(0, 14);
+    if (!q) {
+      if (searchScope !== 'all') return scoped.slice(0, 14);
+      const byId = new Map(scoped.map((item) => [item.id, item]));
+      const ordered: QuickSearchTarget[] = [];
+      const seen = new Set<string>();
+      const pushUnique = (item?: QuickSearchTarget) => {
+        if (!item || seen.has(item.id)) return;
+        seen.add(item.id);
+        ordered.push(item);
+      };
+      pinnedIds.forEach((id) => pushUnique(byId.get(id)));
+      recentIds.forEach((id) => pushUnique(byId.get(id)));
+      scoped.forEach((item) => pushUnique(item));
+      return ordered.slice(0, 14);
+    }
     const terms = q.split(/\s+/);
     return scoped
       .filter((item) => {
@@ -175,7 +213,7 @@ export const Header: React.FC<HeaderProps> = ({
         return terms.every((t) => hay.includes(t));
       })
       .slice(0, 20);
-  }, [searchQuery, searchScope]);
+  }, [searchQuery, searchScope, pinnedIds, recentIds]);
 
   useEffect(() => {
     setSelectedIdx(0);
@@ -231,9 +269,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
-        {/* Zone 1: Brand wordmark + Active Car & Project Switchers */}
-        <div className="flex items-center gap-2 shrink-0">
+      {/* Row 1: Primary Navigation Bar (Brand + 5-Pillar Nav + Quick Search) */}
+      <div className="relative z-20 max-w-[1600px] mx-auto px-4 sm:px-6 min-h-12 flex items-center justify-between gap-3">
+        {/* Brand + Primary Navigation */}
+        <div className="flex items-center gap-3 lg:gap-5 min-w-0">
           <button
             type="button"
             onClick={() => onSelectTab('sheet')}
@@ -243,162 +282,122 @@ export const Header: React.FC<HeaderProps> = ({
             FormMetal
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenCarProfile}
-            title={`Active Car Profile: ${activeCarName} — Edit specs or sync to all calculators`}
-            className="inline-flex items-center gap-1.5 max-w-[140px] px-2 py-1 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100/90 border border-blue-200 rounded-md transition-colors cursor-pointer shrink-0"
+          {/* Clean 5-pillar workshop navigation */}
+          <nav
+            ref={navRef}
+            aria-label="Primary Workspace Navigation"
+            className="hidden md:flex items-center gap-1 lg:gap-2 xl:gap-3"
           >
-            <Car className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span className="truncate">{activeCarName}</span>
-          </button>
+            {NAV_GROUPS.map((group) => {
+              const activeChild = group.items.find((it) => it.id === activeTab);
+              const isGroupActive =
+                group.directTab === activeTab || Boolean(activeChild);
+              const isOpen = openGroupId === group.id;
 
-          <button
-            type="button"
-            onClick={onOpenShopLibrary}
-            title="Shop Machine & Calibration Library — Press Brakes, Rotary Benders, CNC Cut Charts & Remnants"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-300 rounded-md transition-colors cursor-pointer shrink-0"
-          >
-            <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span className="hidden xl:inline">Shop</span>
-          </button>
+              if (group.directTab) {
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => {
+                      setOpenGroupId(null);
+                      onSelectTab(group.directTab!);
+                    }}
+                    className={`relative py-3 px-2 text-xs xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                      isGroupActive
+                        ? 'text-blue-600'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {group.label}
+                    {isGroupActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600"
+                      />
+                    )}
+                  </button>
+                );
+              }
 
-          <button
-            type="button"
-            onClick={onOpenProjects}
-            title={
-              linkedFileName
-                ? `Open project (${linkedFileName}) — Switch, save as, or open local file`
-                : 'Switch, manage, or open local .formmet.json project files'
-            }
-            className="hidden 2xl:inline-flex items-center gap-1.5 max-w-[155px] px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
-          >
-            <FolderOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span className="truncate">{linkedFileName || activeProjectName}</span>
-            {projectCount > 1 && (
-              <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                ({projectCount})
-              </span>
-            )}
-          </button>
+              return (
+                <div key={group.id} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-haspopup="menu"
+                    onClick={() =>
+                      setOpenGroupId((prev) => (prev === group.id ? null : group.id))
+                    }
+                    className={`relative inline-flex items-center gap-1 py-3 px-2 text-xs xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
+                      isGroupActive
+                        ? 'text-blue-600'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>
+                      {group.label}
+                      {activeChild && (
+                        <span className="hidden xl:inline"> · {activeChild.label}</span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        isOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                    {isGroupActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600"
+                      />
+                    )}
+                  </button>
+
+                  {isOpen && (
+                    <div
+                      role="menu"
+                      className="absolute left-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 z-50"
+                    >
+                      {group.items.map((item) => {
+                        const selected = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              onSelectTab(item.id);
+                              setOpenGroupId(null);
+                            }}
+                            className={`w-full text-left px-3 py-2 transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-blue-50 text-blue-800'
+                                : 'text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs font-semibold">
+                              <span>{item.label}</span>
+                              {selected && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {item.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* Zone 2: Clean 5-pillar workshop navigation */}
-        <nav
-          ref={navRef}
-          aria-label="Primary Workspace Navigation"
-          className="hidden md:flex items-center gap-1 sm:gap-2 xl:gap-3"
-        >
-          {NAV_GROUPS.map((group) => {
-            const activeChild = group.items.find((it) => it.id === activeTab);
-            const isGroupActive =
-              group.directTab === activeTab || Boolean(activeChild);
-            const isOpen = openGroupId === group.id;
-
-            if (group.directTab) {
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => {
-                    setOpenGroupId(null);
-                    onSelectTab(group.directTab!);
-                  }}
-                  className={`relative py-4 px-1.5 text-xs xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
-                    isGroupActive
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {group.label}
-                  {isGroupActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600"
-                    />
-                  )}
-                </button>
-              );
-            }
-
-            return (
-              <div key={group.id} className="relative">
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-haspopup="menu"
-                  onClick={() =>
-                    setOpenGroupId((prev) => (prev === group.id ? null : group.id))
-                  }
-                  className={`relative inline-flex items-center gap-1 py-4 px-1.5 text-xs xl:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 ${
-                    isGroupActive
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <span>
-                    {group.label}
-                    {activeChild && (
-                      <span className="hidden 2xl:inline"> · {activeChild.label}</span>
-                    )}
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform ${
-                      isOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                  {isGroupActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-600"
-                    />
-                  )}
-                </button>
-
-                {isOpen && (
-                  <div
-                    role="menu"
-                    className="absolute left-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 z-50"
-                  >
-                    {group.items.map((item) => {
-                      const selected = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            onSelectTab(item.id);
-                            setOpenGroupId(null);
-                          }}
-                          className={`w-full text-left px-3 py-2 transition-colors cursor-pointer ${
-                            selected
-                              ? 'bg-blue-50 text-blue-800'
-                              : 'text-slate-800 hover:bg-slate-50'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs font-semibold">
-                            <span>{item.label}</span>
-                            {selected && <Check className="w-3.5 h-3.5 text-blue-600" />}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            {item.desc}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
-        {/* Zone 3: Always-visible Quick Search Box + Save / Save As / Export + New + Samples */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Inline Quick Search Input + Live Dropdown Popup */}
+        {/* Right: Quick Search Input + Mobile Navigation Toggle */}
+        <div className="flex items-center gap-2 shrink-0">
           <div ref={searchBoxRef} className="relative">
-            <div className="flex items-center bg-slate-100 hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/30 focus-within:border-blue-500 border border-slate-300 rounded-md px-2 py-1 transition-colors w-36 sm:w-48 lg:w-56 xl:w-64">
+            <div className="flex items-center bg-slate-100 hover:bg-slate-200/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500/30 focus-within:border-blue-500 border border-slate-300 rounded-md px-2 py-1 transition-colors w-44 sm:w-56 lg:w-64">
               <Search className="w-3.5 h-3.5 text-slate-500 shrink-0 mr-1.5" />
               <input
                 ref={searchInputRef}
@@ -493,6 +492,8 @@ export const Header: React.FC<HeaderProps> = ({
                   ) : (
                     searchResults.map((item, idx) => {
                       const active = idx === selectedIdx;
+                      const isPinned = pinnedIds.includes(item.id);
+                      const isRecent = !isPinned && recentIds.includes(item.id);
                       return (
                         <button
                           key={item.id}
@@ -508,8 +509,16 @@ export const Header: React.FC<HeaderProps> = ({
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold truncate">{item.title}</div>
-                            <div className="text-[11px] text-slate-500 truncate">{item.category}</div>
+                            <div className="flex items-center gap-1.5 text-xs font-semibold truncate">
+                              {isPinned && (
+                                <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+                              )}
+                              <span className="truncate">{item.title}</span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {item.category}
+                              {isRecent ? ' · Recent' : ''}
+                            </div>
                           </div>
                           <ArrowRight
                             className={`w-3.5 h-3.5 shrink-0 ${
@@ -530,110 +539,6 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {onUndo && onRedo && (
-            <div className="hidden xl:inline-flex items-center border border-slate-300 rounded-md overflow-hidden bg-white shrink-0">
-              <button
-                type="button"
-                onClick={onUndo}
-                disabled={!canUndo}
-                title="Undo last parameter edit (Ctrl+Z)"
-                aria-label="Undo"
-                className="px-1.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={onRedo}
-                disabled={!canRedo}
-                title="Redo parameter edit (Ctrl+Y)"
-                aria-label="Redo"
-                className="px-1.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 border-l border-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-              >
-                <Redo2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          <PWAInstallButton />
-          <button
-            type="button"
-            onClick={onSaveProject}
-            title={
-              linkedFileName
-                ? `Save project & write to ${linkedFileName} (Ctrl+S)`
-                : 'Save current model state (Ctrl+S)'
-            }
-            className={`inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              justSaved
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                : 'bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border-slate-300'
-            }`}
-          >
-            {justSaved ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>Saved</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="hidden 2xl:inline">Save</span>
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onSaveAsFile}
-            title="Save project as a local .formmet.json file (Save As dialog)"
-            className="hidden lg:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>Save As…</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenExport}
-            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            Export
-          </button>
-          <button
-            type="button"
-            onClick={onCreateNewProject}
-            title="Create a new separate model/project"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <FilePlus2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span className="hidden 2xl:inline">New</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenEscortSamples}
-            title="Build Guides & Motorsport Samples"
-            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <span className="hidden 2xl:inline">Samples</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            title="Print Shop Traveler Sheet (A4 / Letter)"
-            aria-label="Print Shop Traveler Sheet"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            <Printer className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-            <span className="hidden 2xl:inline">Print</span>
-          </button>
-          <button
-            type="button"
-            onClick={onOpenAbout}
-            title="Software info & engineering disclaimer"
-            className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
-          >
-            <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-          </button>
-
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -643,6 +548,187 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
+        </div>
+      </div>
+
+      {/* Row 2: Workshop Utility Toolbar (Car / Shop / Project + Undo/Redo through Info) */}
+      <div className="relative z-10 bg-slate-50/95 border-t border-slate-200/80">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          {/* Left: Active Car Profile, Shop Library & Project Switcher */}
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <div className="inline-flex items-center border border-blue-200 bg-blue-50 rounded-md overflow-hidden shrink-0">
+              <button
+                type="button"
+                onClick={onOpenCarOverview ?? onOpenCarProfile}
+                title={`Active Car: ${activeCarName} — Open Live Setup Overview (Gearing, Brakes & Ride Hz)`}
+                className="inline-flex items-center gap-1.5 max-w-[175px] px-2 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100/90 transition-colors cursor-pointer"
+              >
+                <Car className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span className="truncate">{activeCarName}</span>
+              </button>
+              {onOpenCarOverview && (
+                <button
+                  type="button"
+                  onClick={onOpenCarProfile}
+                  title="Edit Active Car Profile specs or switch presets"
+                  aria-label="Edit Active Car Profile"
+                  className="px-1.5 py-1 text-blue-700 hover:text-blue-900 hover:bg-blue-100/90 border-l border-blue-200 transition-colors cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenShopLibrary}
+              title="Shop Machine & Calibration Library — Press Brakes, Rotary Benders, CNC Cut Charts & Remnants"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-amber-50 hover:text-amber-800 border border-slate-200 hover:border-amber-300 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Shop</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenProjects}
+              title={
+                linkedFileName
+                  ? `Open project (${linkedFileName}) — Switch, save as, or open local file`
+                  : 'Switch, manage, or open local .formmet.json project files'
+              }
+              className="hidden sm:inline-flex items-center gap-1.5 max-w-[200px] px-2 py-1 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span className="truncate">{linkedFileName || activeProjectName}</span>
+              {projectCount > 1 && (
+                <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                  ({projectCount})
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Right: Undo/Redo through Info Button (wraps cleanly inside window width) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onUndo && onRedo && (
+              <div className="hidden sm:inline-flex items-center border border-slate-300 rounded-md overflow-hidden bg-white shrink-0">
+                <button
+                  type="button"
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  title="Undo last parameter edit (Ctrl+Z)"
+                  aria-label="Undo"
+                  className="px-1.5 py-1 text-slate-600 hover:text-slate-900 hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  title="Redo parameter edit (Ctrl+Y)"
+                  aria-label="Redo"
+                  className="px-1.5 py-1 text-slate-600 hover:text-slate-900 hover:bg-slate-50 border-l border-slate-200 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <PWAInstallButton />
+
+            <button
+              type="button"
+              onClick={onSaveProject}
+              title={
+                linkedFileName
+                  ? `Save project & write to ${linkedFileName} (Ctrl+S)${hasUnsavedChanges ? ' — Unsaved edits' : ''}`
+                  : `Save current model state (Ctrl+S)${hasUnsavedChanges ? ' — Unsaved edits' : ''}`
+              }
+              className={`inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                justSaved
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                  : 'bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border-slate-300'
+              }`}
+            >
+              {justSaved ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Saved</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="hidden md:inline">Save</span>
+                  {hasUnsavedChanges && (
+                    <span
+                      aria-label="Unsaved changes"
+                      className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                    />
+                  )}
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onSaveAsFile}
+              title="Save project as a local .formmet.json file (Save As dialog)"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>Save As…</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenExport}
+              className="px-2.5 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            >
+              Export
+            </button>
+
+            <button
+              type="button"
+              onClick={onCreateNewProject}
+              title="Create a new separate model/project"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 hover:text-blue-700 bg-white hover:bg-blue-50 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FilePlus2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="hidden lg:inline">New</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenEscortSamples}
+              title="Build Guides & Motorsport Samples"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2 py-1 text-xs font-semibold text-slate-800 bg-white hover:bg-blue-50 hover:text-blue-700 border border-slate-300 hover:border-blue-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+              <span className="hidden lg:inline">Samples</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              title="Print Shop Traveler Sheet (A4 / Letter)"
+              aria-label="Print Shop Traveler Sheet"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+              <span className="hidden xl:inline">Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              title="Software info & engineering disclaimer"
+              aria-label="About FormMetal"
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
+            >
+              <Info className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            </button>
+          </div>
         </div>
       </div>
 

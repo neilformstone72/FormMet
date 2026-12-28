@@ -33,6 +33,7 @@ import {
 import { SavedProjectRecord } from '../utils/projectStorage';
 import { exportCarProfileSpecPDF } from '../utils/carProfilePdf';
 import { FiringOrderType } from '../utils/raceRallyExtendedMath2';
+import { TRANSMISSION_PRESETS } from '../utils/transmissionMath';
 
 interface CarProfileModalProps {
   isOpen: boolean;
@@ -298,8 +299,27 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
 
               {/* Section 2: Chassis & Mass */}
               <div className="space-y-2.5">
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1">
-                  2. Chassis Geometry &amp; Mass
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    2. Chassis Geometry &amp; Mass
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400">Escort Wet Weight Options:</span>
+                    {[860, 900, 940].map((kg) => (
+                      <button
+                        key={kg}
+                        type="button"
+                        onClick={() => setField('vehicleMassKg', kg)}
+                        className={`px-1.5 py-0.5 rounded border font-mono cursor-pointer ${
+                          draft.vehicleMassKg === kg
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {kg} kg
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                   <label className="block">
@@ -395,26 +415,47 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     3. Wheels, Tires, Hub &amp; Upright
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next: CarProfile = {
-                        ...draft,
-                        tireRadiusMm: estimateTireRadiusMm(
-                          draft.tireWidthMm,
-                          draft.tireAspectPct,
-                          draft.wheelRimDiaIn
-                        ),
-                        wheelBarrelInnerDiaMm: estimateBarrelInnerDiaMm(draft.wheelRimDiaIn),
-                        updatedAt: new Date().toISOString(),
-                      };
-                      setDraft(next);
-                      onUpdateProfile(next);
-                    }}
-                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
-                  >
-                    Auto-Estimate Tire Radius &amp; Rim Barrel ID
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: CarProfile = {
+                          ...draft,
+                          wheelRimDiaIn: 15,
+                          tireWidthMm: 195,
+                          tireAspectPct: 50,
+                          tireRadiusMm: estimateTireRadiusMm(195, 50, 15),
+                          wheelBarrelInnerDiaMm: estimateBarrelInnerDiaMm(15),
+                          updatedAt: new Date().toISOString(),
+                        };
+                        setDraft(next);
+                        onUpdateProfile(next);
+                      }}
+                      className="px-2 py-0.5 text-[11px] font-mono font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                    >
+                      195/50R15 (279 mm)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: CarProfile = {
+                          ...draft,
+                          tireRadiusMm: estimateTireRadiusMm(
+                            draft.tireWidthMm,
+                            draft.tireAspectPct,
+                            draft.wheelRimDiaIn
+                          ),
+                          wheelBarrelInnerDiaMm: estimateBarrelInnerDiaMm(draft.wheelRimDiaIn),
+                          updatedAt: new Date().toISOString(),
+                        };
+                        setDraft(next);
+                        onUpdateProfile(next);
+                      }}
+                      className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                    >
+                      Auto-Estimate Tire Radius &amp; Rim Barrel ID
+                    </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                   <label className="block">
@@ -666,18 +707,55 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                       className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
                     />
                   </label>
-                  <label className="block">
-                    <span className="text-[11px] font-semibold text-slate-600">Final Drive</span>
-                    <input
-                      type="number"
-                      min={2.2}
-                      max={6.5}
-                      step={0.01}
-                      value={draft.finalDrive}
-                      onChange={(e) => setField('finalDrive', Number(e.target.value) || 4.44)}
-                      className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
-                    />
+                  <label className="block sm:col-span-2">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Gearbox Preset (Syncs Ratios)
+                    </span>
+                    <select
+                      value={draft.gearboxPresetId ?? ''}
+                      onChange={(e) =>
+                        setField('gearboxPresetId', e.target.value || undefined)
+                      }
+                      className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs bg-white"
+                    >
+                      <option value="">Keep Current Ratios (No Override)</option>
+                      {TRANSMISSION_PRESETS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
                   </label>
+                  <div className="block">
+                    <label className="block">
+                      <span className="text-[11px] font-semibold text-slate-600">Final Drive</span>
+                      <input
+                        type="number"
+                        min={2.2}
+                        max={6.5}
+                        step={0.01}
+                        value={draft.finalDrive}
+                        onChange={(e) => setField('finalDrive', Number(e.target.value) || 4.11)}
+                        className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs font-mono"
+                      />
+                    </label>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {[3.77, 3.89, 4.11, 4.44].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setField('finalDrive', r)}
+                          className={`px-1 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                            Math.abs(draft.finalDrive - r) < 0.005
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {r.toFixed(2)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <label className="block">
                     <span className="text-[11px] font-semibold text-slate-600">Firing Order</span>
                     <select

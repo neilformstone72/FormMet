@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   Download,
   FileText,
   Search,
@@ -10,8 +11,11 @@ import {
 } from 'lucide-react';
 import {
   ESCORT_MK2_DATUM_TABLE,
+  ESCORT_MK2_GR4_ENVELOPE_TABLE,
+  ESCORT_MK2_GR4_MSUK_279,
   ESCORT_MK2_MAGNUM_PANELS,
   ESCORT_MK2_SECTION_44_9,
+  getEscortMk2Group4EnvelopeCompliance,
   getEscortMk2JigCheckDiagonals,
   getEscortMk2StrutTowerGeometry,
 } from '../data/escortMk2ChassisData';
@@ -20,7 +24,7 @@ import { exportEscortMk2JigCheckPDF } from '../utils/escortMk2JigPdf';
 const FORD_MANUAL_IMG_SRC = '/assets/aistudio/image_d80cd162.png';
 const MAGNUM_BROCHURE_PDF_SRC = '/assets/aistudio/Magnum-Classic-Ford-Brochure_48c509d0.pdf';
 
-type DocTab = 'ford-44-9' | 'magnum-brochure';
+type DocTab = 'ford-44-9' | 'msuk-gr4-279' | 'magnum-brochure';
 
 export const EscortMk2ReferenceDocsPanel: React.FC = () => {
   const [activeDoc, setActiveDoc] = useState<DocTab>('ford-44-9');
@@ -29,6 +33,7 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
 
   const strut = useMemo(() => getEscortMk2StrutTowerGeometry(), []);
   const diagonals = useMemo(() => getEscortMk2JigCheckDiagonals(), []);
+  const gr4Compliance = useMemo(() => getEscortMk2Group4EnvelopeCompliance(), []);
 
   const filteredPanels = useMemo(() => {
     const q = partQuery.trim().toLowerCase();
@@ -76,7 +81,7 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
       </div>
 
       {/* Document Switcher */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <button
           type="button"
           onClick={() => setActiveDoc('ford-44-9')}
@@ -87,6 +92,17 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
           }`}
         >
           Ford Workshop Manual (Section 44-9)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveDoc('msuk-gr4-279')}
+          className={`px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer transition-colors ${
+            activeDoc === 'msuk-gr4-279'
+              ? 'bg-sky-700 border-sky-700 text-white'
+              : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          FIA Gr.4 / MSUK Drawing 279
         </button>
         <button
           type="button"
@@ -257,6 +273,121 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
                   <p className="text-[10.5px] text-slate-500 border-t border-slate-100 pt-2">
                     Derived mathematically from Section 44-9 nominal X/Y/Z coordinates (not printed in manual). LH→RH and RH→LH should match within ≤3 mm.
                   </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : activeDoc === 'msuk-gr4-279' ? (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-slate-800">
+                Group 4 Floorpan &amp; Tunnel Maximum Cutout Envelopes (Drawing 279-1 / 279-2)
+              </div>
+              <span className="text-[11px] font-mono text-emerald-700">
+                Overlaid in 3D X-Ray Mode
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left py-2 px-3 font-medium">Component</th>
+                    <th className="text-left py-2 px-3 font-medium">Maximum Allowed Envelope</th>
+                    <th className="text-left py-2 px-3 font-medium">Datum &amp; Reference</th>
+                    <th className="text-right py-2 px-3 font-medium">Rule</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {ESCORT_MK2_GR4_ENVELOPE_TABLE.map((row) => (
+                    <tr key={row.id} className="hover:bg-slate-50/70">
+                      <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">
+                        {row.component}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-800">{row.maxEnvelope}</td>
+                      <td className="py-2 px-3 text-slate-600">{row.datumReference}</td>
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-sky-700 whitespace-nowrap">
+                        {row.regulation}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600">
+              Source: {ESCORT_MK2_GR4_MSUK_279.sourceTitle}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-800">
+                Active 3D Model Compliance vs Drawing 279-1 / 279-2
+              </div>
+              <div className="p-3 space-y-2 text-xs tabular-nums">
+                {gr4Compliance.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 py-1 border-b border-slate-100 last:border-0"
+                  >
+                    <div>
+                      <div className="font-medium text-slate-800 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{item.label}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Limit: <span className="font-mono">{item.limitSpec}</span>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono font-semibold text-slate-900 shrink-0">
+                      {item.modeledSpec}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5 text-xs tabular-nums">
+              <div className="font-semibold text-slate-800">
+                Body Widths, Rear Turrets &amp; Atlas Axle Casing Reference
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Standard Mk2 Steel Shell Width</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {ESCORT_MK2_GR4_MSUK_279.standardBodyWidthMm} mm (62.8&quot;)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">FIA Group 4 Wide-Arch Width</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {ESCORT_MK2_GR4_MSUK_279.group4TarmacWidthMm} mm (66.9&quot;)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-slate-100 pt-1.5">
+                  <span className="text-slate-600">Baby Atlas (Un-arched / English width)</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    48.5&quot; ({ESCORT_MK2_GR4_MSUK_279.atlasBabyWidthMm} mm)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Narrow Atlas (Forest arches / deep-dish 8–9J)</span>
+                  <span className="font-mono font-semibold text-sky-700">
+                    50.0&quot; ({ESCORT_MK2_GR4_MSUK_279.atlasNarrowWidthMm} mm)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Standard Capri Atlas (Tarmac arches)</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    52.0&quot; ({ESCORT_MK2_GR4_MSUK_279.atlasCapriWidthMm} mm)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-slate-100 pt-1.5">
+                  <span className="text-slate-600">Rear Shock Turrets (1975–76 vs Later RS1800)</span>
+                  <span className="font-mono text-slate-800">
+                    Square Box vs Ø{ESCORT_MK2_GR4_MSUK_279.roundTurretDiaMinMm}–{ESCORT_MK2_GR4_MSUK_279.roundTurretDiaMaxMm} mm Round
+                  </span>
                 </div>
               </div>
             </div>

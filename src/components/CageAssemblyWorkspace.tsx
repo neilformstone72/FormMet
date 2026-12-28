@@ -38,6 +38,7 @@ import {
   CageTemplateId,
   ComputedCageMember,
   DoorBarMountType,
+  EscortArchFlareType,
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
@@ -51,6 +52,7 @@ import {
   EscortPropshaftSpecType,
   EscortRearLinkageType,
   EscortRearSpringType,
+  EscortRearTurretType,
   JointProfileInput,
   LocostAxleType,
   LocostEnginePreset,
@@ -74,6 +76,10 @@ import {
   ESCORT_GEARBOX_OPTIONS,
   resolveEscortGearboxType,
 } from '../utils/escortEngineMockups3d';
+import {
+  ESCORT_ARCH_FLARE_OPTIONS,
+  getEscortArchFlareMetrics,
+} from '../utils/escortMk2SolidRenderer3d';
 import {
   ESCORT_EXHAUST_MUFFLER_OPTIONS,
   ESCORT_EXHAUST_PLACEMENT_OPTIONS,
@@ -416,6 +422,24 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       escortRearLinkage: swapped.escortRearLinkage,
       nodes: swapped.nodes,
       members: swapped.members,
+    });
+  };
+
+  const handleEscortRearTurretChange = (nextTurret: EscortRearTurretType) => {
+    const current = input.escortRearTurret ?? 'round-turrets';
+    if (current === nextTurret) return;
+    onChange({
+      ...input,
+      escortRearTurret: nextTurret,
+    });
+  };
+
+  const handleEscortArchFlareChange = (nextFlare: EscortArchFlareType) => {
+    const current = input.escortArchFlare ?? 'tarmac-1700';
+    if (current === nextFlare) return;
+    onChange({
+      ...input,
+      escortArchFlare: nextFlare,
     });
   };
 
@@ -1756,6 +1780,81 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           }`}
                         >
                           {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {(input.escortRearSpring ?? 'coilover-4link') !== 'standard-leaf' && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                      <span>Rear Shock Turrets</span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {(input.escortRearTurret ?? 'round-turrets') === 'round-turrets'
+                          ? 'RS1800 Ø120 · 6° Inward'
+                          : '75–76 114×114 Box'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                      {(
+                        [
+                          { id: 'round-turrets', label: 'Round Ø120 (Later)' },
+                          { id: 'square-turrets', label: 'Square Box (75–76)' },
+                        ] as const
+                      ).map((opt) => {
+                        const active =
+                          (input.escortRearTurret ?? 'round-turrets') === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleEscortRearTurretChange(opt.id)}
+                            className={`px-1.5 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                              active
+                                ? 'bg-amber-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                    <span>Arch Flare Width</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      {(() => {
+                        const spec = getEscortArchFlareMetrics(
+                          input.escortArchFlare ?? 'tarmac-1700'
+                        );
+                        return spec.frontOverallWidthMm === spec.rearOverallWidthMm
+                          ? `${spec.frontOverallWidthMm.toLocaleString()} mm`
+                          : `${spec.frontOverallWidthMm}F / ${spec.rearOverallWidthMm}R mm`;
+                      })()}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                    {ESCORT_ARCH_FLARE_OPTIONS.map((opt) => {
+                      const active =
+                        (input.escortArchFlare ?? 'tarmac-1700') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.notes}
+                          onClick={() => handleEscortArchFlareChange(opt.id)}
+                          className={`px-1.5 py-1 text-[10.5px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.shortLabel}
                         </button>
                       );
                     })}
@@ -3336,6 +3435,19 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  void import('../utils/cageShopCutSheetPdf').then((m) =>
+                    m.exportCageShopCutSheetPDF(input, result, unit)
+                  );
+                }}
+                className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:text-indigo-950 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md cursor-pointer whitespace-nowrap"
+                title="Download printable A4 Landscape Shop Cut, Cope & Rotary-Draw Bend Sheet PDF with SOB/Die/EOB marks, stick nesting & hardware callouts"
+              >
+                <Printer className="w-3.5 h-3.5 text-indigo-700" />
+                Cut &amp; Bend PDF
+              </button>
+              <button
+                type="button"
                 onClick={() => exportCageCAD(input, result, unit, '2d', 'dxf')}
                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
               >
@@ -3564,6 +3676,22 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   dimensions={input.dimensions}
                   escortRearSpring={input.escortRearSpring}
                   onEscortRearSpringChange={handleEscortRearSpringChange}
+                  escortRearTurret={input.escortRearTurret}
+                  onEscortRearTurretChange={handleEscortRearTurretChange}
+                  escortArchFlare={input.escortArchFlare}
+                  onEscortArchFlareChange={handleEscortArchFlareChange}
+                  escortWheelDesign={input.escortWheelDesign}
+                  onEscortWheelDesignChange={(escortWheelDesign) =>
+                    onChange({ ...input, escortWheelDesign })
+                  }
+                  escortFrontBumpers={input.escortFrontBumpers}
+                  onEscortFrontBumpersChange={(escortFrontBumpers) =>
+                    onChange({ ...input, escortFrontBumpers })
+                  }
+                  escortRearSpoilerFinish={input.escortRearSpoilerFinish}
+                  onEscortRearSpoilerFinishChange={(escortRearSpoilerFinish) =>
+                    onChange({ ...input, escortRearSpoilerFinish })
+                  }
                   escortRearLinkage={input.escortRearLinkage}
                   onEscortRearLinkageChange={handleEscortLinkageChange}
                   escortFrontLocate={input.escortFrontLocate}
@@ -4178,14 +4306,28 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           </button>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => exportCageCutListCSV(input, result, unit)}
-                        className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
-                        Export CSV
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void import('../utils/cageShopCutSheetPdf').then((m) =>
+                              m.exportCageShopCutSheetPDF(input, result, unit)
+                            );
+                          }}
+                          className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-indigo-700" />
+                          Shop Cut &amp; Bend PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => exportCageCutListCSV(input, result, unit)}
+                          className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded cursor-pointer"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" />
+                          Export CSV
+                        </button>
+                      </div>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs text-left">

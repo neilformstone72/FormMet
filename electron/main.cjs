@@ -138,6 +138,204 @@ function registerFileDialogHandlers() {
       content,
     };
   });
+
+  // -------------------------------------------------------------------------
+  // Local OneDrive Folder Sync IPC Handlers (strictly sandboxed to user-chosen folder)
+  // -------------------------------------------------------------------------
+  const syncConfigPath = path.join(app.getPath('userData'), 'folder-sync-config.json');
+  const SAFE_PROJECT_FILE_RE = /^[a-zA-Z0-9_-]{1,96}\.formmet\.json$/;
+
+  const readSavedSyncFolderPath = async () => {
+    try {
+      const raw = await fs.promises.readFile(syncConfigPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.folderPath === 'string' && parsed.folderPath.trim()) {
+        return parsed.folderPath.trim();
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeSavedSyncFolderPath = async (folderPath) => {
+    if (!folderPath) {
+      try {
+        await fs.promises.unlink(syncConfigPath);
+      } catch {
+        // Ignore if file does not exist
+      }
+      return;
+    }
+    await fs.promises.writeFile(
+      syncConfigPath,
+      JSON.stringify({ folderPath, updatedAt: new Date().toISOString() }, null, 2),
+      'utf8'
+    );
+  };
+
+  const resolveAllowedSyncFilePath = (rootFolder, relativePath) => {
+    if (typeof relativePath !== 'string' || !relativePath) return null;
+    const normalized = relativePath.replace(/\\/g, '/');
+    let targetPath = null;
+    if (normalized === 'car-profiles.json' || normalized === 'formmet-sync-manifest.json') {
+      targetPath = path.resolve(rootFolder, normalized);
+    } else if (normalized.startsWith('projects/')) {
+      const base = normalized.slice('projects/'.length);
+      if (!SAFE_PROJECT_FILE_RE.test(base)) return null;
+      targetPath = path.resolve(rootFolder, 'projects', base);
+    } else {
+      return null;
+    }
+    const resolvedRoot = path.resolve(rootFolder);
+    if (!targetPath.startsWith(resolvedRoot + path.sep)) return null;
+    return targetPath;
+  };
+
+  const writeFileSafely = async (targetPath, content) => {
+    const dir = path.dirname(targetPath);
+    await fs.promises.mkdir(dir, { recursive: true });
+    const tmpPath = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      await fs.promises.writeFile(tmpPath, content, 'utf8');
+      await fs.promises.rename(tmpPath, targetPath);
+    } catch {
+      // Fallback when OneDrive briefly locks rename on an existing synced file
+      try {
+        await fs.promises.unlink(tmpPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+      await fs.promises.writeFile(targetPath, content, 'utf8');
+    }
+  };
+
+  ipcMain.handle('folderSync:getConfig', async () => {
+    const folderPath = await readSavedSyncFolderPath();
+    if (!folderPath) {
+      return { linked: false };
+    }
+    try {
+      const stat = await fs.promises.stat(folderPath);
+      if (!stat.isDirectory()) {
+        return { linked: false, missing: true };
+      }
+      return {
+        linked: true,
+        folderPath,
+        folderName: path.basename(folderPath) || folderPath,
+      };
+    } catch {
+      return { linked: false, missing: true };
+    }
+  });
+
+  ipcMain.handle('folderSync:pickFolder', async () => {
+    const win = mainWindow || BrowserWindow.getFocusedWindow();
+    const defaultStart =
+      process.env.OneDrive ||
+      process.env.OneDriveConsumer ||
+      process.env.OneDriveCommercial ||
+      app.getPath('documents');
+    const result = await dialog.showOpenDialog(win, {
+      title: 'Choose OneDrive Sync Folder for FormMet',
+      defaultPath: defaultStart,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { canceled: true };
+    }
+    const folderPath = path.resolve(result.filePaths[0]);
+    await writeSavedSyncFolderPath(folderPath);
+    return {
+      canceled: false,
+      folderPath,
+      folderName: path.basename(folderPath) || folderPath,
+    };
+  });
+
+  ipcMain.handle('folderSync:clearFolder', async () => {
+    await writeSavedSyncFolderPath(null);
+    return { ok: true };
+  });
+
+  ipcMain.handle('folderSync:readAll', async () => {
+    const folderPath = await readSavedSyncFolderPath();
+    if (!folderPath) {
+      return { ok: false, error: 'No OneDrive sync folder configured.' };
+    }
+    try {
+      const stat = await fs.promises.stat(folderPath);
+      if (!stat.isDirectory()) {
+        return { ok: false, error: 'Configured OneDrive sync folder no longer exists.' };
+      }
+    } catch {
+      return { ok: false, error: 'Configured OneDrive sync folder is unavailable.' };
+    }
+
+    let carProfilesRaw = null;
+    try {
+      carProfilesRaw = await fs.promises.readFile(path.join(folderPath, 'car-profiles.json'), 'utf8');
+    } catch {
+      carProfilesRaw = null;
+    }
+
+    const projectFiles = [];
+    const projectsDir = path.join(folderPath, 'projects');
+    try {
+      const entries = await fs.promises.readdir(projectsDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.json')) continue;
+        const fullPath = path.resolve(projectsDir, entry.name);
+        if (!fullPath.startsWith(path.resolve(projectsDir) + path.sep)) continue;
+        try {
+          const content = await fs.promises.readFile(fullPath, 'utf8');
+          projectFiles.push({ fileName: entry.name, content });
+        } catch {
+          // Skip unreadable file cleanly
+        }
+      }
+    } catch {
+      // `projects/` directory may not exist yet on first sync
+    }
+
+    return {
+      ok: true,
+      folderName: path.basename(folderPath) || folderPath,
+      carProfilesRaw,
+      projectFiles,
+    };
+  });
+
+  ipcMain.handle('folderSync:writeAll', async (_event, payload) => {
+    const folderPath = await readSavedSyncFolderPath();
+    if (!folderPath) {
+      return { ok: false, error: 'No OneDrive sync folder configured.' };
+    }
+    const files = payload && Array.isArray(payload.files) ? payload.files : [];
+    let writtenCount = 0;
+    try {
+      for (const entry of files) {
+        if (!entry || typeof entry.relativePath !== 'string' || typeof entry.content !== 'string') {
+          continue;
+        }
+        const targetPath = resolveAllowedSyncFilePath(folderPath, entry.relativePath);
+        if (!targetPath) continue;
+        await writeFileSafely(targetPath, entry.content);
+        writtenCount += 1;
+      }
+      return {
+        ok: true,
+        writtenCount,
+        updatedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to write sync files to folder.',
+      };
+    }
+  });
 }
 
 function createWindow() {

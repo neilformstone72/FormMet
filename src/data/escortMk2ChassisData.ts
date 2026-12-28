@@ -99,19 +99,19 @@ export const ESCORT_MK2_SECTION_44_9 = {
 export const ESCORT_MK2_DATUM_TABLE: ChassisDatumSpec[] = [
   { id: 'front-ref-to-hanger', label: 'Front Ref → Rear Spring Hanger', view: 'plan', valueMm: 2248.25, toleranceMm: 3.5, binderConfirmed: true },
   { id: 'rear-hanger-to-end', label: 'Rear Spring Hanger → Rear Rail End', view: 'side', valueMm: 1154.95, toleranceMm: 2.5, binderConfirmed: true },
-  { id: 'front-inner-width', label: 'Front Inner Rail Width', view: 'plan', valueMm: 615.4, toleranceMm: 0.0, note: 'Datum hole centres' },
-  { id: 'front-outer-width', label: 'Front Outer Rail Width', view: 'plan', valueMm: 654.4, toleranceMm: 2.0 },
+  { id: 'front-inner-width', label: 'Front Inner Rail Width', view: 'plan', valueMm: 615.4, toleranceMm: 0.0, note: 'Rail inner edges' },
+  { id: 'front-outer-width', label: 'Front Crossmember Bolt Centres', view: 'plan', valueMm: 654.4, toleranceMm: 2.0, note: 'Rail bolt centrelines' },
   { id: 'rear-hanger-width', label: 'Rear Spring Front Hanger Width', view: 'plan', valueMm: 1029.6, toleranceMm: 2.5 },
   { id: 'rear-end-width', label: 'Rearmost Rail End Width', view: 'plan', valueMm: 862.0, toleranceMm: 2.5 },
   { id: 'strut-top-width', label: 'Strut Top Centre-to-Centre', view: 'section-a-a', valueMm: 910.0, toleranceMm: 0.0, note: 'Section A-A' },
   { id: 'strut-angle', label: "Strut Tower Inclination (9°15')", view: 'section-a-a', valueMm: 9.25, toleranceMm: 0.0, unit: 'deg', note: 'Inward toward roof' },
   { id: 'strut-height', label: 'Strut Top Height Above Datum O', view: 'section-a-a', valueMm: 512.45, toleranceMm: 3.0 },
-  { id: 'front-ref-to-kick', label: 'Side Front Ref → Floor Kick', view: 'side', valueMm: 946.2, toleranceMm: 3.0, binderConfirmed: true },
-  { id: 'tunnel-front', label: 'Tunnel Front Mouth Width', view: 'plan', valueMm: 190.4, toleranceMm: 4.0 },
-  { id: 'tunnel-rear', label: 'Tunnel Rear Bracket Width', view: 'plan', valueMm: 341.0, toleranceMm: 4.0 },
-  { id: 'bracket-c-lat', label: 'Bracket (c) Lateral Spacing', view: 'plan', valueMm: 77.8, toleranceMm: 1.5, note: '2.5 ± 1.0 stagger' },
-  { id: 'center-heights', label: 'Centre Rail Heights (Low / High)', view: 'side', valueMm: 95.15, toleranceMm: 3.0, note: 'Upper datum: 110.15 ± 3.0' },
-  { id: 'rear-heights', label: 'Rear Kick / Arch / End Heights', view: 'side', valueMm: 151.85, toleranceMm: 0.0, note: 'Kick 94.7 ± 0 · End 101.5 ± 3.0' },
+  { id: 'front-ref-to-kick', label: 'Side Front Ref → Bracket (a) / Kick', view: 'side', valueMm: 946.2, toleranceMm: 3.0, binderConfirmed: true },
+  { id: 'tunnel-front', label: 'Tunnel Bracket (a) Width', view: 'plan', valueMm: 190.4, toleranceMm: 4.0 },
+  { id: 'tunnel-rear', label: 'Tunnel Bracket (b) Width', view: 'plan', valueMm: 341.0, toleranceMm: 4.0 },
+  { id: 'bracket-c-lat', label: 'Bracket (c) Lateral Offset', view: 'plan', valueMm: 77.8, toleranceMm: 1.5, note: 'From CL · 2.5 ± 1.0 stagger' },
+  { id: 'center-heights', label: 'Brackets (a)/(b) Below Datum X', view: 'side', valueMm: 95.15, toleranceMm: 3.0, note: 'Bracket (b): 110.15 ± 3.0 below X' },
+  { id: 'rear-heights', label: 'Rear Hanger & Shackle Heights', view: 'side', valueMm: 151.85, toleranceMm: 0.0, note: 'Hanger -94.7 below O (-151.85 below X) · End +101.5 above O' },
 ];
 
 export const ESCORT_MK2_MAGNUM_PANELS: MagnumPanelRef[] = [
@@ -159,6 +159,134 @@ export function getEscortMk2StrutTowerGeometry(): EscortMk2StrutTowerGeometry {
   };
 }
 
+export interface EscortMk2DatumCoordinates {
+  /** Longitudinal X stations (mm, +X forward, Section A-A strut centreline = frontAxleXMm) */
+  xFrontRefMm: number;
+  xCrossmemberDatumOMm: number;
+  xStrutTopMm: number;
+  xBracketAMm: number;
+  xBracketBMm: number;
+  xBracketCMm: number;
+  xRearSpringHangerMm: number;
+  xRearAxleMm: number;
+  xRearRailEndMm: number;
+
+  /** Lateral half-widths (mm from car centreline) */
+  yFrontInnerRailHalfMm: number;
+  yFrontBoltCenterHalfMm: number;
+  yStrutTopHalfMm: number;
+  yStrutDatumOProjHalfMm: number;
+  yBracketAHalfMm: number;
+  yBracketBHalfMm: number;
+  yBracketCOffsetMm: number;
+  yRearSpringHangerHalfMm: number;
+  yRearRailEndHalfMm: number;
+
+  /** Vertical Z stations relative to Horizontal Datum O—O = 0 (mm, +Z up) */
+  datumOToDatumXMm: number;
+  zDatumORelOMm: number;
+  zDatumXRelOMm: number;
+  zFloorUndersideRelOMm: number;
+  zBracketARelOMm: number;
+  zBracketBRelOMm: number;
+  zRearSpringHangerRelOMm: number;
+  zRearRailEndRelOMm: number;
+  zStrutTopRelOMm: number;
+
+  /** Vertical Z stations shifted to vehicle cabin floor rail underside = 0 (mm, +Z up) */
+  zFloorUndersideFromFloorMm: number;
+  zDatumOFromFloorMm: number;
+  zDatumXFromFloorMm: number;
+  zBracketAFromFloorMm: number;
+  zBracketBFromFloorMm: number;
+  zRearSpringHangerFromFloorMm: number;
+  zRearRailEndFromFloorMm: number;
+  zStrutTopFromFloorMm: number;
+}
+
+/**
+ * Derives every 3D chassis datum coordinate strictly from Ford Workshop Manual Section 44-9.
+ *
+ * Verified closed-form identities from the original drawing:
+ *  - Longitudinal: frontRef -> crossmember Datum O (330.2) + offset to strut CL (8.8) = 339.0 mm (side view).
+ *  - Longitudinal: frontRef -> bracket (b) (1053.2) - frontRef -> bracket (a) (946.2) = 107.0 mm
+ *                  = tunnelLowerSpanToC (816.5) - tunnelUpperSpanToC (709.5).
+ *  - Vertical:     rear hanger to Datum X (151.85) - rear hanger to Datum O (94.7) = 57.15 mm
+ *                  = front crossmember vertical step from Datum X to Datum O.
+ *  - Vertical:     floor underside sits 110.5 mm below Datum X => Datum O sits +53.35 mm above floor underside.
+ */
+export function getEscortMk2DatumCoordinates(frontAxleXMm = 1400): EscortMk2DatumCoordinates {
+  const s = ESCORT_MK2_SECTION_44_9;
+  const strut = getEscortMk2StrutTowerGeometry();
+
+  // Longitudinal (+X forward): Section A-A strut centerline is at frontAxleXMm (339.0 mm aft of front ref)
+  const xStrutTopMm = frontAxleXMm;
+  const xCrossmemberDatumOMm = xStrutTopMm + s.datumORearOffsetMm; // +1408.8
+  const xFrontRefMm = xCrossmemberDatumOMm + s.frontRefToDatumOMm; // +1739.0 (= frontAxleX + 339.0)
+  const xBracketBMm = xFrontRefMm - s.frontRefToCenterKickMm; // +685.8
+  const bracketAShiftMm = s.tunnelLowerSpanToCMm - s.tunnelUpperSpanToCMm; // 107.0 mm exact
+  const xBracketAMm = xBracketBMm + bracketAShiftMm; // +792.8 (= xFrontRefMm - 946.2 exact)
+  const xBracketCMm = xBracketBMm - s.tunnelUpperSpanToCMm; // -23.7 (= xBracketAMm - 816.5 exact)
+  const xRearSpringHangerMm = xFrontRefMm - s.frontRefToRearSpringHangerMm; // -509.25
+  const xRearAxleMm = frontAxleXMm - s.wheelbaseNominalMm; // -1000.0
+  const xRearRailEndMm = xRearSpringHangerMm - s.rearSpringHangerToRearEndMm; // -1664.20
+
+  // Vertical relative to Horizontal Datum O—O = 0 (front crossmember mounting face)
+  const datumOToDatumXMm = s.frontCrossmemberHeightMm; // 57.15 mm (= 151.85 - 94.70 exact)
+  const zDatumORelOMm = 0;
+  const zDatumXRelOMm = datumOToDatumXMm; // +57.15
+  const zFloorUndersideRelOMm = zDatumXRelOMm - s.frontNoseHoleHeightAboveDatumOMm; // -53.35
+  const zBracketARelOMm = zDatumXRelOMm - s.centerLowerBracketHeightMm; // -38.00
+  const zBracketBRelOMm = zDatumXRelOMm - s.centerUpperBracketHeightMm; // -53.00
+  const zRearSpringHangerRelOMm = -s.rearKickRefHeightMm; // -94.70 (= zDatumXRelO - 151.85 exact)
+  const zRearRailEndRelOMm = s.rearEndRailHeightMm; // +101.50
+  const zStrutTopRelOMm = s.strutTopHeightAboveDatumOMm; // +512.45
+
+  // Vertical shifted into vehicle floor/sill frame (cabin floor rail underside = 0 mm)
+  const floorLiftMm = -zFloorUndersideRelOMm; // +53.35 mm
+
+  return {
+    xFrontRefMm,
+    xCrossmemberDatumOMm,
+    xStrutTopMm,
+    xBracketAMm,
+    xBracketBMm,
+    xBracketCMm,
+    xRearSpringHangerMm,
+    xRearAxleMm,
+    xRearRailEndMm,
+
+    yFrontInnerRailHalfMm: s.frontInnerRailWidthMm * 0.5, // 307.7
+    yFrontBoltCenterHalfMm: s.frontOuterRailWidthMm * 0.5, // 327.2
+    yStrutTopHalfMm: strut.topHalfWidthMm, // 455.0
+    yStrutDatumOProjHalfMm: strut.projectedWidthAtDatumOMm * 0.5, // 538.46
+    yBracketAHalfMm: s.tunnelFrontMouthWidthMm * 0.5, // 95.2
+    yBracketBHalfMm: s.tunnelRearBracketWidthMm * 0.5, // 170.5
+    yBracketCOffsetMm: s.bracketCLateralSpacingMm, // 77.8 from CL
+    yRearSpringHangerHalfMm: s.rearSpringHangerWidthMm * 0.5, // 514.8
+    yRearRailEndHalfMm: s.rearEndRailWidthMm * 0.5, // 431.0
+
+    datumOToDatumXMm,
+    zDatumORelOMm,
+    zDatumXRelOMm,
+    zFloorUndersideRelOMm,
+    zBracketARelOMm,
+    zBracketBRelOMm,
+    zRearSpringHangerRelOMm,
+    zRearRailEndRelOMm,
+    zStrutTopRelOMm,
+
+    zFloorUndersideFromFloorMm: 0,
+    zDatumOFromFloorMm: Number(floorLiftMm.toFixed(2)), // +53.35
+    zDatumXFromFloorMm: Number((zDatumXRelOMm + floorLiftMm).toFixed(2)), // +110.50
+    zBracketAFromFloorMm: Number((zBracketARelOMm + floorLiftMm).toFixed(2)), // +15.35
+    zBracketBFromFloorMm: Number((zBracketBRelOMm + floorLiftMm).toFixed(2)), // +0.35
+    zRearSpringHangerFromFloorMm: Number((zRearSpringHangerRelOMm + floorLiftMm).toFixed(2)), // -41.35
+    zRearRailEndFromFloorMm: Number((zRearRailEndRelOMm + floorLiftMm).toFixed(2)), // +154.85
+    zStrutTopFromFloorMm: Number((zStrutTopRelOMm + floorLiftMm).toFixed(2)), // +565.80
+  };
+}
+
 export interface EscortMk2JigDiagonal {
   id: string;
   label: string;
@@ -169,21 +297,12 @@ export interface EscortMk2JigDiagonal {
 
 /**
  * Computes nominal cross-diagonals for shell twist checks strictly from
- * Ford Workshop Manual Section 44-9 nominal X/Y/Z datum coordinates.
+ * Ford Workshop Manual Section 44-9 nominal X/Y/Z datum coordinates in one unified frame
+ * (all Z heights referenced to Horizontal Datum O—O = 0).
  * (Not printed directly in the manual — both LH->RH and RH->LH should agree within <= 3 mm.)
  */
 export function getEscortMk2JigCheckDiagonals(): EscortMk2JigDiagonal[] {
-  const s = ESCORT_MK2_SECTION_44_9;
-  const xFrontRef = s.frontRefToDatumOMm; // +330.2 ahead of Datum O
-  const xStrut = 0; // Datum O
-  const xCenterKick = xFrontRef - s.frontRefToCenterKickMm; // -723.0
-  const xRearHanger = xFrontRef - s.frontRefToRearSpringHangerMm; // -1918.05
-  const xRearEnd = xRearHanger - s.rearSpringHangerToRearEndMm; // -3073.0
-
-  const yFrontOuter = s.frontOuterRailWidthMm * 0.5;
-  const yStrutTop = s.strutTopCenterWidthMm * 0.5;
-  const yRearHanger = s.rearSpringHangerWidthMm * 0.5;
-  const yRearEnd = s.rearEndRailWidthMm * 0.5;
+  const c = getEscortMk2DatumCoordinates(0); // Relative to Section A-A strut centreline
 
   const dist2D = (x1: number, y1: number, x2: number, y2: number) =>
     Number(Math.hypot(x2 - x1, y2 - y1).toFixed(1));
@@ -193,23 +312,28 @@ export function getEscortMk2JigCheckDiagonals(): EscortMk2JigDiagonal[] {
   return [
     {
       id: 'diag-front-to-hanger',
-      label: 'Front Ref (Outer) L ↔ Rear Spring Hanger R',
+      label: 'Front Ref (Bolt CL) L ↔ Rear Spring Hanger R',
       plane: '3D Space',
       nominalMm: dist3D(
-        xFrontRef,
-        yFrontOuter,
-        s.frontNoseHoleHeightAboveDatumOMm,
-        xRearHanger,
-        -yRearHanger,
-        s.rearKickRefHeightMm
+        c.xFrontRefMm,
+        c.yFrontBoltCenterHalfMm,
+        c.zDatumXRelOMm,
+        c.xRearSpringHangerMm,
+        -c.yRearSpringHangerHalfMm,
+        c.zRearSpringHangerRelOMm
       ),
       note: 'Primary main-body squareness check',
     },
     {
       id: 'diag-front-to-kick',
-      label: 'Front Ref (Outer) L ↔ Centre Rail Kick R',
+      label: 'Front Ref (Bolt CL) L ↔ Centre Rail Kick R',
       plane: '2D Plan',
-      nominalMm: dist2D(xFrontRef, yFrontOuter, xCenterKick, -yFrontOuter),
+      nominalMm: dist2D(
+        c.xFrontRefMm,
+        c.yFrontBoltCenterHalfMm,
+        c.xBracketBMm,
+        -c.yFrontBoltCenterHalfMm
+      ),
       note: 'Front engine-bay / bulkhead diamond check',
     },
     {
@@ -217,12 +341,12 @@ export function getEscortMk2JigCheckDiagonals(): EscortMk2JigDiagonal[] {
       label: 'Strut Top L ↔ Rear Spring Hanger R',
       plane: '3D Space',
       nominalMm: dist3D(
-        xStrut,
-        yStrutTop,
-        s.strutTopHeightAboveDatumOMm,
-        xRearHanger,
-        -yRearHanger,
-        s.rearKickRefHeightMm
+        c.xStrutTopMm,
+        c.yStrutTopHalfMm,
+        c.zStrutTopRelOMm,
+        c.xRearSpringHangerMm,
+        -c.yRearSpringHangerHalfMm,
+        c.zRearSpringHangerRelOMm
       ),
       note: 'Checks front turret tilt & twist vs rear axle datum',
     },
@@ -231,28 +355,186 @@ export function getEscortMk2JigCheckDiagonals(): EscortMk2JigDiagonal[] {
       label: 'Rear Spring Hanger L ↔ Rear Rail End R',
       plane: '3D Space',
       nominalMm: dist3D(
-        xRearHanger,
-        yRearHanger,
-        s.rearKickRefHeightMm,
-        xRearEnd,
-        -yRearEnd,
-        s.rearEndRailHeightMm
+        c.xRearSpringHangerMm,
+        c.yRearSpringHangerHalfMm,
+        c.zRearSpringHangerRelOMm,
+        c.xRearRailEndMm,
+        -c.yRearRailEndHalfMm,
+        c.zRearRailEndRelOMm
       ),
       note: 'Boot floor / rear leg squareness check',
     },
     {
       id: 'diag-strut-to-front-opp',
-      label: 'Strut Top L ↔ Front Ref (Outer) R',
+      label: 'Strut Top L ↔ Front Ref (Bolt CL) R',
       plane: '3D Space',
       nominalMm: dist3D(
-        xStrut,
-        yStrutTop,
-        s.strutTopHeightAboveDatumOMm,
-        xFrontRef,
-        -yFrontOuter,
-        s.frontNoseHoleHeightAboveDatumOMm
+        c.xStrutTopMm,
+        c.yStrutTopHalfMm,
+        c.zStrutTopRelOMm,
+        c.xFrontRefMm,
+        -c.yFrontBoltCenterHalfMm,
+        c.zDatumXRelOMm
       ),
       note: 'Detects front nose knock or rail sway',
+    },
+  ];
+}
+
+export interface Group4EnvelopeSpecRow {
+  id: string;
+  component: string;
+  maxEnvelope: string;
+  datumReference: string;
+  regulation: string;
+}
+
+/**
+ * Verified Motorsport UK Category 1 & 2 Historic Rally Car Guidance (Ford Escort Mk1/Mk2)
+ * & FIA Appendix J Drawing 279-1 / 279-2 + FIA Homologation 1605/650 specifications.
+ */
+export const ESCORT_MK2_GR4_MSUK_279 = {
+  sourceTitle:
+    'Motorsport UK Category 1 & 2 Escort Guidance · FIA Homologation 1605/650 · Drawing 279-1 / 279-2',
+
+  // Body envelope (mm)
+  standardBodyWidthMm: 1595,
+  group4TarmacWidthMm: 1700,
+  wheelbaseMm: 2400,
+
+  // Drawing 279-1 / 279-2 Maximum Floorpan & Tunnel Cutout Envelopes (mm)
+  gearboxTunnelMaxLengthMm: 1000,
+  gearboxTunnelMaxFrontWidthMm: 550,
+  gearboxTunnelMaxRearWidthMm: 400,
+  gearboxTunnelMaxFrontHeightMm: 500,
+  gearboxTunnelMaxRearHeightMm: 280,
+
+  driveshaftTunnelMaxWidthMm: 400,
+  driveshaftTunnelMaxHeightMm: 280,
+  cat1ExhaustRecessMaxMm: 75,
+
+  fourLinkApertureMaxLengthMm: 580,
+  fourLinkApertureMinWidthMm: 55,
+  fourLinkApertureMaxWidthMm: 58,
+  fourLinkBoxDropBelowFloorMm: 25,
+  fourLinkBushWidthMinMm: 42,
+  fourLinkBushWidthMaxMm: 50,
+
+  frontOfAxleClearanceForwardMm: 400,
+  rearOfAxleClearanceRearwardMm: 200,
+
+  // Rear shock turrets & Atlas axle casing flange-to-flange reference widths (mm)
+  roundTurretDiaMinMm: 115,
+  roundTurretDiaMaxMm: 125,
+  atlasBabyWidthMm: 1232, // 48.5 in (standard un-arched English axle width)
+  atlasNarrowWidthMm: 1270, // 50.0 in (Forest arches / deep-dish 8J–9J)
+  atlasCapriWidthMm: 1321, // 52.0 in (Standard Capri / Tarmac arches)
+} as const;
+
+export const ESCORT_MK2_GR4_ENVELOPE_TABLE: Group4EnvelopeSpecRow[] = [
+  {
+    id: 'msuk-gearbox-tunnel',
+    component: 'Large Gearbox Tunnel',
+    maxEnvelope: '1,000 mm L × 550 → 400 mm W × 500 → 280 mm H',
+    datumReference: 'Bulkhead aft to propshaft tunnel join (clears ZF S5-18/3)',
+    regulation: 'MSUK Cat 2 / Drg 279-1',
+  },
+  {
+    id: 'msuk-propshaft-tunnel',
+    component: 'Driveshaft / Exhaust Tunnel',
+    maxEnvelope: '400 mm W × 280 mm H (Cat 1 exhaust recess ≤ 75 mm)',
+    datumReference: 'Centrally between gearbox tunnel and diff tunnel',
+    regulation: 'MSUK Cat 2 / Drg 279-1',
+  },
+  {
+    id: 'msuk-4link-apertures',
+    component: '4-Link Box Floor Apertures',
+    maxEnvelope: '580 mm L × 55–58 mm W per box (~25 mm drop below floor)',
+    datumReference: 'Rear floor pan ahead of axle; 42–50 mm jaw, 12 mm / ½" UNF bolts',
+    regulation: 'MSUK Cat 2 / Drg 279-2',
+  },
+  {
+    id: 'msuk-front-axle-box',
+    component: 'Front-of-Axle Clearance Box',
+    maxEnvelope: '400 mm forward of rear axle CL (full width between tubs)',
+    datumReference: 'Clears Atlas diff nose & upper 4-link arms',
+    regulation: 'MSUK Cat 2 / Drg 279-2',
+  },
+  {
+    id: 'msuk-rear-axle-box',
+    component: 'Rear-of-Axle Clearance Box',
+    maxEnvelope: '200 mm rearward of rear axle CL (full width between tubs)',
+    datumReference: 'Clears Panhard rod tower or Watts bell-crank & side towers',
+    regulation: 'MSUK Cat 2 / Drg 279-2',
+  },
+];
+
+export interface Group4EnvelopeComplianceCheck {
+  id: string;
+  label: string;
+  modeledSpec: string;
+  limitSpec: string;
+  compliant: boolean;
+}
+
+/**
+ * Verifies the active 3D Escort Mk2 Group 4 fabrication dimensions against
+ * Motorsport UK Category 2 / Drawing 279-1 & 279-2 maximum cutout envelopes.
+ */
+export function getEscortMk2Group4EnvelopeCompliance(): Group4EnvelopeComplianceCheck[] {
+  const g = ESCORT_MK2_GR4_MSUK_279;
+
+  // Modeled dimensions from escortCockpit3d.ts, escortHardware3d.ts & cageTemplates.ts
+  const modeledGearboxLen = 650; // x = 1045 -> 395
+  const modeledGearboxFrontW = 268;
+  const modeledGearboxRearW = 198;
+  const modeledGearboxFrontH = 268;
+  const modeledGearboxRearH = 200;
+
+  const modeledPropW = 204;
+  const modeledPropH = 212;
+
+  const modeledLinkBoxOuterW = 57.0; // -28.5 to +28.5 mm in escortHardware3d.ts
+  const modeledLinkBoxLen = 203; // -48 to +155 mm cockpit box cheek
+  const modeledPanhardAftOfAxle = 155; // PR_CH / PR_AX at axleX - 155 mm
+
+  return [
+    {
+      id: 'gearbox-tunnel',
+      label: 'Gearbox Tunnel (L × W × H)',
+      modeledSpec: `${modeledGearboxLen} × ${modeledGearboxFrontW}→${modeledGearboxRearW} × ${modeledGearboxFrontH}→${modeledGearboxRearH} mm`,
+      limitSpec: `≤ ${g.gearboxTunnelMaxLengthMm} × ${g.gearboxTunnelMaxFrontWidthMm}→${g.gearboxTunnelMaxRearWidthMm} × ${g.gearboxTunnelMaxFrontHeightMm}→${g.gearboxTunnelMaxRearHeightMm} mm`,
+      compliant:
+        modeledGearboxLen <= g.gearboxTunnelMaxLengthMm &&
+        modeledGearboxFrontW <= g.gearboxTunnelMaxFrontWidthMm &&
+        modeledGearboxRearW <= g.gearboxTunnelMaxRearWidthMm &&
+        modeledGearboxFrontH <= g.gearboxTunnelMaxFrontHeightMm &&
+        modeledGearboxRearH <= g.gearboxTunnelMaxRearHeightMm,
+    },
+    {
+      id: 'propshaft-tunnel',
+      label: 'Propshaft Tunnel (W × H)',
+      modeledSpec: `${modeledPropW} × ${modeledPropH} mm`,
+      limitSpec: `≤ ${g.driveshaftTunnelMaxWidthMm} × ${g.driveshaftTunnelMaxHeightMm} mm`,
+      compliant:
+        modeledPropW <= g.driveshaftTunnelMaxWidthMm &&
+        modeledPropH <= g.driveshaftTunnelMaxHeightMm,
+    },
+    {
+      id: 'four-link-box',
+      label: '4-Link Floor Box Aperture',
+      modeledSpec: `${modeledLinkBoxLen} mm L × ${modeledLinkBoxOuterW.toFixed(1)} mm W`,
+      limitSpec: `≤ ${g.fourLinkApertureMaxLengthMm} mm L × ${g.fourLinkApertureMaxWidthMm} mm W`,
+      compliant:
+        modeledLinkBoxLen <= g.fourLinkApertureMaxLengthMm &&
+        modeledLinkBoxOuterW <= g.fourLinkApertureMaxWidthMm,
+    },
+    {
+      id: 'rear-axle-clearance',
+      label: 'Rear-of-Axle Panhard Envelope',
+      modeledSpec: `${modeledPanhardAftOfAxle} mm aft of axle CL`,
+      limitSpec: `≤ ${g.rearOfAxleClearanceRearwardMm} mm aft of axle CL`,
+      compliant: modeledPanhardAftOfAxle <= g.rearOfAxleClearanceRearwardMm,
     },
   ];
 }

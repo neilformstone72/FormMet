@@ -1,9 +1,9 @@
 import { CageAssemblyInput, SuspensionAnalysisInput } from '../types/engineering';
 import { EngineeringRefState } from './engineeringRefMath';
-import { RaceRallyRefState } from './raceRallyRefMath';
+import { GEARBOX_PRESETS, RaceRallyRefState } from './raceRallyRefMath';
 import { ExtendedRaceRallyState } from './raceRallyExtendedMath';
 import { Extended2State, FiringOrderType } from './raceRallyExtendedMath2';
-import { TransmissionWorkspaceInput } from './transmissionMath';
+import { TRANSMISSION_PRESETS, TransmissionWorkspaceInput } from './transmissionMath';
 import { SavedProjectRecord } from './projectStorage';
 import { safeStorageSet, safeStorageSetJson } from './safeStorage';
 
@@ -64,6 +64,7 @@ export interface CarProfile {
   redlineRpm: number;
   peakTorqueRpm: number;
   finalDrive: number;
+  gearboxPresetId?: string;
   firingOrder: FiringOrderType;
   fuelType: CarFuelType;
 
@@ -139,12 +140,61 @@ export const CAR_PROFILE_PRESETS: CarProfilePreset[] = [
       redlineRpm: 8400,
       peakTorqueRpm: 6200,
       finalDrive: 4.44,
+      gearboxPresetId: 'ford-type9-sccr',
       firingOrder: '1-3-4-2',
       fuelType: 'petrol-na',
       frontBrakeBiasPct: 68,
       targetDecelG: 1.15,
       frontDiscDiaMm: 304,
       rearDiscDiaMm: 260,
+    },
+  },
+  {
+    id: 'escort-mk2-fast-road-track',
+    label: 'Ford Escort Mk2 Fast Road & Dry Track (Duratec · BGH · 195/50R15)',
+    subtitle: '900 kg wet (860–940 opt.) · 2.0L Duratec · BGH Type 9 E8 · 4.11 · 195/50R15',
+    profile: {
+      name: 'Escort Mk2 Fast Road & Dry Track',
+      customerOrDriver: 'Escort Mk2 Build',
+      classOrSeries: 'Fast Road / Dry Track Day (FIA/MSUK Safety Cell)',
+      chassisNo: 'BBAT-FRT-001',
+      notes:
+        'Duratec HE 2.0L, BGH Geartech Type 9 (E6/E7/E8 selectable), 3.77/3.89/4.11 diff options, 195/50R15 (279 mm loaded radius), twin-MC bias pedal box, 4-link + Watts.',
+      vehicleMassKg: 900,
+      staticFrontPct: 52,
+      wheelbaseMm: 2400,
+      frontTrackMm: 1400,
+      rearTrackMm: 1385,
+      cgHeightMm: 455,
+      driveType: 'rwd',
+      wheelRimDiaIn: 15,
+      wheelBarrelInnerDiaMm: 353,
+      wheelSpokeXClearanceMm: 44,
+      tireWidthMm: 195,
+      tireAspectPct: 50,
+      tireRadiusMm: 279,
+      hubPcdMm: 108,
+      hubNumStuds: 4,
+      hubSpigotDiaMm: 63.5,
+      hubFlangeDiaMm: 142,
+      hubStudHoleDiaMm: 12.5,
+      knuckleLugsCentersMm: 82.55,
+      knuckleBoltDiaMm: 10,
+      knuckleRadiusFromAxleMm: 128,
+      engineDisplacementCc: 1999,
+      cylinders: 4,
+      targetHp: 215,
+      engineTorqueNm: 225,
+      redlineRpm: 7500,
+      peakTorqueRpm: 5800,
+      finalDrive: 4.11,
+      gearboxPresetId: 'bgh-type9-e8',
+      firingOrder: '1-3-4-2',
+      fuelType: 'petrol-na',
+      frontBrakeBiasPct: 74,
+      targetDecelG: 1.1,
+      frontDiscDiaMm: 285,
+      rearDiscDiaMm: 247,
     },
   },
   {
@@ -581,12 +631,18 @@ export function applyCarProfileToTransmission(
     car.driveType === 'awd' ? 18 : car.driveType === 'fwd' ? 10 : 12;
   const shiftRpm = Math.max(3000, car.redlineRpm - 250);
   const floorRpm = Math.max(2500, Math.round(car.peakTorqueRpm * 0.72));
+  const matchedBox = car.gearboxPresetId
+    ? TRANSMISSION_PRESETS.find((p) => p.id === car.gearboxPresetId)
+    : undefined;
   return {
     ...prev,
     vehicleMassKg: car.vehicleMassKg,
     setupA: {
       ...prev.setupA,
       label: `${car.name} (Synced)`,
+      ...(matchedBox
+        ? { presetId: matchedBox.id, ratios: [...matchedBox.ratios] }
+        : {}),
       finalDrive: car.finalDrive,
       tireWidthMm: car.tireWidthMm,
       tireAspectPct: car.tireAspectPct,
@@ -621,6 +677,10 @@ export function applyCarProfileToEngineeringRefs<T extends CombinedEngineeringRe
   const shiftRpm = Math.max(3000, car.redlineRpm - 250);
   const surgeFuel: 'gasoline' | 'e85' = car.fuelType === 'e85' ? 'e85' : 'gasoline';
   const kingpinTrackMm = Math.max(900, Math.round(car.frontTrackMm - 90));
+  const matchedRefBox = car.gearboxPresetId
+    ? GEARBOX_PRESETS.find((p) => p.id === car.gearboxPresetId) ??
+      TRANSMISSION_PRESETS.find((p) => p.id === car.gearboxPresetId)
+    : undefined;
 
   return {
     ...prev,
@@ -637,6 +697,9 @@ export function applyCarProfileToEngineeringRefs<T extends CombinedEngineeringRe
       ...prev.raceRally,
       gearbox: {
         ...prev.raceRally.gearbox,
+        ...(matchedRefBox
+          ? { presetId: matchedRefBox.id, ratios: [...matchedRefBox.ratios] }
+          : {}),
         finalDrive: car.finalDrive,
         tireWidthMm: car.tireWidthMm,
         tireAspectPct: car.tireAspectPct,

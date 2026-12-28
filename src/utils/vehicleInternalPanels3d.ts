@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { CageDimensions, CageTemplateId } from '../types/engineering';
+import {
+  ESCORT_MK2_SECTION_44_9,
+  getEscortMk2DatumCoordinates,
+} from '../data/escortMk2ChassisData';
 import { VehicleWireframeModel } from './vehicleWireframes';
 
 export interface VehicleInternalPanelsOptions {
@@ -45,6 +49,7 @@ interface PanelMetrics {
   strutTowerX: number;
   strutTowerZ: number;
   strutTowerTopZ: number;
+  strutTowerTiltRad?: number;
   hasStrutTowers: boolean;
   hasRearWheelTubs: boolean;
   hasSpareWell: boolean;
@@ -66,10 +71,12 @@ function resolvePanelMetrics(
 
   if (model === 'escort-mk1' || model === 'escort-mk2') {
     const isMk1 = model === 'escort-mk1';
+    const sec44 = ESCORT_MK2_SECTION_44_9;
     const rearAxleX = templateId === 'escort-gr4' ? -RL : -Math.max(RL, 1000);
-    const frontAxleX = rearAxleX + 2400;
+    const frontAxleX = rearAxleX + sec44.wheelbaseNominalMm;
+    const d44 = getEscortMk2DatumCoordinates(frontAxleX);
     const frontNoseX = frontAxleX + (isMk1 ? 710 : 725);
-    const rearTailX = rearAxleX - (isMk1 ? 845 : 855);
+    const rearTailX = rearAxleX - (isMk1 ? 845 : 853);
     return {
       isEscort: true,
       isMk1,
@@ -88,16 +95,17 @@ function resolvePanelMetrics(
       bootRearX: rearTailX + 54,
       bodyW: 785,
       sillW: 685,
-      railZ: 380,
-      rearRailZ: 450,
+      railZ: isMk1 ? 380 : d44.yFrontBoltCenterHalfMm, // 327.2 mm (654.4 mm bolt CL)
+      rearRailZ: isMk1 ? 450 : d44.yRearRailEndHalfMm, // 431.0 mm (862.0 mm rear boot rail)
       cowlZ: 688,
       waistZ: 660,
       bayTopZ: 642,
-      wheelZ: 175,
+      wheelZ: isMk1 ? 175 : 165,
       archRadius: 382,
       strutTowerX: frontAxleX,
-      strutTowerZ: 498,
-      strutTowerTopZ: 556,
+      strutTowerZ: isMk1 ? 498 : d44.yStrutTopHalfMm, // 455.0 mm (910.0 mm Section A-A)
+      strutTowerTopZ: isMk1 ? 556 : d44.zStrutTopFromFloorMm, // 565.80 mm (53.35 + 512.45)
+      strutTowerTiltRad: isMk1 ? 0 : (sec44.strutInclinationDeg * Math.PI) / 180, // 9°15'
       hasStrutTowers: true,
       hasRearWheelTubs: true,
       hasSpareWell: true,
@@ -540,37 +548,42 @@ export function buildVehicleInternalPanels3D(
           vPt(archX - archR + 18, 490, sign * flitchInnerY)
         );
 
-        // McPherson Strut Tower / Suspension Top Dome
+        // McPherson Strut Tower / Suspension Top Dome (Section A-A: 9°15' inward lean on Mk2)
         if (m.hasStrutTowers) {
           const towerBaseZ = 148;
           const towerH = Math.max(240, m.strutTowerTopZ - towerBaseZ);
+          const tiltRad = m.strutTowerTiltRad ?? 0;
+          const towerGroup = new THREE.Group();
+          towerGroup.name = `internal-strut-tower-${sign === 1 ? 'left' : 'right'}`;
+          towerGroup.position.set(
+            m.strutTowerX,
+            floorY + m.strutTowerTopZ,
+            -sign * m.strutTowerZ
+          );
+          // For Left (sign=+1 at -Z), inward top tilt means bottom swings toward -Z => rotate X by -tiltRad
+          towerGroup.rotation.x = -sign * tiltRad;
+
           const towerGeo = trackGeo(
             new THREE.CylinderGeometry(78, 114, towerH, 18, 1, true)
           );
           const towerMesh = new THREE.Mesh(towerGeo, matEngineSteel);
-          towerMesh.position.set(
-            m.strutTowerX,
-            floorY + towerBaseZ + towerH * 0.5,
-            -sign * m.strutTowerZ
-          );
-          group.add(towerMesh);
+          towerMesh.position.set(0, -towerH * 0.5, 0);
+          towerGroup.add(towerMesh);
 
           const collarGeo = trackGeo(
             new THREE.RingGeometry(36, 86, 18)
           );
           collarGeo.rotateX(-Math.PI * 0.5);
           const collar = new THREE.Mesh(collarGeo, matFlangeSteel);
-          collar.position.set(
-            m.strutTowerX,
-            floorY + m.strutTowerTopZ,
-            -sign * m.strutTowerZ
-          );
-          group.add(collar);
+          collar.name = `internal-strut-collar-${sign === 1 ? 'left' : 'right'}`;
+          towerGroup.add(collar);
 
           const towerEdges = trackGeo(new THREE.EdgesGeometry(towerGeo, 28));
           const towerLines = new THREE.LineSegments(towerEdges, matSeamLine);
           towerLines.position.copy(towerMesh.position);
-          group.add(towerLines);
+          towerGroup.add(towerLines);
+
+          group.add(towerGroup);
         }
 
         // Concentric Front Inner Wheelhouse Arch Tub

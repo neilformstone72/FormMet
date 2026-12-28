@@ -47,6 +47,50 @@ export const TRANSMISSION_PRESETS: TransmissionPreset[] = [
     notes: 'Close-ratio straight-cut clubman rally & circuit standard',
   },
   {
+    id: 'bgh-type9-e2',
+    name: 'BGH Geartech Type 9 E2 (2.0 Long 1st)',
+    category: 'Clubman / Historic',
+    ratios: [2.98, 1.97, 1.37, 1.0, 0.82],
+    defaultDiff: 3.89,
+    dropGearRatio: 1.0,
+    drivetrainLossPct: 12,
+    notes:
+      'BGH E2 Road · 3rd-gen helical · 145/145 Std (£1080) or 240 bhp/200 lb-ft HD (£1335) · Opt 0.89 5th (+£250)',
+  },
+  {
+    id: 'bgh-type9-e6',
+    name: 'BGH Geartech Type 9 E6 (Road & Track 2.8)',
+    category: 'Clubman / Historic',
+    ratios: [2.75, 1.81, 1.26, 1.0, 0.85],
+    defaultDiff: 4.11,
+    dropGearRatio: 1.0,
+    drivetrainLossPct: 12,
+    notes:
+      'BGH E6 Road & Track · 2.8 Long 1st · Helical HD · 260 bhp/220 lb-ft (£1890) · Opt 5th: 0.825/0.85/0.87/0.89',
+  },
+  {
+    id: 'bgh-type9-e7',
+    name: 'BGH Geartech Type 9 E7 (Pro 2.8 Sporting Close)',
+    category: 'Clubman / Historic',
+    ratios: [2.66, 1.75, 1.26, 1.0, 0.84],
+    defaultDiff: 4.11,
+    dropGearRatio: 1.0,
+    drivetrainLossPct: 12,
+    notes:
+      'BGH E7 Pro Road & Track · Helical HD · 280 bhp/250 lb-ft (£2090) · Opt 1st: 2.66/2.75 · Opt 5th: 0.82/0.84/0.86/0.89',
+  },
+  {
+    id: 'bgh-type9-e8',
+    name: 'BGH Geartech Type 9 E8 (HD Synchro 3rd/4th)',
+    category: 'Clubman / Historic',
+    ratios: [2.66, 1.75, 1.26, 1.0, 0.82],
+    defaultDiff: 4.11,
+    dropGearRatio: 1.0,
+    drivetrainLossPct: 12,
+    notes:
+      'BGH E8 Pro Track & Road · HD 3rd/4th baulk-ring synchro · 280 bhp/250 lb-ft (£2465) · Opt 1st: 2.66/2.75 · Opt 5th: 0.82/0.84/0.86/0.89',
+  },
+  {
     id: 'rocket-4spd-rally',
     name: 'Ford Rocket 4-Spd Rally (2.48)',
     category: 'Clubman / Historic',
@@ -129,7 +173,7 @@ export const TRANSMISSION_PRESETS: TransmissionPreset[] = [
 ];
 
 export const COMMON_DIFF_RATIOS = [
-  3.44, 3.54, 3.64, 3.73, 3.89, 4.11, 4.44, 4.63, 4.86, 5.14, 5.3,
+  3.44, 3.54, 3.64, 3.73, 3.77, 3.89, 4.11, 4.44, 4.63, 4.86, 5.14, 5.3,
 ];
 
 export const COMMON_TIRE_PRESETS = [

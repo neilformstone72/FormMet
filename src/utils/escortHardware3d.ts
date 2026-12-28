@@ -12,6 +12,7 @@ import {
   EscortPedalBoxType,
   EscortPropshaftSpecType,
   EscortRearSpringType,
+  EscortRearTurretType,
 } from '../types/engineering';
 import { buildEscortBrakes3D } from './escortBrakes3d';
 import { buildEscortCockpit3D } from './escortCockpit3d';
@@ -40,6 +41,7 @@ export interface EscortHardware3DContext {
   rideHeightMm: number;
   isWattsLinkage: boolean;
   rearSpringType?: EscortRearSpringType;
+  rearTurretType?: EscortRearTurretType;
   frontLocateType?: EscortFrontLocateType;
   enginePreset?: EscortEnginePreset;
   gearboxOption?: EscortGearboxType;
@@ -642,14 +644,29 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     diffRing.position.set(axleCenterX - 38, axleCenterY, 0);
     rearAxleParent.add(tubeMesh, diffMesh, diffRing);
 
-    // Wheel hub flanges seated flush against rear brake rotor hat
+    // 50" (1,270 mm) Narrow Atlas casing end flanges + outer fully-floating wheel hub flanges
     if (axbR) {
+      const casingHalfW = 635; // 50.0 in (1,270 mm) flange-to-flange Narrow Atlas casing
+      const casingFlangeGeo = trackGeo(new THREE.CylinderGeometry(48, 48, 12, 16));
+      casingFlangeGeo.rotateX(Math.PI * 0.5);
+      const hubStubGeo = trackGeo(
+        new THREE.CylinderGeometry(28, 30, Math.max(24, axleW * 0.5 - casingHalfW), 16)
+      );
+      hubStubGeo.rotateX(Math.PI * 0.5);
       const flangeGeo = trackGeo(new THREE.CylinderGeometry(54, 54, 18, 16));
       flangeGeo.rotateX(Math.PI * 0.5);
-      for (const endZ of [axleW * 0.5, -axleW * 0.5]) {
+      for (const sign of [1, -1] as const) {
+        const casingFlange = new THREE.Mesh(casingFlangeGeo, matBracketSteel);
+        casingFlange.position.set(axleCenterX, axleCenterY, sign * casingHalfW);
+        const hubStub = new THREE.Mesh(hubStubGeo, matBilletSilver);
+        hubStub.position.set(
+          axleCenterX,
+          axleCenterY,
+          sign * ((casingHalfW + axleW * 0.5) * 0.5)
+        );
         const flange = new THREE.Mesh(flangeGeo, matBilletSilver);
-        flange.position.set(axleCenterX, axleCenterY, endZ);
-        rearAxleParent.add(flange);
+        flange.position.set(axleCenterX, axleCenterY, sign * (axleW * 0.5));
+        rearAxleParent.add(casingFlange, hubStub, flange);
       }
     }
 
@@ -672,10 +689,13 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     }
 
     if (rearSpringType === 'coilover-4link' || rearSpringType === 'slipper-leaf') {
-      // Sec 5.4 Tapered Square-Top Rear Shock Turret Boxes + Bilstein Dampers (Coilovers OR Slipper Gas Dampers)
+      // Rear Shock Turrets (Later Works RS1800 Ø120 mm Round Angled Turrets vs. Early 75-76 Square Box Turrets)
+      const rearTurretType: EscortRearTurretType = ctx.rearTurretType ?? 'round-turrets';
+      const isRoundTurrets = rearTurretType === 'round-turrets';
       const shockSideZ = 539;
       const hasCoilSpring = rearSpringType === 'coilover-4link';
 
+      // Early 75-76 Square Turret Geometries (136 mm base -> 108 mm top x 114 mm x 390 mm tall)
       const turretSideShape = new THREE.Shape();
       turretSideShape.moveTo(-68, 0);
       turretSideShape.lineTo(68, 0);
@@ -697,6 +717,29 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       const turretTopGeo = trackGeo(new THREE.BoxGeometry(114, 4, 114));
       const turretCarrierGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 7, 16));
       const turretFlangeGeo = trackGeo(new THREE.BoxGeometry(16, 390, 118));
+
+      // Later Works RS1800 Round Cylindrical Turret Geometries (Ø120 mm OD x 392 mm tall, 6° inward lean)
+      const roundTurretHeight = 392;
+      const roundTurretRadius = 60; // Exact Ø120 mm OD (midpoint of verified 115–125 mm Works spec)
+      const roundTurretTiltRad = (6 * Math.PI) / 180;
+      const matTurretTube = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        metalness: 0.78,
+        roughness: 0.34,
+        side: THREE.DoubleSide,
+      });
+      disposableMats.push(matTurretTube);
+      const roundTubeGeo = trackGeo(
+        new THREE.CylinderGeometry(roundTurretRadius, roundTurretRadius + 1.5, roundTurretHeight, 24, 1, true)
+      );
+      const roundTopCapGeo = trackGeo(
+        new THREE.CylinderGeometry(roundTurretRadius + 2, roundTurretRadius + 2, 5, 24)
+      );
+      const roundTopDoublerGeo = trackGeo(new THREE.CylinderGeometry(42, 44, 4, 20));
+      const roundBaseFlangeGeo = trackGeo(
+        new THREE.CylinderGeometry(roundTurretRadius + 8, roundTurretRadius + 10, 8, 24)
+      );
+      const roundGussetGeo = trackGeo(new THREE.BoxGeometry(4, 58, 26));
 
       // Lower U-clevis (4 mm double shear side ears wrapping axle bottom)
       const clevisEarShape = new THREE.Shape();
@@ -754,24 +797,59 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       }
 
       for (const sideZ of [shockSideZ, -shockSideZ]) {
+        const sideSign = sideZ > 0 ? 1 : -1;
+        const sideTag = sideZ < 0 ? 'left' : 'right';
         const turretGroup = new THREE.Group();
         turretGroup.position.set(axleCenterX - 24, axleCenterY + 45, sideZ);
 
-        const cheekL = new THREE.Mesh(turretCheekGeo, matTurretSteel);
-        cheekL.position.z = 51;
-        const cheekR = new THREE.Mesh(turretCheekGeo, matTurretSteel);
-        cheekR.position.z = -54;
-        const topCap = new THREE.Mesh(turretTopGeo, matBracketSteel);
-        topCap.position.set(0, 392, 0);
-        const topCarrier = new THREE.Mesh(turretCarrierGeo, matBracketSteel);
-        topCarrier.position.set(0, 392, 0);
-        const rearFlange = new THREE.Mesh(turretFlangeGeo, matTurretSteel);
-        rearFlange.position.set(-60, 195, 0);
-        turretGroup.add(cheekL, cheekR, topCap, topCarrier, rearFlange);
+        let pHighFixed: THREE.Vector3;
+
+        if (isRoundTurrets) {
+          turretGroup.name = `escort-rear-turret-round-${sideTag}`;
+          // Tilt top of cylinder inward toward vehicle Z=0 centreline (-sideSign around +X)
+          turretGroup.rotation.x = -sideSign * roundTurretTiltRad;
+
+          const tubeMesh = new THREE.Mesh(roundTubeGeo, matTurretTube);
+          tubeMesh.position.y = roundTurretHeight * 0.5;
+          const topCap = new THREE.Mesh(roundTopCapGeo, matBracketSteel);
+          topCap.position.y = roundTurretHeight;
+          const topDoubler = new THREE.Mesh(roundTopDoublerGeo, matBracketSteel);
+          topDoubler.position.y = roundTurretHeight + 4;
+          const topCarrier = new THREE.Mesh(turretCarrierGeo, matBracketSteel);
+          topCarrier.position.y = roundTurretHeight + 5;
+          const baseFlange = new THREE.Mesh(roundBaseFlangeGeo, matBracketSteel);
+          baseFlange.position.y = 4;
+          const gussetF = new THREE.Mesh(roundGussetGeo, matBracketSteel);
+          gussetF.position.set(roundTurretRadius + 2, 29, 0);
+          const gussetR = new THREE.Mesh(roundGussetGeo, matBracketSteel);
+          gussetR.position.set(-(roundTurretRadius + 2), 29, 0);
+
+          turretGroup.add(tubeMesh, topCap, topDoubler, topCarrier, baseFlange, gussetF, gussetR);
+
+          pHighFixed = new THREE.Vector3(
+            axleCenterX - 24,
+            axleCenterY + 45 + roundTurretHeight * Math.cos(roundTurretTiltRad),
+            sideZ - sideSign * roundTurretHeight * Math.sin(roundTurretTiltRad)
+          );
+        } else {
+          turretGroup.name = `escort-rear-turret-square-${sideTag}`;
+          const cheekL = new THREE.Mesh(turretCheekGeo, matTurretSteel);
+          cheekL.position.z = 51;
+          const cheekR = new THREE.Mesh(turretCheekGeo, matTurretSteel);
+          cheekR.position.z = -54;
+          const topCap = new THREE.Mesh(turretTopGeo, matBracketSteel);
+          topCap.position.set(0, 392, 0);
+          const topCarrier = new THREE.Mesh(turretCarrierGeo, matBracketSteel);
+          topCarrier.position.set(0, 392, 0);
+          const rearFlange = new THREE.Mesh(turretFlangeGeo, matTurretSteel);
+          rearFlange.position.set(-60, 195, 0);
+          turretGroup.add(cheekL, cheekR, topCap, topCarrier, rearFlange);
+
+          pHighFixed = new THREE.Vector3(axleCenterX - 24, axleCenterY + 437, sideZ);
+        }
         cageRoot.add(turretGroup);
 
         const pLowStatic = new THREE.Vector3(axleCenterX - 30, axleCenterY - 26, sideZ);
-        const pHighFixed = new THREE.Vector3(axleCenterX - 24, axleCenterY + 437, sideZ);
 
         const clevisGroup = new THREE.Group();
         clevisGroup.position.set(axleCenterX - 28, axleCenterY - 12, sideZ);

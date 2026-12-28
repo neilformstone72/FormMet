@@ -14,11 +14,11 @@ interface ArtifactMeta {
 }
 
 const ALLOWED_WINDOWS_ARTIFACTS: Record<string, ArtifactMeta> = {
-  'FormMet-Portable-1.2.0-x64.exe': {
+  'FormMet-Portable-1.3.0-x64.exe': {
     label: 'Standalone Portable (.exe)',
     description: 'Single-file offline Windows executable — no installation needed',
   },
-  'FormMet-Setup-1.2.0-x64.exe': {
+  'FormMet-Setup-1.3.0-x64.exe': {
     label: 'Windows Setup Installer (.exe)',
     description: 'Guided setup wizard with Desktop & Start Menu shortcuts',
   },
@@ -66,7 +66,7 @@ async function ensurePortableExeBuilt(): Promise<void> {
   buildState.error = null;
 
   try {
-    const portableFilename = 'FormMet-Portable-1.2.0-x64.exe';
+    const portableFilename = 'FormMet-Portable-1.3.0-x64.exe';
     const portablePath = path.join(RELEASE_DIR, portableFilename);
     if (fs.existsSync(portablePath) && fs.statSync(portablePath).size >= MIN_VALID_ARTIFACT_BYTES) {
       buildState.status = 'idle';
@@ -197,7 +197,7 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
 
   app.get('/api/windows-builds', (_req, res) => {
-    const portableFilename = 'FormMet-Portable-1.2.0-x64.exe';
+    const portableFilename = 'FormMet-Portable-1.3.0-x64.exe';
     const portablePath = path.join(RELEASE_DIR, portableFilename);
     let portableSize: number | null = null;
     try {
@@ -219,7 +219,7 @@ async function startServer() {
       },
     ];
 
-    const setupFilename = 'FormMet-Setup-1.2.0-x64.exe';
+    const setupFilename = 'FormMet-Setup-1.3.0-x64.exe';
     try {
       const setupStat = fs.statSync(path.join(RELEASE_DIR, setupFilename));
       if (setupStat.isFile() && setupStat.size >= MIN_VALID_ARTIFACT_BYTES) {
@@ -332,22 +332,101 @@ async function startServer() {
     stream.pipe(res);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+
+  // Self-healing JS recovery module returned when an already-open stale browser tab or cached SW
+  // requests a hashed /assets/*.js chunk from an older build. Clears stale SW/caches and reloads once cleanly.
+  const STALE_CHUNK_RECOVERY_JS = `
+if (typeof window !== 'undefined') {
+  try {
+    const key = 'formmet.chunk_reload_at';
+    const now = Date.now();
+    const prev = Number(window.sessionStorage.getItem(key) || '0');
+    if (!Number.isFinite(prev) || now - prev > 15000) {
+      window.sessionStorage.setItem(key, String(now));
+      const cleanCaches = 'caches' in window
+        ? window.caches.keys().then((ks) => Promise.all(ks.map((k) => window.caches.delete(k)))).catch(() => {})
+        : Promise.resolve();
+      const cleanSw = 'serviceWorker' in navigator
+        ? navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {})
+        : Promise.resolve();
+      Promise.all([cleanCaches, cleanSw]).finally(() => window.location.reload());
+      await new Promise(() => {});
+    }
+  } catch {
+    window.location.reload();
+    await new Promise(() => {});
+  }
+}
+throw new Error('Failed to fetch dynamically imported module: stale asset chunk after update');
+`.trim();
+
+  const handleMissingAsset = (req: express.Request, res: express.Response) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    if (/\.(?:m?js)$/i.test(req.path)) {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.status(200).send(STALE_CHUNK_RECOVERY_JS);
+      return;
+    }
+    res.status(404).type('text/plain').send('Asset not found');
+  };
+
+  if (process.env.NODE_ENV === 'production' && fs.existsSync(distIndex)) {
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+        fallthrough: true,
+      })
+    );
+    // Recover stale hashed JS chunks cleanly; never fall back to index.html for missing assets
+    app.use('/assets', handleMissingAsset);
+    app.use(
+      express.static(distDir, {
+        index: false,
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js') || filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.sendFile(distIndex);
+    });
+  } else {
+    // In dev mode, serve a self-unregistering sw.js that purges all stale Workbox caches
+    // and navigates any stale controlled tabs cleanly onto the live dev server
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.send(
+        `self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',(e)=>{e.waitUntil((async()=>{try{const ks=await caches.keys();await Promise.all(ks.map((k)=>caches.delete(k)));}catch{}try{await self.clients.claim();}catch{}let cs=[];try{cs=await self.clients.matchAll({type:'window'});}catch{}try{await self.registration.unregister();}catch{}for(const c of cs){try{await c.navigate(c.url);}catch{}}})());});`
+      );
+    });
+    // Recover any stale production hashed /assets/*.js requests from an old cached tab cleanly
+    app.use('/assets', (req, res, next) => {
+      const publicAsset = path.join(process.cwd(), 'public', 'assets', req.path);
+      if (fs.existsSync(publicAsset)) {
+        next();
+        return;
+      }
+      handleMissingAsset(req, res);
+    });
+
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        ws: { server: httpServer },
+        ...(hmrDisabled ? { hmr: false } : { ws: { server: httpServer } }),
       },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
   }
 
   httpServer.listen(port, '0.0.0.0', () => {

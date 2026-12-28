@@ -3,14 +3,20 @@ import {
   AlertTriangle,
   Car,
   Check,
+  CheckCircle2,
+  CheckSquare,
   Copy,
   Download,
   FileCheck2,
   FilePlus2,
   FolderOpen,
   HardDrive,
+  Info,
   Link2,
+  Package,
   Pencil,
+  Receipt,
+  RefreshCw,
   Save,
   Trash2,
   Unlink,
@@ -27,8 +33,27 @@ import {
   SavedProjectRecord,
 } from '../utils/projectStorage';
 import { CarProfile } from '../utils/carProfileStorage';
+import type {
+  FolderSyncBackendMode,
+  FolderSyncMergeSummary,
+  FolderSyncPermissionState,
+} from '../utils/folderSyncStorage';
 
-export type ProjectsModalMode = 'library' | 'new';
+export type ProjectsModalMode = 'library' | 'new' | 'sync';
+
+export interface FolderSyncUiState {
+  mode: FolderSyncBackendMode;
+  inCrossOriginIframe: boolean;
+  permission: FolderSyncPermissionState;
+  folderName: string | null;
+  folderPath?: string | null;
+  autoSync: boolean;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
+  lastSummary: FolderSyncMergeSummary | null;
+  lastNotice: string | null;
+  error: string | null;
+}
 
 interface ProjectsModalProps {
   isOpen: boolean;
@@ -55,6 +80,29 @@ interface ProjectsModalProps {
   carProfiles?: CarProfile[];
   activeCarProfileId?: string;
   onAssignProjectToCar?: (projectId: string, carId: string | undefined) => void;
+  onOpenJobQuote?: () => void;
+  folderSyncState?: FolderSyncUiState;
+  onPickSyncFolder?: () => Promise<void>;
+  onReconnectSyncFolder?: () => Promise<void>;
+  onUnlinkSyncFolder?: () => Promise<void>;
+  onSyncFolderNow?: () => Promise<void>;
+  onToggleFolderAutoSync?: (enabled: boolean) => void;
+  onExportSyncBundle?: () => void;
+  onImportSyncBundleFile?: (rawText: string) => void;
+}
+
+function summarizeChecklistCounts(proj: SavedProjectRecord): { checked: number; total: number } {
+  const shopEntries = proj.shopChecklistsSnapshot
+    ? Object.values(proj.shopChecklistsSnapshot)
+    : [];
+  const cageEntries = proj.cageWorkbookChecksSnapshot
+    ? Object.values(proj.cageWorkbookChecksSnapshot)
+    : [];
+  const all = [...shopEntries, ...cageEntries];
+  return {
+    checked: all.filter(Boolean).length,
+    total: all.length,
+  };
 }
 
 function formatUpdatedTime(iso: string): string {
@@ -93,6 +141,15 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   carProfiles = [],
   activeCarProfileId,
   onAssignProjectToCar,
+  onOpenJobQuote,
+  folderSyncState,
+  onPickSyncFolder,
+  onReconnectSyncFolder,
+  onUnlinkSyncFolder,
+  onSyncFolderNow,
+  onToggleFolderAutoSync,
+  onExportSyncBundle,
+  onImportSyncBundleFile,
 }) => {
   const [mode, setMode] = useState<ProjectsModalMode>(initialMode);
   const [activeNameDraft, setActiveNameDraft] = useState(currentProjectSnapshot.name);
@@ -114,6 +171,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const syncBundleInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -214,6 +272,18 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     }
   };
 
+  const handleSyncBundleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onImportSyncBundleFile) return;
+    try {
+      const text = await file.text();
+      onImportSyncBundleFile(text);
+    } catch {
+      // Error surfaced via folderSyncState if invalid
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
@@ -256,6 +326,34 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 <FilePlus2 className="w-3.5 h-3.5" />
                 Create New Model
               </button>
+              {folderSyncState && (
+                <button
+                  type="button"
+                  onClick={() => setMode('sync')}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors ${
+                    mode === 'sync'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${folderSyncState.isSyncing ? 'animate-spin' : ''}`}
+                  />
+                  OneDrive Sync
+                  {folderSyncState.permission === 'granted' && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-500"
+                      title="OneDrive folder linked"
+                    />
+                  )}
+                  {folderSyncState.permission === 'prompt' && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-amber-500"
+                      title="Click to reconnect OneDrive folder"
+                    />
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -270,7 +368,256 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5">
-          {mode === 'new' ? (
+          {mode === 'sync' && folderSyncState ? (
+            /* LOCAL ONEDRIVE FOLDER SYNC (ZERO ACCOUNTS, ZERO CLOUD SETUP) */
+            <div className="space-y-4">
+              <div className="bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+                Link a folder inside your local OneDrive (for example{' '}
+                <span className="font-mono font-semibold text-slate-900">OneDrive\FormMet</span>).
+                FormMet writes each project (<span className="font-mono">projects/*.formmet.json</span>) and
+                your Car Profiles (<span className="font-mono">car-profiles.json</span>) directly there,
+                and Microsoft OneDrive syncs them across your PCs automatically with no cloud login.
+              </div>
+
+              {/* Live Folder Sync Card */}
+              <div className="border border-slate-200 rounded-md p-4 bg-white space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Live OneDrive Folder Link
+                    </div>
+                    <div className="text-sm font-semibold text-slate-900 mt-0.5">
+                      {folderSyncState.folderName ? (
+                        <span className="font-mono">{folderSyncState.folderName}</span>
+                      ) : (
+                        'No folder linked yet'
+                      )}
+                    </div>
+                    {folderSyncState.folderPath && (
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5 break-all">
+                        {folderSyncState.folderPath}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 text-slate-700 border-slate-200">
+                      {folderSyncState.mode === 'electron'
+                        ? 'Windows Desktop Folder'
+                        : folderSyncState.mode === 'browser-fsa'
+                          ? 'Browser Live Folder'
+                          : 'Manual Bundle Mode'}
+                    </span>
+                    {folderSyncState.permission === 'granted' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded border bg-emerald-50 text-emerald-800 border-emerald-200">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Linked
+                      </span>
+                    )}
+                    {folderSyncState.permission === 'prompt' && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded border bg-amber-50 text-amber-800 border-amber-200">
+                        <AlertTriangle className="w-3 h-3" />
+                        Reconnect Needed
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {folderSyncState.mode === 'bundle-only' ? (
+                  <div className="rounded-md border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2.5">
+                    <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="font-semibold">
+                        {folderSyncState.inCrossOriginIframe
+                          ? 'Live folder linking is paused inside this embedded preview frame.'
+                          : 'This browser does not support direct local folder linking.'}
+                      </div>
+                      <div>
+                        Open FormMet in a standalone Chrome or Edge tab — or use the Windows desktop
+                        app — to link your <span className="font-mono">OneDrive\FormMet</span> folder
+                        for automatic sync. Right here, you can still use{' '}
+                        <span className="font-semibold">Export / Import Sync Bundle</span> below.
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {folderSyncState.permission === 'prompt' && onReconnectSyncFolder && (
+                        <button
+                          type="button"
+                          disabled={folderSyncState.isSyncing}
+                          onClick={() => void onReconnectSyncFolder()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-60 rounded-md cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${folderSyncState.isSyncing ? 'animate-spin' : ''}`}
+                          />
+                          Reconnect &amp; Sync Folder
+                        </button>
+                      )}
+
+                      {folderSyncState.permission === 'granted' && onSyncFolderNow && (
+                        <button
+                          type="button"
+                          disabled={folderSyncState.isSyncing}
+                          onClick={() => void onSyncFolderNow()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-md cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${folderSyncState.isSyncing ? 'animate-spin' : ''}`}
+                          />
+                          {folderSyncState.isSyncing ? 'Syncing…' : 'Sync Now (Pull & Push)'}
+                        </button>
+                      )}
+
+                      {onPickSyncFolder && (
+                        <button
+                          type="button"
+                          disabled={folderSyncState.isSyncing}
+                          onClick={() => void onPickSyncFolder()}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md cursor-pointer disabled:opacity-60 ${
+                            folderSyncState.folderName
+                              ? 'text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300'
+                              : 'text-white bg-blue-600 hover:bg-blue-700'
+                          }`}
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                          {folderSyncState.folderName
+                            ? 'Change OneDrive Folder…'
+                            : 'Choose OneDrive Folder…'}
+                        </button>
+                      )}
+
+                      {folderSyncState.folderName && onUnlinkSyncFolder && (
+                        <button
+                          type="button"
+                          disabled={folderSyncState.isSyncing}
+                          onClick={() => void onUnlinkSyncFolder()}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-red-700 hover:bg-red-50 border border-slate-200 rounded-md cursor-pointer disabled:opacity-60"
+                        >
+                          <Unlink className="w-3.5 h-3.5" />
+                          Unlink
+                        </button>
+                      )}
+                    </div>
+
+                    {onToggleFolderAutoSync && (
+                      <label className="flex items-start gap-2.5 pt-2 border-t border-slate-100 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={folderSyncState.autoSync}
+                          onChange={(e) => onToggleFolderAutoSync(e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span className="text-xs text-slate-700">
+                          <span className="font-semibold text-slate-900">
+                            Auto-Sync changes to OneDrive folder
+                          </span>{' '}
+                          <span className="text-slate-500">
+                            — automatically writes updated projects and car profiles ~2 seconds after
+                            edits while the folder is linked.
+                          </span>
+                        </span>
+                      </label>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+                      <span>
+                        Library:{' '}
+                        <span className="font-mono font-semibold text-slate-800">
+                          {projects.length}
+                        </span>{' '}
+                        {projects.length === 1 ? 'project' : 'projects'} ·{' '}
+                        <span className="font-mono font-semibold text-slate-800">
+                          {carProfiles.length}
+                        </span>{' '}
+                        {carProfiles.length === 1 ? 'car profile' : 'car profiles'}
+                      </span>
+                      <span className="font-mono">
+                        {folderSyncState.lastSyncedAt
+                          ? `Last synced ${formatUpdatedTime(folderSyncState.lastSyncedAt)}`
+                          : 'Not synced yet'}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Sync Feedback / Error */}
+              {folderSyncState.error && (
+                <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3.5 py-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{folderSyncState.error}</span>
+                </div>
+              )}
+
+              {folderSyncState.lastSummary && !folderSyncState.error && (
+                <div className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-3.5 py-2.5 space-y-1">
+                  <div className="font-semibold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    {folderSyncState.lastNotice || 'OneDrive sync complete (non-destructive merge)'}
+                  </div>
+                  <div className="font-mono text-[11px] text-emerald-800">
+                    Total: {folderSyncState.lastSummary.totalProjects} projects,{' '}
+                    {folderSyncState.lastSummary.totalCarProfiles} car profiles · Pulled:{' '}
+                    +{folderSyncState.lastSummary.pulledNewProjects} new /{' '}
+                    {folderSyncState.lastSummary.pulledUpdatedProjects} updated projects, +
+                    {folderSyncState.lastSummary.pulledNewCarProfiles} new /{' '}
+                    {folderSyncState.lastSummary.pulledUpdatedCarProfiles} updated cars · Pushed:{' '}
+                    {folderSyncState.lastSummary.pushedProjects} projects,{' '}
+                    {folderSyncState.lastSummary.pushedCarProfiles} cars
+                  </div>
+                </div>
+              )}
+
+              {/* Always-available OneDrive Sync Bundle (.json) */}
+              <div className="border border-slate-200 rounded-md p-4 bg-slate-50/70 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                      <Package className="w-3.5 h-3.5 text-blue-600" />
+                      Full Sync Bundle (.json) — Works in Any Browser or Preview
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-1">
+                      Save all projects and car profiles into one OneDrive file, or merge a bundle
+                      from another PC using non-destructive newest-timestamp matching.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={syncBundleInputRef}
+                    type="file"
+                    accept=".json,.formmet.json,application/json"
+                    onChange={(e) => void handleSyncBundleFileChange(e)}
+                    className="hidden"
+                  />
+                  {onExportSyncBundle && (
+                    <button
+                      type="button"
+                      onClick={onExportSyncBundle}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5 text-blue-600" />
+                      Export Full Sync Bundle (.json)
+                    </button>
+                  )}
+                  {onImportSyncBundleFile && (
+                    <button
+                      type="button"
+                      onClick={() => syncBundleInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                      Import &amp; Merge Bundle (.json)
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : mode === 'new' ? (
             /* CREATE NEW SEPARATE PROJECT / MODEL */
             <form onSubmit={handleCreateSubmit} className="space-y-4">
               <div className="bg-blue-50/60 border border-blue-200 rounded-md px-3.5 py-2.5 text-xs text-blue-900">
@@ -438,8 +785,22 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <Copy className="w-3.5 h-3.5 text-slate-600" />
-                    Save Copy in Library…
+                    Save Copy…
                   </button>
+                  {onOpenJobQuote && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenJobQuote();
+                      }}
+                      title="Open Ref 30 Job Quote & BOM Estimator"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white hover:bg-amber-50 hover:text-amber-800 border border-slate-300 hover:border-amber-300 rounded-md cursor-pointer whitespace-nowrap"
+                    >
+                      <Receipt className="w-3.5 h-3.5 text-amber-600" />
+                      Quote BOM
+                    </button>
+                  )}
                 </div>
 
                 {showSaveAs && (
@@ -643,9 +1004,32 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                           </div>
                         )}
                         <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {tplMeta?.label ?? proj.cageInput.templateId} · Updated{' '}
-                          {formatUpdatedTime(proj.updatedAt)}
+                          {tplMeta?.label ?? proj.cageInput.templateId} ·{' '}
+                          <span className="font-mono tabular-nums">{proj.cageInput.members.length}</span>{' '}
+                          tubes · Updated {formatUpdatedTime(proj.updatedAt)}
                         </div>
+                        {(() => {
+                          const checks = summarizeChecklistCounts(proj);
+                          const quote = linkedCar?.lastQuoteSummary;
+                          if (checks.total === 0 && !quote) return null;
+                          return (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-slate-600">
+                              {checks.total > 0 && (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                  <CheckSquare className="w-3 h-3 text-emerald-600" />
+                                  {checks.checked}/{checks.total} checks
+                                </span>
+                              )}
+                              {quote && (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-700">
+                                  <Receipt className="w-3 h-3 text-amber-600" />
+                                  {quote.quoteRef}: {quote.currency}
+                                  {quote.grandTotal.toFixed(2)} ({quote.itemCount} items)
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">

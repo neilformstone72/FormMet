@@ -1,5 +1,10 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import {
+  attemptChunkErrorRecovery,
+  forceCleanReload,
+  isChunkLoadError,
+} from '../utils/chunkRecovery';
 
 interface WorkspaceErrorBoundaryProps {
   title?: string;
@@ -43,6 +48,9 @@ export class WorkspaceErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: unknown) {
+    if (isChunkLoadError(error)) {
+      attemptChunkErrorRecovery();
+    }
     if (typeof console !== 'undefined' && console.error) {
       console.error('WorkspaceErrorBoundary caught error:', error);
     }
@@ -50,10 +58,7 @@ export class WorkspaceErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
-      const isChunkLoadError =
-        /failed to fetch dynamically imported module|importing a module script failed|loading chunk|loading css chunk/i.test(
-          this.state.errorMessage
-        );
+      const chunkErr = isChunkLoadError(this.state.errorMessage);
 
       return (
         <div
@@ -64,12 +69,12 @@ export class WorkspaceErrorBoundary extends React.Component<
             <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
             <div className="space-y-2 flex-1 min-w-0">
               <h2 className="text-sm font-bold text-red-950">
-                {isChunkLoadError
+                {chunkErr
                   ? 'Workspace Module Updated — Refresh Needed'
                   : this.props.title || 'Workspace Render Error'}
               </h2>
               <p className="text-xs text-red-900 leading-relaxed">
-                {isChunkLoadError
+                {chunkErr
                   ? 'This workspace module changed while your tab was open. Reloading will fetch the latest version safely—your saved project data is intact.'
                   : 'This view hit a rendering or WebGL issue. Your saved project data is safe.'}
               </p>
@@ -82,8 +87,8 @@ export class WorkspaceErrorBoundary extends React.Component<
                 <button
                   type="button"
                   onClick={() => {
-                    if (isChunkLoadError && typeof window !== 'undefined') {
-                      window.location.reload();
+                    if (chunkErr && typeof window !== 'undefined') {
+                      void forceCleanReload();
                       return;
                     }
                     this.setState({ hasError: false, errorMessage: '' });
@@ -91,7 +96,7 @@ export class WorkspaceErrorBoundary extends React.Component<
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  {isChunkLoadError ? 'Reload Workspace' : 'Retry View'}
+                  {chunkErr ? 'Reload Workspace' : 'Retry View'}
                 </button>
                 {this.props.onResetWorkspace && (
                   <button

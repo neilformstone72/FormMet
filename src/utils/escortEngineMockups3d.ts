@@ -72,13 +72,14 @@ export const ESCORT_GEARBOX_OPTIONS: EscortGearboxOptionInfo[] = [
   {
     id: 'bgh-type9-hd',
     shortLabel: 'BGH HD Type-9 5-Spd',
-    label: 'BGH E6/E7 Heavy-Duty 5-Speed (Quaife/HD Synchro)',
+    label: 'BGH E6/E7/E8 Heavy-Duty 5-Speed (3rd-Gen Helical · E8 HD 3rd/4th Synchro)',
     speeds: 5,
     pattern: '5-Spd Close-Ratio',
-    torqueRating: '250 lb-ft',
-    topRatioLabel: '0.87 Overdrive',
+    torqueRating: '220–250 lb-ft (260–280 bhp)',
+    topRatioLabel: '0.82–0.89 OD',
     tunnelFit: 'Clears Gr.4 Tunnel (Alloy Lid)',
-    summary: 'Upgraded large-bearing Type-9 with billet alloy top cover & closer 1st–3rd ratios.',
+    summary:
+      'BGH Geartech large-roller laygear & lube-modded Type-9 (E6 2.75 1st · E7/E8 2.66/2.75 1st · E8 HD 3rd/4th synchro).',
   },
   {
     id: 'zf-s5-18-3',

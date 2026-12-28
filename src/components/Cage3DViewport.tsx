@@ -8,22 +8,34 @@ import {
   Camera,
   Car,
   CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
   Flame,
   Grid,
   Info,
   Layers,
+  Magnet,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   RotateCcw,
+  Ruler,
   ShieldCheck,
+  Trash2,
   User,
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  computeMeasurement3D,
+  formatMeasureLength,
+  formatSignedDelta,
+  MeasuredPoint3D,
+  Measurement3D,
+  snapToNearestCageNode,
+} from '../utils/measure3dMath';
 import {
   CageAssemblyResult,
   CageDimensions,
@@ -31,6 +43,7 @@ import {
   CageTemplateId,
   ComputedCageMember,
   DoorBarMountType,
+  EscortArchFlareType,
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
@@ -43,10 +56,12 @@ import {
   EscortPropshaftSpecType,
   EscortRearLinkageType,
   EscortRearSpringType,
+  EscortRearTurretType,
   LocostKitSpec,
   SuggestedSolutionAction,
   UnitSystem,
 } from '../types/engineering';
+import { ESCORT_ARCH_FLARE_OPTIONS } from '../utils/escortMk2SolidRenderer3d';
 import {
   ESCORT_BRAKE_SYSTEM_OPTIONS,
   ESCORT_PEDAL_BOX_OPTIONS,
@@ -69,8 +84,16 @@ import { buildLocostSubAssemblies } from '../utils/locost3dBuilder';
 import {
   buildVehicleWireframe,
   calculateVehicleClearance,
+  ESCORT_FRONT_BUMPER_OPTIONS,
+  EscortFrontBumperStyle,
+  EscortRearSpoilerFinish,
   getDefaultVehicleForTemplate,
+  getOpaqueShellFinishSpec,
+  OPAQUE_SHELL_FINISH_OPTIONS,
+  OpaqueShellFinishId,
+  VEHICLE_WHEEL_DESIGN_OPTIONS,
   VEHICLE_WIREFRAME_OPTIONS,
+  VehicleWheelDesign,
   VehicleWireframeModel,
 } from '../utils/vehicleWireframes';
 import { buildVehicleInternalPanels3D } from '../utils/vehicleInternalPanels3d';
@@ -95,6 +118,16 @@ interface Cage3DViewportProps {
   dimensions?: CageDimensions;
   escortRearSpring?: EscortRearSpringType;
   onEscortRearSpringChange?: (spring: EscortRearSpringType) => void;
+  escortRearTurret?: EscortRearTurretType;
+  onEscortRearTurretChange?: (turret: EscortRearTurretType) => void;
+  escortArchFlare?: EscortArchFlareType;
+  onEscortArchFlareChange?: (flare: EscortArchFlareType) => void;
+  escortWheelDesign?: VehicleWheelDesign;
+  onEscortWheelDesignChange?: (design: VehicleWheelDesign) => void;
+  escortFrontBumpers?: EscortFrontBumperStyle;
+  onEscortFrontBumpersChange?: (style: EscortFrontBumperStyle) => void;
+  escortRearSpoilerFinish?: EscortRearSpoilerFinish;
+  onEscortRearSpoilerFinishChange?: (finish: EscortRearSpoilerFinish) => void;
   escortRearLinkage?: EscortRearLinkageType;
   onEscortRearLinkageChange?: (linkage: EscortRearLinkageType) => void;
   escortFrontLocate?: EscortFrontLocateType;
@@ -126,6 +159,7 @@ interface Cage3DViewportProps {
 
 type FutureVisibility = 'ghost' | 'solid' | 'hidden';
 type CameraPreset = 'iso' | 'top' | 'bottom' | 'side' | 'front';
+type ViewportDockTab = 'view' | 'layers' | 'inspect';
 
 // Pre-allocated math helpers outside render/animation loops (zero GC churn)
 const _vA = new THREE.Vector3();
@@ -165,6 +199,16 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   dimensions,
   escortRearSpring,
   onEscortRearSpringChange,
+  escortRearTurret,
+  onEscortRearTurretChange,
+  escortArchFlare,
+  onEscortArchFlareChange,
+  escortWheelDesign,
+  onEscortWheelDesignChange,
+  escortFrontBumpers,
+  onEscortFrontBumpersChange,
+  escortRearSpoilerFinish,
+  onEscortRearSpoilerFinishChange,
   escortRearLinkage,
   onEscortRearLinkageChange,
   escortFrontLocate,
@@ -199,14 +243,69 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   const [showFloorGrid, setShowFloorGrid] = useState(true);
   const [showWeldHeatmap, setShowWeldHeatmap] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockTab, setDockTab] = useState<ViewportDockTab>('view');
   const [isFullWindow, setIsFullWindow] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+
+  // Interactive 3D Tape Measure state (exact Euclidean geometry in vehicle mm)
+  const [measureMode, setMeasureMode] = useState(false);
+  const [snapToNodes, setSnapToNodes] = useState(true);
+  const [pendingMeasurePoint, setPendingMeasurePoint] = useState<MeasuredPoint3D | null>(null);
+  const [measurements, setMeasurements] = useState<Measurement3D[]>([]);
+  const [copiedMeasureId, setCopiedMeasureId] = useState<string | null>(null);
+
+  const measureModeRef = useRef(measureMode);
+  measureModeRef.current = measureMode;
+  const snapToNodesRef = useRef(snapToNodes);
+  snapToNodesRef.current = snapToNodes;
+  const pendingMeasureRef = useRef<MeasuredPoint3D | null>(pendingMeasurePoint);
+  pendingMeasureRef.current = pendingMeasurePoint;
+  const latestNodesRef = useRef<CageNode[]>(nodes);
+  latestNodesRef.current = nodes;
+  const latestUnitRef = useRef<UnitSystem>(unit);
+  latestUnitRef.current = unit;
+  const latestRideHeightMmRef = useRef<number>(135);
 
   // Bodyshell wireframe & design clearance verification state
   const [selectedVehicleModel, setSelectedVehicleModel] = useState<VehicleWireframeModel>(() =>
     getDefaultVehicleForTemplate(templateId ?? 'escort-gr4')
   );
-  const [vehicleDisplayMode, setVehicleDisplayMode] = useState<'solid' | 'ghost' | 'wire' | 'off'>('ghost');
+  const [vehicleDisplayMode, setVehicleDisplayMode] = useState<
+    'opaque' | 'solid' | 'ghost' | 'wire' | 'off'
+  >('ghost');
+  const [opaqueFinish, setOpaqueFinish] = useState<OpaqueShellFinishId>('bare-steel');
+  const [wheelDisplayStyle, setWheelDisplayStyle] = useState<'wire' | 'solid'>('wire');
+  const [wheelDesign, setWheelDesign] = useState<VehicleWheelDesign>(
+    () => escortWheelDesign ?? 'minilite'
+  );
+  const [rearSpoilerFinish, setRearSpoilerFinish] = useState<EscortRearSpoilerFinish>(
+    () => escortRearSpoilerFinish ?? 'matte-black-rubber'
+  );
+  const [frontQuarterBumpers, setFrontQuarterBumpers] = useState<EscortFrontBumperStyle>(
+    () => escortFrontBumpers ?? 'satin-black'
+  );
+  useEffect(() => {
+    if (escortWheelDesign) setWheelDesign(escortWheelDesign);
+  }, [escortWheelDesign]);
+  useEffect(() => {
+    if (escortFrontBumpers) setFrontQuarterBumpers(escortFrontBumpers);
+  }, [escortFrontBumpers]);
+  useEffect(() => {
+    if (escortRearSpoilerFinish) setRearSpoilerFinish(escortRearSpoilerFinish);
+  }, [escortRearSpoilerFinish]);
+
+  const handleWheelDesignChange = (next: VehicleWheelDesign) => {
+    setWheelDesign(next);
+    onEscortWheelDesignChange?.(next);
+  };
+  const handleFrontQuarterBumpersChange = (next: EscortFrontBumperStyle) => {
+    setFrontQuarterBumpers(next);
+    onEscortFrontBumpersChange?.(next);
+  };
+  const handleRearSpoilerFinishChange = (next: EscortRearSpoilerFinish) => {
+    setRearSpoilerFinish(next);
+    onEscortRearSpoilerFinishChange?.(next);
+  };
   const [rs200Livery, setRs200Livery] = useState<Rs200LiveryId>('rally-livery');
   const [showCageInSolid, setShowCageInSolid] = useState(false);
   const [showInternalPanels, setShowInternalPanels] = useState(false);
@@ -249,7 +348,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       activeKit?: LocostKitSpec,
       dims?: CageDimensions,
       vModel?: VehicleWireframeModel,
-      vMode?: 'solid' | 'ghost' | 'wire' | 'off',
+      vMode?: 'opaque' | 'solid' | 'ghost' | 'wire' | 'off',
       tplId?: CageTemplateId,
       rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
@@ -270,13 +369,24 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       liveryArg?: Rs200LiveryId,
       cageInSolidArg?: boolean,
       doorBarMountArg?: DoorBarMountType,
-      doorBarsInstalledArg?: boolean
+      doorBarsInstalledArg?: boolean,
+      rearTurretArg?: EscortRearTurretType,
+      archFlareArg?: EscortArchFlareType,
+      opaqueFinishArg?: OpaqueShellFinishId,
+      wheelStyleArg?: 'wire' | 'solid',
+      wheelDesignArg?: VehicleWheelDesign,
+      rearSpoilerFinishArg?: EscortRearSpoilerFinish,
+      frontQuarterBumpersArg?: EscortFrontBumperStyle
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
     animateCameraTo: (preset: CameraPreset) => void;
     requestRender: () => void;
     exportSnapshotJpeg: (filename?: string) => void;
+    setMeasurementsOverlay: (
+      pending: MeasuredPoint3D | null,
+      list: Measurement3D[]
+    ) => void;
   } | null>(null);
 
   useEffect(() => {
@@ -394,6 +504,78 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     // Root container for cage members & node markers
     const cageRoot = new THREE.Group();
     scene.add(cageRoot);
+
+    // Independent 3D tape-measure overlay container (always visible above tubes)
+    const measureGroup = new THREE.Group();
+    measureGroup.renderOrder = 20;
+    scene.add(measureGroup);
+    const measureGeos: THREE.BufferGeometry[] = [];
+    const measureMats: THREE.Material[] = [];
+
+    const clearMeasureOverlay = () => {
+      while (measureGroup.children.length > 0) {
+        measureGroup.remove(measureGroup.children[0]);
+      }
+      for (const g of measureGeos) g.dispose();
+      for (const m of measureMats) m.dispose();
+      measureGeos.length = 0;
+      measureMats.length = 0;
+    };
+
+    const syncMeasurementsOverlay = (
+      pending: MeasuredPoint3D | null,
+      list: Measurement3D[]
+    ) => {
+      clearMeasureOverlay();
+      if (!pending && list.length === 0) {
+        requestRender();
+        return;
+      }
+
+      const dotGeo = new THREE.SphereGeometry(14, 14, 12);
+      const pendingMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        depthTest: false,
+      });
+      const endMat = new THREE.MeshBasicMaterial({
+        color: 0x2563eb,
+        depthTest: false,
+      });
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        depthTest: false,
+      });
+      measureGeos.push(dotGeo);
+      measureMats.push(pendingMat, endMat, lineMat);
+
+      if (pending) {
+        const m = new THREE.Mesh(dotGeo, pendingMat);
+        m.position.set(pending.scenePos[0], pending.scenePos[1], pending.scenePos[2]);
+        m.renderOrder = 22;
+        measureGroup.add(m);
+      }
+
+      for (const item of list) {
+        const pA = new THREE.Vector3(...item.start.scenePos);
+        const pB = new THREE.Vector3(...item.end.scenePos);
+        const lGeo = new THREE.BufferGeometry().setFromPoints([pA, pB]);
+        measureGeos.push(lGeo);
+        const line = new THREE.Line(lGeo, lineMat);
+        line.renderOrder = 21;
+        measureGroup.add(line);
+
+        const sA = new THREE.Mesh(dotGeo, endMat);
+        sA.position.copy(pA);
+        sA.renderOrder = 22;
+        measureGroup.add(sA);
+
+        const sB = new THREE.Mesh(dotGeo, pendingMat);
+        sB.position.copy(pB);
+        sB.renderOrder = 22;
+        measureGroup.add(sB);
+      }
+      requestRender();
+    };
 
     // Unconstrained 360-degree TrackballControls (full pitch/yaw/roll including underneath & inverted views)
     const controls = new TrackballControls(camera, canvas);
@@ -677,7 +859,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       activeKit?: LocostKitSpec,
       dims?: CageDimensions,
       vModel: VehicleWireframeModel = selectedVehicleModel,
-      vMode: 'solid' | 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
+      vMode: 'opaque' | 'solid' | 'ghost' | 'wire' | 'off' = vehicleDisplayMode,
       tplId?: CageTemplateId,
       rearSpringArg?: EscortRearSpringType,
       frontLocate?: EscortFrontLocateType,
@@ -702,7 +884,14 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       liveryArg: Rs200LiveryId = 'rally-livery',
       cageInSolidArg = false,
       doorBarMountArg: DoorBarMountType = 'welded',
-      doorBarsInstalledArg = true
+      doorBarsInstalledArg = true,
+      rearTurretArg?: EscortRearTurretType,
+      archFlareArg?: EscortArchFlareType,
+      opaqueFinishArg: OpaqueShellFinishId = 'bare-steel',
+      wheelStyleArg: 'wire' | 'solid' = 'wire',
+      wheelDesignArg: VehicleWheelDesign = 'minilite',
+      rearSpoilerFinishArg: EscortRearSpoilerFinish = 'matte-black-rubber',
+      frontQuarterBumpersArg: EscortFrontBumperStyle = 'satin-black'
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -735,6 +924,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const miataCheck = vModel === 'miata-na-nb';
       const defaultRideHeightMm = escortCheck ? 135 : peugeotCheck ? 130 : miataCheck ? 110 : 120;
       const rideHeightMm = activeKit ? Math.max(40, activeKit.rideHeight * unitScale) : defaultRideHeightMm;
+      latestRideHeightMmRef.current = rideHeightMm;
 
       const bbox = new THREE.Box3();
       for (const m of res.members) {
@@ -1003,6 +1193,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           rideHeightMm,
           isWattsLinkage,
           rearSpringType: rearSpringArg ?? 'coilover-4link',
+          rearTurretType: rearTurretArg ?? 'round-turrets',
           frontLocateType: frontLocate ?? 'compression-strut',
           enginePreset: enginePreset ?? 'none',
           gearboxOption: gearboxOption ?? 'matched-default',
@@ -1190,11 +1381,19 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         disposableMats.push(...solidScene.materials);
         disposableTextures.push(...solidScene.textures);
       } else if (vMode !== 'off') {
+        const isOpaqueSteel = vMode === 'opaque';
         const vfScene = buildVehicleWireframe(vModel, effectiveDims, unitScale, {
-          wireColor: 0x38bdf8,
-          ghostPanelOpacity: vMode === 'solid' ? 0.56 : vMode === 'ghost' ? 0.08 : 0,
+          wireColor: isOpaqueSteel ? undefined : 0x38bdf8,
+          ghostPanelOpacity: isOpaqueSteel ? 1.0 : vMode === 'solid' ? 0.56 : vMode === 'ghost' ? 0.08 : 0,
+          opaqueSteel: isOpaqueSteel,
+          opaqueFinish: opaqueFinishArg,
           showWheels: !activeKit,
+          wheelStyle: wheelStyleArg,
+          wheelDesign: wheelDesignArg,
+          rearSpoilerFinish: rearSpoilerFinishArg,
+          frontQuarterBumpers: frontQuarterBumpersArg,
           templateId: tplId,
+          escortArchFlare: archFlareArg ?? 'tarmac-1700',
         });
         vfScene.group.position.y = rideHeightMm;
         cageRoot.add(vfScene.group);
@@ -1298,6 +1497,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       animateCameraTo,
       requestRender,
       exportSnapshotJpeg,
+      setMeasurementsOverlay: syncMeasurementsOverlay,
     };
 
     // Pointer raycasting (distinguish quick click from orbit drag)
@@ -1318,6 +1518,28 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       pointerNdc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(clickableMeshes, false);
+
+      if (measureModeRef.current) {
+        if (hits.length === 0) return;
+        const pt = hits[0].point;
+        const picked = snapToNearestCageNode(
+          [pt.x, pt.y, pt.z],
+          latestNodesRef.current,
+          latestUnitRef.current,
+          latestRideHeightMmRef.current,
+          snapToNodesRef.current
+        );
+        const startPt = pendingMeasureRef.current;
+        if (!startPt) {
+          setPendingMeasurePoint(picked);
+        } else {
+          const nextMeasure = computeMeasurement3D(startPt, picked);
+          setMeasurements((prev) => [nextMeasure, ...prev].slice(0, 8));
+          setPendingMeasurePoint(null);
+        }
+        return;
+      }
+
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.memberId as string | undefined;
         const weldId = hits[0].object.userData.weldJointId as string | undefined;
@@ -1355,6 +1577,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      clearMeasureOverlay();
       clearCageRoot();
       groundGeo.dispose();
       groundMat.dispose();
@@ -1415,7 +1638,14 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       rs200Livery,
       showCageInSolid,
       doorBarMount,
-      doorBarsInstalled
+      doorBarsInstalled,
+      escortRearTurret,
+      escortArchFlare,
+      opaqueFinish,
+      wheelDisplayStyle,
+      wheelDesign,
+      rearSpoilerFinish,
+      frontQuarterBumpers
     );
   }, [
     result,
@@ -1451,6 +1681,13 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     showCageInSolid,
     doorBarMount,
     doorBarsInstalled,
+    escortRearTurret,
+    escortArchFlare,
+    opaqueFinish,
+    wheelDisplayStyle,
+    wheelDesign,
+    rearSpoilerFinish,
+    frontQuarterBumpers,
   ]);
 
   useEffect(() => {
@@ -1460,6 +1697,70 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   useEffect(() => {
     sceneApiRef.current?.setSuspensionTravel(suspensionTravelMm);
   }, [suspensionTravelMm]);
+
+  useEffect(() => {
+    sceneApiRef.current?.setMeasurementsOverlay(pendingMeasurePoint, measurements);
+  }, [pendingMeasurePoint, measurements]);
+
+  // Clear stale 3D measurements when switching cage templates
+  useEffect(() => {
+    setPendingMeasurePoint(null);
+    setMeasurements([]);
+  }, [templateId]);
+
+  // Fast bench keyboard shortcuts (ignored while typing inside form inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === '1') {
+        sceneApiRef.current?.animateCameraTo('iso');
+      } else if (e.key === '2') {
+        sceneApiRef.current?.animateCameraTo('front');
+      } else if (e.key === '3') {
+        sceneApiRef.current?.animateCameraTo('side');
+      } else if (e.key === '4') {
+        sceneApiRef.current?.animateCameraTo('top');
+      } else if (e.key === '5') {
+        sceneApiRef.current?.animateCameraTo('bottom');
+      } else if (e.key === 'r' || e.key === 'R') {
+        setExplodePct(0);
+        setIsTravelPlaying(false);
+        setSuspensionTravelMm(0);
+        sceneApiRef.current?.animateCameraTo('iso');
+      } else if (e.key === 'm' || e.key === 'M') {
+        setMeasureMode((prev) => {
+          const next = !prev;
+          if (next) {
+            setDockCollapsed(false);
+            setDockTab('inspect');
+          } else {
+            setPendingMeasurePoint(null);
+          }
+          return next;
+        });
+      } else if (e.key === 'h' || e.key === 'H') {
+        setDockCollapsed((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        if (pendingMeasureRef.current) {
+          setPendingMeasurePoint(null);
+        } else if (measureModeRef.current) {
+          setMeasureMode(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const isEscortPrep = !kitSpec && result.members.some((m) => m.spec.id === 'es22');
 
@@ -1567,179 +1868,284 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     isEscortPrep,
   ]);
 
+  const hasTopRightOverlay = Boolean(measureMode || measurements.length > 0 || selectedMember);
+
   return (
     <div
       className={
         isFullWindow
-          ? 'fixed inset-0 z-[60] w-screen h-screen bg-slate-950 overflow-hidden select-none'
-          : 'relative w-full h-[480px] lg:h-[540px] bg-slate-950 rounded-lg overflow-hidden border border-slate-800 select-none'
+          ? 'fixed inset-0 z-[60] w-screen h-screen bg-slate-950 overflow-hidden flex flex-col select-none'
+          : 'relative w-full bg-slate-950 rounded-lg overflow-hidden border border-slate-800 flex flex-col select-none'
       }
     >
-      {/* Isolated WebGL canvas container */}
-      <div ref={mountRef} className="w-full h-full" />
+      {/* 3D WebGL Canvas Stage (100% unobstructed by bottom controls) */}
+      <div
+        className={
+          isFullWindow
+            ? 'relative w-full flex-1 min-h-0 overflow-hidden'
+            : 'relative w-full h-[440px] lg:h-[500px] shrink-0 overflow-hidden'
+        }
+      >
+        {/* Isolated WebGL canvas container */}
+        <div ref={mountRef} className="w-full h-full" />
 
-      {/* Minimal corner exit control in Full-Window model-only mode */}
-      {isFullWindow && (
-        <button
-          type="button"
-          onClick={() => setIsFullWindow(false)}
-          title="Exit Full-Window View (Esc)"
-          className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-950/75 hover:bg-slate-900 border border-slate-700/80 rounded-md cursor-pointer transition-colors"
-        >
-          <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
-          <span>Exit Full View</span>
-        </button>
-      )}
-
-      {/* Minimal top-left HUD legend (hidden in Full-Window mode) */}
-      {!isFullWindow && (
-        <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200">
-        <div className="flex items-center gap-2.5 font-semibold text-white">
-          <span>
-            {activeStep !== null
-              ? `Assembly Step ${activeStep} of ${result.steps.length}`
-              : 'Complete Chassis Assembly'}
-          </span>
-          {!kitSpec && showWeldHeatmap && (
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                result.weldGapAlertCount > 0
-                  ? 'bg-red-500/20 text-red-300 border border-red-500/50'
-                  : result.weldCautionCount > 0
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-              }`}
-            >
-              {result.weldGapAlertCount > 0
-                ? `${result.weldGapAlertCount} WELD GAP ALERT${result.weldGapAlertCount > 1 ? 'S' : ''}`
-                : result.weldCautionCount > 0
-                  ? `${result.weldCautionCount} TIGHT FIT`
-                  : 'ALL JOINTS SEALED'}
-            </span>
-          )}
-        </div>
-
-        {/* Bodyshell & Clearance HUD row */}
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1 text-sky-400 font-medium">
-            <Car className="w-3.5 h-3.5" />
-            <span>{activeVehicleOption.name}</span>
-          </span>
-          <span className="text-slate-600">·</span>
-          <span className="text-slate-400">Clearance:</span>
+        {/* Minimal corner exit control in Full-Window model-only mode */}
+        {isFullWindow && (
           <button
             type="button"
-            onClick={() => setShowClearanceDrawer(true)}
-            className={`pointer-events-auto px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer flex items-center gap-1 transition-colors ${
-              clearanceReport.overallStatus === 'clear'
-                ? 'text-emerald-300 bg-emerald-950/70 border border-emerald-500/40 hover:bg-emerald-900/80'
-                : clearanceReport.overallStatus === 'tight'
-                  ? 'text-amber-300 bg-amber-950/70 border border-amber-500/40 hover:bg-amber-900/80'
-                  : 'text-red-300 bg-red-950/70 border border-red-500/50 hover:bg-red-900/80'
+            onClick={() => setIsFullWindow(false)}
+            title="Exit Full-Window View (Esc)"
+            className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-950/75 hover:bg-slate-900 border border-slate-700/80 rounded-md cursor-pointer transition-colors"
+          >
+            <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
+            <span>Exit Full View</span>
+          </button>
+        )}
+
+        {/* Minimal top-left HUD legend (hidden in Full-Window mode) */}
+        {!isFullWindow && (
+          <div
+            className={`pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 bg-slate-950/90 border border-slate-800 rounded-md px-3 py-2 text-xs text-slate-200 ${
+              hasTopRightOverlay ? 'max-w-[calc(100%-290px)] min-w-[210px]' : 'max-w-[calc(100%-24px)]'
             }`}
           >
-            <span>Min {unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`}</span>
-            <span className="capitalize">({clearanceReport.overallStatus})</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 pt-0.5 border-t border-slate-800/80">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
-            Completed
-          </span>
-          {activeStep !== null && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-blue-500 inline-block" />
-              Active Step
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-semibold text-white">
+            <span>
+              {activeStep !== null
+                ? `Assembly Step ${activeStep} of ${result.steps.length}`
+                : 'Complete Chassis Assembly'}
             </span>
-          )}
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
-            Selected
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
-            Shell Wireframe
-          </span>
-          {showInternalPanels && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-slate-500 border border-slate-300/70 inline-block" />
-              Internal Steel
-            </span>
-          )}
-          {showDriverErgo && cockpitErgoReport && (
-            <span className="inline-flex items-center gap-1.5 text-sky-300">
+            {!kitSpec && showWeldHeatmap && (
               <span
-                className={`w-2.5 h-2.5 rounded-full inline-block ${
-                  cockpitErgoReport.overallStatus === 'clear'
-                    ? 'bg-emerald-400'
-                    : cockpitErgoReport.overallStatus === 'tight'
-                      ? 'bg-amber-400'
-                      : 'bg-red-500'
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                  result.weldGapAlertCount > 0
+                    ? 'bg-red-500/20 text-red-300 border border-red-500/50'
+                    : result.weldCautionCount > 0
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 }`}
-              />
-              Driver &amp; Broomstick (
-              {cockpitErgoReport.broomstickMarginMm !== null
-                ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)} mm`
-                : `Min ${cockpitErgoReport.minClearanceMm.toFixed(0)} mm`}
-              )
+              >
+                {result.weldGapAlertCount > 0
+                  ? `${result.weldGapAlertCount} WELD GAP ALERT${result.weldGapAlertCount > 1 ? 'S' : ''}`
+                  : result.weldCautionCount > 0
+                    ? `${result.weldCautionCount} TIGHT FIT`
+                    : 'ALL JOINTS SEALED'}
+              </span>
+            )}
+          </div>
+
+          {/* Bodyshell & Clearance HUD row */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <span className="inline-flex items-center gap-1 text-sky-400 font-medium">
+              <Car className="w-3.5 h-3.5 shrink-0" />
+              <span>{activeVehicleOption.name}</span>
             </span>
+            <span className="text-slate-600">·</span>
+            <span className="text-slate-400">Clearance:</span>
+            <button
+              type="button"
+              onClick={() => setShowClearanceDrawer(true)}
+              className={`pointer-events-auto px-1.5 py-0.5 rounded font-mono text-[10px] cursor-pointer flex items-center gap-1 transition-colors ${
+                clearanceReport.overallStatus === 'clear'
+                  ? 'text-emerald-300 bg-emerald-950/70 border border-emerald-500/40 hover:bg-emerald-900/80'
+                  : clearanceReport.overallStatus === 'tight'
+                    ? 'text-amber-300 bg-amber-950/70 border border-amber-500/40 hover:bg-amber-900/80'
+                    : 'text-red-300 bg-red-950/70 border border-red-500/50 hover:bg-red-900/80'
+              }`}
+            >
+              <span>Min {unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`}</span>
+              <span className="capitalize">({clearanceReport.overallStatus})</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 pt-0.5 border-t border-slate-800/80">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
+              Completed
+            </span>
+            {activeStep !== null && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-blue-500 inline-block" />
+                Active Step
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
+              Selected
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-sky-400 inline-block" />
+              Shell Wireframe
+            </span>
+            {showInternalPanels && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-slate-500 border border-slate-300/70 inline-block" />
+                Internal Steel
+              </span>
+            )}
+            {showDriverErgo && cockpitErgoReport && (
+              <span className="inline-flex items-center gap-1.5 text-sky-300">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full inline-block ${
+                    cockpitErgoReport.overallStatus === 'clear'
+                      ? 'bg-emerald-400'
+                      : cockpitErgoReport.overallStatus === 'tight'
+                        ? 'bg-amber-400'
+                        : 'bg-red-500'
+                  }`}
+                />
+                Driver &amp; Broomstick (
+                {cockpitErgoReport.broomstickMarginMm !== null
+                  ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)} mm`
+                  : `Min ${cockpitErgoReport.minClearanceMm.toFixed(0)} mm`}
+                )
+              </span>
+            )}
+            {!kitSpec && showWeldHeatmap && (
+              <span className="inline-flex items-center gap-2 border-l border-slate-700 pl-2.5">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                  Fit OK
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                  Tight
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+                  Gap Alert
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+        )}
+
+        {/* Top-right context stack: 3D Tape Measure Readout or Selected Tube */}
+        {!isFullWindow && hasTopRightOverlay && (
+          <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-2 w-[264px] max-w-[calc(100%-24px)]">
+          {(measureMode || measurements.length > 0) && (
+            <div className="w-full bg-slate-950/95 border border-sky-500/60 rounded-md px-3 py-2 text-xs text-slate-100 shadow-lg">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-sky-300">
+                  <Ruler className="w-3.5 h-3.5" />
+                  <span>3D Tape Measure</span>
+                </span>
+                <div className="flex items-center gap-1">
+                  {measurements.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeasurements([]);
+                        setPendingMeasurePoint(null);
+                      }}
+                      title="Clear all 3D measurements"
+                      className="p-1 text-slate-400 hover:text-red-300 rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode(false);
+                      setPendingMeasurePoint(null);
+                    }}
+                    title="Exit Tape Measure (Esc)"
+                    className="p-1 text-slate-400 hover:text-white rounded cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {measureMode && (
+                <div className="text-[11px] text-sky-200 mt-1.5">
+                  {pendingMeasurePoint
+                    ? `Point A set (${pendingMeasurePoint.label}) — click Point B on any tube or node.`
+                    : `Click Point A on any tube or node (${snapToNodes ? 'Node Snap ON' : 'Surface Pt'}).`}
+                </div>
+              )}
+
+              {measurements.length > 0 && (
+                <div className="mt-2 space-y-1.5 max-h-[160px] overflow-y-auto">
+                  {measurements.map((m) => (
+                    <div
+                      key={m.id}
+                      className="rounded bg-slate-900 border border-slate-800 px-2 py-1.5 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10.5px] text-slate-400 truncate">
+                          {m.start.label} → {m.end.label}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="font-mono font-bold tabular-nums text-sky-300">
+                            {formatMeasureLength(m.distanceMm, unit)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const summary = `${m.start.label} -> ${m.end.label}: ${formatMeasureLength(m.distanceMm, unit)} (dX ${formatSignedDelta(m.dxMm, unit)}, dY ${formatSignedDelta(m.dyMm, unit)}, dZ ${formatSignedDelta(m.dzMm, unit)})`;
+                              void navigator.clipboard?.writeText(summary);
+                              setCopiedMeasureId(m.id);
+                              setTimeout(() => setCopiedMeasureId(null), 1200);
+                            }}
+                            title="Copy measurement readout"
+                            className="p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="font-mono text-[10px] tabular-nums text-slate-400">
+                        ΔX {formatSignedDelta(m.dxMm, unit)} · ΔY {formatSignedDelta(m.dyMm, unit)} · ΔZ {formatSignedDelta(m.dzMm, unit)}
+                        {copiedMeasureId === m.id && (
+                          <span className="ml-1.5 text-emerald-400">Copied</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
-          {!kitSpec && showWeldHeatmap && (
-            <span className="inline-flex items-center gap-2 border-l border-slate-700 pl-2.5">
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-                Fit OK
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
-                Tight
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
-                Gap Alert
-              </span>
-            </span>
+
+          {selectedMember && (
+            <div className="w-full bg-slate-950/95 border border-amber-500/50 rounded-md px-3 py-2 text-xs text-slate-100">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-amber-400">
+                  {selectedMember.spec.code}
+                </span>
+                <span className="font-mono tabular-nums text-[11px] text-slate-400">
+                  {selectedMember.cutLength.toFixed(1)} {unit}
+                </span>
+              </div>
+              <div className="font-medium text-white truncate mt-0.5">
+                {selectedMember.spec.name}
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                {selectedMember.bends.length > 0
+                  ? `${selectedMember.bends.length} bend(s)`
+                  : 'Straight'}{' '}
+                ·{' '}
+                {(selectedMember.startCope ? 1 : 0) + (selectedMember.endCope ? 1 : 0)}{' '}
+                coped end(s)
+              </div>
+            </div>
           )}
         </div>
+      )}
+
+        {contextLost && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/90 text-sm text-slate-200">
+            3D graphics context paused — restoring viewport…
+          </div>
+        )}
       </div>
-      )}
 
-      {/* Selected tube quick badge in top-right */}
-      {!isFullWindow && selectedMember && (
-        <div className="absolute top-3 right-3 bg-slate-950/95 border border-amber-500/50 rounded-md px-3 py-2 text-xs text-slate-100 max-w-[260px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono font-bold text-amber-400">
-              {selectedMember.spec.code}
-            </span>
-            <span className="font-mono tabular-nums text-[11px] text-slate-400">
-              {selectedMember.cutLength.toFixed(1)} {unit}
-            </span>
-          </div>
-          <div className="font-medium text-white truncate mt-0.5">
-            {selectedMember.spec.name}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
-            {selectedMember.bends.length > 0
-              ? `${selectedMember.bends.length} bend(s)`
-              : 'Straight'}{' '}
-            ·{' '}
-            {(selectedMember.startCope ? 1 : 0) + (selectedMember.endCope ? 1 : 0)}{' '}
-            coped end(s)
-          </div>
-        </div>
-      )}
-
-      {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-slate-950/90 text-sm text-slate-200">
-          3D graphics context paused — restoring viewport…
-        </div>
-      )}
-
-      {/* Design Clearances & Interference Modal Drawer */}
+      {/* Design Clearances & Interference Modal Drawer (spans full viewport + dock card) */}
       {!isFullWindow && showClearanceDrawer && (
-        <div className="absolute inset-3 sm:inset-6 z-20 bg-slate-950/95 border border-slate-700 rounded-xl p-4 sm:p-5 flex flex-col text-slate-200 overflow-y-auto shadow-2xl backdrop-blur-md">
+        <div className="absolute inset-2 sm:inset-4 z-30 bg-slate-950 border border-slate-700 rounded-xl p-4 sm:p-5 flex flex-col text-slate-200 overflow-y-auto shadow-2xl">
           <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -1916,587 +2322,816 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock (Zero Center Occlusion) */}
+      {/* Docked Multi-Row Control Bar Directly Beneath the 3D Model (Zero Model Occlusion & Clean Wrapping) */}
       {!isFullWindow && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[95%] z-10">
-        <div className="mb-1 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setDockCollapsed((v) => !v)}
-            className="px-3 py-1 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-900/95 border border-slate-700 rounded-t-md cursor-pointer whitespace-nowrap"
-          >
-            {dockCollapsed ? 'Show 3D Controls' : 'Hide 3D Controls'}
-          </button>
-          {dockCollapsed && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowClearanceDrawer(false);
-                setIsFullWindow(true);
-              }}
-              title="Full-Window model-only view (hides all UI panels; press Esc to exit)"
-              className="px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white bg-slate-900/95 border border-slate-700 rounded-t-md cursor-pointer flex items-center gap-1 whitespace-nowrap"
-            >
-              <Maximize2 className="w-3 h-3 text-sky-400" />
-              <span>Full View</span>
-            </button>
-          )}
-        </div>
+        <div className="w-full border-t border-slate-800 bg-slate-950 text-xs text-slate-200">
+          {/* Dock Tab Strip + Quick Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-950 border-b border-slate-800/80">
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: 'view', label: 'View' },
+                  { id: 'layers', label: 'Layers & Shell' },
+                  { id: 'inspect', label: 'Inspect & Measure' },
+                ] as const
+              ).map((t) => {
+                const active = !dockCollapsed && dockTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setDockTab(t.id);
+                      setDockCollapsed(false);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                      active
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {t.label}
+                    {t.id === 'inspect' && measureMode && (
+                      <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-sky-300 align-middle" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
 
-        {!dockCollapsed && (
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 px-3 py-2 bg-slate-900/95 border border-slate-700 rounded-lg text-xs text-slate-200 shadow-lg">
-            {/* Camera Presets */}
-            <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-              {(['iso', 'top', 'bottom', 'side', 'front'] as CameraPreset[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => sceneApiRef.current?.animateCameraTo(p)}
-                  className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-slate-200 hover:bg-slate-800 rounded cursor-pointer whitespace-nowrap"
-                >
-                  {p === 'bottom' ? 'Bot' : p}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
-                  setExplodePct(0);
-                  setIsTravelPlaying(false);
-                  setSuspensionTravelMm(0);
-                  sceneApiRef.current?.animateCameraTo('iso');
+                  setMeasureMode((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setDockCollapsed(false);
+                      setDockTab('inspect');
+                    } else {
+                      setPendingMeasurePoint(null);
+                    }
+                    return next;
+                  });
                 }}
-                title="Reset Camera, Travel & Explode"
-                className="p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded cursor-pointer"
+                title="Toggle 3D Point-to-Point Tape Measure (Shortcut: M)"
+                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                  measureMode
+                    ? 'bg-sky-600 text-white'
+                    : 'text-sky-300 hover:bg-slate-800'
+                }`}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <Ruler className="w-3 h-3" />
+                <span>Measure (M)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => sceneApiRef.current?.exportSnapshotJpeg()}
+                title="Export clean 3D JPEG snapshot"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-sky-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Camera className="w-3 h-3 text-sky-400" />
+                <span>JPEG</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClearanceDrawer(false);
+                  setIsFullWindow(true);
+                }}
+                title="Full-Window model-only view (Esc to exit)"
+                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700/80 rounded cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Maximize2 className="w-3 h-3 text-sky-400" />
+                <span>Full View</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDockCollapsed((v) => !v)}
+                title="Toggle 3D Control Dock (Shortcut: H)"
+                className="px-2 py-1 text-[11px] font-medium text-slate-400 hover:text-white rounded cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {dockCollapsed ? 'Show (H)' : 'Hide (H)'}
               </button>
             </div>
-
-            {/* Bodyshell Model Selector & Mode */}
-            <div className="flex items-center gap-1.5 border-r border-slate-700 pr-2">
-              <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <select
-                value={selectedVehicleModel}
-                onChange={(e) => setSelectedVehicleModel(e.target.value as VehicleWireframeModel)}
-                className="bg-slate-800 text-sky-300 border border-slate-700 rounded px-1.5 py-1 text-[11px] font-medium cursor-pointer"
-                title="Select Vehicle Bodyshell Wireframe"
-              >
-                {VEHICLE_WIREFRAME_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.name}
-                  </option>
-                ))}
-              </select>
-
-              <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded border border-slate-700">
-                {(['solid', 'ghost', 'wire', 'off'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setVehicleDisplayMode(mode)}
-                    className={`px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer capitalize transition-colors ${
-                      vehicleDisplayMode === mode
-                        ? 'bg-sky-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {mode === 'solid'
-                      ? 'Solid'
-                      : mode === 'ghost'
-                        ? 'Ghost'
-                        : mode === 'wire'
-                          ? 'Wire'
-                          : 'Off'}
-                  </button>
-                ))}
-              </div>
-
-              {vehicleDisplayMode === 'solid' && selectedVehicleModel === 'rs200-groupb' && (
-                <>
-                  <select
-                    value={rs200Livery}
-                    onChange={(e) => setRs200Livery(e.target.value as Rs200LiveryId)}
-                    className="bg-slate-800 text-slate-200 border border-slate-700 rounded px-1.5 py-1 text-[10px] font-medium cursor-pointer"
-                    title="Select RS200 Evolution finish / livery"
-                  >
-                    {RS200_LIVERY_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setShowCageInSolid((v) => !v)}
-                    className={`px-1.5 py-1 text-[10px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
-                      showCageInSolid
-                        ? 'bg-amber-600 border-amber-400 text-white'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                    }`}
-                    title="Show or hide the spaceframe roll cage inside the solid car"
-                  >
-                    {showCageInSolid ? 'Cage On' : 'Cage Off'}
-                  </button>
-                </>
-              )}
-
-              {/* Internal Steel Bodywork Panels Toggle (Engine Bay, Cabin, Boot) */}
-              <button
-                type="button"
-                onClick={() => setShowInternalPanels((v) => !v)}
-                className={`flex items-center gap-1 px-2 py-1 text-[10px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
-                  showInternalPanels
-                    ? 'bg-slate-600 border-slate-400 text-white'
-                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
-                }`}
-                title="Toggle internal steel panels: engine bay, passenger compartment & boot bodywork"
-              >
-                <Box className="w-3 h-3" />
-                <span>Internal Steel</span>
-              </button>
-
-              {showInternalPanels && (
-                <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded border border-slate-700">
-                  {(
-                    [
-                      { key: 'engineBay', label: 'Bay' },
-                      { key: 'cabin', label: 'Cabin' },
-                      { key: 'boot', label: 'Boot' },
-                    ] as const
-                  ).map(({ key, label }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setInternalZones((prev) => ({ ...prev, [key]: !prev[key] }))
-                      }
-                      className={`px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer transition-colors ${
-                        internalZones[key]
-                          ? 'bg-slate-500 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                      title={`Toggle ${label} internal steel panels`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Clearance & Interference Button */}
-            <button
-              type="button"
-              onClick={() => setShowClearanceDrawer((v) => !v)}
-              className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
-                showClearanceDrawer
-                  ? 'bg-sky-600 text-white'
-                  : clearanceReport.overallStatus === 'clear'
-                    ? 'bg-slate-800 text-sky-300 hover:bg-slate-700'
-                    : clearanceReport.overallStatus === 'tight'
-                      ? 'bg-amber-950/80 text-amber-300 border border-amber-500/40'
-                      : 'bg-red-950/80 text-red-300 border border-red-500/50'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Clearance</span>
-              <span className="font-mono text-[10px] opacity-90">
-                ({unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`})
-              </span>
-            </button>
-
-            {/* 3D Driver Ergonomics & Broomstick Toggle */}
-            {onToggleDriverErgo && cockpitErgoReport && (
-              <button
-                type="button"
-                onClick={onToggleDriverErgo}
-                title="Toggle 3D SAE J1100 occupant mannequin, 50 mm helmet safety halo, steering wheel reach, and FIA/MSUK broomstick plane"
-                className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 transition-colors ${
-                  showDriverErgo
-                    ? cockpitErgoReport.overallStatus === 'clash'
-                      ? 'bg-red-600 text-white'
-                      : cockpitErgoReport.overallStatus === 'tight'
-                        ? 'bg-amber-600 text-white'
-                        : 'bg-emerald-600 text-white'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                }`}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Driver Ergo</span>
-                <span className="font-mono text-[10px] opacity-90">
-                  {cockpitErgoReport.broomstickMarginMm !== null
-                    ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)}mm`
-                    : `${cockpitErgoReport.minClearanceMm.toFixed(0)}mm`}
-                </span>
-              </button>
-            )}
-
-            {/* Explode Slider */}
-            <label className="flex items-center gap-2 border-r border-slate-700 pr-2 cursor-pointer">
-              <Layers className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              <span className="text-[11px] text-slate-300 whitespace-nowrap">
-                Explode
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={explodePct}
-                onChange={(e) => setExplodePct(Number(e.target.value))}
-                className="w-16 accent-blue-500 cursor-pointer"
-              />
-              <span className="font-mono text-[11px] tabular-nums w-7 text-right text-slate-300">
-                {explodePct}%
-              </span>
-            </label>
-
-            {/* Escort Suspension Travel Articulation Control (-80 droop .. +80 mm bump) */}
-            {isEscortPrep && (
-              <div className="flex items-center gap-1.5 border-r border-slate-700 pr-2">
-                <button
-                  type="button"
-                  onClick={() => setIsTravelPlaying((v) => !v)}
-                  title={isTravelPlaying ? 'Pause Bump/Droop Cycle' : 'Cycle Suspension Travel'}
-                  className={`p-1 rounded cursor-pointer transition-colors ${
-                    isTravelPlaying
-                      ? 'bg-amber-600 text-white'
-                      : 'bg-slate-800 text-amber-400 hover:bg-slate-700'
-                  }`}
-                >
-                  {isTravelPlaying ? (
-                    <Pause className="w-3 h-3" />
-                  ) : (
-                    <Play className="w-3 h-3" />
-                  )}
-                </button>
-                <span className="text-[11px] text-slate-300 whitespace-nowrap">
-                  Travel
-                </span>
-                <input
-                  type="range"
-                  min={-80}
-                  max={80}
-                  step={1}
-                  value={suspensionTravelMm}
-                  onChange={(e) => {
-                    if (isTravelPlaying) setIsTravelPlaying(false);
-                    setSuspensionTravelMm(Number(e.target.value));
-                  }}
-                  title="Articulate suspension from -80 mm droop to +80 mm bump"
-                  className="w-20 accent-amber-500 cursor-pointer"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsTravelPlaying(false);
-                    setSuspensionTravelMm(0);
-                  }}
-                  title="Click to reset to 0 static ride height"
-                  className="font-mono text-[11px] tabular-nums min-w-[46px] text-right text-amber-300 hover:text-white cursor-pointer"
-                >
-                  {unit === 'in'
-                    ? `${suspensionTravelMm > 0 ? '+' : ''}${(suspensionTravelMm / 25.4).toFixed(1)}"`
-                    : `${suspensionTravelMm > 0 ? '+' : ''}${suspensionTravelMm}mm`}
-                </button>
-              </div>
-            )}
-
-            {/* Escort Rear Suspension Springing & Lateral Locator Quick Selectors */}
-            {isEscortPrep && onEscortRearSpringChange && (
-              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-                <select
-                  aria-label="Escort Rear Springing"
-                  value={escortRearSpring ?? 'coilover-4link'}
-                  onChange={(e) =>
-                    onEscortRearSpringChange(e.target.value as EscortRearSpringType)
-                  }
-                  title="Select Gr.4 4-Link Coilovers, Rally Slipper Leaf Springs, or Standard Multi-Leaf Springs"
-                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-amber-200 border border-slate-700 hover:bg-slate-700"
-                >
-                  <option value="coilover-4link" className="bg-slate-900 text-slate-100">
-                    4-Link Coilovers
-                  </option>
-                  <option value="slipper-leaf" className="bg-slate-900 text-slate-100">
-                    Slipper Leaf Springs
-                  </option>
-                  <option value="standard-leaf" className="bg-slate-900 text-slate-100">
-                    Standard Leaf Springs
-                  </option>
-                </select>
-                {onEscortRearLinkageChange && (
-                  <select
-                    aria-label="Escort Rear Axle Locator"
-                    value={escortRearLinkage ?? '5-link-panhard'}
-                    onChange={(e) =>
-                      onEscortRearLinkageChange(e.target.value as EscortRearLinkageType)
-                    }
-                    title="Select Rear Axle Lateral Locator (Panhard, Watts Linkage, or Leaf-Located Only)"
-                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
-                  >
-                    <option value="5-link-panhard" className="bg-slate-900 text-slate-100">
-                      Panhard Rod
-                    </option>
-                    <option value="6-link-watts" className="bg-slate-900 text-slate-100">
-                      Watts Linkage
-                    </option>
-                    {(escortRearSpring ?? 'coilover-4link') !== 'coilover-4link' && (
-                      <option value="leaf-only" className="bg-slate-900 text-slate-100">
-                        Leaf-Located Only
-                      </option>
-                    )}
-                  </select>
-                )}
-              </div>
-            )}
-
-            {/* Escort Engine & Gearbox Bay Mockup Selectors */}
-            {isEscortPrep && onEscortEngineChange && (
-              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-                <select
-                  aria-label="Escort Engine and Gearbox Mockup"
-                  value={escortEnginePreset ?? 'none'}
-                  onChange={(e) =>
-                    onEscortEngineChange(e.target.value as EscortEnginePreset)
-                  }
-                  title="Select Escort engine & fitment study"
-                  className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none transition-colors ${
-                    (escortEnginePreset ?? 'none') !== 'none'
-                      ? 'bg-red-950/90 text-red-100 border border-red-500/50 hover:bg-red-900'
-                      : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
-                  }`}
-                >
-                  {ESCORT_ENGINE_PRESET_OPTIONS.map((opt) => (
-                    <option
-                      key={opt.id}
-                      value={opt.id}
-                      className="bg-slate-900 text-slate-100"
-                    >
-                      {opt.shortLabel}
-                    </option>
-                  ))}
-                </select>
-                {onEscortGearboxChange && (escortEnginePreset ?? 'none') !== 'none' && (
-                  <select
-                    aria-label="Escort Gearbox Option"
-                    value={escortGearboxOption ?? 'matched-default'}
-                    onChange={(e) =>
-                      onEscortGearboxChange(e.target.value as EscortGearboxType)
-                    }
-                    title="Select RWD gearbox pairing (Rocket, Type-9, BGH HD, ZF, MX-5 NC 6-Spd, T5, or Quaife QBE60G 6-Spd Sequential)"
-                    className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none transition-colors ${
-                      (escortGearboxOption ?? 'matched-default') === 'quaife-qbe60g-6seq'
-                        ? 'bg-sky-950/90 text-sky-100 border border-sky-500/60 hover:bg-sky-900'
-                        : 'bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700'
-                    }`}
-                  >
-                    {ESCORT_GEARBOX_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.id}
-                        value={opt.id}
-                        className="bg-slate-900 text-slate-100"
-                      >
-                        {opt.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-
-            {/* Escort Pedal Box & Brake Master Cylinder Selectors */}
-            {isEscortPrep && onEscortPedalBoxChange && onEscortBrakeSystemChange && (
-              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-                <select
-                  aria-label="Escort Pedal Box Mounting"
-                  value={escortPedalBox ?? 'floor-bias'}
-                  onChange={(e) =>
-                    onEscortPedalBoxChange(e.target.value as EscortPedalBoxType)
-                  }
-                  title="Switch Floor-Mounted vs Bulkhead Hanging Pedal Box"
-                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
-                >
-                  {ESCORT_PEDAL_BOX_OPTIONS.map((opt) => (
-                    <option
-                      key={opt.id}
-                      value={opt.id}
-                      className="bg-slate-900 text-slate-100"
-                    >
-                      {opt.shortLabel}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Escort Brake Master Cylinder System"
-                  value={escortBrakeSystem ?? 'twin-bias-cylinders'}
-                  onChange={(e) =>
-                    onEscortBrakeSystemChange(e.target.value as EscortBrakeSystemType)
-                  }
-                  title="Select Twin Bias Cylinders, Non-Servo Tandem M/C, or 8-inch Vacuum Servo + Tandem M/C"
-                  className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-sky-200 border border-slate-700 hover:bg-slate-700"
-                >
-                  {ESCORT_BRAKE_SYSTEM_OPTIONS.map((opt) => (
-                    <option
-                      key={opt.id}
-                      value={opt.id}
-                      className="bg-slate-900 text-slate-100"
-                    >
-                      {opt.shortLabel}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Escort Exhaust & Propshaft Mockup Selectors */}
-            {isEscortPrep &&
-              onEscortExhaustRouteChange &&
-              onEscortExhaustMufflerChange &&
-              onEscortPropshaftSpecChange && (
-                <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-                  <select
-                    aria-label="Escort Exhaust Routing"
-                    value={escortExhaustRoute ?? 'over-axle-lh'}
-                    onChange={(e) =>
-                      onEscortExhaustRouteChange(e.target.value as EscortExhaustRouteType)
-                    }
-                    title="Select Exhaust Pipe Routing"
-                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-amber-200 border border-slate-700 hover:bg-slate-700"
-                  >
-                    {ESCORT_EXHAUST_ROUTE_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.id}
-                        value={opt.id}
-                        className="bg-slate-900 text-slate-100"
-                      >
-                        {opt.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Escort Exhaust Silencer"
-                    value={escortExhaustMuffler ?? 'resonator-plus-rear'}
-                    onChange={(e) =>
-                      onEscortExhaustMufflerChange(e.target.value as EscortExhaustMufflerType)
-                    }
-                    title="Select Resonator & Silencer Option"
-                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-slate-200 border border-slate-700 hover:bg-slate-700"
-                  >
-                    {ESCORT_EXHAUST_MUFFLER_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.id}
-                        value={opt.id}
-                        className="bg-slate-900 text-slate-100"
-                      >
-                        {opt.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Escort Propshaft Spec"
-                    value={escortPropshaftSpec ?? 'one-piece-hd-steel'}
-                    onChange={(e) =>
-                      onEscortPropshaftSpecChange(e.target.value as EscortPropshaftSpecType)
-                    }
-                    title="Select Propshaft Tube Spec (2.5 in Steel, 3.0 in Steel, 6061 Alloy, or 2-Piece)"
-                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer outline-none bg-slate-800 text-emerald-200 border border-slate-700 hover:bg-slate-700"
-                  >
-                    {ESCORT_PROPSHAFT_SPEC_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.id}
-                        value={opt.id}
-                        className="bg-slate-900 text-slate-100"
-                      >
-                        {opt.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-            {/* Future Steps Mode */}
-            {activeStep !== null && (
-              <div className="flex items-center gap-1 border-r border-slate-700 pr-2">
-                {(['ghost', 'hidden', 'solid'] as FutureVisibility[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setFutureMode(mode)}
-                    className={`flex items-center gap-1 px-1.5 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap ${
-                      futureMode === mode
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    {mode === 'hidden' ? (
-                      <EyeOff className="w-3 h-3" />
-                    ) : (
-                      <Eye className="w-3 h-3" />
-                    )}
-                    {mode === 'ghost' ? 'Ghost Next' : mode === 'hidden' ? 'Hide Next' : 'All'}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Weld Heatmap Toggle */}
-            {!kitSpec && (
-              <button
-                type="button"
-                onClick={() => setShowWeldHeatmap((v) => !v)}
-                className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
-                  showWeldHeatmap
-                    ? result.weldGapAlertCount > 0
-                      ? 'bg-red-950/80 text-red-300'
-                      : 'bg-slate-800 text-emerald-300'
-                    : 'text-slate-400 hover:bg-slate-800'
-                }`}
-              >
-                <Flame className="w-3.5 h-3.5" />
-                Weld Heatmap
-              </button>
-            )}
-
-            {/* Floor Grid Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowFloorGrid((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap border-r border-slate-700 pr-2 ${
-                showFloorGrid
-                  ? 'bg-slate-800 text-blue-300'
-                  : 'text-slate-400 hover:bg-slate-800'
-              }`}
-            >
-              <Grid className="w-3.5 h-3.5" />
-              Datum Grid
-            </button>
-
-            {/* Export 3D Model Image (JPEG) - Visual representation only, no annotations/text */}
-            <button
-              type="button"
-              onClick={() => sceneApiRef.current?.exportSnapshotJpeg()}
-              title="Export 3D Model image as JPEG (Visual representation only, no annotations or text)"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:text-white bg-sky-950/90 hover:bg-sky-900 border border-sky-500/40 rounded cursor-pointer whitespace-nowrap transition-colors shadow-xs"
-            >
-              <Camera className="w-3.5 h-3.5 text-sky-400" />
-              <span>Export JPEG</span>
-            </button>
-
-            {/* Full-Window Model-Only View Toggle */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowClearanceDrawer(false);
-                setIsFullWindow(true);
-              }}
-              title="Full-Window model-only view (hides all UI panels; press Esc to exit)"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-600/70 rounded cursor-pointer whitespace-nowrap transition-colors"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
-              <span>Full View</span>
-            </button>
           </div>
-        )}
-      </div>
+
+          {!dockCollapsed && (
+            <div className="px-3 py-2.5 bg-slate-900/95">
+              {dockTab === 'view' && (
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                  {/* Camera Presets (Shortcuts 1–5) */}
+                  <div className="flex flex-wrap items-center gap-1 bg-slate-950/75 border border-slate-800 rounded-md p-0.5">
+                    {(
+                      [
+                        { id: 'iso', label: 'ISO', key: '1' },
+                        { id: 'front', label: 'Front', key: '2' },
+                        { id: 'side', label: 'Side', key: '3' },
+                        { id: 'top', label: 'Top', key: '4' },
+                        { id: 'bottom', label: 'Bot', key: '5' },
+                      ] as const
+                    ).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => sceneApiRef.current?.animateCameraTo(p.id)}
+                        title={`${p.label} view (Key ${p.key})`}
+                        className="px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 rounded cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {p.label}
+                        <span className="ml-1 font-mono text-[9.5px] text-slate-500">
+                          {p.key}
+                        </span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExplodePct(0);
+                        setIsTravelPlaying(false);
+                        setSuspensionTravelMm(0);
+                        sceneApiRef.current?.animateCameraTo('iso');
+                      }}
+                      title="Reset Camera, Travel & Explode (Key R)"
+                      className="p-1 text-slate-300 hover:text-white hover:bg-slate-800 rounded cursor-pointer shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Explode Slider */}
+                  <label className="flex items-center gap-2 bg-slate-950/75 border border-slate-800 rounded-md px-2.5 py-1 cursor-pointer shrink-0">
+                    <Layers className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span className="text-[11px] text-slate-300 whitespace-nowrap">
+                      Explode
+                    </span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={explodePct}
+                      onChange={(e) => setExplodePct(Number(e.target.value))}
+                      className="w-20 accent-blue-500 cursor-pointer"
+                    />
+                    <span className="font-mono text-[11px] tabular-nums w-8 text-right text-slate-300">
+                      {explodePct}%
+                    </span>
+                  </label>
+
+                  {/* Escort Suspension Travel Articulation Control */}
+                  {isEscortPrep && (
+                    <div className="flex items-center gap-1.5 bg-slate-950/75 border border-slate-800 rounded-md px-2 py-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsTravelPlaying((v) => !v)}
+                        title={isTravelPlaying ? 'Pause Bump/Droop Cycle' : 'Cycle Suspension Travel'}
+                        className={`p-1 rounded cursor-pointer transition-colors ${
+                          isTravelPlaying
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-slate-800 text-amber-400 hover:bg-slate-700'
+                        }`}
+                      >
+                        {isTravelPlaying ? (
+                          <Pause className="w-3 h-3" />
+                        ) : (
+                          <Play className="w-3 h-3" />
+                        )}
+                      </button>
+                      <span className="text-[11px] text-slate-300 whitespace-nowrap">
+                        Travel
+                      </span>
+                      <input
+                        type="range"
+                        min={-80}
+                        max={80}
+                        step={1}
+                        value={suspensionTravelMm}
+                        onChange={(e) => {
+                          if (isTravelPlaying) setIsTravelPlaying(false);
+                          setSuspensionTravelMm(Number(e.target.value));
+                        }}
+                        title="Articulate suspension from -80 mm droop to +80 mm bump"
+                        className="w-20 accent-amber-500 cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsTravelPlaying(false);
+                          setSuspensionTravelMm(0);
+                        }}
+                        title="Click to reset to 0 static ride height"
+                        className="font-mono text-[11px] tabular-nums min-w-[46px] text-right text-amber-300 hover:text-white cursor-pointer"
+                      >
+                        {unit === 'in'
+                          ? `${suspensionTravelMm > 0 ? '+' : ''}${(suspensionTravelMm / 25.4).toFixed(1)}"`
+                          : `${suspensionTravelMm > 0 ? '+' : ''}${suspensionTravelMm}mm`}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Future Steps Mode */}
+                  {activeStep !== null && (
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-950/75 border border-slate-800 rounded-md p-0.5">
+                      {(['ghost', 'hidden', 'solid'] as FutureVisibility[]).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setFutureMode(mode)}
+                          className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                            futureMode === mode
+                              ? 'bg-blue-600 text-white'
+                              : 'text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {mode === 'hidden' ? (
+                            <EyeOff className="w-3 h-3" />
+                          ) : (
+                            <Eye className="w-3 h-3" />
+                          )}
+                          {mode === 'ghost' ? 'Ghost Next' : mode === 'hidden' ? 'Hide Next' : 'All'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {dockTab === 'layers' && (
+                <div className="flex flex-col gap-2">
+                  {/* Row 1: Bodyshell Model, Finish, Wheels & Exterior Trim (wraps cleanly to extra lines) */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+                    <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+                      <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                      <select
+                        value={selectedVehicleModel}
+                        onChange={(e) => setSelectedVehicleModel(e.target.value as VehicleWireframeModel)}
+                        className="bg-slate-800 text-sky-300 border border-slate-700 rounded px-2 py-1 text-[11px] font-medium cursor-pointer max-w-full"
+                        title="Select Vehicle Bodyshell Wireframe"
+                      >
+                        {VEHICLE_WIREFRAME_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0">
+                      {(['opaque', 'solid', 'ghost', 'wire', 'off'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setVehicleDisplayMode(mode)}
+                          title={
+                            mode === 'opaque'
+                              ? '100% opaque painted/bare-steel bodyshell with transparent glass'
+                              : undefined
+                          }
+                          className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer capitalize whitespace-nowrap transition-colors ${
+                            vehicleDisplayMode === mode
+                              ? 'bg-sky-600 text-white'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {mode}
+                        </button>
+                      ))}
+                    </div>
+
+                    {vehicleDisplayMode === 'opaque' && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className="w-3 h-3 rounded-full border border-slate-400 shrink-0"
+                          style={{ backgroundColor: getOpaqueShellFinishSpec(opaqueFinish).swatch }}
+                          aria-hidden="true"
+                        />
+                        <select
+                          aria-label="Opaque bodyshell colour"
+                          value={opaqueFinish}
+                          onChange={(e) => setOpaqueFinish(e.target.value as OpaqueShellFinishId)}
+                          className="bg-slate-800 text-slate-200 border border-slate-700 rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
+                          title="Select bare steel or period Ford Escort Mk2 paint finish"
+                        >
+                          {OPAQUE_SHELL_FINISH_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {!kitSpec &&
+                      vehicleDisplayMode !== 'off' &&
+                      !(vehicleDisplayMode === 'solid' && selectedVehicleModel === 'rs200-groupb') && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <div
+                            className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0"
+                            title="Toggle wheels & tyres between CAD wireframe and solid 3D rubber/alloy"
+                          >
+                            <span className="px-1.5 text-[10.5px] text-slate-400 select-none whitespace-nowrap">
+                              Wheels
+                            </span>
+                            {(['wire', 'solid'] as const).map((wStyle) => (
+                              <button
+                                key={wStyle}
+                                type="button"
+                                onClick={() => setWheelDisplayStyle(wStyle)}
+                                className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer capitalize whitespace-nowrap transition-colors ${
+                                  wheelDisplayStyle === wStyle
+                                    ? 'bg-sky-600 text-white'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                {wStyle}
+                              </button>
+                            ))}
+                          </div>
+                          <select
+                            aria-label="Period alloy wheel style"
+                            value={wheelDesign}
+                            onChange={(e) => {
+                              handleWheelDesignChange(e.target.value as VehicleWheelDesign);
+                              if (wheelDisplayStyle !== 'solid') setWheelDisplayStyle('solid');
+                            }}
+                            className="bg-slate-800 text-slate-200 border border-slate-700 rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
+                            title="Choose period alloy wheel style (auto-switches to Solid wheels)"
+                          >
+                            {VEHICLE_WHEEL_DESIGN_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                    {(selectedVehicleModel === 'escort-mk2' ||
+                      selectedVehicleModel === 'escort-mk1') &&
+                      vehicleDisplayMode !== 'off' && (
+                        <div
+                          className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0"
+                          title="Choose Escort Mexico / RS front quarter bumpers (Off, Satin Black, or Chrome)"
+                        >
+                          <span className="px-1.5 text-[10.5px] text-slate-400 select-none whitespace-nowrap">
+                            Qtr Bumpers
+                          </span>
+                          {ESCORT_FRONT_BUMPER_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => handleFrontQuarterBumpersChange(opt.id)}
+                              className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
+                                frontQuarterBumpers === opt.id
+                                  ? 'bg-sky-600 text-white'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {opt.shortLabel}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                    {selectedVehicleModel === 'escort-mk2' &&
+                      (vehicleDisplayMode === 'opaque' ||
+                        vehicleDisplayMode === 'solid' ||
+                        vehicleDisplayMode === 'ghost') && (
+                        <div
+                          className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0"
+                          title="Choose RS1800 rear boot spoiler finish: Matt Black Rubber or Body-Coloured GRP Fibreglass"
+                        >
+                          <span className="px-1.5 text-[10.5px] text-slate-400 select-none whitespace-nowrap">
+                            Spoiler
+                          </span>
+                          {(
+                            [
+                              { id: 'matte-black-rubber', label: 'Rubber' },
+                              { id: 'body-grp', label: 'Body GRP' },
+                            ] as const
+                          ).map((sp) => (
+                            <button
+                              key={sp.id}
+                              type="button"
+                              onClick={() => handleRearSpoilerFinishChange(sp.id)}
+                              className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
+                                rearSpoilerFinish === sp.id
+                                  ? 'bg-sky-600 text-white'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {sp.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                    {vehicleDisplayMode === 'solid' && selectedVehicleModel === 'rs200-groupb' && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={rs200Livery}
+                          onChange={(e) => setRs200Livery(e.target.value as Rs200LiveryId)}
+                          className="bg-slate-800 text-slate-200 border border-slate-700 rounded px-2 py-1 text-[11px] font-medium cursor-pointer"
+                          title="Select RS200 Evolution finish / livery"
+                        >
+                          {RS200_LIVERY_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setShowCageInSolid((v) => !v)}
+                          className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 ${
+                            showCageInSolid
+                              ? 'bg-amber-600 border-amber-400 text-white'
+                              : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {showCageInSolid ? 'Cage On' : 'Cage Off'}
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowInternalPanels((v) => !v)}
+                        className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 ${
+                          showInternalPanels
+                            ? 'bg-slate-600 border-slate-400 text-white'
+                            : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                        }`}
+                        title="Toggle internal steel panels: engine bay, cabin & boot"
+                      >
+                        <Box className="w-3 h-3" />
+                        <span>Internal Steel</span>
+                      </button>
+
+                      {showInternalPanels && (
+                        <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0">
+                          {(
+                            [
+                              { key: 'engineBay', label: 'Bay' },
+                              { key: 'cabin', label: 'Cabin' },
+                              { key: 'boot', label: 'Boot' },
+                            ] as const
+                          ).map(({ key, label }) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() =>
+                                setInternalZones((prev) => ({ ...prev, [key]: !prev[key] }))
+                              }
+                              className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap ${
+                                internalZones[key]
+                                  ? 'bg-slate-500 text-white'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Row 2: Datum Grid, Weld Heatmap & Escort Chassis Hardware Selectors */}
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+                    <button
+                      type="button"
+                      onClick={() => setShowFloorGrid((v) => !v)}
+                      className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                        showFloorGrid
+                          ? 'bg-slate-800 text-blue-300 border border-slate-600'
+                          : 'text-slate-400 hover:bg-slate-800 border border-transparent'
+                      }`}
+                    >
+                      <Grid className="w-3.5 h-3.5" />
+                      Grid
+                    </button>
+
+                    {!kitSpec && (
+                      <button
+                        type="button"
+                        onClick={() => setShowWeldHeatmap((v) => !v)}
+                        className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                          showWeldHeatmap
+                            ? result.weldGapAlertCount > 0
+                              ? 'bg-red-950 text-red-300 border border-red-500/50'
+                              : 'bg-slate-800 text-emerald-300 border border-slate-600'
+                            : 'text-slate-400 hover:bg-slate-800 border border-transparent'
+                        }`}
+                      >
+                        <Flame className="w-3.5 h-3.5" />
+                        Weld Heatmap
+                      </button>
+                    )}
+
+                    {/* Escort Hardware Mockup Selectors */}
+                    {isEscortPrep && onEscortRearSpringChange && (
+                      <>
+                        <select
+                          aria-label="Escort Rear Springing"
+                          value={escortRearSpring ?? 'coilover-4link'}
+                          onChange={(e) =>
+                            onEscortRearSpringChange(e.target.value as EscortRearSpringType)
+                          }
+                          className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-amber-200 border border-slate-700"
+                        >
+                          <option value="coilover-4link" className="bg-slate-900 text-slate-100">
+                            4-Link Coilovers
+                          </option>
+                          <option value="slipper-leaf" className="bg-slate-900 text-slate-100">
+                            Slipper Leaf
+                          </option>
+                          <option value="standard-leaf" className="bg-slate-900 text-slate-100">
+                            Standard Leaf
+                          </option>
+                        </select>
+                        {onEscortRearTurretChange &&
+                          (escortRearSpring ?? 'coilover-4link') !== 'standard-leaf' && (
+                            <select
+                              aria-label="Escort Rear Shock Turrets"
+                              value={escortRearTurret ?? 'round-turrets'}
+                              onChange={(e) =>
+                                onEscortRearTurretChange(e.target.value as EscortRearTurretType)
+                              }
+                              className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-amber-200 border border-slate-700"
+                            >
+                              <option value="round-turrets" className="bg-slate-900 text-slate-100">
+                                Round Ø120 Turrets
+                              </option>
+                              <option value="square-turrets" className="bg-slate-900 text-slate-100">
+                                Square Box Turrets
+                              </option>
+                            </select>
+                          )}
+                        {onEscortArchFlareChange && (
+                          <select
+                            aria-label="Escort Arch Flare Width"
+                            value={escortArchFlare ?? 'tarmac-1700'}
+                            onChange={(e) =>
+                              onEscortArchFlareChange(e.target.value as EscortArchFlareType)
+                            }
+                            className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-sky-200 border border-slate-700"
+                          >
+                            {ESCORT_ARCH_FLARE_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                {opt.shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {onEscortRearLinkageChange && (
+                          <select
+                            aria-label="Escort Rear Axle Locator"
+                            value={escortRearLinkage ?? '5-link-panhard'}
+                            onChange={(e) =>
+                              onEscortRearLinkageChange(e.target.value as EscortRearLinkageType)
+                            }
+                            className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-slate-200 border border-slate-700"
+                          >
+                            <option value="5-link-panhard" className="bg-slate-900 text-slate-100">
+                              Panhard Rod
+                            </option>
+                            <option value="6-link-watts" className="bg-slate-900 text-slate-100">
+                              Watts Linkage
+                            </option>
+                            {(escortRearSpring ?? 'coilover-4link') !== 'coilover-4link' && (
+                              <option value="leaf-only" className="bg-slate-900 text-slate-100">
+                                Leaf Only
+                              </option>
+                            )}
+                          </select>
+                        )}
+                        {onEscortEngineChange && (
+                          <select
+                            aria-label="Escort Engine Mockup"
+                            value={escortEnginePreset ?? 'none'}
+                            onChange={(e) =>
+                              onEscortEngineChange(e.target.value as EscortEnginePreset)
+                            }
+                            className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-slate-200 border border-slate-700"
+                          >
+                            {ESCORT_ENGINE_PRESET_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                {opt.shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {onEscortGearboxChange && (escortEnginePreset ?? 'none') !== 'none' && (
+                          <select
+                            aria-label="Escort Gearbox Option"
+                            value={escortGearboxOption ?? 'matched-default'}
+                            onChange={(e) =>
+                              onEscortGearboxChange(e.target.value as EscortGearboxType)
+                            }
+                            className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-slate-200 border border-slate-700"
+                          >
+                            {ESCORT_GEARBOX_OPTIONS.map((opt) => (
+                              <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                {opt.shortLabel}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        {onEscortPedalBoxChange && onEscortBrakeSystemChange && (
+                          <>
+                            <select
+                              aria-label="Escort Pedal Box"
+                              value={escortPedalBox ?? 'floor-bias'}
+                              onChange={(e) =>
+                                onEscortPedalBoxChange(e.target.value as EscortPedalBoxType)
+                              }
+                              className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-slate-200 border border-slate-700"
+                            >
+                              {ESCORT_PEDAL_BOX_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                  {opt.shortLabel}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              aria-label="Escort Brake System"
+                              value={escortBrakeSystem ?? 'twin-bias-cylinders'}
+                              onChange={(e) =>
+                                onEscortBrakeSystemChange(e.target.value as EscortBrakeSystemType)
+                              }
+                              className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-sky-200 border border-slate-700"
+                            >
+                              {ESCORT_BRAKE_SYSTEM_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                  {opt.shortLabel}
+                                </option>
+                              ))}
+                            </select>
+                          </>
+                        )}
+                        {onEscortExhaustRouteChange &&
+                          onEscortExhaustMufflerChange &&
+                          onEscortPropshaftSpecChange && (
+                            <>
+                              <select
+                                aria-label="Escort Exhaust Routing"
+                                value={escortExhaustRoute ?? 'over-axle-lh'}
+                                onChange={(e) =>
+                                  onEscortExhaustRouteChange(e.target.value as EscortExhaustRouteType)
+                                }
+                                className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-amber-200 border border-slate-700"
+                              >
+                                {ESCORT_EXHAUST_ROUTE_OPTIONS.map((opt) => (
+                                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                    {opt.shortLabel}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                aria-label="Escort Exhaust Silencer"
+                                value={escortExhaustMuffler ?? 'resonator-plus-rear'}
+                                onChange={(e) =>
+                                  onEscortExhaustMufflerChange(e.target.value as EscortExhaustMufflerType)
+                                }
+                                className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-slate-200 border border-slate-700"
+                              >
+                                {ESCORT_EXHAUST_MUFFLER_OPTIONS.map((opt) => (
+                                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                    {opt.shortLabel}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                aria-label="Escort Propshaft Spec"
+                                value={escortPropshaftSpec ?? 'one-piece-hd-steel'}
+                                onChange={(e) =>
+                                  onEscortPropshaftSpecChange(e.target.value as EscortPropshaftSpecType)
+                                }
+                                className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-emerald-200 border border-slate-700"
+                              >
+                                {ESCORT_PROPSHAFT_SPEC_OPTIONS.map((opt) => (
+                                  <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                    {opt.shortLabel}
+                                  </option>
+                                ))}
+                              </select>
+                            </>
+                          )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {dockTab === 'inspect' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* 3D Tape Measure Controls */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMeasureMode((v) => {
+                        if (v) setPendingMeasurePoint(null);
+                        return !v;
+                      });
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                      measureMode
+                        ? 'bg-sky-600 text-white'
+                        : 'bg-slate-800 text-sky-300 hover:bg-slate-700 border border-slate-700'
+                    }`}
+                  >
+                    <Ruler className="w-3.5 h-3.5" />
+                    <span>{measureMode ? 'Measuring Active' : 'Start Tape Measure'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSnapToNodes((v) => !v)}
+                    title="Snap clicked points to nearest cage joint node within 38 mm"
+                    className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 border ${
+                      snapToNodes
+                        ? 'bg-slate-800 border-slate-700 text-emerald-300'
+                        : 'border-slate-800 text-slate-400 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Magnet className="w-3.5 h-3.5" />
+                    <span>{snapToNodes ? 'Snap Nodes: ON' : 'Snap Nodes: OFF'}</span>
+                  </button>
+
+                  {measurements.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMeasurements([]);
+                        setPendingMeasurePoint(null);
+                      }}
+                      className="flex items-center gap-1 px-2 py-1 text-[11px] text-slate-300 hover:text-red-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Clear ({measurements.length})</span>
+                    </button>
+                  )}
+
+                  {/* Clearance Audit */}
+                  <button
+                    type="button"
+                    onClick={() => setShowClearanceDrawer((v) => !v)}
+                    className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                      showClearanceDrawer
+                        ? 'bg-sky-600 text-white'
+                        : clearanceReport.overallStatus === 'clear'
+                          ? 'bg-slate-800 text-sky-300 hover:bg-slate-700 border border-slate-700'
+                          : clearanceReport.overallStatus === 'tight'
+                            ? 'bg-amber-950 text-amber-300 border border-amber-500/40'
+                            : 'bg-red-950 text-red-300 border border-red-500/50'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Clearance</span>
+                    <span className="font-mono text-[10px] opacity-90">
+                      ({unit === 'in' ? `${clearanceReport.minClearanceIn}"` : `${clearanceReport.minClearanceMm} mm`})
+                    </span>
+                  </button>
+
+                  {/* 3D Driver Ergonomics & Broomstick Toggle */}
+                  {onToggleDriverErgo && cockpitErgoReport && (
+                    <button
+                      type="button"
+                      onClick={onToggleDriverErgo}
+                      title="Toggle 3D SAE J1100 occupant mannequin, helmet halo & FIA broomstick plane"
+                      className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                        showDriverErgo
+                          ? cockpitErgoReport.overallStatus === 'clash'
+                            ? 'bg-red-600 text-white'
+                            : cockpitErgoReport.overallStatus === 'tight'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-emerald-600 text-white'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700'
+                      }`}
+                    >
+                      <User className="w-3.5 h-3.5" />
+                      <span>Driver Ergo</span>
+                      <span className="font-mono text-[10px] opacity-90">
+                        {cockpitErgoReport.broomstickMarginMm !== null
+                          ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)}mm`
+                          : `${cockpitErgoReport.minClearanceMm.toFixed(0)}mm`}
+                      </span>
+                    </button>
+                  )}
+
+                  <span className="ml-auto text-[10.5px] font-mono text-slate-500 whitespace-nowrap">
+                    Keys: 1-5 Cam · M Measure · R Reset · H Dock
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

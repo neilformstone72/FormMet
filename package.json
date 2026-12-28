@@ -1,7 +1,7 @@
 {
   "name": "formmet",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Precision fabrication engineering workbench for sheet metal bending, tube bending, and 3D pipe joint profiling.",
   "author": "FormMet",
   "type": "module",

@@ -11,25 +11,32 @@ import '@fontsource/ibm-plex-mono/latin-700.css';
 import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
+import {
+  attemptChunkErrorRecovery,
+  clearStaleAppCaches,
+  unregisterStaleServiceWorkers,
+} from './utils/chunkRecovery';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  if (import.meta.env.PROD) {
-    registerSW({
-      immediate: true,
-      onOfflineReady() {
-        window.dispatchEvent(new CustomEvent('formmet:pwa-offline-ready'));
-      },
-    });
-  } else {
-    // Clean up any previously registered dev service worker so dev preview never stalls on stale cache
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => {
-        for (const reg of regs) {
-          void reg.unregister();
-        }
-      })
-      .catch(() => {});
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    attemptChunkErrorRecovery();
+  });
+
+  if ('serviceWorker' in navigator) {
+    const isDevPreviewHost = /^ais-dev-/.test(window.location.hostname);
+    if (import.meta.env.PROD && !isDevPreviewHost) {
+      registerSW({
+        immediate: true,
+        onOfflineReady() {
+          window.dispatchEvent(new CustomEvent('formmet:pwa-offline-ready'));
+        },
+      });
+    } else {
+      // Clean up any previously registered service worker and stale caches so dev preview never stalls on outdated chunks
+      void unregisterStaleServiceWorkers();
+      void clearStaleAppCaches();
+    }
   }
 }
 

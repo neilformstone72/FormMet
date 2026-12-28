@@ -33,6 +33,9 @@ export interface ShowroomWheelTireSpec {
   tireWidthMm: number;
   aspectRatioPct: number;
   offsetDeltaMm?: number;
+  rearTireWidthMm?: number;
+  rearAspectRatioPct?: number;
+  rearOffsetDeltaMm?: number;
 }
 
 export interface ComputedTireGeometryMm {
@@ -65,7 +68,7 @@ export function computeTireGeometryMm(
   const rimDiaIn = Math.max(10, Math.min(22, spec.rimDiaIn));
   const tireWidthMm = Math.max(125, Math.min(355, spec.tireWidthMm));
   const aspectRatioPct = Math.max(25, Math.min(85, spec.aspectRatioPct));
-  const offsetDeltaMm = Math.max(-40, Math.min(40, spec.offsetDeltaMm ?? 0));
+  const offsetDeltaMm = Math.max(-40, Math.min(80, spec.offsetDeltaMm ?? 0));
 
   const rimDiaMm = rimDiaIn * 25.4;
   const rimRadiusMm = rimDiaMm * 0.5;
@@ -86,6 +89,21 @@ export function computeTireGeometryMm(
     offsetDeltaMm,
     label,
   };
+}
+
+/**
+ * Exact ISO metric tyre sizing for the rear axle (falls back to front spec
+ * when non-staggered).
+ */
+export function computeRearTireGeometryMm(
+  spec: ShowroomWheelTireSpec
+): ComputedTireGeometryMm {
+  return computeTireGeometryMm({
+    rimDiaIn: spec.rimDiaIn,
+    tireWidthMm: spec.rearTireWidthMm ?? spec.tireWidthMm,
+    aspectRatioPct: spec.rearAspectRatioPct ?? spec.aspectRatioPct,
+    offsetDeltaMm: spec.rearOffsetDeltaMm ?? spec.offsetDeltaMm ?? 0,
+  });
 }
 
 export function getDefaultWheelTireForVehicle(
@@ -110,6 +128,32 @@ export function getWheelTirePresetsForVehicle(
       { id: 'escort-trackday15', label: '195/50R15 Track/Road', spec: { rimDiaIn: 15, tireWidthMm: 195, aspectRatioPct: 50, offsetDeltaMm: 0 } },
       { id: 'escort-tarmac15', label: '205/50R15 Tarmac', spec: { rimDiaIn: 15, tireWidthMm: 205, aspectRatioPct: 50, offsetDeltaMm: 0 } },
       { id: 'escort-track15', label: '225/45R15 Track', spec: { rimDiaIn: 15, tireWidthMm: 225, aspectRatioPct: 45, offsetDeltaMm: 0 } },
+      {
+        id: 'escort-wide15-stagger',
+        label: '245F / 285R R15 Wide',
+        spec: {
+          rimDiaIn: 15,
+          tireWidthMm: 245,
+          aspectRatioPct: 40,
+          offsetDeltaMm: 10,
+          rearTireWidthMm: 285,
+          rearAspectRatioPct: 35,
+          rearOffsetDeltaMm: 55,
+        },
+      },
+      {
+        id: 'escort-wide15-deep',
+        label: '265F / 315R R15 Deep-Dish',
+        spec: {
+          rimDiaIn: 15,
+          tireWidthMm: 265,
+          aspectRatioPct: 40,
+          offsetDeltaMm: 0,
+          rearTireWidthMm: 315,
+          rearAspectRatioPct: 35,
+          rearOffsetDeltaMm: 45,
+        },
+      },
       { id: 'escort-mod16', label: '225/40R16 Modern', spec: { rimDiaIn: 16, tireWidthMm: 225, aspectRatioPct: 40, offsetDeltaMm: 0 } },
     ];
   }
@@ -2362,19 +2406,28 @@ export function buildRs200SolidModel(
     sharedBoltGeo.rotateX(Math.PI / 2);
     const sharedCaliperGeo = trackGeo(new THREE.BoxGeometry(caliperW, caliperH, 56));
 
-    const wheelCoords: Array<{ x: number; y: number }> = [
-      { x: frontAxleX, y: 751 },
-      { x: frontAxleX, y: -751 },
-      { x: rearAxleX, y: 748.5 },
-      { x: rearAxleX, y: -748.5 },
+    const wheelCoords: Array<{
+      axle: 'front' | 'rear';
+      side: 'left' | 'right';
+      x: number;
+      y: number;
+    }> = [
+      { axle: 'front', side: 'left', x: frontAxleX, y: 751 },
+      { axle: 'front', side: 'right', x: frontAxleX, y: -751 },
+      { axle: 'rear', side: 'left', x: rearAxleX, y: 748.5 },
+      { axle: 'rear', side: 'right', x: rearAxleX, y: -748.5 },
     ];
 
     for (const wc of wheelCoords) {
-      const sign = wc.y >= 0 ? 1 : -1;
+      const sign: 1 | -1 = wc.y >= 0 ? 1 : -1;
       const wGroup = new THREE.Group();
+      wGroup.name = `rs200-wheel-${wc.axle}-${wc.side}`;
+      wGroup.userData.wheelCorner = { axle: wc.axle, side: wc.side, sign };
+      wGroup.rotation.order = 'YXZ';
       wGroup.position.copy(toScene(wc.x, wheelZ, wc.y + sign * offsetDeltaMm));
 
       const tireMesh = new THREE.Mesh(sharedTireGeo, matTire);
+      tireMesh.name = 'wheel-tire';
       tireMesh.castShadow = true;
       tireMesh.receiveShadow = true;
       wGroup.add(tireMesh);

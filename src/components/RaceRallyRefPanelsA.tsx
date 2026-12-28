@@ -404,6 +404,79 @@ export const GearboxRatiosPanel: React.FC<{
 
 const MC_SIZES_IN = [0.625, 0.7, 0.75, 0.812, 0.875, 1.0];
 
+interface EscortBrakePreset {
+  id: string;
+  label: string;
+  detail: string;
+  patch: Partial<BrakeBiasInput>;
+}
+
+const ESCORT_15IN_BRAKE_PRESETS: EscortBrakePreset[] = [
+  {
+    id: '285-247-fast-road',
+    label: '285mm 4-Pot + 247mm 2-Pot',
+    detail: '0.700" F / 0.750" R · 38mm F/R pistons · 5.5:1 pedal',
+    patch: {
+      frontDiscDiaMm: 285,
+      frontPistonsPerSide: 2,
+      frontPistonDiaMm: 38,
+      frontPadMu: 0.46,
+      rearDiscDiaMm: 247,
+      rearPistonsPerSide: 1,
+      rearPistonDiaMm: 38,
+      rearPadMu: 0.42,
+      frontMcDiaIn: 0.7,
+      rearMcDiaIn: 0.75,
+      pedalRatio: 5.5,
+      balanceBarFrontPct: 50,
+      tireRadiusMm: 279,
+      targetDecelG: 1.1,
+    },
+  },
+  {
+    id: '285-260-track',
+    label: '285mm 4-Pot + 260mm 2-Pot',
+    detail: '0.700" F / 0.750" R · 38mm F/R pistons · 52% bar',
+    patch: {
+      frontDiscDiaMm: 285,
+      frontPistonsPerSide: 2,
+      frontPistonDiaMm: 38,
+      frontPadMu: 0.46,
+      rearDiscDiaMm: 260,
+      rearPistonsPerSide: 1,
+      rearPistonDiaMm: 38,
+      rearPadMu: 0.42,
+      frontMcDiaIn: 0.7,
+      rearMcDiaIn: 0.75,
+      pedalRatio: 5.5,
+      balanceBarFrontPct: 52,
+      tireRadiusMm: 279,
+      targetDecelG: 1.1,
+    },
+  },
+  {
+    id: '300-260-dry-track',
+    label: '300mm 4-Pot + 260mm 2-Pot',
+    detail: '0.750" F / 0.812" R · 40mm F / 38mm R · 5.5:1 pedal',
+    patch: {
+      frontDiscDiaMm: 300,
+      frontPistonsPerSide: 2,
+      frontPistonDiaMm: 40,
+      frontPadMu: 0.48,
+      rearDiscDiaMm: 260,
+      rearPistonsPerSide: 1,
+      rearPistonDiaMm: 38,
+      rearPadMu: 0.44,
+      frontMcDiaIn: 0.75,
+      rearMcDiaIn: 0.812,
+      pedalRatio: 5.5,
+      balanceBarFrontPct: 50,
+      tireRadiusMm: 279,
+      targetDecelG: 1.1,
+    },
+  },
+];
+
 export const BrakeBiasPanel: React.FC<{
   unit: UnitSystem;
   input: BrakeBiasInput;
@@ -423,6 +496,125 @@ export const BrakeBiasPanel: React.FC<{
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="space-y-1.5 pb-2.5 border-b border-slate-100">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Escort 15&quot; Brake Options (195/50R15)
+            </h2>
+            <div className="space-y-1">
+              {ESCORT_15IN_BRAKE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onChange({ ...input, ...preset.patch })}
+                  className="w-full text-left px-2 py-1.5 rounded border border-slate-200 hover:border-blue-300 hover:bg-blue-50/50 transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-slate-800">{preset.label}</div>
+                  <div className="text-[10px] font-mono text-slate-500">{preset.detail}</div>
+                </button>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-500 leading-snug">
+              Typical caliper piston Ø loaded — edit piston Ø &amp; pad μ below to match your exact caliper spec.
+            </p>
+          </div>
+
+          <div className="space-y-2 pb-2.5 border-b border-slate-100">
+            <div className="flex items-center justify-between gap-1">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Vehicle &amp; Tyre Load
+              </h2>
+              <button
+                type="button"
+                onClick={() => onChange({ ...input, tireRadiusMm: 279 })}
+                className={`px-1.5 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                  input.tireRadiusMm === 279
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                }`}
+                title="Set exact 97% static loaded rolling radius for 195/50R15 (279 mm)"
+              >
+                195/50R15
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {[860, 900, 940].map((kg) => (
+                <button
+                  key={kg}
+                  type="button"
+                  onClick={() => onChange({ ...input, vehicleMassKg: kg, staticFrontPct: 52, wheelbaseMm: 2400 })}
+                  className={`px-1.5 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                    input.vehicleMassKg === kg
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {kg} kg
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Wet Mass (kg)
+                </label>
+                <input
+                  type="number"
+                  step={10}
+                  value={input.vehicleMassKg}
+                  onChange={(e) => onChange({ ...input, vehicleMassKg: parseFloat(e.target.value) || 900 })}
+                  className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Static Front (%)
+                </label>
+                <input
+                  type="number"
+                  step={0.5}
+                  value={input.staticFrontPct}
+                  onChange={(e) => onChange({ ...input, staticFrontPct: parseFloat(e.target.value) || 52 })}
+                  className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  Tyre Radius (mm)
+                </label>
+                <input
+                  type="number"
+                  step={1}
+                  value={input.tireRadiusMm}
+                  onChange={(e) => onChange({ ...input, tireRadiusMm: parseFloat(e.target.value) || 279 })}
+                  className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
+                  CG H / WB (mm)
+                </label>
+                <div className="flex gap-1">
+                  <input
+                    type="number"
+                    step={5}
+                    value={input.cgHeightMm}
+                    onChange={(e) => onChange({ ...input, cgHeightMm: parseFloat(e.target.value) || 455 })}
+                    className="w-1/2 px-1 py-1 text-xs font-mono border border-slate-300 rounded"
+                    title="CG Height (mm)"
+                  />
+                  <input
+                    type="number"
+                    step={10}
+                    value={input.wheelbaseMm}
+                    onChange={(e) => onChange({ ...input, wheelbaseMm: parseFloat(e.target.value) || 2400 })}
+                    className="w-1/2 px-1 py-1 text-xs font-mono border border-slate-300 rounded"
+                    title="Wheelbase (mm)"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Pedal Box &amp; Master Cylinders
           </h2>
@@ -471,6 +663,22 @@ export const BrakeBiasPanel: React.FC<{
                 onChange={(e) => onChange({ ...input, pedalRatio: parseFloat(e.target.value) || 5.5 })}
                 className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
               />
+              <div className="mt-1 flex gap-1">
+                {[5.5, 6.0, 6.25].map((pr) => (
+                  <button
+                    key={pr}
+                    type="button"
+                    onClick={() => onChange({ ...input, pedalRatio: pr })}
+                    className={`px-1 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                      Math.abs(input.pedalRatio - pr) < 0.05
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pr}
+                  </button>
+                ))}
+              </div>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
@@ -749,6 +957,37 @@ export const BrakeBiasPanel: React.FC<{
             ))}
           </svg>
         </div>
+
+        {/* Axle Torque & Balance-Bar Window Summary */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Axle Torque @ {input.pedalForceN} N</div>
+            <div className="mt-0.5 font-mono font-bold text-slate-900">
+              F {Math.round(result.frontTorqueNm)} Nm · R {Math.round(result.rearTorqueNm)} Nm
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              Achieved decel: {result.achievedDecelG.toFixed(2)}g on R={input.tireRadiusMm} mm tyre
+            </div>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Effective Disc Radii</div>
+            <div className="mt-0.5 font-mono font-bold text-slate-900">
+              F {(input.frontDiscDiaMm / 2 - 22).toFixed(1)} mm · R {(input.rearDiscDiaMm / 2 - 20).toFixed(1)} mm
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              15&quot; rim barrel clearance: verify caliper radial height
+            </div>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded p-2.5">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Balance Bar Geometry</div>
+            <div className="mt-0.5 font-mono font-bold text-slate-900">
+              Bar {input.balanceBarFrontPct}% F ({Math.abs(input.balanceBarFrontPct - 50) <= 4 ? 'Centered OK' : 'Re-size MC'})
+            </div>
+            <div className="text-[10.5px] text-slate-500">
+              Keep bar within 46–54% so pushrods stay parallel
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   );
@@ -757,6 +996,49 @@ export const BrakeBiasPanel: React.FC<{
 // ============================================================================
 // 7. RIDE FREQUENCY, ANTI-ROLL BAR (ARB) & CORNER-WEIGHT BALANCE
 // ============================================================================
+
+const LB_IN_TO_N_MM = 0.175126835;
+const N_MM_TO_LB_IN = 1 / LB_IN_TO_N_MM;
+
+interface EscortSpringPreset {
+  id: string;
+  label: string;
+  detail: string;
+  frontLbIn: number;
+  rearLbIn: number;
+  frontMr: number;
+  rearMr: number;
+}
+
+const ESCORT_SPRING_PRESETS: EscortSpringPreset[] = [
+  {
+    id: 'fast-road',
+    label: 'Fast Road (200F / 175R lb/in)',
+    detail: '35.0 / 30.6 N/mm · Compliant B-road grip',
+    frontLbIn: 200,
+    rearLbIn: 175,
+    frontMr: 0.92,
+    rearMr: 0.9,
+  },
+  {
+    id: 'fast-road-track',
+    label: 'Fast Road & Track (250F / 225R lb/in)',
+    detail: '43.8 / 39.4 N/mm · Dual-use tarmac balance',
+    frontLbIn: 250,
+    rearLbIn: 225,
+    frontMr: 0.92,
+    rearMr: 0.9,
+  },
+  {
+    id: 'dry-track',
+    label: 'Dry Track Day (325F / 275R lb/in)',
+    detail: '56.9 / 48.2 N/mm · Firm semi-slick control',
+    frontLbIn: 325,
+    rearLbIn: 275,
+    frontMr: 0.92,
+    rearMr: 0.9,
+  },
+];
 
 export const RideArbCornersPanel: React.FC<{
   unit: UnitSystem;
@@ -771,10 +1053,66 @@ export const RideArbCornersPanel: React.FC<{
     return unit === 'in' ? v / 2.20462 : v;
   };
 
+  const applyWetWeight52 = (totalKg: number) => {
+    const frontEach = Number(((totalKg * 0.52) / 2).toFixed(1));
+    const rearEach = Number(((totalKg * 0.48) / 2).toFixed(1));
+    onChange({
+      ...input,
+      flWeightKg: frontEach,
+      frWeightKg: frontEach,
+      rlWeightKg: rearEach,
+      rrWeightKg: rearEach,
+    });
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="space-y-1.5 pb-2.5 border-b border-slate-100">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Escort Mk2 Spring &amp; Mass Options
+            </h2>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="text-[10px] text-slate-500 mr-0.5">52% F Wet:</span>
+              {[860, 900, 940].map((kg) => (
+                <button
+                  key={kg}
+                  type="button"
+                  onClick={() => applyWetWeight52(kg)}
+                  className={`px-1.5 py-0.5 text-[10px] font-mono rounded border cursor-pointer ${
+                    Math.abs(result.totalWeightKg - kg) < 2
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {kg} kg
+                </button>
+              ))}
+            </div>
+            <div className="space-y-1">
+              {ESCORT_SPRING_PRESETS.map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() =>
+                    onChange({
+                      ...input,
+                      frontSpringNmm: Number((sp.frontLbIn * LB_IN_TO_N_MM).toFixed(1)),
+                      rearSpringNmm: Number((sp.rearLbIn * LB_IN_TO_N_MM).toFixed(1)),
+                      frontMotionRatio: sp.frontMr,
+                      rearMotionRatio: sp.rearMr,
+                    })
+                  }
+                  className="w-full text-left px-2 py-1.5 rounded border border-slate-200 hover:border-blue-300 hover:bg-blue-50/50 transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-slate-800">{sp.label}</div>
+                  <div className="text-[10px] font-mono text-slate-500">{sp.detail}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
             Corner Weights ({unit === 'in' ? 'lb' : 'kg'})
           </h2>
@@ -810,11 +1148,14 @@ export const RideArbCornersPanel: React.FC<{
               </label>
               <input
                 type="number"
-                step={2}
+                step={0.5}
                 value={input.frontSpringNmm}
-                onChange={(e) => onChange({ ...input, frontSpringNmm: parseFloat(e.target.value) || 50 })}
+                onChange={(e) => onChange({ ...input, frontSpringNmm: parseFloat(e.target.value) || 43.8 })}
                 className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
               />
+              <div className="mt-0.5 text-[10px] font-mono text-blue-700">
+                = {Math.round(input.frontSpringNmm * N_MM_TO_LB_IN)} lb/in
+              </div>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
@@ -824,7 +1165,7 @@ export const RideArbCornersPanel: React.FC<{
                 type="number"
                 step={0.02}
                 value={input.frontMotionRatio}
-                onChange={(e) => onChange({ ...input, frontMotionRatio: parseFloat(e.target.value) || 0.9 })}
+                onChange={(e) => onChange({ ...input, frontMotionRatio: parseFloat(e.target.value) || 0.92 })}
                 className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
               />
             </div>
@@ -834,11 +1175,14 @@ export const RideArbCornersPanel: React.FC<{
               </label>
               <input
                 type="number"
-                step={2}
+                step={0.5}
                 value={input.rearSpringNmm}
-                onChange={(e) => onChange({ ...input, rearSpringNmm: parseFloat(e.target.value) || 36 })}
+                onChange={(e) => onChange({ ...input, rearSpringNmm: parseFloat(e.target.value) || 39.4 })}
                 className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
               />
+              <div className="mt-0.5 text-[10px] font-mono text-blue-700">
+                = {Math.round(input.rearSpringNmm * N_MM_TO_LB_IN)} lb/in
+              </div>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
@@ -848,7 +1192,7 @@ export const RideArbCornersPanel: React.FC<{
                 type="number"
                 step={0.02}
                 value={input.rearMotionRatio}
-                onChange={(e) => onChange({ ...input, rearMotionRatio: parseFloat(e.target.value) || 0.88 })}
+                onChange={(e) => onChange({ ...input, rearMotionRatio: parseFloat(e.target.value) || 0.9 })}
                 className="w-full px-2 py-1 text-xs font-mono border border-slate-300 rounded"
               />
             </div>
@@ -1033,6 +1377,62 @@ export const RideArbCornersPanel: React.FC<{
               <div>• <strong>Tarmac Rally / Clubman Race:</strong> 2.0–2.6 Hz · Flat ride with rear freq ~10% higher than front.</div>
               <div>• <strong>Slick-Tire Circuit Race:</strong> 2.8–3.5 Hz · Front roll stiffness typically +3% to +6% above static front weight %.</div>
             </div>
+          </div>
+        </div>
+
+        {/* Escort Mk2 Fast Road vs Dry Track Alignment Starting Targets */}
+        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Escort Mk2 Alignment Starting Targets (MacPherson Strut + 4-Link / Watts · 195/50R15)
+            </h3>
+            <span className="text-[11px] font-mono text-slate-500">
+              Starting baselines — verify with corner weights &amp; tyre pyrometer
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left border border-slate-200 rounded">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th className="px-2.5 py-2 font-semibold">Parameter</th>
+                  <th className="px-2.5 py-2 font-semibold">Fast Road</th>
+                  <th className="px-2.5 py-2 font-semibold">Dry Track Day</th>
+                  <th className="px-2.5 py-2 font-semibold">Escort Hardware / Check</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-slate-700">
+                <tr>
+                  <td className="px-2.5 py-1.5 font-semibold text-slate-900">Front Camber</td>
+                  <td className="px-2.5 py-1.5 font-mono">-1.25° to -1.75°</td>
+                  <td className="px-2.5 py-1.5 font-mono text-blue-700 font-semibold">-2.25° to -3.00°</td>
+                  <td className="px-2.5 py-1.5">Adjustable TCA + eccentric top mount; check tyre inner-outer ΔT ≤ 8–10°C</td>
+                </tr>
+                <tr>
+                  <td className="px-2.5 py-1.5 font-semibold text-slate-900">Front Caster</td>
+                  <td className="px-2.5 py-1.5 font-mono">+3.0° to +4.0°</td>
+                  <td className="px-2.5 py-1.5 font-mono text-blue-700 font-semibold">+4.0° to +5.0°</td>
+                  <td className="px-2.5 py-1.5">Compression strut / adjustable tie-bar; builds dynamic camber in cornering</td>
+                </tr>
+                <tr>
+                  <td className="px-2.5 py-1.5 font-semibold text-slate-900">Front Total Toe</td>
+                  <td className="px-2.5 py-1.5 font-mono">0 to +1.0 mm (in)</td>
+                  <td className="px-2.5 py-1.5 font-mono text-blue-700 font-semibold">0 to -1.5 mm (out)</td>
+                  <td className="px-2.5 py-1.5">Check bump-steer curve at ride height after lowering TCA angle</td>
+                </tr>
+                <tr>
+                  <td className="px-2.5 py-1.5 font-semibold text-slate-900">Rear Live Axle</td>
+                  <td className="px-2.5 py-1.5 font-mono">0° camber · 0 mm toe</td>
+                  <td className="px-2.5 py-1.5 font-mono">0° camber · 0 mm toe</td>
+                  <td className="px-2.5 py-1.5">Verify 4-link bar parallelism, Watts bellcrank level &amp; 1°–2° nose-down pinion</td>
+                </tr>
+                <tr>
+                  <td className="px-2.5 py-1.5 font-semibold text-slate-900">2.25&quot; Springs (900 kg)</td>
+                  <td className="px-2.5 py-1.5 font-mono">200–250 F / 175–225 R lb/in</td>
+                  <td className="px-2.5 py-1.5 font-mono text-blue-700 font-semibold">275–325 F / 225–275 R lb/in</td>
+                  <td className="px-2.5 py-1.5">1 lb/in = 0.1751 N/mm · Keep TCA level or slightly down at static ride height</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

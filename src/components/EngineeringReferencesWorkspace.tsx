@@ -8,6 +8,7 @@ import {
   Car,
   ChevronDown,
   ChevronUp,
+  Clock,
   Compass,
   Disc,
   Droplets,
@@ -27,11 +28,20 @@ import {
   ShieldCheck,
   Sliders,
   SlidersHorizontal,
+  Star,
   Triangle,
   Wind,
   Wrench,
   Zap,
 } from 'lucide-react';
+import { QUICK_SEARCH_ITEMS } from '../data/quickSearchItems';
+import {
+  loadPinnedToolIds,
+  loadRecentTools,
+  NAV_PREFS_EVENT,
+  recordRecentToolId,
+  togglePinnedToolId,
+} from '../utils/toolNavigationStorage';
 import { UnitSystem } from '../types/engineering';
 import { MsukNcrAuditInput } from '../utils/msukNcrCompliance';
 import { safeStorageSetJson } from '../utils/safeStorage';
@@ -1001,6 +1011,57 @@ const WORKSHOP_PRO_CATALOG: CatalogCardItem[] = [
   },
 ];
 
+type RefCategoryFilter =
+  | 'all'
+  | 'pinned'
+  | 'escort'
+  | 'machining'
+  | 'brakes'
+  | 'chassis'
+  | 'fabrication'
+  | 'engine'
+  | 'shop';
+
+const REF_CATEGORY_TABS: Array<{ id: RefCategoryFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'pinned', label: 'Pinned' },
+  { id: 'escort', label: 'Escort Build' },
+  { id: 'brakes', label: 'Brakes' },
+  { id: 'chassis', label: 'Chassis & Susp' },
+  { id: 'fabrication', label: 'Fabrication' },
+  { id: 'machining', label: 'Machining' },
+  { id: 'engine', label: 'Engine & Swap' },
+  { id: 'shop', label: 'Shop & Track' },
+];
+
+const ESCORT_CORE_REF_IDS = new Set<CombinedRefToolId>([
+  'gearbox-ratios',
+  'brake-bias',
+  'ride-arb-corners',
+  'fia-harness-cage',
+  'wheel-offset-scrub',
+  'brake-bells-brackets',
+  'radial-caliper-adapters',
+  'stock-cut-optimizer',
+  'trackside-setup',
+  'bump-steer-shim',
+  'scrutineering-pack',
+  'shop-alignment-stringbox',
+  'escort-mk2-docs',
+  'sierra-pinto-docs',
+]);
+
+const REF_TOOL_TO_SEARCH_ID = new Map<string, string>(
+  QUICK_SEARCH_ITEMS.filter((item) => item.refToolId).map((item) => [
+    item.refToolId!,
+    item.id,
+  ])
+);
+
+function getRefPinId(toolId: CombinedRefToolId): string {
+  return REF_TOOL_TO_SEARCH_ID.get(toolId) ?? `ref-tool:${toolId}`;
+}
+
 export const EngineeringReferencesWorkspace: React.FC<
   EngineeringReferencesWorkspaceProps
 > = ({
@@ -1019,10 +1080,24 @@ export const EngineeringReferencesWorkspace: React.FC<
   const [brakeTransferBanner, setBrakeTransferBanner] = useState<string | null>(null);
   const [carSyncBanner, setCarSyncBanner] = useState<string | null>(null);
   const [refQuery, setRefQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<RefCategoryFilter>('all');
   const [showDirectory, setShowDirectory] = useState(true);
   const [scrollSeq, setScrollSeq] = useState(0);
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedToolIds());
+  const [recentIds, setRecentIds] = useState<string[]>(() =>
+    loadRecentTools().map((r) => r.id)
+  );
   const activeWorkspaceRef = useRef<HTMLDivElement>(null);
   const directoryTopRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const syncPrefs = () => {
+      setPinnedIds(loadPinnedToolIds());
+      setRecentIds(loadRecentTools().map((r) => r.id));
+    };
+    window.addEventListener(NAV_PREFS_EVENT, syncPrefs);
+    return () => window.removeEventListener(NAV_PREFS_EVENT, syncPrefs);
+  }, []);
 
   const scrollToActiveWorkspace = () => {
     setScrollSeq((n) => n + 1);
@@ -1038,9 +1113,14 @@ export const EngineeringReferencesWorkspace: React.FC<
 
   const selectRefTool = (id: CombinedRefToolId, shouldScroll = true) => {
     setState((prev) => ({ ...prev, activeTool: id }));
+    recordRecentToolId(getRefPinId(id));
     if (shouldScroll) {
       scrollToActiveWorkspace();
     }
+  };
+
+  const handleTogglePinTool = (toolId: CombinedRefToolId) => {
+    setPinnedIds(togglePinnedToolId(getRefPinId(toolId)));
   };
 
   useEffect(() => {
@@ -1379,14 +1459,101 @@ export const EngineeringReferencesWorkspace: React.FC<
     ...WORKSHOP_PRO_CATALOG,
   ];
   const activeCatalogMeta = allCatalogItems.find((item) => item.id === state.activeTool);
+  const pinnedSet = new Set(pinnedIds);
+  const pinnedCatalogItems = allCatalogItems.filter((item) =>
+    pinnedSet.has(getRefPinId(item.id))
+  );
+  const recentCatalogItems = recentIds
+    .map((searchId) => allCatalogItems.find((item) => getRefPinId(item.id) === searchId))
+    .filter(
+      (item): item is CatalogCardItem =>
+        item !== undefined && !pinnedSet.has(getRefPinId(item.id))
+    )
+    .slice(0, 5);
+
+  const matchesCategory = (item: CatalogCardItem): boolean => {
+    if (categoryFilter === 'all') return true;
+    if (categoryFilter === 'pinned') return pinnedSet.has(getRefPinId(item.id));
+    if (categoryFilter === 'escort') return ESCORT_CORE_REF_IDS.has(item.id);
+    if (categoryFilter === 'machining') {
+      return HANDBOOK_CATALOG.some((c) => c.id === item.id);
+    }
+    if (categoryFilter === 'brakes') {
+      return (
+        item.id === 'brake-bias' ||
+        item.id === 'brake-thermal' ||
+        item.id === 'pedal-box-clutch' ||
+        item.id === 'hardline-flare-fittings' ||
+        WILWOOD_BRAKE_CATALOG.some((c) => c.id === item.id)
+      );
+    }
+    if (categoryFilter === 'chassis') {
+      return (
+        item.id === 'ride-arb-corners' ||
+        item.id === 'steering-rosejoints' ||
+        item.id === 'cg-weight-balance' ||
+        item.id === 'tube-stiffness' ||
+        item.id === 'fia-harness-cage' ||
+        item.id === 'wheel-offset-scrub' ||
+        item.id === 'aero-balance' ||
+        item.id === 'damper-dyno' ||
+        item.id === 'bump-steer-shim' ||
+        item.id === 'coilover-shock-mount' ||
+        item.id === 'steering-column-ujoint' ||
+        item.id === 'shop-alignment-stringbox' ||
+        item.id === 'escort-mk2-docs'
+      );
+    }
+    if (categoryFilter === 'fabrication') {
+      return (
+        item.id === 'cone-transition' ||
+        item.id === 'pie-cuts-merges' ||
+        item.id === 'corner-notches' ||
+        item.id === 'surge-tanks' ||
+        item.id === 'dry-sump-oil-tank' ||
+        item.id === 'stock-cut-optimizer' ||
+        CUSTOM_BODY_SHOP_CATALOG.some((c) => c.id === item.id) ||
+        item.id === 'exhaust-helmholtz-silencer' ||
+        item.id === 'hinge-swing-clearance'
+      );
+    }
+    if (categoryFilter === 'engine') {
+      return (
+        item.id === 'gearbox-ratios' ||
+        item.id === 'an-fuel-exhaust' ||
+        item.id === 'shafts-splines' ||
+        item.id === 'turbo-forced-induction' ||
+        item.id === 'sierra-pinto-docs' ||
+        CUSTOM_SWAP_CATALOG.some((c) => c.id === item.id) ||
+        ENGINE_BUILDING_CATALOG.some((c) => c.id === item.id)
+      );
+    }
+    if (categoryFilter === 'shop') {
+      return (
+        item.id === 'job-quote-estimator' ||
+        item.id === 'stock-cut-optimizer' ||
+        item.id === 'iva-coatings-guide' ||
+        TRACKSIDE_CATALOG.some((c) => c.id === item.id)
+      );
+    }
+    return true;
+  };
 
   const renderCard = (item: CatalogCardItem) => {
     const active = state.activeTool === item.id;
+    const isPinned = pinnedSet.has(getRefPinId(item.id));
     return (
-      <button
+      <div
         key={item.id}
-        type="button"
+        role="button"
+        tabIndex={0}
         onClick={() => selectRefTool(item.id, true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectRefTool(item.id, true);
+          }
+        }}
         className={`text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
           active
             ? 'bg-blue-50/70 border-blue-500 ring-1 ring-blue-500'
@@ -1401,18 +1568,36 @@ export const EngineeringReferencesWorkspace: React.FC<
           >
             {item.code}
           </span>
-          <span className={active ? 'text-blue-600' : 'text-slate-400'}>{item.icon}</span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleTogglePinTool(item.id);
+              }}
+              title={isPinned ? 'Unpin favorite' : 'Pin to favorites'}
+              aria-label={isPinned ? `Unpin ${item.title}` : `Pin ${item.title}`}
+              className={`p-0.5 rounded transition-colors cursor-pointer ${
+                isPinned
+                  ? 'text-amber-500 hover:text-amber-600'
+                  : 'text-slate-300 hover:text-slate-600'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isPinned ? 'fill-amber-400' : ''}`} />
+            </button>
+            <span className={active ? 'text-blue-600' : 'text-slate-400'}>{item.icon}</span>
+          </div>
         </div>
         <div className="text-xs sm:text-sm font-semibold text-slate-900">{item.title}</div>
         <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{item.summary}</p>
-      </button>
+      </div>
     );
   };
 
   return (
-    <div ref={directoryTopRef} className="space-y-5">
+    <div ref={directoryTopRef} className="space-y-4">
       {/* Header & Categorized Reference Selector */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-md bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
@@ -1420,10 +1605,10 @@ export const EngineeringReferencesWorkspace: React.FC<
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold text-slate-900">
-                Engineering References and Calculators
+                Engineering References &amp; Calculators
               </h1>
               <p className="text-xs text-slate-500">
-                Standards (Refs 01–04), Motorsport Engineering (Refs 05–16), Advanced Fabrication &amp; Brakes (Refs 17–25), Trackside &amp; Engine Swaps (Refs 26–52), plus Alignment Bench, Turbo Sizing &amp; UK IVA / Coatings Handbook (Refs 53–55).
+                {allCatalogItems.length} verified workshop calculators, tables, and service manuals · Pin daily tools for instant access.
               </p>
             </div>
           </div>
@@ -1486,9 +1671,9 @@ export const EngineeringReferencesWorkspace: React.FC<
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
             <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
               <Car className="w-3.5 h-3.5 text-blue-600" />
-              Active Car: {activeCarProfile.name}
+              {activeCarProfile.name}
             </span>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="font-mono tabular-nums text-[11px] text-slate-500">
               {activeCarProfile.vehicleMassKg} kg ({activeCarProfile.staticFrontPct}% F) · WB {activeCarProfile.wheelbaseMm} mm · {activeCarProfile.hubNumStuds}×{activeCarProfile.hubPcdMm} · {activeCarProfile.wheelRimDiaIn}&quot; · {activeCarProfile.targetHp} HP
             </span>
           </div>
@@ -1524,75 +1709,132 @@ export const EngineeringReferencesWorkspace: React.FC<
           </div>
         )}
 
-        {/* Quick Reference Filter */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:max-w-lg">
-            <input
-              type="text"
-              value={refQuery}
-              onChange={(e) => {
-                setRefQuery(e.target.value);
-                if (!showDirectory) setShowDirectory(true);
-              }}
-              placeholder="Filter references… e.g. turbo, alignment, string box, IVA, coatings, brake bells, cam, quotes"
-              className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <button
-              type="button"
-              onClick={() => setShowDirectory((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md whitespace-nowrap cursor-pointer"
-            >
-              {showDirectory ? (
-                <>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  Hide Directory
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  All Refs ({allCatalogItems.length})
-                </>
-              )}
-            </button>
+        {/* Pinned Favorites & Recent Quick-Access Bar */}
+        {(pinnedCatalogItems.length > 0 || recentCatalogItems.length > 0) && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-slate-100 py-2 text-xs">
+            {pinnedCatalogItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Star className="w-3 h-3 text-amber-500 fill-amber-400" />
+                  Pinned:
+                </span>
+                {pinnedCatalogItems.map((item) => (
+                  <button
+                    key={`pin-${item.id}`}
+                    type="button"
+                    onClick={() => selectRefTool(item.id, true)}
+                    className={`px-2 py-0.5 rounded border text-xs font-medium transition-colors cursor-pointer ${
+                      state.activeTool === item.id
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:text-blue-700'
+                    }`}
+                  >
+                    {item.code.split('·')[0].trim()} · {item.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            {recentCatalogItems.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                  <Clock className="w-3 h-3 text-slate-400" />
+                  Recent:
+                </span>
+                {recentCatalogItems.map((item) => (
+                  <button
+                    key={`rec-${item.id}`}
+                    type="button"
+                    onClick={() => selectRefTool(item.id, true)}
+                    className={`px-2 py-0.5 rounded border text-xs font-medium transition-colors cursor-pointer ${
+                      state.activeTool === item.id
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    {item.code.split('·')[0].trim()} · {item.title}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-slate-500">Jump to new:</span>
-            {WORKSHOP_PRO_CATALOG.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setRefQuery('');
-                  selectRefTool(item.id, true);
+        )}
+
+        {/* Search + Category Tabs */}
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:max-w-lg">
+              <input
+                type="text"
+                value={refQuery}
+                onChange={(e) => {
+                  setRefQuery(e.target.value);
+                  if (!showDirectory) setShowDirectory(true);
                 }}
-                className={`px-2 py-1 text-xs font-medium rounded border transition-colors cursor-pointer ${
-                  state.activeTool === item.id
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-blue-50 hover:border-blue-300'
-                }`}
+                placeholder="Filter 57 references… e.g. brake bias, gearbox, alignment, escort, pinto, quotes"
+                className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowDirectory((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-md whitespace-nowrap cursor-pointer"
               >
-                {item.id === 'shop-alignment-stringbox'
-                  ? 'Ref 53 · Alignment'
-                  : item.id === 'turbo-forced-induction'
-                    ? 'Ref 54 · Turbo Sizing'
-                    : 'Ref 55 · UK IVA & Coatings'}
+                {showDirectory ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    Hide Directory
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    All Refs ({allCatalogItems.length})
+                  </>
+                )}
               </button>
-            ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1">
+              {REF_CATEGORY_TABS.map((tab) => {
+                const isSelected = categoryFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter(tab.id);
+                      if (!showDirectory) setShowDirectory(true);
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                    {tab.id === 'pinned' && pinnedCatalogItems.length > 0 && (
+                      <span className="ml-1 font-mono text-[10.5px] opacity-85">
+                        ({pinnedCatalogItems.length})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
         {showDirectory && (() => {
           const q = refQuery.trim().toLowerCase();
           const filterItems = (items: CatalogCardItem[]) =>
-            !q
-              ? items
-              : items.filter(
-                  (it) =>
-                    it.title.toLowerCase().includes(q) ||
-                    it.code.toLowerCase().includes(q) ||
-                    it.summary.toLowerCase().includes(q) ||
-                    it.id.toLowerCase().includes(q)
-                );
+            items.filter((it) => {
+              if (!matchesCategory(it)) return false;
+              if (!q) return true;
+              return (
+                it.title.toLowerCase().includes(q) ||
+                it.code.toLowerCase().includes(q) ||
+                it.summary.toLowerCase().includes(q) ||
+                it.id.toLowerCase().includes(q)
+              );
+            });
 
           const groups: Array<{ title: string; cols: string; items: CatalogCardItem[] }> = [
             { title: 'Standards', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(HANDBOOK_CATALOG) },
@@ -1606,13 +1848,15 @@ export const EngineeringReferencesWorkspace: React.FC<
             { title: 'Coachbuilding, Alloy Tanks, Clearance, Hardlines & Thermal Cutting (Refs 39–43)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5', items: filterItems(CUSTOM_BODY_SHOP_CATALOG) },
             { title: 'Engine Building & Custom Swap Mechanicals (Refs 44–48)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5', items: filterItems(ENGINE_BUILDING_CATALOG) },
             { title: 'Custom Steering, Exhaust & Body Hardware (Refs 49–52)', cols: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4', items: filterItems(CHASSIS_HARDWARE_CATALOG) },
-            { title: 'Shop Alignment Bench, Forced Induction & UK IVA / Coatings Handbook (Refs 53–55)', cols: 'grid-cols-1 sm:grid-cols-3', items: filterItems(WORKSHOP_PRO_CATALOG) },
+            { title: 'Shop Alignment, Forced Induction, UK IVA & Service Manuals (Refs 53–57)', cols: 'grid-cols-1 sm:grid-cols-3', items: filterItems(WORKSHOP_PRO_CATALOG) },
           ];
           const nonEmpty = groups.filter((g) => g.items.length > 0);
           if (nonEmpty.length === 0) {
             return (
               <div className="text-xs text-slate-500 py-4 text-center">
-                No reference calculators match &quot;{refQuery}&quot;.
+                {categoryFilter === 'pinned'
+                  ? 'No pinned references yet — click the star icon on any calculator card to pin it here.'
+                  : `No reference calculators match "${refQuery}".`}
               </div>
             );
           }
@@ -1644,19 +1888,39 @@ export const EngineeringReferencesWorkspace: React.FC<
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setShowDirectory(true);
-                window.requestAnimationFrame(() => {
-                  directoryTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                });
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer shrink-0"
-            >
-              <ArrowUp className="w-3.5 h-3.5" />
-              Directory
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleTogglePinTool(activeCatalogMeta.id)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border cursor-pointer ${
+                  pinnedSet.has(getRefPinId(activeCatalogMeta.id))
+                    ? 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                    : 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border-slate-700'
+                }`}
+              >
+                <Star
+                  className={`w-3.5 h-3.5 ${
+                    pinnedSet.has(getRefPinId(activeCatalogMeta.id))
+                      ? 'text-amber-400 fill-amber-400'
+                      : ''
+                  }`}
+                />
+                {pinnedSet.has(getRefPinId(activeCatalogMeta.id)) ? 'Pinned' : 'Pin'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDirectory(true);
+                  window.requestAnimationFrame(() => {
+                    directoryTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded cursor-pointer"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+                Directory
+              </button>
+            </div>
           </div>
         )}
 

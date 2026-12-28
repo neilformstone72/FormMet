@@ -5,7 +5,14 @@ import {
   CageNode,
   CageTemplateId,
   DoorBarMountType,
+  EscortArchFlareType,
+  EscortFrontBumperStyle,
+  EscortFrontSpoilerStyle,
+  EscortHeadlampStyle,
+  EscortRearSpoilerFinish,
+  EscortSpotlightConfig,
   UnitSystem,
+  VehicleWheelDesign,
 } from '../types/engineering';
 import {
   buildVehicleWireframe,
@@ -18,7 +25,12 @@ import {
   ShowroomWheelTireSpec,
 } from './rs200SolidRenderer3d';
 import { buildEscortMk2SolidModel } from './escortMk2SolidRenderer3d';
+import { buildEscortMk1SolidModel } from './escortMk1SolidRenderer3d';
 import { buildEscortMk2ChassisDatum3d } from './escortMk2Chassis3d';
+import {
+  CornerArticulationPose,
+  WheelClearanceSummary,
+} from './wheelClearanceMath';
 
 export type ShowroomBodyMode = 'solid' | 'xray' | 'cage-only' | 'body-only';
 export type ShowroomCageFinish = 'chromoly' | 'amber' | 'cobalt';
@@ -49,6 +61,14 @@ export interface ShowroomBuildOptions {
   selectedMemberId?: string | null;
   wheelTire?: ShowroomWheelTireSpec;
   showChassisDatum?: boolean;
+  escortArchFlare?: EscortArchFlareType;
+  wheelDesign?: VehicleWheelDesign;
+  frontQuarterBumpers?: EscortFrontBumperStyle;
+  rearSpoilerFinish?: EscortRearSpoilerFinish;
+  headlampStyle?: EscortHeadlampStyle;
+  spotlightConfig?: EscortSpotlightConfig;
+  frontSpoiler?: EscortFrontSpoilerStyle;
+  rearBumper?: EscortFrontBumperStyle;
   doorBarMount?: DoorBarMountType;
   doorBarsInstalled?: boolean;
 }
@@ -65,6 +85,7 @@ export interface ShowroomSceneAssets {
   clickableMeshes: THREE.Object3D[];
   applyExplode: (pct: number) => void;
   setClippingPlane: (plane: THREE.Plane | null) => void;
+  applyWheelArticulation: (summary: WheelClearanceSummary | null) => void;
   dispose: () => void;
 }
 
@@ -171,7 +192,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   const defaultRideHeightMm = getDefaultRideHeightMm(vehicleModel, templateId, cageResult);
   const tireGeo = wheelTire ? computeTireGeometryMm(wheelTire) : null;
   const rideHeightMm =
-    tireGeo && vehicleModel === 'escort-mk2'
+    tireGeo && (vehicleModel === 'escort-mk2' || vehicleModel === 'escort-mk1')
       ? Math.max(0, tireGeo.tireRadiusMm - 165)
       : tireGeo && vehicleModel === 'rs200-groupb'
         ? Math.max(0, tireGeo.tireRadiusMm - 195)
@@ -202,7 +223,11 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   // 1. Solid Game-Quality Vehicle Bodywork
   // ------------------------------------------------------------------
   if (showBody) {
-    if (vehicleModel === 'rs200-groupb' || vehicleModel === 'escort-mk2') {
+    if (
+      vehicleModel === 'rs200-groupb' ||
+      vehicleModel === 'escort-mk2' ||
+      vehicleModel === 'escort-mk1'
+    ) {
       const solidResult =
         vehicleModel === 'rs200-groupb'
           ? buildRs200SolidModel(dims, unitScale, {
@@ -213,14 +238,38 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
               maxAnisotropy,
               wheelTire,
             })
-          : buildEscortMk2SolidModel(dims, unitScale, {
-              livery,
-              showWheels: true,
-              showContactShadow: showFloorShadow,
-              isSoftwareGl,
-              maxAnisotropy,
-              wheelTire,
-            });
+          : vehicleModel === 'escort-mk1'
+            ? buildEscortMk1SolidModel(dims, unitScale, {
+                livery,
+                showWheels: true,
+                showContactShadow: showFloorShadow,
+                isSoftwareGl,
+                maxAnisotropy,
+                wheelTire,
+                archFlare: options.escortArchFlare ?? 'tarmac-1700',
+                wheelDesign: options.wheelDesign ?? 'minilite',
+                frontQuarterBumpers: options.frontQuarterBumpers ?? 'chrome',
+                headlampStyle: options.headlampStyle ?? 'round',
+                spotlightConfig: options.spotlightConfig ?? 'quad',
+                frontSpoiler: options.frontSpoiler ?? 'mexico-lip',
+                rearBumper: options.rearBumper ?? 'chrome',
+              })
+            : buildEscortMk2SolidModel(dims, unitScale, {
+                livery,
+                showWheels: true,
+                showContactShadow: showFloorShadow,
+                isSoftwareGl,
+                maxAnisotropy,
+                wheelTire,
+                archFlare: options.escortArchFlare ?? 'tarmac-1700',
+                wheelDesign: options.wheelDesign ?? 'minilite',
+                frontQuarterBumpers: options.frontQuarterBumpers ?? 'satin-black',
+                rearSpoilerFinish: options.rearSpoilerFinish ?? 'matte-black-rubber',
+                headlampStyle: options.headlampStyle ?? 'round',
+                spotlightConfig: options.spotlightConfig ?? 'quad',
+                frontSpoiler: options.frontSpoiler ?? 'gr4-airdam',
+                rearBumper: options.rearBumper ?? 'satin-black',
+              });
       solidResult.group.position.y = rideHeightMm;
 
       if (isXray) {
@@ -258,7 +307,13 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
       const wf = buildVehicleWireframe(vehicleModel, dims, unitScale, {
         wireColor: isXray ? 0x38bdf8 : 0x1e293b,
         ghostPanelOpacity: isXray ? 0.22 : 1.0,
+        opaqueSteel: !isXray,
         showWheels: true,
+        wheelStyle: 'solid',
+        wheelDesign: options.wheelDesign ?? 'minilite',
+        frontQuarterBumpers: options.frontQuarterBumpers ?? 'satin-black',
+        rearSpoilerFinish: options.rearSpoilerFinish ?? 'matte-black-rubber',
+        escortArchFlare: options.escortArchFlare ?? 'tarmac-1700',
         templateId,
       });
       const paint = getSolidPaintHex(livery);
@@ -284,11 +339,33 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
         })
       );
 
+      const isDedicatedDetailMesh = (node: THREE.Object3D): boolean => {
+        let cur: THREE.Object3D | null = node;
+        while (cur) {
+          if (
+            cur.name.startsWith('vehicle-solid-wheel') ||
+            cur.name.startsWith('wheel-') ||
+            cur.name.startsWith('escort-front-qtr-bumper') ||
+            cur.name.startsWith('qtr-bumper-') ||
+            cur.name.startsWith('escort-mk1-') ||
+            cur.name.startsWith('escort-mk2-')
+          ) {
+            return true;
+          }
+          cur = cur.parent;
+        }
+        return false;
+      };
+
       wf.group.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
-          m.material = solidShellMat;
-          m.castShadow = !isXray && !isSoftwareGl;
+          const origMat = Array.isArray(m.material) ? m.material[0] : m.material;
+          const keepOwnPbr = isDedicatedDetailMesh(m) || Boolean(origMat?.transparent);
+          if (!keepOwnPbr) {
+            m.material = solidShellMat;
+          }
+          m.castShadow = !isXray && !isSoftwareGl && !origMat?.transparent;
           m.receiveShadow = true;
         } else if ((obj as THREE.LineSegments).isLineSegments) {
           (obj as THREE.LineSegments).material = seamLineMat;
@@ -329,7 +406,8 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   const shouldShowChassisDatum =
     vehicleModel === 'escort-mk2' && (Boolean(showChassisDatum) || isXray);
   if (shouldShowChassisDatum) {
-    const chassis = buildEscortMk2ChassisDatum3d(unitScale, 1400 * unitScale);
+    // Showroom scene is always in millimetres regardless of display unit preference
+    const chassis = buildEscortMk2ChassisDatum3d(1, 1400);
     chassis.group.position.y = rideHeightMm;
     root.add(chassis.group);
     geometries.push(...chassis.geometries);
@@ -588,6 +666,107 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
     });
   };
 
+  // Capture wheel assemblies, ground shadows & top-level chassis groups for zero-rebuild 60fps articulation
+  interface ArticulatedWheelEntry {
+    group: THREE.Object3D;
+    axle: 'front' | 'rear';
+    side: 'left' | 'right';
+    sign: 1 | -1;
+    basePos: THREE.Vector3;
+    tireMat: THREE.MeshStandardMaterial | null;
+  }
+  const wheelEntries: ArticulatedWheelEntry[] = [];
+  const groundShadows: Array<{ obj: THREE.Object3D; baseY: number }> = [];
+  const chassisRootChildren = root.children.map((child) => ({
+    obj: child,
+    baseY: child.position.y,
+  }));
+
+  root.traverse((obj) => {
+    if (obj.userData.isGroundShadow) {
+      groundShadows.push({ obj, baseY: obj.position.y });
+      return;
+    }
+    const wc = obj.userData.wheelCorner as
+      | { axle: 'front' | 'rear'; side: 'left' | 'right'; sign: 1 | -1 }
+      | undefined;
+    if (!wc) return;
+    let tireMat: THREE.MeshStandardMaterial | null = null;
+    const tireMesh = obj.getObjectByName('wheel-tire') as THREE.Mesh | undefined;
+    if (tireMesh && tireMesh.material instanceof THREE.MeshStandardMaterial) {
+      tireMat = trackMat(tireMesh.material.clone());
+      tireMesh.material = tireMat;
+    }
+    wheelEntries.push({
+      group: obj,
+      axle: wc.axle,
+      side: wc.side,
+      sign: wc.sign,
+      basePos: obj.position.clone(),
+      tireMat,
+    });
+  });
+
+  const DEG2RAD = Math.PI / 180;
+  const applyWheelArticulation = (summary: WheelClearanceSummary | null) => {
+    const bodyShiftY = summary ? summary.bodyVerticalShiftMm : 0;
+    for (const c of chassisRootChildren) {
+      c.obj.position.y = c.baseY + bodyShiftY;
+    }
+    for (const s of groundShadows) {
+      // Keep contact shadow glued to studio floor y ≈ 1 mm regardless of body lift/drop
+      s.obj.position.y = s.baseY - bodyShiftY;
+    }
+
+    for (const w of wheelEntries) {
+      if (!summary) {
+        w.group.position.copy(w.basePos);
+        w.group.rotation.set(0, 0, 0, 'YXZ');
+        if (w.tireMat) {
+          w.tireMat.emissive.setHex(0x000000);
+          w.tireMat.emissiveIntensity = 0;
+        }
+        continue;
+      }
+
+      const corner: CornerArticulationPose =
+        w.axle === 'front'
+          ? w.side === 'left'
+            ? summary.corners.frontLeft
+            : summary.corners.frontRight
+          : w.side === 'left'
+            ? summary.corners.rearLeft
+            : summary.corners.rearRight;
+
+      // Vertical displacement (+ = bump up into wheel arch)
+      w.group.position.x = w.basePos.x;
+      w.group.position.y = w.basePos.y + corner.verticalDeltaMm;
+      // Engineering +Y (left) maps to Three.js -Z: moving outboard shifts Z by -sign * lateralDeltaOutboardMm
+      w.group.position.z = w.basePos.z - w.sign * corner.lateralDeltaOutboardMm;
+
+      // Exact rigid-body Euler (YXZ): Ackermann steering yaw first around +Y, then camber tilt around +X
+      // Right-hand rule: +rotation.y turns front (+X) toward -Z (left turn);
+      //                  -sign * camberRad tilts top (+Y) inward toward Z = 0 when camberDeg < 0
+      w.group.rotation.order = 'YXZ';
+      w.group.rotation.y = corner.steerDeg * DEG2RAD;
+      w.group.rotation.x = -w.sign * corner.camberDeg * DEG2RAD;
+      w.group.rotation.z = 0;
+
+      if (w.tireMat) {
+        if (corner.status === 'interference') {
+          w.tireMat.emissive.setHex(0xdc2626);
+          w.tireMat.emissiveIntensity = 0.45;
+        } else if (corner.status === 'tight') {
+          w.tireMat.emissive.setHex(0xd97706);
+          w.tireMat.emissiveIntensity = 0.16;
+        } else {
+          w.tireMat.emissive.setHex(0x000000);
+          w.tireMat.emissiveIntensity = 0;
+        }
+      }
+    }
+  };
+
   const dispose = () => {
     for (const g of geometries) g.dispose();
     for (const m of materials) m.dispose();
@@ -609,6 +788,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
     clickableMeshes,
     applyExplode,
     setClippingPlane,
+    applyWheelArticulation,
     dispose,
   };
 }

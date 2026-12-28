@@ -1,10 +1,107 @@
 import * as THREE from 'three';
-import { CageDimensions } from '../types/engineering';
 import {
+  CageDimensions,
+  EscortArchFlareType,
+  EscortFrontBumperStyle,
+  EscortFrontSpoilerStyle,
+  EscortHeadlampStyle,
+  EscortRearSpoilerFinish,
+  EscortSpotlightConfig,
+  VehicleWheelDesign,
+} from '../types/engineering';
+import {
+  computeRearTireGeometryMm,
   computeTireGeometryMm,
   Rs200LiveryId,
   ShowroomWheelTireSpec,
 } from './rs200SolidRenderer3d';
+import {
+  buildPeriodWheelFace,
+  createPeriodWheelMaterials,
+  getPeriodWheelDishFactor,
+} from './periodWheels3d';
+
+export interface EscortArchFlareSpec {
+  id: EscortArchFlareType;
+  label: string;
+  shortLabel: string;
+  frontHalfWidthMm: number;
+  rearHalfWidthMm: number;
+  frontOverallWidthMm: number;
+  rearOverallWidthMm: number;
+  frontFlarePerSideMm: number;
+  rearFlarePerSideMm: number;
+  mountsAboveSwage: boolean;
+  notes: string;
+}
+
+/**
+ * Verified Ford Escort Mk2 arch flare profiles referenced to the 1,595 mm
+ * (±797.5 mm) factory steel bodyshell width at the upper shoulder swage.
+ */
+export const ESCORT_ARCH_FLARE_OPTIONS: ReadonlyArray<EscortArchFlareSpec> = [
+  {
+    id: 'standard-steel',
+    label: 'Standard Steel (1,595 mm)',
+    shortLabel: 'Std 1595',
+    frontHalfWidthMm: 797.5,
+    rearHalfWidthMm: 797.5,
+    frontOverallWidthMm: 1595,
+    rearOverallWidthMm: 1595,
+    frontFlarePerSideMm: 0,
+    rearFlarePerSideMm: 0,
+    mountsAboveSwage: false,
+    notes: 'Factory un-arched steel wings (1,595 mm overall width).',
+  },
+  {
+    id: 'forest-13',
+    label: 'Forest 13" Gr.4 (1,700 mm)',
+    shortLabel: 'Forest 1700',
+    frontHalfWidthMm: 850,
+    rearHalfWidthMm: 850,
+    frontOverallWidthMm: 1700,
+    rearOverallWidthMm: 1700,
+    frontFlarePerSideMm: 52.5,
+    rearFlarePerSideMm: 52.5,
+    mountsAboveSwage: false,
+    notes: '13" gravel-spec alloy arches mounted below/at the upper swage line.',
+  },
+  {
+    id: 'tarmac-1700',
+    label: 'FIA Gr.4 Tarmac (1,700 mm)',
+    shortLabel: 'Gr.4 1700',
+    frontHalfWidthMm: 850,
+    rearHalfWidthMm: 850,
+    frontOverallWidthMm: 1700,
+    rearOverallWidthMm: 1700,
+    frontFlarePerSideMm: 52.5,
+    rearFlarePerSideMm: 52.5,
+    mountsAboveSwage: true,
+    notes: 'FIA 1605/650 homologated 1,700 mm flat-top tarmac box arches mounted above swage.',
+  },
+  {
+    id: 'tarmac-wide',
+    label: 'Wide Tarmac 15" (1,735F / 1,875R)',
+    shortLabel: 'Wide 15"',
+    frontHalfWidthMm: 867.5,
+    rearHalfWidthMm: 937.5,
+    frontOverallWidthMm: 1735,
+    rearOverallWidthMm: 1875,
+    frontFlarePerSideMm: 70,
+    rearFlarePerSideMm: 140,
+    mountsAboveSwage: true,
+    notes: '2-piece 15" tarmac arches (+70 mm/side front, +140 mm/side rear over 1,595 mm tub).',
+  },
+];
+
+export function getEscortArchFlareMetrics(
+  archFlare: EscortArchFlareType = 'tarmac-1700'
+): EscortArchFlareSpec {
+  return (
+    ESCORT_ARCH_FLARE_OPTIONS.find((opt) => opt.id === archFlare) ??
+    ESCORT_ARCH_FLARE_OPTIONS[2]
+  );
+}
 
 export interface EscortMk2SolidBuildOptions {
   livery?: Rs200LiveryId;
@@ -13,6 +110,14 @@ export interface EscortMk2SolidBuildOptions {
   isSoftwareGl?: boolean;
   maxAnisotropy?: number;
   wheelTire?: ShowroomWheelTireSpec;
+  archFlare?: EscortArchFlareType;
+  wheelDesign?: VehicleWheelDesign;
+  frontQuarterBumpers?: EscortFrontBumperStyle;
+  rearSpoilerFinish?: EscortRearSpoilerFinish;
+  headlampStyle?: EscortHeadlampStyle;
+  spotlightConfig?: EscortSpotlightConfig;
+  frontSpoiler?: EscortFrontSpoilerStyle;
+  rearBumper?: EscortFrontBumperStyle;
 }
 
 export interface EscortMk2SolidSceneResult {
@@ -319,11 +424,12 @@ function makeEscortSideLivery(
 }
 
 function makeEscortDecal(
-  kind: 'grille' | 'tail-left' | 'tail-right' | 'plate' | 'cibie' | 'rs1800' | 'door-num',
+  kind: 'grille' | 'scuttle' | 'tail-left' | 'tail-right' | 'plate' | 'cibie' | 'rs1800' | 'door-num',
   anisotropy: number
 ): THREE.CanvasTexture | null {
   const dims: Record<typeof kind, [number, number]> = {
     grille: [1024, 160],
+    scuttle: [1024, 96],
     'tail-left': [384, 128],
     'tail-right': [384, 128],
     plate: [512, 112],
@@ -337,47 +443,88 @@ function makeEscortDecal(
   const { canvas, ctx } = c;
 
   if (kind === 'grille') {
-    ctx.fillStyle = '#0d1015';
+    // Magnum 25-19-99-0: Mk2 Round-Headlight Plastic Grille (fine horizontal slats + oval badge + outer surround)
+    ctx.fillStyle = '#0c0f14';
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = '#262d38';
-    ctx.lineWidth = 8;
-    for (let y = 26; y < H; y += 26) {
+    // Fine horizontal grille slats across central aperture
+    ctx.strokeStyle = '#2c3440';
+    ctx.lineWidth = 6;
+    for (let y = 18; y < H - 10; y += 18) {
       ctx.beginPath();
-      ctx.moveTo(14, y);
-      ctx.lineTo(W - 14, y);
+      ctx.moveTo(12, y);
+      ctx.lineTo(W - 12, y);
       ctx.stroke();
     }
+    // Vertical inner divider ribs framing central grille vs headlamp recesses
+    ctx.strokeStyle = '#1e2530';
+    ctx.lineWidth = 8;
+    for (const vx of [W * 0.16, W * 0.34, W * 0.66, W * 0.84]) {
+      ctx.beginPath();
+      ctx.moveTo(vx, 8);
+      ctx.lineTo(vx, H - 8);
+      ctx.stroke();
+    }
+    // Satin silver-grey outer grille surround trim
     ctx.strokeStyle = '#94a3b8';
     ctx.lineWidth = 6;
     ctx.strokeRect(4, 4, W - 8, H - 8);
-    // Subtle silver Ford script oval center badge
+    // Centered Ford blue oval badge
     ctx.fillStyle = '#1d4ed8';
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.ellipse(W * 0.5, H * 0.5, 62, 26, 0, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.5, H * 0.5, 58, 25, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  } else if (kind === 'scuttle') {
+    // Magnum 25-19-32-0/1: Escort Mk2 Slotted Fresh-Air Scuttle Vent Panel
+    ctx.fillStyle = '#151921';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#06080c';
+    const slotCount = 64;
+    const padX = 28;
+    const step = (W - padX * 2) / slotCount;
+    for (let i = 0; i < slotCount; i++) {
+      const sx = padX + i * step + step * 0.22;
+      const sw = Math.max(3, step * 0.56);
+      ctx.fillRect(sx, 14, sw, H - 28);
+    }
+    // Perimeter pressed flange rim
+    ctx.strokeStyle = '#293240';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, W - 6, H - 6);
   } else if (kind === 'tail-left' || kind === 'tail-right') {
-    // Classic Mk2 rectangular tail-lamp: Amber outer | Red stop/tail | White reverse inner
+    // Magnum 25-19-98-5/6: Classic Mk2 rectangular tail-lamp
+    // Outer Amber indicator (~30%) | Wide Red stop/tail (~48%) | Narrower White reverse inner (~22%)
     const isLeft = kind === 'tail-left';
     const amber = '#d97706';
     const red = '#b91c1c';
     const rev = '#e2e8f0';
+    const wA = isLeft ? W * 0.30 : W * 0.22;
+    const wB = W * 0.48;
     ctx.fillStyle = isLeft ? amber : rev;
-    ctx.fillRect(0, 0, W * 0.28, H);
+    ctx.fillRect(0, 0, wA, H);
     ctx.fillStyle = red;
-    ctx.fillRect(W * 0.28, 0, W * 0.44, H);
+    ctx.fillRect(wA, 0, wB, H);
     ctx.fillStyle = isLeft ? rev : amber;
-    ctx.fillRect(W * 0.72, 0, W * 0.28, H);
+    ctx.fillRect(wA + wB, 0, W - (wA + wB), H);
+    // Horizontal fluted lens ribbing
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.lineWidth = 2;
+    for (let y = 16; y < H; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
     ctx.strokeStyle = '#0b0e12';
     ctx.lineWidth = 10;
     ctx.strokeRect(5, 5, W - 10, H - 10);
     ctx.beginPath();
-    ctx.moveTo(W * 0.28, 0);
-    ctx.lineTo(W * 0.28, H);
-    ctx.moveTo(W * 0.72, 0);
-    ctx.lineTo(W * 0.72, H);
+    ctx.moveTo(wA, 0);
+    ctx.lineTo(wA, H);
+    ctx.moveTo(wA + wB, 0);
+    ctx.lineTo(wA + wB, H);
     ctx.stroke();
   } else if (kind === 'plate') {
     ctx.fillStyle = '#facc15';
@@ -463,7 +610,16 @@ export function buildEscortMk2SolidModel(
     showContactShadow = true,
     isSoftwareGl = false,
     maxAnisotropy = 4,
+    archFlare = 'tarmac-1700',
+    wheelDesign = 'minilite',
+    frontQuarterBumpers = 'satin-black',
+    rearSpoilerFinish = 'matte-black-rubber',
+    headlampStyle = 'round',
+    spotlightConfig = 'quad',
+    frontSpoiler = 'gr4-airdam',
+    rearBumper = 'satin-black',
   } = options;
+  const archSpec = getEscortArchFlareMetrics(archFlare);
 
   const anisotropy = isSoftwareGl ? 1 : Math.max(1, maxAnisotropy);
   const group = new THREE.Group();
@@ -485,52 +641,57 @@ export function buildEscortMk2SolidModel(
     return t;
   };
 
-  // Exact FIA Group 4 Tarmac Escort Mk2 RS1800 Dimensions (mm)
+  // Exact FIA Group 4 Tarmac Escort Mk2 RS1800 Dimensions (always in scene mm!)
+  // NOTE: unitScale converts user `dims` (mm or in) into millimetres; fixed factory mm constants stay unscaled.
   const L = dims.cabinLength * unitScale; // 1,000 mm
   const RW2 = dims.roofWidth * unitScale * 0.5; // 530 mm
   const H = dims.height * unitScale; // 1,120 mm
 
-  const rearAxleX = -1000 * unitScale;
-  const frontAxleX = rearAxleX + 2400 * unitScale; // +1,400 (exact 2,400 mm WB)
-  const frontNoseX = frontAxleX + 725 * unitScale; // +2,125
-  const rearTailX = rearAxleX - 853 * unitScale; // -1,853 (exact 3,978 mm overall length)
+  const rearAxleX = -1000;
+  const frontAxleX = rearAxleX + 2400; // +1,400 (exact 2,400 mm WB, Ford Sec 44-9)
+  const frontNoseX = frontAxleX + 725; // +2,125
+  const rearTailX = rearAxleX - 853; // -1,853 (exact 3,978 mm overall length)
 
-  const bodyW = 785 * unitScale; // 1,570 mm steel bodyshell
-  const archW = 850 * unitScale; // 1,700 mm exact FIA Gr.4 tarmac arch width
-  const sillW = 695 * unitScale;
-  const roofW = Math.max(555 * unitScale, RW2 + 25 * unitScale); // 555 mm
-  const roofZ = Math.max(H + 100 * unitScale, 1234 * unitScale); // 1,234 + 15 crown + 135 rideH = 1,384 mm exact!
-  const wheelZ = 165 * unitScale; // 135 rideH + 165 = 300 mm tireR -> flush on y = 0!
-  const archR = 342 * unitScale;
+  const bodyW = 790; // 1,595 mm exact factory steel bodyshell across upper swage (790 + 7.5 = 797.5 mm)
+  const frontArchW = archSpec.frontHalfWidthMm;
+  const rearArchW = archSpec.rearHalfWidthMm;
+  const archW = Math.max(frontArchW, rearArchW);
+  const sillW = 695;
+  const roofW = Math.max(555, RW2 + 25); // 555 mm
+  const roofZ = Math.max(H + 100, 1234); // 1,234 + 15 crown + 135 rideH = 1,384 mm exact!
+  const wheelZ = 165; // 135 rideH + 165 = 300 mm tireR -> flush on y = 0!
+  const archR = 342;
 
-  const waistFrontZ = 656 * unitScale;
-  const waistMidZ = 682 * unitScale;
-  const waistRearZ = 694 * unitScale;
-  const cowlCenterX = (L - 10 * unitScale);
-  const cowlEdgeX = cowlCenterX - 24 * unitScale;
-  const cowlCrownZ = 716 * unitScale;
-  const cowlEdgeZ = 688 * unitScale;
-  const headerEdgeZ = roofZ - 16 * unitScale;
+  const waistFrontZ = 656;
+  const waistMidZ = 682;
+  const waistRearZ = 694;
+  const bonnetRearCenterX = L + 95; // +1,095 mm bonnet trailing edge ahead of slotted scuttle
+  const cowlCenterX = L - 10; // +990 mm windscreen base centre
+  const cowlEdgeX = cowlCenterX - 24;
+  const cowlCrownZ = 716;
+  const cowlEdgeZ = 688;
+  const headerEdgeZ = roofZ - 16;
   const rakeRad = (Math.min(52, Math.max(18, dims.windshieldRakeDeg)) * Math.PI) / 180;
   const headerEdgeX = Math.max(
-    220 * unitScale,
+    220,
     cowlEdgeX - (headerEdgeZ - cowlEdgeZ) * Math.tan(rakeRad)
   );
-  const headerCenterX = headerEdgeX + 20 * unitScale;
-  const roofPeakX = 10 * unitScale;
-  const roofRearX = -490 * unitScale;
-  const bPillarX = -95 * unitScale;
-  const bootFrontX = rearAxleX - 275 * unitScale; // -1,275 mm
-  const bootRearX = rearTailX + 24 * unitScale; // -1,829 mm
+  const headerCenterX = headerEdgeX + 20;
+  const roofPeakX = 10;
+  const roofRearX = -490;
+  const bPillarX = -95;
+  const bootFrontX = rearAxleX - 275; // -1,275 mm
+  const bootRearX = rearTailX + 24; // -1,829 mm
 
   const sideUV = (p: Pt3): [number, number] => [
     Math.max(0, Math.min(1, (p.x - rearTailX) / (frontNoseX - rearTailX))),
-    Math.max(0, Math.min(1, p.z / (1300 * unitScale))),
+    Math.max(0, Math.min(1, p.z / 1300)),
   ];
 
   // Textures
   const liveryTex = trackTex(makeEscortSideLivery(livery, anisotropy));
   const grilleTex = trackTex(makeEscortDecal('grille', anisotropy));
+  const scuttleTex = trackTex(makeEscortDecal('scuttle', anisotropy));
   const tailLeftTex = trackTex(makeEscortDecal('tail-left', anisotropy));
   const tailRightTex = trackTex(makeEscortDecal('tail-right', anisotropy));
   const plateTex = trackTex(makeEscortDecal('plate', anisotropy));
@@ -675,6 +836,18 @@ export function buildEscortMk2SolidModel(
       side: THREE.DoubleSide,
     })
   );
+  const matScuttle = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: scuttleTex ?? undefined,
+      roughness: 0.58,
+      metalness: 0.14,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      side: THREE.DoubleSide,
+    })
+  );
   const matTailLeft = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -732,7 +905,7 @@ export function buildEscortMk2SolidModel(
     zCenter: number,
     halfW: number,
     zEdge: number,
-    xSweep = 16 * unitScale
+    xSweep = 16
   ): Pt3[] => {
     const pts: Pt3[] = [];
     for (const u of [0, 0.35, 0.7, 1.0]) {
@@ -764,18 +937,52 @@ export function buildEscortMk2SolidModel(
   const sideOut = (_p: Pt3, sign: 1 | -1) => new THREE.Vector3(0, 0.08, -sign).normalize();
 
   // ------------------------------------------------------------------
-  // 1. Upper Boxy Mk2 Shell: Flat Bonnet, Windscreen, Roof, Backlight, Bootlid
+  // 1. Upper Boxy Mk2 Shell: Flat Bonnet, Slotted Scuttle (25-19-32-0/1),
+  //    Windscreen, Roof, Backlight, Bootlid
   // ------------------------------------------------------------------
-  // Bonnet (flat crisp 1970s Escort Mk2 hood from upright nose to scuttle)
+  // Bonnet + scuttle deck (flat crisp 1970s Escort Mk2 hood from upright nose to cowl)
   addLoft(
     [
       makeCrownStation(frontNoseX - 10, 622, bodyW - 14, 608, 12),
       makeCrownStation(frontAxleX, 668, bodyW - 4, 656, 12),
+      makeCrownStation(bonnetRearCenterX, 704, bodyW - 8, 678, 20),
       makeCrownStation(cowlCenterX, cowlCrownZ, bodyW - 8, cowlEdgeZ, 24),
     ],
     matBodySolid,
     upOut
   );
+
+  // Authentic Magnum 25-19-32-0/1 Slotted Scuttle Fresh-Air Vent Panel (x = 1,004..1,088 mm)
+  {
+    const scFront = makeCrownStation(bonnetRearCenterX - 6, 706, 610, 690, 16);
+    const scRear = makeCrownStation(cowlCenterX + 12, cowlCrownZ + 2, 600, 698, 20);
+    // Build full left-to-right slotted scuttle strip with direct [0..1] UVs
+    const scRows: Pt3[][] = [
+      [...scFront.slice(1).reverse().map((p) => ({ x: p.x, y: -p.y, z: p.z })), ...scFront],
+      [...scRear.slice(1).reverse().map((p) => ({ x: p.x, y: -p.y, z: p.z })), ...scRear],
+    ];
+    const scuttleUV = (p: Pt3): [number, number] => [
+      Math.max(0, Math.min(1, (p.y + 610) / 1220)),
+      Math.max(0, Math.min(1, (p.x - (cowlCenterX + 12)) / Math.max(1, bonnetRearCenterX - 6 - (cowlCenterX + 12)))),
+    ];
+    const scuttleGeo = trackGeo(buildOrientedLoft(scRows, scuttleUV, upOut, 1, false));
+    const scuttleMesh = new THREE.Mesh(scuttleGeo, matScuttle);
+    scuttleMesh.name = 'escort-scuttle-vent-panel';
+    group.add(scuttleMesh);
+
+    // Twin Mk2 windscreen wiper spindles & arms mounted through scuttle panel
+    for (const wy of [-320, 110]) {
+      const spindle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(7, 8, 22, 10)), matTrimBlack);
+      spindle.position.copy(toScene(cowlCenterX + 24, cowlCrownZ + 6, wy));
+      group.add(spindle);
+
+      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(10, 8, 360)), matTrimBlack);
+      arm.position.copy(toScene(cowlCenterX - 24, cowlCrownZ + 38, wy + 150));
+      arm.rotation.z = -0.58;
+      arm.rotation.y = 0.08;
+      group.add(arm);
+    }
+  }
 
   // Windscreen
   addLoft(
@@ -792,8 +999,8 @@ export function buildEscortMk2SolidModel(
   addLoft(
     [
       makeCrownStation(headerCenterX, roofZ, roofW, headerEdgeZ, 20),
-      makeCrownStation(roofPeakX, roofZ + 15 * unitScale, roofW + 4, roofZ - 4, 8),
-      makeCrownStation(roofRearX, roofZ + 6 * unitScale, roofW, roofZ - 14, 14),
+      makeCrownStation(roofPeakX, roofZ + 15, roofW + 4, roofZ - 4, 8),
+      makeCrownStation(roofRearX, roofZ + 6, roofW, roofZ - 14, 14),
     ],
     matBodySolid,
     upOut
@@ -802,7 +1009,7 @@ export function buildEscortMk2SolidModel(
   // Rear Backlight Window (clean slope from roof rear down to bootlid front)
   addLoft(
     [
-      makeCrownStation(roofRearX, roofZ + 6 * unitScale, roofW - 10, roofZ - 14, 14),
+      makeCrownStation(roofRearX, roofZ + 6, roofW - 10, roofZ - 14, 14),
       makeCrownStation(bootFrontX, waistRearZ + 16, bodyW - 22, waistRearZ, 12),
     ],
     matGlass,
@@ -873,13 +1080,17 @@ export function buildEscortMk2SolidModel(
     } else if (dR < archR - 0.5) {
       botZ = Math.max(botZ, wheelZ + Math.sqrt(Math.max(0, archR * archR - dR * dR)));
     }
-    const midZ = botZ + (topZ - botZ) * 0.5;
+    // Signature crisp Escort Mk2 upper shoulder swage crease (Magnum 25-19-31/11/51)
+    const swageZ = Math.max(botZ + (topZ - botZ) * 0.62, topZ - 58);
+    const midZ = botZ + (swageZ - botZ) * 0.5;
     const isSill = Math.abs(x) < 1000 && botZ < 60;
     const yBot = isSill ? sillW : bodyW - 14;
-    const yMid = bodyW + 6;
+    const yMid = bodyW + 4;
+    const ySwage = bodyW + 7.5; // crisp shoulder crease peak (797.5 mm = 1,595 mm exact Mk2 body width)
     const yTop = bodyW - 8;
     return [
       { x, z: topZ, y: yTop },
+      { x, z: swageZ, y: ySwage },
       { x, z: midZ, y: yMid },
       { x, z: botZ, y: yBot },
     ];
@@ -918,32 +1129,54 @@ export function buildEscortMk2SolidModel(
   group.add(floor);
 
   // ------------------------------------------------------------------
-  // 3. Signature Gr.4 Tarmac Box-Arch Extensions (flat-sided ±850 mm = 1,700 mm exact!)
+  // 3. Configurable Wheel Arch Extensions (Standard Steel 1,595 mm,
+  //    Forest 13" 1,700 mm, FIA Gr.4 Tarmac 1,700 mm, or Wide 15" Tarmac)
   //    with closed inner wheel-well liners & vertical bulkheads
   // ------------------------------------------------------------------
-  const buildBoxGr4Arch = (axleX: number) => {
+  const buildBoxGr4Arch = (axleX: number, flareOutW: number, axleTag: 'front' | 'rear') => {
     const segs = 18;
     const outerArc: Pt3[] = [];
     const lipTop: Pt3[] = [];
     const innerTop: Pt3[] = [];
     const wellInner: Pt3[] = [];
 
+    const isStandardSteel = archFlare === 'standard-steel';
+    const isForest = archFlare === 'forest-13';
+    const isWideTarmac = archFlare === 'tarmac-wide';
+
     for (let i = 0; i <= segs; i++) {
       const a = Math.PI * (i / segs);
       const cx = axleX + Math.cos(a) * archR;
       const cz = Math.max(24, wheelZ + Math.sin(a) * archR);
-      // Iconic square-shouldered flat Gr.4 tarmac box arch top
-      const flareOut = archW;
-      const boxTopZ = Math.min(585 * unitScale, wheelZ + archR + 72 * unitScale);
-      const topZ = Math.max(cz + 30, boxTopZ - Math.pow(Math.cos(a), 4) * 90);
-      outerArc.push({ x: cx, y: flareOut, z: cz });
-      lipTop.push({ x: cx, y: flareOut - 4, z: topZ });
-      innerTop.push({ x: cx, y: bodyW - 6, z: topZ + 12 });
+      if (isStandardSteel) {
+        // Subtle rolled factory steel wheel-arch lip flush with 797.5 mm swage
+        const topZ = Math.min(540, cz + 26);
+        outerArc.push({ x: cx, y: flareOutW, z: cz });
+        lipTop.push({ x: cx, y: flareOutW - 1.5, z: cz + 14 });
+        innerTop.push({ x: cx, y: bodyW - 6, z: topZ });
+      } else if (isForest) {
+        // Forest 13" gravel profile: rounded shoulder seated below/at the upper swage line
+        const boxTopZ = Math.min(542, wheelZ + archR + 36);
+        const topZ = Math.max(cz + 26, boxTopZ - Math.pow(Math.cos(a), 2) * 78);
+        outerArc.push({ x: cx, y: flareOutW, z: cz });
+        lipTop.push({ x: cx, y: flareOutW - 12, z: topZ });
+        innerTop.push({ x: cx, y: bodyW - 6, z: topZ + 14 });
+      } else {
+        // Iconic square-shouldered flat Gr.4 tarmac box arch mounted above the swage line
+        const boxTopZ = isWideTarmac
+          ? Math.min(602, wheelZ + archR + 88)
+          : Math.min(585, wheelZ + archR + 72);
+        const topZ = Math.max(cz + 30, boxTopZ - Math.pow(Math.cos(a), 4) * 90);
+        outerArc.push({ x: cx, y: flareOutW, z: cz });
+        lipTop.push({ x: cx, y: flareOutW - 4, z: topZ });
+        innerTop.push({ x: cx, y: bodyW - 6, z: topZ + 12 });
+      }
       wellInner.push({ x: cx, y: bodyW - 245, z: cz });
     }
 
     for (const sign of [1, -1] as const) {
-      // Box arch outer wall + flat top shelf joining seamlessly into steel body wall
+      const sideTag = sign === 1 ? 'left' : 'right';
+      // Arch outer wall + top shelf joining seamlessly into steel body wall
       const flareGeo = trackGeo(
         buildOrientedLoft(
           [outerArc, lipTop, innerTop],
@@ -954,6 +1187,7 @@ export function buildEscortMk2SolidModel(
         )
       );
       const flareMesh = new THREE.Mesh(flareGeo, matBodySolid);
+      flareMesh.name = `escort-arch-${axleTag}-${sideTag}`;
       flareMesh.castShadow = true;
       flareMesh.receiveShadow = true;
       group.add(flareMesh);
@@ -975,8 +1209,8 @@ export function buildEscortMk2SolidModel(
         const cap = trackGeo(
           buildQuadGeo(
             { x: endX, y: sign * (bodyW - 245), z: 24 },
-            { x: endX, y: sign * archW, z: 24 },
-            { x: endX, y: sign * archW, z: wheelZ + 180 },
+            { x: endX, y: sign * flareOutW, z: 24 },
+            { x: endX, y: sign * flareOutW, z: wheelZ + 180 },
             { x: endX, y: sign * (bodyW - 245), z: wheelZ + 180 }
           )
         );
@@ -984,8 +1218,8 @@ export function buildEscortMk2SolidModel(
       }
     }
   };
-  buildBoxGr4Arch(frontAxleX);
-  buildBoxGr4Arch(rearAxleX);
+  buildBoxGr4Arch(frontAxleX, frontArchW, 'front');
+  buildBoxGr4Arch(rearAxleX, rearArchW, 'rear');
 
   // ------------------------------------------------------------------
   // 4. Planar Side Glass (door + quarter glass), B-pillar, C-pillar,
@@ -1001,13 +1235,13 @@ export function buildEscortMk2SolidModel(
   steer.position.copy(toScene(680, 680, -330));
   group.add(steer);
 
-  const aBaseW = 62 * unitScale;
-  const aTopW = 52 * unitScale;
-  const bBaseW = 72 * unitScale;
-  const bTopW = 58 * unitScale;
-  const cBaseW = 310 * unitScale;
-  const cTopW = 145 * unitScale;
-  const trimW = 8 * unitScale;
+  const aBaseW = 62;
+  const aTopW = 52;
+  const bBaseW = 72;
+  const bTopW = 58;
+  const cBaseW = 310;
+  const cTopW = 145;
+  const trimW = 8;
 
   for (const sign of [1, -1] as const) {
     // Shared exact glasshouse side plane so A/B/C pillars and glass align with 0 mm seam gap
@@ -1038,8 +1272,8 @@ export function buildEscortMk2SolidModel(
 
     const aFBot = onSidePlane(cowlEdgeX, cowlEdgeZ);
     const aRBot = onSidePlane(cowlEdgeX - aBaseW, cowlEdgeZ + 2);
-    const aRTop = onSidePlane(headerEdgeX - (aTopW - 2 * unitScale), headerEdgeZ - 8);
-    const aFTop = onSidePlane(headerEdgeX + 2 * unitScale, headerEdgeZ);
+    const aRTop = onSidePlane(headerEdgeX - (aTopW - 2), headerEdgeZ - 8);
+    const aFTop = onSidePlane(headerEdgeX + 2, headerEdgeZ);
 
     const bFBot = onSidePlane(bPillarX + bBaseW * 0.5, waistMidZ + 4);
     const bRBot = onSidePlane(bPillarX - bBaseW * 0.5, waistMidZ + 5);
@@ -1054,10 +1288,10 @@ export function buildEscortMk2SolidModel(
     // Door glass (strictly planar, seated cleanly between A- and B-pillar inner faces)
     const dgGeo = trackGeo(
       buildQuadGeo(
-        onSidePlane(aRBot.x + 2, aRBot.z - 2, -6 * unitScale),
-        onSidePlane(bFBot.x - 2, bFBot.z - 2, -6 * unitScale),
-        onSidePlane(bFTop.x - 2, bFTop.z, -6 * unitScale),
-        onSidePlane(aRTop.x + 2, aRTop.z, -6 * unitScale)
+        onSidePlane(aRBot.x + 2, aRBot.z - 2, -6),
+        onSidePlane(bFBot.x - 2, bFBot.z - 2, -6),
+        onSidePlane(bFTop.x - 2, bFTop.z, -6),
+        onSidePlane(aRTop.x + 2, aRTop.z, -6)
       )
     );
     group.add(new THREE.Mesh(dgGeo, matGlass));
@@ -1065,17 +1299,17 @@ export function buildEscortMk2SolidModel(
     // Rear quarter glass (strictly planar, seated between B-pillar and wide swept C-pillar)
     const qgGeo = trackGeo(
       buildQuadGeo(
-        onSidePlane(bRBot.x + 2, bRBot.z - 2, -6 * unitScale),
-        onSidePlane(cFBot.x - 2, cFBot.z - 2, -6 * unitScale),
-        onSidePlane(cFTop.x - 2, cFTop.z, -6 * unitScale),
-        onSidePlane(bRTop.x + 2, bRTop.z, -6 * unitScale)
+        onSidePlane(bRBot.x + 2, bRBot.z - 2, -6),
+        onSidePlane(cFBot.x - 2, cFBot.z - 2, -6),
+        onSidePlane(cFTop.x - 2, cFTop.z, -6),
+        onSidePlane(bRTop.x + 2, bRTop.z, -6)
       )
     );
     group.add(new THREE.Mesh(qgGeo, matGlass));
 
     // Substantial boxed A-pillar (62 mm base -> 52 mm top, 28 mm deep solid body section)
     const aGeo = trackGeo(
-      buildThickPlanarQuad(aRBot, aFBot, aFTop, aRTop, sideNormal, 28 * unitScale)
+      buildThickPlanarQuad(aRBot, aFBot, aFTop, aRTop, sideNormal, 28)
     );
     const aMesh = new THREE.Mesh(aGeo, matBodySolid);
     aMesh.name = sign === 1 ? 'escort-a-pillar-left' : 'escort-a-pillar-right';
@@ -1085,7 +1319,7 @@ export function buildEscortMk2SolidModel(
 
     // Substantial boxed B-pillar (72 mm base -> 58 mm top, 24 mm deep solid body section)
     const bGeo = trackGeo(
-      buildThickPlanarQuad(bRBot, bFBot, bFTop, bRTop, sideNormal, 24 * unitScale)
+      buildThickPlanarQuad(bRBot, bFBot, bFTop, bRTop, sideNormal, 24)
     );
     const bMesh = new THREE.Mesh(bGeo, matBodySolid);
     bMesh.name = sign === 1 ? 'escort-b-pillar-left' : 'escort-b-pillar-right';
@@ -1100,12 +1334,12 @@ export function buildEscortMk2SolidModel(
     ] as const) {
       const gGeo = trackGeo(
         buildThickPlanarQuad(
-          onSidePlane(edgeBot.x - trimW * 0.5, edgeBot.z, 1 * unitScale),
-          onSidePlane(edgeBot.x + trimW * 0.5, edgeBot.z, 1 * unitScale),
-          onSidePlane(edgeTop.x + trimW * 0.5, edgeTop.z, 1 * unitScale),
-          onSidePlane(edgeTop.x - trimW * 0.5, edgeTop.z, 1 * unitScale),
+          onSidePlane(edgeBot.x - trimW * 0.5, edgeBot.z, 1),
+          onSidePlane(edgeBot.x + trimW * 0.5, edgeBot.z, 1),
+          onSidePlane(edgeTop.x + trimW * 0.5, edgeTop.z, 1),
+          onSidePlane(edgeTop.x - trimW * 0.5, edgeTop.z, 1),
           sideNormal,
-          12 * unitScale
+          12
         )
       );
       group.add(new THREE.Mesh(gGeo, matTrimBlack));
@@ -1113,7 +1347,7 @@ export function buildEscortMk2SolidModel(
 
     // Iconic wide swept Escort Mk2 C-pillar sail panel (310 mm base -> 145 mm top, 26 mm deep)
     const cGeo = trackGeo(
-      buildThickPlanarQuad(cRBot, cFBot, cFTop, cRTop, sideNormal, 26 * unitScale)
+      buildThickPlanarQuad(cRBot, cFBot, cFTop, cRTop, sideNormal, 26)
     );
     const cMesh = new THREE.Mesh(cGeo, matBodySolid);
     cMesh.name = sign === 1 ? 'escort-c-pillar-left' : 'escort-c-pillar-right';
@@ -1124,15 +1358,25 @@ export function buildEscortMk2SolidModel(
     // Black waist rubber weatherstrips along door & rear quarter window sills
     const waistSealGeo = trackGeo(
       buildThickPlanarQuad(
-        onSidePlane(cFBot.x, cFBot.z - 5 * unitScale, 1 * unitScale),
-        onSidePlane(aRBot.x, aRBot.z - 5 * unitScale, 1 * unitScale),
-        onSidePlane(aRBot.x, aRBot.z + 5 * unitScale, 1 * unitScale),
-        onSidePlane(cFBot.x, cFBot.z + 5 * unitScale, 1 * unitScale),
+        onSidePlane(cFBot.x, cFBot.z - 5, 1),
+        onSidePlane(aRBot.x, aRBot.z - 5, 1),
+        onSidePlane(aRBot.x, aRBot.z + 5, 1),
+        onSidePlane(cFBot.x, cFBot.z + 5, 1),
         sideNormal,
-        12 * unitScale
+        12
       )
     );
     group.add(new THREE.Mesh(waistSealGeo, matTrimBlack));
+
+    // Crisp 2-door shut lines (Magnum 25-19-11-1/2 door leading & trailing edges)
+    for (const shutX of [cowlEdgeX - 4, bPillarX - 18]) {
+      const shutMesh = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(5, 590, 8)),
+        matTrimBlack
+      );
+      shutMesh.position.copy(toScene(shutX, 368, sign * (bodyW + 5)));
+      group.add(shutMesh);
+    }
 
     // Chrome/black rain drip rail along roof edge
     const dripGeo = trackGeo(
@@ -1189,48 +1433,118 @@ export function buildEscortMk2SolidModel(
   grille.position.copy(toScene(frontNoseX + 4, 472, 0));
   group.add(grille);
 
-  // Gr.4 front bib spoiler / air dam lip
-  const bibGeo = trackGeo(new THREE.BoxGeometry(85, 118, (archW - 35) * 2));
-  const bib = new THREE.Mesh(bibGeo, matBodySolid);
-  bib.position.copy(toScene(frontNoseX + 18, 72, 0));
-  bib.castShadow = true;
-  group.add(bib);
+  // Selectable front chin spoiler: deep Gr.4 competition air dam, slim Mexico/RS lip, or none
+  if (frontSpoiler !== 'none') {
+    const spGrp = new THREE.Group();
+    spGrp.name = 'escort-mk2-front-spoiler';
+    spGrp.userData.frontSpoiler = frontSpoiler;
 
-  // Lower brake duct opening in front air dam
-  const lowVentGeo = trackGeo(new THREE.BoxGeometry(14, 58, 720));
-  const lowVent = new THREE.Mesh(lowVentGeo, matWheelWell);
-  lowVent.position.copy(toScene(frontNoseX + 58, 86, 0));
-  group.add(lowVent);
+    if (frontSpoiler === 'gr4-airdam') {
+      const bibHalfW =
+        archFlare === 'standard-steel'
+          ? bodyW - 20
+          : Math.min(frontArchW - 35, bodyW + 65);
+      const bibGeo = trackGeo(new THREE.BoxGeometry(85, 118, bibHalfW * 2));
+      const bib = new THREE.Mesh(bibGeo, matBodySolid);
+      bib.position.copy(toScene(frontNoseX + 18, 72, 0));
+      bib.castShadow = true;
+      spGrp.add(bib);
+
+      // Lower brake duct opening in front air dam
+      const lowVentGeo = trackGeo(new THREE.BoxGeometry(14, 58, 720));
+      const lowVent = new THREE.Mesh(lowVentGeo, matWheelWell);
+      lowVent.position.copy(toScene(frontNoseX + 58, 86, 0));
+      spGrp.add(lowVent);
+    } else {
+      // Period Mk2 Mexico / RS2000 slim matte-black polyurethane chin lip
+      const lipGeo = trackGeo(new THREE.BoxGeometry(58, 68, (bodyW - 22) * 2));
+      const lipMesh = new THREE.Mesh(lipGeo, matTrimBlack);
+      lipMesh.position.copy(toScene(frontNoseX + 10, 56, 0));
+      lipMesh.castShadow = true;
+      spGrp.add(lipMesh);
+    }
+    group.add(spGrp);
+  }
 
   for (const sign of [1, -1] as const) {
-    // Recessed 7" round headlamps
-    const hlRing = trackGeo(new THREE.TorusGeometry(82, 10, 10, 22));
-    hlRing.rotateY(Math.PI / 2);
-    const hlRingMesh = new THREE.Mesh(hlRing, matChrome);
-    hlRingMesh.position.copy(toScene(frontNoseX + 8, 472, sign * 580));
-    group.add(hlRingMesh);
+    const sideTag = sign > 0 ? 'left' : 'right';
 
-    const hlLens = trackGeo(new THREE.CircleGeometry(78, 22));
-    hlLens.rotateY(Math.PI / 2);
-    const hlLensMesh = new THREE.Mesh(hlLens, matHeadlampWarm);
-    hlLensMesh.position.copy(toScene(frontNoseX + 10, 472, sign * 580));
-    group.add(hlLensMesh);
+    // Selectable 7" round (RS1800 / Mexico / Works Gr.4) or rectangular square (GL / Sport / Ghia) headlamps
+    const hlGrp = new THREE.Group();
+    hlGrp.name = `escort-mk2-headlamp-${sideTag}`;
+    hlGrp.userData.headlampStyle = headlampStyle;
+    if (headlampStyle === 'square') {
+      const sqBezel = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(16, 134, 212)),
+        matChrome
+      );
+      sqBezel.position.copy(toScene(frontNoseX + 6, 472, sign * 576));
+      hlGrp.add(sqBezel);
 
-    // Front amber indicator under grille corners
-    const ind = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16, 40, 148)), matAmber);
-    ind.position.copy(toScene(frontNoseX + 6, 304, sign * 585));
-    group.add(ind);
+      const sqLens = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(14, 118, 194)),
+        matHeadlampWarm
+      );
+      sqLens.position.copy(toScene(frontNoseX + 10, 472, sign * 576));
+      hlGrp.add(sqLens);
+    } else {
+      const hlRing = trackGeo(new THREE.TorusGeometry(82, 10, 10, 22));
+      hlRing.rotateY(Math.PI / 2);
+      const hlRingMesh = new THREE.Mesh(hlRing, matChrome);
+      hlRingMesh.position.copy(toScene(frontNoseX + 8, 472, sign * 580));
+      hlGrp.add(hlRingMesh);
 
-    // Twin pairs of Cibie Oscar rally spotlights (4 total across nose!)
-    for (const [spY, spZ] of [
-      [195, 458],
-      [355, 290],
-    ]) {
+      const hlLens = trackGeo(new THREE.CircleGeometry(78, 22));
+      hlLens.rotateY(Math.PI / 2);
+      const hlLensMesh = new THREE.Mesh(hlLens, matHeadlampWarm);
+      hlLensMesh.position.copy(toScene(frontNoseX + 10, 472, sign * 580));
+      hlGrp.add(hlLensMesh);
+    }
+    group.add(hlGrp);
+
+    // Works Group 4 bumperless Mk2: front amber indicator mounts on the front valance under headlamps
+    // (When front quarter bumpers ARE fitted, the Mk2 indicator mounts recessed inside each bumper below)
+    if (frontQuarterBumpers === 'none') {
+      const indGrp = new THREE.Group();
+      indGrp.name = `escort-mk2-front-indicator-${sideTag}`;
+      indGrp.userData.mountLocation = 'valance';
+
+      const bezel = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(14, 42, 156)),
+        matTrimBlack
+      );
+      bezel.position.copy(toScene(frontNoseX + 4, 304, sign * 585));
+      indGrp.add(bezel);
+
+      const lens = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(16, 34, 144)),
+        matAmber
+      );
+      lens.position.copy(toScene(frontNoseX + 8, 304, sign * 585));
+      indGrp.add(lens);
+
+      group.add(indGrp);
+    }
+
+    // Selectable Cibie Oscar rally spotlights (4 quad, 2 upper pair, or none)
+    const spotPositions: Array<[number, number, string]> =
+      spotlightConfig === 'quad'
+        ? [
+            [195, 458, 'upper'],
+            [355, 290, 'lower'],
+          ]
+        : spotlightConfig === 'pair-upper'
+          ? [[210, 458, 'upper']]
+          : [];
+
+    for (const [spY, spZ, spotTier] of spotPositions) {
+      const spotGrp = new THREE.Group();
+      spotGrp.name = `escort-mk2-spotlight-${spotTier}-${sideTag}`;
       const spBody = trackGeo(new THREE.CylinderGeometry(84, 80, 56, 22));
       spBody.rotateZ(Math.PI / 2);
       const spMesh = new THREE.Mesh(spBody, matTrimBlack);
       spMesh.position.copy(toScene(frontNoseX + 36, spZ, sign * spY));
-      group.add(spMesh);
+      spotGrp.add(spMesh);
 
       const spFace = trackGeo(new THREE.CircleGeometry(79, 22));
       spFace.rotateY(Math.PI / 2);
@@ -1239,14 +1553,231 @@ export function buildEscortMk2SolidModel(
         livery === 'rally-livery' ? matCibieCover : matHeadlampWarm
       );
       spFaceMesh.position.copy(toScene(frontNoseX + 65, spZ, sign * spY));
-      group.add(spFaceMesh);
+      spotGrp.add(spFaceMesh);
+      group.add(spotGrp);
+    }
+  }
+
+  // Period Ford Escort Mexico / RS Front Quarter Bumpers (Magnum / GRP4 spec:
+  // ~55 mm tall × 32 mm pressed C-channel, short ~78 mm side return past wing corner,
+  // molded rubber end caps, chrome coach bolts & recessed Mk2 bumper-mounted amber indicators)
+  if (frontQuarterBumpers !== 'none') {
+    const zBumper = 248;
+    const xFrontSkin = frontNoseX - 10 * ((zBumper - 20) / (608 - 20)); // exact front fascia skin X at z = 248 mm
+    const yInner = 468; // clears lower Cibie outer edge (355 + 84 = 439 mm) by +29 mm
+    const yCornerStart = 748;
+    const ySideSkin = bodyW + 4; // 794 mm side skin at bumper height
+    const frontStandoff = 26;
+    const sideStandoff = archFlare === 'standard-steel' ? 8 : 12;
+    const xCornerRear = frontNoseX - 20;
+    const xRearEnd = frontNoseX - 52; // authentic ~78 mm side return past wing corner, 331 mm clear of front arch
+
+    const path2D: Array<{ x: number; y: number }> = [];
+    const frontSteps = 4;
+    for (let i = 0; i <= frontSteps; i++) {
+      const y = yInner + ((yCornerStart - yInner) * i) / frontSteps;
+      const tCorner = Math.max(0, (y - 680) / (yCornerStart - 680));
+      path2D.push({ x: xFrontSkin + frontStandoff - 6 * tCorner * tCorner, y });
+    }
+    const p0Corner = path2D[path2D.length - 1];
+    const ySideCorner = ySideSkin + sideStandoff;
+    const p1Ctrl = { x: p0Corner.x - 3, y: ySideCorner };
+    const p2Corner = { x: xCornerRear, y: ySideCorner };
+    const arcSteps = 5;
+    for (let i = 1; i <= arcSteps; i++) {
+      const t = i / arcSteps;
+      const omt = 1 - t;
+      path2D.push({
+        x: omt * omt * p0Corner.x + 2 * omt * t * p1Ctrl.x + t * t * p2Corner.x,
+        y: omt * omt * p0Corner.y + 2 * omt * t * p1Ctrl.y + t * t * p2Corner.y,
+      });
+    }
+    const sideSteps = 2;
+    for (let i = 1; i <= sideSteps; i++) {
+      const x = xCornerRear + ((xRearEnd - xCornerRear) * i) / sideSteps;
+      path2D.push({ x, y: ySideCorner });
     }
 
-    // Black front corner quarter-bumperette
-    const fbGeo = trackGeo(new THREE.BoxGeometry(85, 46, 250));
-    const fb = new THREE.Mesh(fbGeo, matTrimBlack);
-    fb.position.copy(toScene(frontNoseX + 12, 245, sign * (bodyW - 115)));
-    group.add(fb);
+    const pathNormals: Array<{ nx: number; ny: number }> = path2D.map((_, idx) => {
+      const prev = path2D[Math.max(0, idx - 1)];
+      const next = path2D[Math.min(path2D.length - 1, idx + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.hypot(tx, ty) || 1;
+      return { nx: ty / len, ny: -tx / len };
+    });
+
+    const bumperMat =
+      frontQuarterBumpers === 'chrome'
+        ? trackMat(
+            new THREE.MeshStandardMaterial({
+              color: 0xeaf0f6,
+              metalness: 0.96,
+              roughness: 0.11,
+              envMapIntensity: 1.7,
+              side: THREE.DoubleSide,
+            })
+          )
+        : trackMat(
+            new THREE.MeshStandardMaterial({
+              color: 0x1a1e25,
+              metalness: 0.24,
+              roughness: 0.48,
+              side: THREE.DoubleSide,
+            })
+          );
+    const rubberCapMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x14171d,
+        metalness: 0.04,
+        roughness: 0.86,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    const profile: Array<[number, number]> = [
+      [-12, 21.5],
+      [14, 27.5],
+      [20, 14],
+      [20, -14],
+      [14, -27.5],
+      [-12, -21.5],
+    ];
+    const pCount = profile.length;
+
+    for (const sign of [1, -1] as const) {
+      const sideTag = sign > 0 ? 'left' : 'right';
+      const qtrGrp = new THREE.Group();
+      qtrGrp.name = `escort-front-qtr-bumper-${sideTag}`;
+      qtrGrp.userData.bumperStyle = frontQuarterBumpers;
+
+      const rings: THREE.Vector3[][] = path2D.map((pt, idx) => {
+        const { nx, ny } = pathNormals[idx];
+        return profile.map(([outD, zOff]) =>
+          toScene(pt.x + nx * outD, zBumper + zOff, sign * (pt.y + ny * outD))
+        );
+      });
+
+      const bladeVerts: number[] = [];
+      for (let i = 0; i < rings.length - 1; i++) {
+        const rA = rings[i];
+        const rB = rings[i + 1];
+        for (let k = 0; k < pCount; k++) {
+          const kNext = (k + 1) % pCount;
+          const v0 = rA[k];
+          const v1 = rB[k];
+          const v2 = rB[kNext];
+          const v3 = rA[kNext];
+          bladeVerts.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+          bladeVerts.push(v0.x, v0.y, v0.z, v2.x, v2.y, v2.z, v3.x, v3.y, v3.z);
+        }
+      }
+      const bladeGeo = trackGeo(new THREE.BufferGeometry());
+      bladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(bladeVerts, 3));
+      bladeGeo.computeVertexNormals();
+      const bladeMesh = new THREE.Mesh(bladeGeo, bumperMat);
+      bladeMesh.name = 'qtr-bumper-blade';
+      bladeMesh.castShadow = true;
+      bladeMesh.receiveShadow = true;
+      qtrGrp.add(bladeMesh);
+
+      const capVerts: number[] = [];
+      const pushEndCap = (ring: THREE.Vector3[], offsetVec: THREE.Vector3) => {
+        const shifted = ring.map((v) => v.clone().add(offsetVec));
+        const center = new THREE.Vector3();
+        for (const v of shifted) center.add(v);
+        center.multiplyScalar(1 / shifted.length);
+        for (let k = 0; k < shifted.length; k++) {
+          const kNext = (k + 1) % shifted.length;
+          capVerts.push(
+            center.x,
+            center.y,
+            center.z,
+            shifted[k].x,
+            shifted[k].y,
+            shifted[k].z,
+            shifted[kNext].x,
+            shifted[kNext].y,
+            shifted[kNext].z
+          );
+          const a = ring[k];
+          const b = ring[kNext];
+          const c = shifted[kNext];
+          const d = shifted[k];
+          capVerts.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          capVerts.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+        }
+      };
+      pushEndCap(rings[0], new THREE.Vector3(0, 0, sign * 5));
+      pushEndCap(rings[rings.length - 1], new THREE.Vector3(-5, 0, 0));
+
+      const capGeo = trackGeo(new THREE.BufferGeometry());
+      capGeo.setAttribute('position', new THREE.Float32BufferAttribute(capVerts, 3));
+      capGeo.computeVertexNormals();
+      const capMesh = new THREE.Mesh(capGeo, rubberCapMat);
+      capMesh.name = 'qtr-bumper-endcaps';
+      qtrGrp.add(capMesh);
+
+      // Authentic Mk2 bumper-mounted front amber indicator recessed directly into the quarter bumper face
+      const indMidY = 601;
+      const indFaceX = xFrontSkin + frontStandoff + 20.5;
+      const indGrp = new THREE.Group();
+      indGrp.name = `escort-mk2-front-indicator-${sideTag}`;
+      indGrp.userData.mountLocation = 'bumper';
+
+      const indBezel = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(10, 34, 146)),
+        rubberCapMat
+      );
+      indBezel.position.copy(toScene(indFaceX - 1, zBumper, sign * indMidY));
+      indGrp.add(indBezel);
+
+      const indLens = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(10, 26, 134)),
+        matAmber
+      );
+      indLens.position.copy(toScene(indFaceX + 3.5, zBumper, sign * indMidY));
+      indGrp.add(indLens);
+      qtrGrp.add(indGrp);
+
+      // Forged satin-black bumper mounting irons + flanking domed chrome coach bolts
+      for (const by of [496, 716]) {
+        const xCenterB = xFrontSkin + frontStandoff;
+        const ironMesh = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(36, 16, 20)),
+          matTrimBlack
+        );
+        ironMesh.position.copy(toScene(xCenterB - 14, zBumper, sign * by));
+        qtrGrp.add(ironMesh);
+
+        const boltMesh = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(7, 12, 8)),
+          matChrome
+        );
+        boltMesh.scale.set(0.45, 1, 1);
+        boltMesh.position.copy(toScene(xCenterB + 20.5, zBumper, sign * by));
+        qtrGrp.add(boltMesh);
+      }
+
+      // Trailing side-wing mounting standoff & chrome side bolt
+      const sideBoltX = xRearEnd + 20;
+      const sideBracket = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(16, 14, 20)),
+        matTrimBlack
+      );
+      sideBracket.position.copy(toScene(sideBoltX, zBumper, sign * (ySideSkin + sideStandoff * 0.6)));
+      qtrGrp.add(sideBracket);
+
+      const sideBolt = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(6, 10, 8)),
+        matChrome
+      );
+      sideBolt.scale.set(1, 1, 0.45);
+      sideBolt.position.copy(toScene(sideBoltX, zBumper, sign * (ySideCorner + 20.5)));
+      qtrGrp.add(sideBolt);
+
+      group.add(qtrGrp);
+    }
   }
 
   // ------------------------------------------------------------------
@@ -1260,16 +1791,23 @@ export function buildEscortMk2SolidModel(
   tailBand.position.copy(toScene(rearTailX - 4, 480, 0));
   group.add(tailBand);
 
+  // Magnum 25-19-98-0 rubber lamp seal surrounds + 25-19-98-5/6 rectangular lenses
+  for (const sign of [1, -1] as const) {
+    const bezel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(16, 134, 374)), matTrimBlack);
+    bezel.position.copy(toScene(rearTailX - 6, 480, sign * 540));
+    group.add(bezel);
+  }
+
   const lLampGeo = trackGeo(new THREE.PlaneGeometry(360, 122));
   lLampGeo.rotateY(-Math.PI / 2);
   const lLamp = new THREE.Mesh(lLampGeo, matTailLeft);
-  lLamp.position.copy(toScene(rearTailX - 13, 480, 540));
+  lLamp.position.copy(toScene(rearTailX - 15, 480, 540));
   group.add(lLamp);
 
   const rLampGeo = trackGeo(new THREE.PlaneGeometry(360, 122));
   rLampGeo.rotateY(-Math.PI / 2);
   const rLamp = new THREE.Mesh(rLampGeo, matTailRight);
-  rLamp.position.copy(toScene(rearTailX - 13, 480, -540));
+  rLamp.position.copy(toScene(rearTailX - 15, 480, -540));
   group.add(rLamp);
 
   if (plateTex) {
@@ -1280,20 +1818,29 @@ export function buildEscortMk2SolidModel(
     group.add(pMesh);
   }
 
-  // Classic matte-black rubber RS bootlid lip spoiler
+  // Classic RS bootlid lip spoiler (matte-black rubber or body-coloured GRP)
   const lipGeo = trackGeo(new THREE.BoxGeometry(82, 42, (bodyW - 22) * 2));
-  const lip = new THREE.Mesh(lipGeo, matTrimBlack);
+  const lip = new THREE.Mesh(
+    lipGeo,
+    rearSpoilerFinish === 'body-grp' ? matBodySolid : matTrimBlack
+  );
+  lip.name = 'escort-mk2-rear-spoiler';
+  lip.userData.spoilerFinish = rearSpoilerFinish;
   lip.position.copy(toScene(bootRearX + 20, 666, 0));
   lip.castShadow = true;
   group.add(lip);
 
-  // Rear chrome/black bumper bar
-  const rBumper = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(82, 54, (bodyW - 14) * 2)),
-    matTrimBlack
-  );
-  rBumper.position.copy(toScene(rearTailX - 24, 240, 0));
-  group.add(rBumper);
+  // Selectable rear bumper bar (satin black, chrome, or bumperless)
+  if (rearBumper !== 'none') {
+    const rBumper = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(82, 54, (bodyW - 14) * 2)),
+      rearBumper === 'chrome' ? matChrome : matTrimBlack
+    );
+    rBumper.name = 'escort-mk2-rear-bumper';
+    rBumper.userData.bumperStyle = rearBumper;
+    rBumper.position.copy(toScene(rearTailX - 24, 240, 0));
+    group.add(rBumper);
+  }
 
   // Single left-side brushed-chrome rally exhaust pipe
   const exGeo = trackGeo(new THREE.CylinderGeometry(32, 32, 160, 14));
@@ -1304,107 +1851,156 @@ export function buildEscortMk2SolidModel(
 
   // ------------------------------------------------------------------
   // 7. Deep-Dish 8-Spoke Minilite Tarmac Rally Wheels
-  //    (Parametric when options.wheelTire is provided; defaults to exact
-  //    legacy tireR = 300, rimR = 165, wheelW = 225, flush on y = 0)
+  //    (Parametric & staggered-ready when options.wheelTire is provided;
+  //    defaults to exact legacy tireR = 300, rimR = 165, wheelW = 225, flush on y = 0)
   // ------------------------------------------------------------------
   const tireSpec = options.wheelTire ? computeTireGeometryMm(options.wheelTire) : null;
+  const rearTireSpec = options.wheelTire ? computeRearTireGeometryMm(options.wheelTire) : null;
   const tireR = tireSpec ? tireSpec.tireRadiusMm : 300;
   const rimR = tireSpec ? tireSpec.rimRadiusMm : 165;
   const wheelW = tireSpec ? tireSpec.tireWidthMm : 225;
   const offsetDeltaMm = tireSpec ? tireSpec.offsetDeltaMm : 0;
 
+  const rearTireR = rearTireSpec ? rearTireSpec.tireRadiusMm : tireR;
+  const rearRimR = rearTireSpec ? rearTireSpec.rimRadiusMm : rimR;
+  const rearWheelW = rearTireSpec ? rearTireSpec.tireWidthMm : wheelW;
+  const rearOffsetDeltaMm = rearTireSpec ? rearTireSpec.offsetDeltaMm : offsetDeltaMm;
+
+  const isStaggered =
+    Math.abs(rearWheelW - wheelW) > 0.1 ||
+    Math.abs(rearTireR - tireR) > 0.1 ||
+    Math.abs(rearRimR - rimR) > 0.1;
+
   if (showWheels) {
-    const sidewallMm = Math.max(18, tireR - rimR);
-    const halfW = wheelW * 0.5;
-    const shoulderDrop = Math.min(18, sidewallMm * 0.28);
-    const shoulderInset = Math.min(24, Math.max(12, halfW * 0.22));
-    const lipInset = Math.min(10, Math.max(4, halfW * 0.09));
-    const beadRise = Math.min(36, sidewallMm * 0.42);
-    const barrelLipInset = Math.min(12, Math.max(6, halfW * 0.11));
-    const barrelInnerR = Math.max(58, rimR - 26);
-    const spokeFaceDepth = Math.min(58, Math.max(24, halfW * 0.52));
-    const discR = tireSpec ? Math.max(92, Math.min(156, rimR - 30)) : 132;
-    const caliperW = Math.min(68, discR * 0.52);
-    const caliperH = Math.min(108, discR * 0.82);
-    const hubR = Math.min(46, rimR * 0.28);
-    const spokeLen = Math.max(42, rimR - Math.max(42, hubR + 2));
+    const periodWheelMats = createPeriodWheelMaterials(trackMat);
+    const dishFactor = getPeriodWheelDishFactor(wheelDesign);
 
-    const tireProfile: THREE.Vector2[] = [
-      new THREE.Vector2(rimR - 4, -halfW + lipInset),
-      new THREE.Vector2(rimR + beadRise, -halfW),
-      new THREE.Vector2(tireR - shoulderDrop, -halfW + Math.min(6, shoulderInset * 0.3)),
-      new THREE.Vector2(tireR, -halfW + shoulderInset),
-      new THREE.Vector2(tireR, halfW - shoulderInset),
-      new THREE.Vector2(tireR - shoulderDrop, halfW - Math.min(6, shoulderInset * 0.3)),
-      new THREE.Vector2(rimR + beadRise, halfW),
-      new THREE.Vector2(rimR - 4, halfW - lipInset),
-      new THREE.Vector2(rimR - 4, -halfW + lipInset),
+    const buildAxleWheelGeos = (wTireR: number, wRimR: number, wWidth: number) => {
+      const sidewallMm = Math.max(18, wTireR - wRimR);
+      const halfW = wWidth * 0.5;
+      const shoulderDrop = Math.min(18, sidewallMm * 0.28);
+      const shoulderInset = Math.min(24, Math.max(12, halfW * 0.22));
+      const lipInset = Math.min(10, Math.max(4, halfW * 0.09));
+      const beadRise = Math.min(36, sidewallMm * 0.42);
+      const barrelLipInset = Math.min(12, Math.max(6, halfW * 0.11));
+      const barrelInnerR = Math.max(58, wRimR - 26);
+      const rimInnerR = Math.max(20, wRimR - 15);
+      const dishFaceAbs = Math.max(10, halfW * dishFactor);
+      const spokeFaceDepth = Math.max(18, halfW - dishFaceAbs);
+      const discR = tireSpec ? Math.max(92, Math.min(156, wRimR - 30)) : 132;
+      const caliperW = Math.min(68, discR * 0.52);
+      const caliperH = Math.min(108, discR * 0.82);
+
+      const tireProfile: THREE.Vector2[] = [
+        new THREE.Vector2(wRimR - 4, -halfW + lipInset),
+        new THREE.Vector2(wRimR + beadRise, -halfW),
+        new THREE.Vector2(wTireR - shoulderDrop, -halfW + Math.min(6, shoulderInset * 0.3)),
+        new THREE.Vector2(wTireR, -halfW + shoulderInset),
+        new THREE.Vector2(wTireR, halfW - shoulderInset),
+        new THREE.Vector2(wTireR - shoulderDrop, halfW - Math.min(6, shoulderInset * 0.3)),
+        new THREE.Vector2(wRimR + beadRise, halfW),
+        new THREE.Vector2(wRimR - 4, halfW - lipInset),
+        new THREE.Vector2(wRimR - 4, -halfW + lipInset),
+      ];
+      const tireGeo = trackGeo(new THREE.LatheGeometry(tireProfile, 32));
+      tireGeo.rotateX(Math.PI / 2);
+
+      // Stepped deep-dish alloy rim barrel with polished outer lip on +Z (rotated 180 deg around Y for left side)
+      const rimProfile: THREE.Vector2[] = [
+        new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
+        new THREE.Vector2(wRimR, -halfW + Math.min(8, barrelLipInset * 0.7)),
+        new THREE.Vector2(wRimR, halfW - Math.min(8, barrelLipInset * 0.7)),
+        new THREE.Vector2(wRimR - 10, halfW - Math.min(6, barrelLipInset * 0.5)),
+        new THREE.Vector2(rimInnerR, halfW - spokeFaceDepth * 0.45),
+        new THREE.Vector2(rimInnerR, dishFaceAbs),
+        new THREE.Vector2(barrelInnerR, dishFaceAbs),
+        new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
+      ];
+      const barrelGeo = trackGeo(new THREE.LatheGeometry(rimProfile, 28));
+      barrelGeo.rotateX(Math.PI / 2);
+
+      const discGeo = trackGeo(new THREE.CylinderGeometry(discR, discR, 20, 24));
+      discGeo.rotateX(Math.PI / 2);
+      const caliperGeo = trackGeo(new THREE.BoxGeometry(caliperW, caliperH, 42));
+
+      return {
+        tireGeo,
+        barrelGeo,
+        discGeo,
+        caliperGeo,
+        halfW,
+        wRimR,
+        rimInnerR,
+        dishFaceAbs,
+        discR,
+      };
+    };
+
+    const frontGeos = buildAxleWheelGeos(tireR, rimR, wheelW);
+    const rearGeos = isStaggered
+      ? buildAxleWheelGeos(rearTireR, rearRimR, rearWheelW)
+      : frontGeos;
+
+    const baseWheelHalfTrack = archFlare === 'standard-steel' ? 677 : 725;
+    // Keep rear axle flush on y = 0 even when rear tyre radius differs slightly from front
+    const rearWheelZ = wheelZ + (rearTireR - tireR);
+    const wheelConfigs = [
+      { axle: 'front' as const, side: 'left' as const, x: frontAxleX, y: baseWheelHalfTrack, z: wheelZ, offset: offsetDeltaMm, geos: frontGeos },
+      { axle: 'front' as const, side: 'right' as const, x: frontAxleX, y: -baseWheelHalfTrack, z: wheelZ, offset: offsetDeltaMm, geos: frontGeos },
+      { axle: 'rear' as const, side: 'left' as const, x: rearAxleX, y: baseWheelHalfTrack, z: rearWheelZ, offset: rearOffsetDeltaMm, geos: rearGeos },
+      { axle: 'rear' as const, side: 'right' as const, x: rearAxleX, y: -baseWheelHalfTrack, z: rearWheelZ, offset: rearOffsetDeltaMm, geos: rearGeos },
     ];
-    const sharedTireGeo = trackGeo(new THREE.LatheGeometry(tireProfile, 32));
-    sharedTireGeo.rotateX(Math.PI / 2);
 
-    const rimProfile: THREE.Vector2[] = [
-      new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
-      new THREE.Vector2(rimR, -halfW + Math.min(8, barrelLipInset * 0.7)),
-      new THREE.Vector2(rimR, halfW - Math.min(8, barrelLipInset * 0.7)),
-      new THREE.Vector2(rimR - 14, halfW - Math.min(6, barrelLipInset * 0.5)),
-      new THREE.Vector2(rimR - 22, halfW - spokeFaceDepth),
-      new THREE.Vector2(barrelInnerR, -halfW + barrelLipInset),
-    ];
-    const sharedBarrelGeo = trackGeo(new THREE.LatheGeometry(rimProfile, 28));
-    sharedBarrelGeo.rotateX(Math.PI / 2);
-
-    const sharedDiscGeo = trackGeo(new THREE.CylinderGeometry(discR, discR, 24, 24));
-    sharedDiscGeo.rotateX(Math.PI / 2);
-    const sharedHubGeo = trackGeo(new THREE.CylinderGeometry(hubR, hubR + 8, 58, 18));
-    sharedHubGeo.rotateX(Math.PI / 2);
-    const sharedSpokeGeo = trackGeo(new THREE.BoxGeometry(Math.min(30, rimR * 0.18), spokeLen, 24));
-    const sharedCaliperGeo = trackGeo(new THREE.BoxGeometry(caliperW, caliperH, 48));
-
-    const wheelCoords = [
-      { x: frontAxleX, y: 725 },
-      { x: frontAxleX, y: -725 },
-      { x: rearAxleX, y: 725 },
-      { x: rearAxleX, y: -725 },
-    ];
-
-    for (const wc of wheelCoords) {
+    for (const wc of wheelConfigs) {
       const sign = wc.y >= 0 ? 1 : -1;
+      // Engineering +Y (left) maps to scene -Z, so outboard face is outSign = -sign
+      const outSign: 1 | -1 = sign > 0 ? -1 : 1;
+      const g = wc.geos;
       const wg = new THREE.Group();
-      wg.position.copy(toScene(wc.x, wheelZ, wc.y + sign * offsetDeltaMm));
+      wg.name = `escort-wheel-${wc.axle}-${wc.side}`;
+      wg.userData.wheelDesign = wheelDesign;
+      wg.userData.wheelCorner = { axle: wc.axle, side: wc.side, sign };
+      wg.rotation.order = 'YXZ';
+      wg.position.copy(toScene(wc.x, wc.z, wc.y + sign * wc.offset));
 
-      const tireMesh = new THREE.Mesh(sharedTireGeo, matTire);
+      const tireMesh = new THREE.Mesh(g.tireGeo, matTire);
+      tireMesh.name = 'wheel-tire';
       tireMesh.castShadow = true;
       tireMesh.receiveShadow = true;
       wg.add(tireMesh);
-      wg.add(new THREE.Mesh(sharedBarrelGeo, matAlloy));
 
-      const disc = new THREE.Mesh(sharedDiscGeo, matBrakeDisc);
-      disc.position.z = -sign * 16;
+      const barrelMesh = new THREE.Mesh(g.barrelGeo, periodWheelMats.lip);
+      barrelMesh.name = 'wheel-rim-barrel';
+      if (outSign < 0) {
+        barrelMesh.rotation.y = Math.PI;
+      }
+      barrelMesh.castShadow = true;
+      barrelMesh.receiveShadow = true;
+      wg.add(barrelMesh);
+
+      const dishFaceZ = outSign * g.dishFaceAbs;
+
+      const disc = new THREE.Mesh(g.discGeo, matBrakeDisc);
+      disc.position.z = dishFaceZ - outSign * 26;
       wg.add(disc);
-      const caliper = new THREE.Mesh(sharedCaliperGeo, matCaliper);
-      caliper.position.set(-(discR * 0.62), discR * 0.41, -sign * 16);
+      const caliper = new THREE.Mesh(g.caliperGeo, matCaliper);
+      caliper.position.set(-(g.discR * 0.62), g.discR * 0.41, dishFaceZ - outSign * 24);
       wg.add(caliper);
 
-      const faceZ = -sign * Math.max(18, halfW - spokeFaceDepth - 6);
-      const hub = new THREE.Mesh(sharedHubGeo, matMiniliteCenter);
-      hub.position.z = faceZ;
-      wg.add(hub);
+      const spokeGroup = buildPeriodWheelFace({
+        wheelDesign,
+        wheelRadius: g.wRimR,
+        rimInnerR: g.rimInnerR,
+        dishFaceZ,
+        outSign,
+        mats: {
+          ...periodWheelMats,
+          center: wheelDesign === 'minilite' ? matMiniliteCenter : periodWheelMats.center,
+        },
+        trackGeo,
+      });
+      wg.add(spokeGroup);
 
-      const cap = new THREE.Mesh(sharedHubGeo, matChrome);
-      cap.scale.set(0.42, 0.42, 0.55);
-      cap.position.z = faceZ - sign * 18;
-      wg.add(cap);
-
-      // 8 classic Minilite spokes
-      const midR = hubR * 0.82 + spokeLen * 0.5;
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        const spoke = new THREE.Mesh(sharedSpokeGeo, matMiniliteCenter);
-        spoke.position.set(Math.cos(ang) * midR, Math.sin(ang) * midR, faceZ);
-        spoke.rotation.z = ang - Math.PI / 2;
-        wg.add(spoke);
-      }
       group.add(wg);
     }
   }
@@ -1415,7 +2011,11 @@ export function buildEscortMk2SolidModel(
   if (showContactShadow) {
     const shTex = trackTex(makeContactShadow(anisotropy));
     if (shTex) {
-      const shGeo = trackGeo(new THREE.PlaneGeometry(4450, 2180 + Math.max(0, offsetDeltaMm) * 2));
+      const maxOutOffset = Math.max(0, offsetDeltaMm, rearOffsetDeltaMm);
+      const extraHalfW = Math.max(0, (Math.max(wheelW, rearWheelW) - 225) * 0.5);
+      const shGeo = trackGeo(
+        new THREE.PlaneGeometry(4450, 2180 + (maxOutOffset + extraHalfW) * 2)
+      );
       shGeo.rotateX(-Math.PI / 2);
       shGeo.userData.isGroundShadow = true;
       const shMat = trackMat(

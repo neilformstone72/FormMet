@@ -653,6 +653,22 @@ export type EscortRearSpringType =
   | 'coilover-4link'
   | 'slipper-leaf'
   | 'standard-leaf';
+export type EscortRearTurretType = 'round-turrets' | 'square-turrets';
+export type EscortArchFlareType =
+  | 'standard-steel'
+  | 'forest-13'
+  | 'tarmac-1700'
+  | 'tarmac-wide';
+export type VehicleWheelDesign =
+  | 'minilite'
+  | 'rs-4spoke'
+  | 'revolution-4spoke'
+  | 'bbs-mesh';
+export type EscortFrontBumperStyle = 'none' | 'satin-black' | 'chrome';
+export type EscortRearSpoilerFinish = 'matte-black-rubber' | 'body-grp';
+export type EscortHeadlampStyle = 'round' | 'square';
+export type EscortSpotlightConfig = 'quad' | 'pair-upper' | 'none';
+export type EscortFrontSpoilerStyle = 'gr4-airdam' | 'mexico-lip' | 'none';
 export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts' | 'leaf-only';
 export type EscortFrontLocateType = 'compression-strut' | 'double-width-arb';
 export type EscortStrutBraceType = 'straight' | 'octagon';
@@ -853,6 +869,15 @@ export interface CageAssemblyInput {
   escortExhaustPlacement?: EscortExhaustPlacementType;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   escortDrivelineAngle?: EscortDrivelineAngleType;
+  escortRearTurret?: EscortRearTurretType;
+  escortArchFlare?: EscortArchFlareType;
+  escortWheelDesign?: VehicleWheelDesign;
+  escortFrontBumpers?: EscortFrontBumperStyle;
+  escortRearSpoilerFinish?: EscortRearSpoilerFinish;
+  escortHeadlampStyle?: EscortHeadlampStyle;
+  escortSpotlightConfig?: EscortSpotlightConfig;
+  escortFrontSpoiler?: EscortFrontSpoilerStyle;
+  escortRearBumper?: EscortFrontBumperStyle;
   doorBarMount?: DoorBarMountType;
   doorBarsInstalled?: boolean;
 }
@@ -910,6 +935,8 @@ export interface SuggestedSolutionPatch {
   escortExhaustPlacement?: EscortExhaustPlacementType;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   escortDrivelineAngle?: EscortDrivelineAngleType;
+  escortRearTurret?: EscortRearTurretType;
+  escortArchFlare?: EscortArchFlareType;
 }
 
 export interface SuggestedSolutionAction {
