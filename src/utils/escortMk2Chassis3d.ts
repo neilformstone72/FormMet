@@ -140,12 +140,19 @@ export function buildEscortMk2ChassisDatum3d(
   //    Magnum 25-19-81-3/4 (Front), 25-19-81-1R/2R (Centre), 25-16-81-5/6 (Rear)
   //    Front rail inner face = ±307.7 mm (615.4 mm), bolt CL = ±327.2 mm (654.4 mm).
   //    Rail centreline at ±331.7 mm places inner face at 331.7 - 24 = 307.7 mm exact!
+  //    Verified from Ford Sec 44-9 (MK2-Dim1/Dim3): rails extend +195 mm ahead of the
+  //    339.0 mm front alignment hole to the slotted lower front crossmember (+1,934 mm)
+  //    and +115 mm behind the 664.2 mm rear shackle hole to the rear valance (-1,779.2 mm).
   const yFrontRailCenterMm = d.yFrontInnerRailHalfMm + railW * 0.5; // 331.7 mm
+  const xFrontPanelMm = d.xFrontRefMm + 195; // +1,934.0 mm (534.0 mm ahead of front axle CL)
+  const xRearPanelMm = d.xRearRailEndMm - 115; // -1,779.2 mm (779.2 mm behind rear axle CL)
 
   for (const sign of [1, -1] as const) {
     const side = sign === 1 ? 'left' : 'right';
     const railPts = [
-      // Front nose datum ref (on Datum X—X: z = +110.50 mm)
+      // Front rail nose stub joining slotted lower front crossmember (MK2-Dim1: +195 mm ahead of 339 hole)
+      pt(xFrontPanelMm, d.zDatumXFromFloorMm - 4, sign * yFrontRailCenterMm),
+      // Front nose datum alignment hole (exact 339.0 mm ahead of strut CL, on Datum X—X: z = +110.50 mm)
       pt(d.xFrontRefMm, d.zDatumXFromFloorMm, sign * yFrontRailCenterMm),
       // Front crossmember Datum O—O (underside on +53.35 mm -> centreline at +53.35 + 28 = +81.35 mm)
       pt(d.xCrossmemberDatumOMm, d.zDatumOFromFloorMm + railHalfH, sign * yFrontRailCenterMm),
@@ -163,9 +170,11 @@ export function buildEscortMk2ChassisDatum3d(
       // Rear wheel-arch kick-up over rear axle (x = -1,000 mm, arches smoothly above live axle)
       pt(d.xRearAxleMm + 120, 265, sign * (d.yRearRailEndHalfMm + 28)),
       pt(d.xRearAxleMm - 110, 268, sign * d.yRearRailEndHalfMm),
-      // Taper down along boot floor to rear rail end shackle eye (x = -1,664.20 mm, z = +154.85 mm)
+      // Taper down along boot floor through rear shackle eye (x = -1,664.20 mm, z = +154.85 mm)
       pt(d.xRearRailEndMm + 240, d.zRearRailEndFromFloorMm + 48, sign * d.yRearRailEndHalfMm),
       pt(d.xRearRailEndMm, d.zRearRailEndFromFloorMm, sign * d.yRearRailEndHalfMm),
+      // Rear rail tail stub meeting rear panel/valance (Mk2-Dim3: +115 mm aft of shackle eye)
+      pt(xRearPanelMm, d.zRearRailEndFromFloorMm + 10, sign * d.yRearRailEndHalfMm),
     ];
     buildBoxRail(railPts, railW, railH, matRailSteel, `chassis-rail-${side}`);
 
@@ -298,19 +307,34 @@ export function buildEscortMk2ChassisDatum3d(
   rearEndTie.position.copy(pt(d.xRearRailEndMm, d.zRearRailEndFromFloorMm, 0));
   group.add(tagDatum(rearEndTie, 'rear-end-crossbeam'));
 
+  // 4a. Slotted Lower Front Crossmember (MK2-Dim1: +195 mm ahead of 339 hole) & Rear Valance Tie (Mk2-Dim3: +115 mm aft of shackle)
+  const frontLowerXmem = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(58 * unitScale, 46 * unitScale, 860 * unitScale)),
+    matCrossmember
+  );
+  frontLowerXmem.position.copy(pt(xFrontPanelMm - 20, d.zDatumXFromFloorMm - 6, 0));
+  group.add(tagDatum(frontLowerXmem, 'front-lower-crossmember-44-9'));
+
+  const rearValanceTie = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(36 * unitScale, 44 * unitScale, (s.rearEndRailWidthMm + 90) * unitScale)),
+    matCrossmember
+  );
+  rearValanceTie.position.copy(pt(xRearPanelMm, d.zRearRailEndFromFloorMm + 10, 0));
+  group.add(tagDatum(rearValanceTie, 'rear-valance-tie-44-9'));
+
   // 4b. Reference Horizontal Datum Lines O—O (+53.35 mm) and X—X (+110.50 mm)
   const datumOLineGeo = trackGeo(
     new THREE.BufferGeometry().setFromPoints([
-      pt(d.xFrontRefMm + 120, d.zDatumOFromFloorMm, 0),
-      pt(d.xRearRailEndMm - 120, d.zDatumOFromFloorMm, 0),
+      pt(xFrontPanelMm + 60, d.zDatumOFromFloorMm, 0),
+      pt(xRearPanelMm - 60, d.zDatumOFromFloorMm, 0),
     ])
   );
   group.add(tagDatum(new THREE.Line(datumOLineGeo, matDatumLineO), 'datum-line-O-O'));
 
   const datumXLineGeo = trackGeo(
     new THREE.BufferGeometry().setFromPoints([
-      pt(d.xFrontRefMm + 120, d.zDatumXFromFloorMm, 0),
-      pt(d.xRearRailEndMm - 120, d.zDatumXFromFloorMm, 0),
+      pt(xFrontPanelMm + 60, d.zDatumXFromFloorMm, 0),
+      pt(xRearPanelMm - 60, d.zDatumXFromFloorMm, 0),
     ])
   );
   group.add(tagDatum(new THREE.Line(datumXLineGeo, matAxisLine), 'datum-line-X-X'));

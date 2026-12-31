@@ -101,7 +101,9 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Vehicle Systems',
     items: [
       { id: 'suspension', label: 'Suspension', desc: '4-link, anti-squat & roll center' },
+      { id: 'brakes', label: 'Brake System', desc: 'Pedal box, bias curve & rotor heat' },
       { id: 'transmission', label: 'Transmission', desc: 'Gearbox ratios & speed-in-gear' },
+      { id: 'performance', label: 'Performance Simulator', desc: '0-60, Vmax, cornering G & lap times' },
       { id: 'wiring', label: 'Wiring', desc: 'AWG sizing, voltage drop & fusing' },
     ],
   },

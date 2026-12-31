@@ -6,6 +6,7 @@ import {
   Disc,
   Flag,
   FolderOpen,
+  Gauge,
   RefreshCw,
   Sliders,
   X,
@@ -13,6 +14,19 @@ import {
 import { CarProfile } from '../utils/carProfileStorage';
 import { buildSyncedCarSetupOverview } from '../utils/carSetupOverviewMath';
 import { RaceRallyRefState } from '../utils/raceRallyRefMath';
+import {
+  createDefaultPerformanceSimInput,
+  PerformanceSimInput,
+  simulateVehiclePerformance,
+  syncPerformanceInputFromCarAndTransmission,
+} from '../utils/performanceSimMath';
+import {
+  calculateBrakeSystem,
+  createDefaultBrakeSystemInput,
+  BrakeSystemInput,
+  syncBrakeInputFromCarProfile,
+} from '../utils/brakeSystemMath';
+import { TransmissionWorkspaceInput } from '../utils/transmissionMath';
 import { WorkspaceTab } from '../types/engineering';
 
 interface LiveCarOverviewModalProps {
@@ -21,6 +35,9 @@ interface LiveCarOverviewModalProps {
   profiles: CarProfile[];
   activeProfile: CarProfile;
   linkedProjectCount: number;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
+  transmissionInput?: TransmissionWorkspaceInput;
   onSelectProfile: (id: string) => void;
   onSyncProfile: (profile: CarProfile) => void;
   onOpenCarProfile: () => void;
@@ -47,6 +64,9 @@ export const LiveCarOverviewModal: React.FC<LiveCarOverviewModalProps> = ({
   profiles,
   activeProfile,
   linkedProjectCount,
+  performanceSimInput,
+  brakeSystemInput,
+  transmissionInput,
   onSelectProfile,
   onSyncProfile,
   onOpenCarProfile,
@@ -58,7 +78,28 @@ export const LiveCarOverviewModal: React.FC<LiveCarOverviewModalProps> = ({
     return buildSyncedCarSetupOverview(activeProfile, readSavedRaceRallyRefs());
   }, [isOpen, activeProfile]);
 
-  if (!isOpen || !overview) return null;
+  const liveSim = useMemo(() => {
+    if (!isOpen || !overview) return null;
+    const effBrakeIn =
+      brakeSystemInput ??
+      syncBrakeInputFromCarProfile(createDefaultBrakeSystemInput(), activeProfile);
+    const brakeRes = calculateBrakeSystem(effBrakeIn);
+    const effPerfIn =
+      performanceSimInput ??
+      syncPerformanceInputFromCarAndTransmission(
+        createDefaultPerformanceSimInput(),
+        activeProfile,
+        transmissionInput,
+        {
+          frontRollStiffnessPct: overview.rideArb.frontRollStiffPct,
+          frontBrakeBiasPct: brakeRes.actualFrontBiasPct,
+        }
+      );
+    const perfRes = simulateVehiclePerformance(effPerfIn);
+    return { perfRes, brakeRes };
+  }, [isOpen, overview, activeProfile, performanceSimInput, brakeSystemInput, transmissionInput]);
+
+  if (!isOpen || !overview || !liveSim) return null;
 
   const lockupTone =
     overview.brakes.lockupOrder === 'Rear Locks First (Unstable!)'
@@ -287,10 +328,18 @@ export const LiveCarOverviewModal: React.FC<LiveCarOverviewModalProps> = ({
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => jump('engineering-ref', 'brake-bias')}
+                  onClick={() => jump('brakes')}
                   className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
                 >
-                  <span>Ref 06 Brake Bias</span>
+                  <span>Brake System</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jump('engineering-ref', 'brake-bias')}
+                  className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  <span>Ref 06</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
                 <button
@@ -388,6 +437,104 @@ export const LiveCarOverviewModal: React.FC<LiveCarOverviewModalProps> = ({
                   <span>Alignment</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Estimated Performance & Braking Strip */}
+          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-blue-600" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Estimated Performance &amp; Hydraulic Braking
+                </h3>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => jump('performance')}
+                  className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+                >
+                  <span>Performance &amp; Lap Sim</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jump('brakes')}
+                  className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  <span>Brake System Sizer</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">0–60 mph</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.zeroTo60MphSec !== null
+                    ? `${liveSim.perfRes.zeroTo60MphSec.toFixed(2)} s`
+                    : '—'}
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  0–100 kph:{' '}
+                  {liveSim.perfRes.zeroTo100KmhSec !== null
+                    ? `${liveSim.perfRes.zeroTo100KmhSec.toFixed(2)} s`
+                    : '—'}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">0–100 mph</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.zeroTo100MphSec !== null
+                    ? `${liveSim.perfRes.zeroTo100MphSec.toFixed(2)} s`
+                    : '—'}
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  {Math.round(liveSim.perfRes.powerToWeightHpPerTonne)} hp/t
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">¼ Mile (402 m)</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.quarterMileTimeSec !== null
+                    ? `${liveSim.perfRes.quarterMileTimeSec.toFixed(2)} s`
+                    : '—'}
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  {liveSim.perfRes.quarterMileTrapMph !== null
+                    ? `Trap ${liveSim.perfRes.quarterMileTrapMph.toFixed(1)} mph`
+                    : '—'}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">Calc Top Speed</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.topSpeedMph.toFixed(1)} mph
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  {liveSim.perfRes.topSpeedLimiter === 'gear-redline' ? 'Gear-Limited' : 'Aero-Limited'}
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">Max Cornering G</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.mechCorneringG.toFixed(2)} G
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  @100 mph: {liveSim.perfRes.aeroCorneringGAt100Mph.toFixed(2)} G
+                </div>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded p-2">
+                <div className="text-[10.5px] text-slate-500">60–0 mph Brake</div>
+                <div className="font-mono font-bold tabular-nums text-sm text-slate-900 mt-0.5">
+                  {liveSim.perfRes.braking60To0M.toFixed(1)} m
+                </div>
+                <div className="text-[10px] font-mono tabular-nums text-slate-500">
+                  {liveSim.perfRes.braking60To0Ft.toFixed(0)} ft · Bias {liveSim.brakeRes.actualFrontBiasPct.toFixed(1)}% F
+                </div>
               </div>
             </div>
           </div>

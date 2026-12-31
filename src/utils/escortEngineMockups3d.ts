@@ -160,6 +160,7 @@ export function resolveEscortGearboxType(
     case 'rover-k19-vhpd-t9':
       return 'type9';
     case 'ford-st170-t9':
+    case 'ford-duratec-20-t9':
       return 'bgh-type9';
     case 'ford-bda-zf':
       return 'zf-s5';
@@ -169,6 +170,8 @@ export function resolveEscortGearboxType(
     case 'ford-millington-qbe60g':
       return 'quaife-qbe60g';
     case 'ford-yb-t5':
+    case 'vag-18t-t5':
+    case 'vag-20t-ea888-t5':
     case 'gm-ls-60-t5':
       return 't5';
     case 'none':
@@ -235,6 +238,14 @@ export const ESCORT_ENGINE_PRESET_OPTIONS: EscortEnginePresetInfo[] = [
     summary: 'VVT phaser head, LH 45 mm Jenvey ITBs, RH 4-2-1 header, water rail & RWD sump.',
   },
   {
+    id: 'ford-duratec-20-t9',
+    shortLabel: 'Duratec HE 2.0 + BGH T9',
+    label: 'Ford Duratec HE 2.0L (1,999 cc) + BGH HD Type-9',
+    bellhousing: 'Duratec-to-Ford Type-9 Alloy Bellhousing (LH Starter)',
+    gearbox: 'BGH Heavy-Duty Close-Ratio Type-9 5-Speed',
+    summary: '1,999 cc (87.5×83.1 mm), all-alloy (-20 kg), RH ITBs, LH 4-2-1 exhaust (RHD clear), Raceline water rail & shallow RWD sump.',
+  },
+  {
     id: 'ford-duratec-nc6',
     shortLabel: 'Duratec 2.3 + NC 6-Spd',
     label: 'Ford Duratec HE 2.0/2.3 Alloy + MX-5 NC 6-Spd',
@@ -289,6 +300,22 @@ export const ESCORT_ENGINE_PRESET_OPTIONS: EscortEnginePresetInfo[] = [
     bellhousing: '7° Upright C20XE-to-Ford Alloy Bellhousing',
     gearbox: 'Ford Type-9 5-Speed',
     summary: 'RH Jenvey/Webers, LH exhaust, rear dizzy bulkhead clash warning.',
+  },
+  {
+    id: 'vag-18t-t5',
+    shortLabel: 'VAG 1.8T 20V + T5',
+    label: 'VAG 1.8T 20V (EA113 058/06A) + BorgWarner T5',
+    bellhousing: 'RWD Motorsport VAG-to-T5 Alloy (190 mm / 7.48 in, 0° upright)',
+    gearbox: 'BorgWarner T5 (2WD Sierra Cosworth 5-Spd)',
+    summary: '1,781 cc (81.0×86.4 mm, 88 mm pitch, 220 mm deck), ~145–150 kg dressed, 7,300 rpm check (6,800 cut + 500). Est. outer dims; RH turbo vs RHD col.; needs raised T5 tunnel.',
+  },
+  {
+    id: 'vag-20t-ea888-t5',
+    shortLabel: 'VAG 2.0T EA888 + T5',
+    label: 'VAG 2.0T EA888 Gen 2 (CCZB/CDNC) + BorgWarner T5',
+    bellhousing: 'Custom EA888-to-T5 Adapter/Bellhousing Req. (190 mm nom.)',
+    gearbox: 'BorgWarner T5 (2WD Sierra Cosworth 5-Spd)',
+    summary: '1,984 cc (82.5×92.8 mm, 88 mm pitch, 220 mm deck), ~132–148 kg dressed, 7,300 rpm check (6,800 cut + 500). Est. outer dims; RH turbo vs RHD col.; raised T5 tunnel & 265–300 lb-ft limit.',
   },
   {
     id: 'gm-ls-60-t5',
@@ -528,34 +555,45 @@ export function buildEscortEngineMockup3D(
 
     // 1. Alloy Radiator Core + Horizontal Fin Ribs + TIG End Tanks + Header Rails
     const core = addMesh(new THREE.BoxGeometry(coreThick, radH, radW), matRadCore);
+    core.name = 'escort-radiator-core';
     core.position.set(radX, radCenterY, 0);
 
     for (let i = -2; i <= 2; i++) {
       const finBar = addMesh(new THREE.BoxGeometry(coreThick + 3, 4, radW - 8), matCastAlloy);
+      finBar.name = `escort-radiator-fin-${i + 2}`;
       finBar.position.set(radX, radCenterY + i * (radH * 0.17), 0);
     }
 
     // Welded Left/Right Side End Tanks (fit cleanly inside ±349 mm inner front chassis rails)
     for (const s of [1, -1] as const) {
+      const side = s === 1 ? 'right' : 'left';
       const tank = addMesh(new THREE.BoxGeometry(64, radH + 14, 34), matRadTank);
+      tank.name = `escort-radiator-tank-${side}`;
       tank.position.set(radX, radCenterY, s * (radW * 0.5 + 17));
 
       // Lower chassis-rail rubber-bushed mount bracket + upper slam-panel tie bracket
+      // Upper tie stays compact (radX - 20 .. radX + 36) so it clears both front grille and FMIC cores
       const botFoot = addMesh(new THREE.BoxGeometry(72, 16, 48), matBracketSteel);
+      botFoot.name = `escort-radiator-mount-${side}`;
       botFoot.position.set(radX, radBotY - 8, s * (radW * 0.5 + 22));
-      const topTie = addMesh(new THREE.BoxGeometry(88, 10, 28), matBracketSteel);
-      topTie.position.set(radX + 34, radTopY + 10, s * (radW * 0.5 + 12));
+      const topTie = addMesh(new THREE.BoxGeometry(56, 10, 28), matBracketSteel);
+      topTie.name = `escort-radiator-top-tie-${side}`;
+      topTie.position.set(radX + 8, radTopY + 10, s * (radW * 0.5 + 12));
     }
 
     const topHeader = addMesh(new THREE.BoxGeometry(62, 14, radW + 68), matRadTank);
+    topHeader.name = 'escort-radiator-top-header';
     topHeader.position.set(radX, radTopY + 7, 0);
     const botHeader = addMesh(new THREE.BoxGeometry(62, 14, radW + 68), matRadTank);
+    botHeader.name = 'escort-radiator-bot-header';
     botHeader.position.set(radX, radBotY - 7, 0);
 
     // Billet Filler Neck & Anodized Pressure Cap on RH (+Z) Upper End Tank
     const neck = addMesh(new THREE.CylinderGeometry(20, 22, 26, 16), matBilletSilver);
+    neck.name = 'escort-radiator-filler-neck';
     neck.position.set(radX, radTopY + 20, radW * 0.5 + 16);
     const cap = addMesh(new THREE.CylinderGeometry(25, 25, 10, 16), matBrass);
+    cap.name = 'escort-radiator-filler-cap';
     cap.position.set(radX, radTopY + 35, radW * 0.5 + 16);
 
     // 2. Folded Alloy Fan Cowl & Electric Cooling Fan(s) (Rear Puller vs Front Slim Pusher)
@@ -602,14 +640,16 @@ export function buildEscortEngineMockup3D(
     });
     cowlPlateGeo.rotateY(Math.PI * 0.5);
     const cowlPlate = addMesh(cowlPlateGeo, matShroudAlloy);
+    cowlPlate.name = 'escort-radiator-fan-cowl';
     cowlPlate.position.set(
       cowlCenterX + cowlSign * (cowlDepth * 0.5 - 2) - 2,
       radCenterY,
       0
     );
 
-    const addElectricFan = (centerZ: number, fanRadius: number) => {
+    const addElectricFan = (centerZ: number, fanRadius: number, idx: number) => {
       const fanGrp = new THREE.Group();
+      fanGrp.name = `escort-cooling-fan-${idx}`;
       fanGrp.position.set(fanFaceX, radCenterY, centerZ);
 
       // Outer fan shroud bezel ring
@@ -649,11 +689,11 @@ export function buildEscortEngineMockup3D(
 
     if (fanMode === 'single-puller') {
       // Single 12" (304 mm OD) High-Flow Electric Puller Fan
-      addElectricFan(0, 148);
+      addElectricFan(0, 148, 0);
     } else {
       // Twin 10.5" (264 mm OD) Slim Electric Fans side-by-side
-      addElectricFan(-136, 126);
-      addElectricFan(136, 126);
+      addElectricFan(-136, 126, 0);
+      addElectricFan(136, 126, 1);
     }
 
     // 3. Upper & Lower Molded Coolant Hoses + Stainless Clamps
@@ -692,19 +732,24 @@ export function buildEscortEngineMockup3D(
 
       // Bar-and-plate alloy core
       const icCore = addMesh(new THREE.BoxGeometry(icThick, icH, icW), matRadCore);
+      icCore.name = 'escort-intercooler-core';
       icCore.position.set(icX, icCenterY, 0);
 
       for (let r = -2; r <= 2; r++) {
         const bar = addMesh(new THREE.BoxGeometry(icThick + 3, 5, icW - 6), matRadTank);
+        bar.name = `escort-intercooler-bar-${r + 2}`;
         bar.position.set(icX, icCenterY + r * (icH * 0.18), 0);
       }
 
       // Tapered welded cast-alloy end tanks (fit cleanly inside ±349 mm chassis rails)
       for (const s of [1, -1] as const) {
+        const side = s === 1 ? 'right' : 'left';
         const icTank = addMesh(new THREE.BoxGeometry(icThick - 4, icH + 10, 44), matRadTank);
+        icTank.name = `escort-intercooler-tank-${side}`;
         icTank.position.set(icX, icCenterY, s * (icW * 0.5 + 22));
 
         const icStay = addMesh(new THREE.BoxGeometry(92, 12, 24), matBracketSteel);
+        icStay.name = `escort-intercooler-stay-${side}`;
         icStay.position.set(icX - 42, icBotY + icH + 8, s * (icW * 0.5 + 16));
       }
 
@@ -759,7 +804,7 @@ export function buildEscortEngineMockup3D(
         icX,
         icCenterY,
         0,
-        92,
+        74,
         icH + 22,
         icW + 96
       );
@@ -769,7 +814,7 @@ export function buildEscortEngineMockup3D(
   if (preset === 'gm-ls-60-t5') {
     buildEscortLsFitment3D(ctx);
     addCoolingAndChargePackage({
-      radX: frontAxleX + 555,
+      radX: frontAxleX + 472, // 1,872 mm: slim twin-pusher cap @ 1,950 mm (25 mm behind Mk2 grille); +72 mm clear of LS pulleys
       radW: 585,
       radH: 355,
       radBotY: floorY + 195,
@@ -1396,7 +1441,7 @@ export function buildEscortEngineMockup3D(
     addFordBellAndGearbox(rearBlockX, 162, 148, 92, resolvedGearbox, matIronBlock, 1);
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -1505,7 +1550,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -1616,7 +1661,7 @@ export function buildEscortEngineMockup3D(
     addFordBellAndGearbox(rearBlockX, 165, 158, 102, resolvedGearbox, matCastAlloy, 1);
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -1766,13 +1811,16 @@ export function buildEscortEngineMockup3D(
     compDischargeStub.rotation.x = 0.42;
     compDischargeStub.position.set(rearBlockX + 295, crankY + 148, -284);
 
-    const downpipeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rearBlockX + 188, crankY + 185, -268),
-      new THREE.Vector3(rearBlockX + 65, crankY + 95, -278),
-      new THREE.Vector3(firewallX + 36, floorY + 42, -242),
-      new THREE.Vector3(firewallX - 60, floorY - 36, -225),
-    ]);
-    addMesh(new THREE.TubeGeometry(downpipeCurve, 22, 34, 12, false), matHeaderStainless);
+    const ybDpStart = new THREE.Vector3(rearBlockX + 188, crankY + 185, -268);
+    const ybDpEnd = new THREE.Vector3(firewallX - 185, floorY - 36, -225);
+    const ybDpSpan = ybDpStart.x - ybDpEnd.x;
+    const downpipeCurve = new THREE.CubicBezierCurve3(
+      ybDpStart,
+      new THREE.Vector3(ybDpStart.x - ybDpSpan * 0.45, ybDpStart.y, -276),
+      new THREE.Vector3(ybDpEnd.x + ybDpSpan * 0.45, ybDpEnd.y, -225),
+      ybDpEnd
+    );
+    addMesh(new THREE.TubeGeometry(downpipeCurve, 32, 34, 14, false), matHeaderStainless);
 
     // Cosworth YB-to-Ford Alloy Bellhousing + Resolved Gearbox
     const bellLen = 170;
@@ -1834,7 +1882,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 505,
+      radX: frontAxleX + 452, // 1,852 mm: puller fan >= +16 mm clear of YB pulleys; +8.5 mm tank-to-FMIC gap
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -1842,7 +1890,7 @@ export function buildEscortEngineMockup3D(
       upperTarget: new THREE.Vector3(frontBlockX, crankY + 255, 55),
       lowerTarget: new THREE.Vector3(frontBlockX + 12, crankY + 95, -62),
       intercooler: {
-        icX: frontAxleX + 602,
+        icX: frontAxleX + 526, // 1,926 mm: fin front 1,959.5 mm (15.5 mm behind Mk2 grille & lower valance)
         icW: 540,
         icH: 246,
         icBotY: floorY + 225,
@@ -1970,7 +2018,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2069,7 +2117,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2168,7 +2216,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2180,9 +2228,11 @@ export function buildEscortEngineMockup3D(
   }
 
   // =========================================================================
-  // PRESET 8: Ford Duratec HE 2.0/2.3 All-Alloy + Vertical MX-5 NC 6-Speed Kit
+  // PRESET 8: Ford Duratec HE 2.0 (BGH T9) & 2.0/2.3 (MX-5 NC 6-Speed) Alloy
+  // External block/head packaging shared between 1,999 cc (87.5×83.1 mm) and
+  // 2,261 cc (87.5×94.0 mm) Mazda MZR/LF-lineage aluminum blocks.
   // =========================================================================
-  if (preset === 'ford-duratec-nc6') {
+  if (preset === 'ford-duratec-nc6' || preset === 'ford-duratec-20-t9') {
     const blockLen = 468;
     const rearBlockX = frontAxleX - 235; // 1165 (short chain-driven alloy block; 120 mm clear of firewall)
     const frontBlockX = rearBlockX + blockLen; // 1633
@@ -2248,7 +2298,7 @@ export function buildEscortEngineMockup3D(
     addFordBellAndGearbox(rearBlockX, 165, 158, 102, resolvedGearbox, matCastAlloy, 1);
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2353,7 +2403,7 @@ export function buildEscortEngineMockup3D(
     addFordBellAndGearbox(rearBlockX, 165, 158, 102, resolvedGearbox, matCastAlloy, 1);
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2472,14 +2522,17 @@ export function buildEscortEngineMockup3D(
     compStub.rotation.x = 0.4;
     compStub.position.set(rearBlockX + 224, crankY + 178, -204);
 
-    // 57 mm (2.25") Downpipe drops cleanly down LH (-Z) side under toe-board
-    const downpipeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rearBlockX + 136, crankY + 206, -192),
-      new THREE.Vector3(rearBlockX + 46, crankY + 106, -218),
-      new THREE.Vector3(firewallX + 32, floorY + 42, -222),
-      new THREE.Vector3(firewallX - 60, floorY - 36, -225),
-    ]);
-    addMesh(new THREE.TubeGeometry(downpipeCurve, 22, 28.5, 12, false), matHeaderStainless);
+    // 57 mm (2.25") Downpipe sweeps smoothly down LH (-Z) side, leveling horizontally at underfloor V-band
+    const eb10DpStart = new THREE.Vector3(rearBlockX + 136, crankY + 206, -192);
+    const eb10DpEnd = new THREE.Vector3(firewallX - 185, floorY - 36, -225);
+    const eb10DpSpan = eb10DpStart.x - eb10DpEnd.x;
+    const downpipeCurve = new THREE.CubicBezierCurve3(
+      eb10DpStart,
+      new THREE.Vector3(eb10DpStart.x - eb10DpSpan * 0.45, eb10DpStart.y, -214),
+      new THREE.Vector3(eb10DpEnd.x + eb10DpSpan * 0.45, eb10DpEnd.y, -225),
+      eb10DpEnd
+    );
+    addMesh(new THREE.TubeGeometry(downpipeCurve, 32, 28.5, 14, false), matHeaderStainless);
 
     // Custom CNC Adapter Plate indicator + Bellhousing + Resolved Gearbox (default Type-9)
     addFordBellAndGearbox(rearBlockX, 165, 152, 96, resolvedGearbox, matCastAlloy, 1);
@@ -2499,7 +2552,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 515,
+      radX: frontAxleX + 452, // 1,852 mm: puller fan clear of pulleys; +8.5 mm tank-to-FMIC gap
       radW: 540,
       radH: 340,
       radBotY: floorY + 195,
@@ -2507,7 +2560,7 @@ export function buildEscortEngineMockup3D(
       upperTarget: new THREE.Vector3(frontBlockX + 8, crankY + 240, 52),
       lowerTarget: new THREE.Vector3(frontBlockX + 10, crankY + 95, -52),
       intercooler: {
-        icX: frontAxleX + 602,
+        icX: frontAxleX + 526, // 1,926 mm: fin front 1,959.5 mm (15.5 mm behind Mk2 grille & lower valance)
         icW: 480,
         icH: 210,
         icBotY: floorY + 235,
@@ -2629,14 +2682,17 @@ export function buildEscortEngineMockup3D(
     compStub.rotation.x = -0.42;
     compStub.position.set(rearBlockX + 292, crankY + 152, 274);
 
-    // 68 mm (2.75") RH turbo downpipe drops past RHD steering shaft under toe-board
-    const downpipeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(rearBlockX + 188, crankY + 188, 258),
-      new THREE.Vector3(rearBlockX + 70, crankY + 95, 268),
-      new THREE.Vector3(firewallX + 36, floorY + 42, 240),
-      new THREE.Vector3(firewallX - 60, floorY - 36, 225),
-    ]);
-    addMesh(new THREE.TubeGeometry(downpipeCurve, 22, 34, 12, false), matHeaderStainless);
+    // 68 mm (2.75") RH turbo downpipe sweeps smoothly past RHD steering shaft, leveling horizontally at underfloor V-band
+    const eb23DpStart = new THREE.Vector3(rearBlockX + 188, crankY + 188, 258);
+    const eb23DpEnd = new THREE.Vector3(firewallX - 185, floorY - 36, 225);
+    const eb23DpSpan = eb23DpStart.x - eb23DpEnd.x;
+    const downpipeCurve = new THREE.CubicBezierCurve3(
+      eb23DpStart,
+      new THREE.Vector3(eb23DpStart.x - eb23DpSpan * 0.45, eb23DpStart.y, 268),
+      new THREE.Vector3(eb23DpEnd.x + eb23DpSpan * 0.45, eb23DpEnd.y, 225),
+      eb23DpEnd
+    );
+    addMesh(new THREE.TubeGeometry(downpipeCurve, 32, 34, 14, false), matHeaderStainless);
 
     // Duratec/MZR-pattern CNC 30 mm Vertical Adapter + Resolved Gearbox (default MX-5 NC 6-Spd)
     addFordBellAndGearbox(rearBlockX, 165, 158, 102, resolvedGearbox, matCastAlloy, -1);
@@ -2656,7 +2712,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 505,
+      radX: frontAxleX + 452, // 1,852 mm: puller fan +49 mm clear of 2.0 EcoBoost pulleys; +8.5 mm tank-to-FMIC gap
       radW: 560,
       radH: 350,
       radBotY: floorY + 195,
@@ -2664,7 +2720,7 @@ export function buildEscortEngineMockup3D(
       upperTarget: new THREE.Vector3(frontBlockX, crankY + 252, 56),
       lowerTarget: new THREE.Vector3(frontBlockX + 12, crankY + 94, -62),
       intercooler: {
-        icX: frontAxleX + 602,
+        icX: frontAxleX + 526, // 1,926 mm: fin front 1,959.5 mm (15.5 mm behind Mk2 grille & lower valance)
         icW: 540,
         icH: 240,
         icBotY: floorY + 225,
@@ -2779,7 +2835,7 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 540,
       radH: 340,
       radBotY: floorY + 195,
@@ -2943,13 +2999,331 @@ export function buildEscortEngineMockup3D(
     );
 
     addCoolingAndChargePackage({
-      radX: frontAxleX + 545,
+      radX: frontAxleX + 510, // 1,910 mm: tanks/mounts <= 1,946 mm (29 mm behind Mk2 grille); >= +71 mm clear of NA pulleys
       radW: 540,
       radH: 340,
       radBotY: floorY + 195,
       fanMode: 'single-puller',
       upperTarget: new THREE.Vector3(frontBlockX + 10, crankY + 226, 48),
       lowerTarget: new THREE.Vector3(frontBlockX + 10, crankY + 90, -52),
+    });
+    return;
+  }
+
+  // =========================================================================
+  // PRESET 12: VAG 1.8T 20V (EA113 058/06A) + RWD Motorsport T5 (190 mm)
+  // Core OEM geometry: 81.0×86.4 mm (1,781 cc), 88.0 mm bore spacing, 220.0 mm
+  // deck height. Outer L×W×H packaging envelope is estimated for bay mockup.
+  // Longitudinal orientation: RH (+Z) = turbo/exhaust, LH (-Z) = intake plenum.
+  // =========================================================================
+  if (preset === 'vag-18t-t5') {
+    const blockLen = 464; // Estimated from 88 mm bore spacing + end walls
+    const rearBlockX = frontAxleX - 235; // 1165 (120 mm clear of firewall)
+    const frontBlockX = rearBlockX + blockLen; // 1629
+
+    // Cast-iron 058/06A block (220 mm deck height) & alloy 20V DOHC head
+    const block = addMesh(new THREE.BoxGeometry(blockLen, 220, 186), matIronBlock);
+    block.position.set(rearBlockX + blockLen * 0.5, crankY + 94, 0);
+    addWcxmEngineMounts(92);
+
+    const head = addMesh(new THREE.BoxGeometry(blockLen + 14, 96, 212), matCastAlloy);
+    head.position.set(rearBlockX + blockLen * 0.5, crankY + 250, 0);
+
+    // Classic silver alloy VAG 20V cam cover + 4 coil-on-plug packs
+    const cover = addMesh(new THREE.BoxGeometry(blockLen + 6, 44, 194), matBilletSilver);
+    cover.position.set(rearBlockX + blockLen * 0.5, crankY + 318, 0);
+    for (let i = 0; i < 4; i++) {
+      const cx = rearBlockX + 68 + i * 108;
+      const cop = addMesh(new THREE.BoxGeometry(34, 22, 32), matDarkPlastic);
+      cop.position.set(cx, crankY + 344, 0);
+    }
+
+    // Front toothed timing belt cover + serpentine accessory drive (LH alternator)
+    const beltCover = addMesh(new THREE.BoxGeometry(36, 286, 186), matDarkPlastic);
+    beltCover.position.set(frontBlockX + 18, crankY + 148, 0);
+
+    const pulleyX = frontBlockX + 74;
+    addPulley(pulleyX, crankY, 0, 68, 26, matDarkPlastic, true);
+    addWaterPumpUnit(frontBlockX + 10, crankY + 138, pulleyX, 50, -1);
+    addAlternatorUnit({
+      bodyX: frontBlockX - 54,
+      pulleyX,
+      y: crankY + 72,
+      z: -168,
+      sideSign: -1,
+      pulleyRadius: 28,
+      compactRace: true,
+    });
+    addTensionerAssembly(pulleyX, crankY + 184, -106, -26, 20, 26, 22);
+    addTensionerAssembly(pulleyX, crankY + 96, 90, -22, -18, 26, 22);
+    addBeltLoop([
+      new THREE.Vector3(pulleyX, crankY - 68, 0),
+      new THREE.Vector3(pulleyX, crankY + 46, -184),
+      new THREE.Vector3(pulleyX, crankY + 96, -186),
+      new THREE.Vector3(pulleyX, crankY + 184, -106),
+      new THREE.Vector3(pulleyX, crankY + 190, 0),
+      new THREE.Vector3(pulleyX, crankY + 96, 116),
+    ]);
+
+    // Modified longitudinal RWD alloy sump + spin-on oil filter (LH block side)
+    const sumpShallow = addMesh(new THREE.BoxGeometry(448, 44, 182), matCastAlloy);
+    sumpShallow.position.set(rearBlockX + blockLen * 0.5, crankY - 36, 0);
+    const sumpBowl = addMesh(new THREE.BoxGeometry(186, 80, 182), matCastAlloy);
+    sumpBowl.position.set(rearBlockX + 102, crankY - 90, 0);
+    addSpinOnOilFilter(rearBlockX + 186, crankY + 34, -112, -1);
+
+    // LH (-Z) Cast-Alloy Longitudinal Intake Plenum, Port Fuel Rail & 60 mm TB
+    const plenum = addMesh(new THREE.CylinderGeometry(46, 48, blockLen - 18, 16), matCastAlloy);
+    plenum.rotation.z = Math.PI * 0.5;
+    plenum.position.set(rearBlockX + blockLen * 0.5 + 10, crankY + 268, -222);
+    for (let i = 0; i < 4; i++) {
+      const rx = rearBlockX + 66 + i * 110;
+      const runner = addMesh(new THREE.CylinderGeometry(20, 22, 118, 12), matCastAlloy);
+      runner.rotation.x = -1.24;
+      runner.position.set(rx, crankY + 256, -154);
+    }
+    const fuelRail = addMesh(new THREE.BoxGeometry(364, 14, 16), matBilletSilver);
+    fuelRail.position.set(rearBlockX + blockLen * 0.5 + 10, crankY + 286, -148);
+    const throttlePos = new THREE.Vector3(frontBlockX - 24, crankY + 268, -222);
+    const throttleBody = addMesh(new THREE.CylinderGeometry(33, 33, 60, 16), matBilletSilver);
+    throttleBody.rotation.z = Math.PI * 0.5;
+    throttleBody.position.copy(throttlePos);
+
+    // RH (+Z) Exhaust Manifold + K03/K04 Turbocharger + 2.5" (63.5 mm) Downpipe
+    for (let i = 0; i < 4; i++) {
+      const px = rearBlockX + 66 + i * 110;
+      const p0 = new THREE.Vector3(px, crankY + 242, 106);
+      const p1 = new THREE.Vector3(rearBlockX + 230, crankY + 194, 240);
+      addMesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1]), 12, 17, 8, false), matTurboHot);
+    }
+    const turbine = addMesh(new THREE.TorusGeometry(44, 24, 12, 18), matTurboHot);
+    turbine.rotation.y = Math.PI * 0.5;
+    turbine.position.set(rearBlockX + 220, crankY + 188, 258);
+
+    const compressor = addMesh(new THREE.TorusGeometry(48, 25, 12, 18), matBilletSilver);
+    compressor.rotation.y = Math.PI * 0.5;
+    compressor.position.set(rearBlockX + 286, crankY + 188, 258);
+
+    const inletCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(rearBlockX + 312, crankY + 188, 258),
+      new THREE.Vector3(rearBlockX + 404, crankY + 206, 270),
+      new THREE.Vector3(frontBlockX + 20, crankY + 224, 274),
+    ]);
+    addMesh(new THREE.TubeGeometry(inletCurve, 16, 30, 12, false), matBilletSilver);
+    const coneFilter = addMesh(new THREE.CylinderGeometry(58, 38, 112, 16), matDarkPlastic);
+    coneFilter.rotation.z = Math.PI * 0.5;
+    coneFilter.position.set(frontBlockX + 76, crankY + 224, 274);
+
+    const compressorOutletPos = new THREE.Vector3(rearBlockX + 286, crankY + 128, 284);
+    const compStub = addMesh(new THREE.CylinderGeometry(23, 26, 48, 12), matBilletSilver);
+    compStub.rotation.x = -0.42;
+    compStub.position.set(rearBlockX + 286, crankY + 154, 272);
+
+    // 63.5 mm (2.5") RH turbo downpipe sweeps smoothly past RHD steering shaft, leveling horizontally at underfloor V-band
+    const vag18DpStart = new THREE.Vector3(rearBlockX + 184, crankY + 188, 258);
+    const vag18DpEnd = new THREE.Vector3(firewallX - 185, floorY - 36, 225);
+    const vag18DpSpan = vag18DpStart.x - vag18DpEnd.x;
+    const downpipeCurve = new THREE.CubicBezierCurve3(
+      vag18DpStart,
+      new THREE.Vector3(vag18DpStart.x - vag18DpSpan * 0.45, vag18DpStart.y, 266),
+      new THREE.Vector3(vag18DpEnd.x + vag18DpSpan * 0.45, vag18DpEnd.y, 225),
+      vag18DpEnd
+    );
+    addMesh(new THREE.TubeGeometry(downpipeCurve, 32, 31.75, 14, false), matHeaderStainless);
+
+    // RWD Motorsport 190 mm (7.48 in) VAG-to-T5 Cast-Alloy Bellhousing + 2WD T5
+    addFordBellAndGearbox(rearBlockX, 190, 160, 102, resolvedGearbox, matCastAlloy, -1);
+
+    // Red Callout: RH Turbo & Downpipe vs RHD Steering Shaft & Column
+    addHighlightBox(
+      engineGroup,
+      trackGeo,
+      matClashRed,
+      matClashLineRed,
+      rearBlockX + 152,
+      crankY + 135,
+      258,
+      228,
+      192,
+      122
+    );
+
+    addCoolingAndChargePackage({
+      radX: frontAxleX + 452, // 1,852 mm: clear of pulleys & behind Mk2 grille
+      radW: 560,
+      radH: 350,
+      radBotY: floorY + 195,
+      fanMode: 'twin-puller',
+      upperTarget: new THREE.Vector3(frontBlockX, crankY + 248, 54),
+      lowerTarget: new THREE.Vector3(frontBlockX + 10, crankY + 94, -60),
+      intercooler: {
+        icX: frontAxleX + 526, // 1,926 mm: fin front 1,959.5 mm (15.5 mm behind Mk2 grille)
+        icW: 540,
+        icH: 240,
+        icBotY: floorY + 225,
+        compressorOut: compressorOutletPos,
+        throttleIn: throttlePos,
+        pipeRadius: 28,
+      },
+    });
+    return;
+  }
+
+  // =========================================================================
+  // PRESET 13: VAG 2.0T EA888 Gen 2 (CCZB/CDNC) + BorgWarner T5 (190 mm nom.)
+  // Core OEM geometry: 82.5×92.8 mm (1,984 cc), 88.0 mm bore spacing, 220.0 mm
+  // deck height. Outer L×W×H packaging envelope is estimated for bay mockup.
+  // Note: EA888 rear bolt pattern differs from 1.8T (custom bellhousing req.).
+  // =========================================================================
+  if (preset === 'vag-20t-ea888-t5') {
+    const blockLen = 468; // Estimated from 88 mm bore spacing + end walls
+    const rearBlockX = frontAxleX - 235; // 1165 (120 mm clear of firewall)
+    const frontBlockX = rearBlockX + blockLen; // 1633
+
+    // Closed-deck cast-iron EA888 Gen 2 block (220 mm deck) & alloy 16V head
+    const block = addMesh(new THREE.BoxGeometry(blockLen, 220, 190), matIronBlock);
+    block.position.set(rearBlockX + blockLen * 0.5, crankY + 94, 0);
+    addWcxmEngineMounts(92);
+
+    const head = addMesh(new THREE.BoxGeometry(blockLen + 14, 98, 214), matCastAlloy);
+    head.position.set(rearBlockX + blockLen * 0.5, crankY + 251, 0);
+
+    // Dark composite cam cover + 4 red Audi/VW R8 coil-on-plug packs + GDI HPFP
+    const cover = addMesh(new THREE.BoxGeometry(blockLen + 6, 46, 198), matDarkPlastic);
+    cover.position.set(rearBlockX + blockLen * 0.5, crankY + 321, 0);
+    for (let i = 0; i < 4; i++) {
+      const cx = rearBlockX + 68 + i * 110;
+      const cop = addMesh(new THREE.BoxGeometry(36, 22, 34), matRedCover);
+      cop.position.set(cx, crankY + 348, 0);
+    }
+    const hpfp = addMesh(new THREE.CylinderGeometry(28, 30, 54, 14), matBilletSilver);
+    hpfp.position.set(rearBlockX + 54, crankY + 350, -64);
+
+    // Cast front timing-chain cover + multi-rib serpentine drive (LH alternator)
+    const chainCover = addMesh(new THREE.BoxGeometry(38, 294, 192), matCastAlloy);
+    chainCover.position.set(frontBlockX + 19, crankY + 150, 0);
+
+    const pulleyX = frontBlockX + 76;
+    addPulley(pulleyX, crankY, 0, 68, 26, matDarkPlastic, true);
+    addWaterPumpUnit(frontBlockX + 12, crankY + 140, pulleyX, 52, -1);
+    addAlternatorUnit({
+      bodyX: frontBlockX - 56,
+      pulleyX,
+      y: crankY + 72,
+      z: -168,
+      sideSign: -1,
+      pulleyRadius: 28,
+      compactRace: true,
+    });
+    addTensionerAssembly(pulleyX, crankY + 186, -108, -28, 20, 26, 22);
+    addTensionerAssembly(pulleyX, crankY + 98, 92, -22, -18, 26, 22);
+    addBeltLoop([
+      new THREE.Vector3(pulleyX, crankY - 68, 0),
+      new THREE.Vector3(pulleyX, crankY + 46, -186),
+      new THREE.Vector3(pulleyX, crankY + 96, -186),
+      new THREE.Vector3(pulleyX, crankY + 186, -108),
+      new THREE.Vector3(pulleyX, crankY + 192, 0),
+      new THREE.Vector3(pulleyX, crankY + 98, 118),
+    ]);
+
+    // RWD shallow alloy sump + top-mounted EA888 oil filter housing (LH front)
+    const sumpShallow = addMesh(new THREE.BoxGeometry(452, 46, 184), matCastAlloy);
+    sumpShallow.position.set(rearBlockX + blockLen * 0.5, crankY - 38, 0);
+    const sumpBowl = addMesh(new THREE.BoxGeometry(188, 82, 184), matCastAlloy);
+    sumpBowl.position.set(rearBlockX + 104, crankY - 92, 0);
+    addSpinOnOilFilter(rearBlockX + 190, crankY + 36, -112, -1);
+
+    // LH (-Z) Composite Intake Manifold & 60 mm Electronic Throttle Body
+    const plenum = addMesh(new THREE.CylinderGeometry(48, 48, blockLen - 16, 16), matDarkPlastic);
+    plenum.rotation.z = Math.PI * 0.5;
+    plenum.position.set(rearBlockX + blockLen * 0.5 + 12, crankY + 272, -224);
+    for (let i = 0; i < 4; i++) {
+      const rx = rearBlockX + 68 + i * 110;
+      const runner = addMesh(new THREE.CylinderGeometry(20, 22, 120, 12), matDarkPlastic);
+      runner.rotation.x = -1.25;
+      runner.position.set(rx, crankY + 258, -156);
+    }
+    const throttlePos = new THREE.Vector3(frontBlockX - 24, crankY + 272, -224);
+    const throttleBody = addMesh(new THREE.CylinderGeometry(35, 35, 62, 16), matBilletSilver);
+    throttleBody.rotation.z = Math.PI * 0.5;
+    throttleBody.position.copy(throttlePos);
+
+    // RH (+Z) Exhaust Manifold + K03/IHI Turbocharger + 2.75" (68 mm) Downpipe
+    for (let i = 0; i < 4; i++) {
+      const px = rearBlockX + 68 + i * 110;
+      const p0 = new THREE.Vector3(px, crankY + 244, 108);
+      const p1 = new THREE.Vector3(rearBlockX + 234, crankY + 192, 242);
+      addMesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p1]), 12, 18, 8, false), matTurboHot);
+    }
+    const turbine = addMesh(new THREE.TorusGeometry(46, 25, 12, 18), matTurboHot);
+    turbine.rotation.y = Math.PI * 0.5;
+    turbine.position.set(rearBlockX + 225, crankY + 188, 258);
+
+    const compressor = addMesh(new THREE.TorusGeometry(52, 26, 12, 18), matBilletSilver);
+    compressor.rotation.y = Math.PI * 0.5;
+    compressor.position.set(rearBlockX + 292, crankY + 188, 258);
+
+    const inletCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(rearBlockX + 318, crankY + 188, 258),
+      new THREE.Vector3(rearBlockX + 410, crankY + 206, 272),
+      new THREE.Vector3(frontBlockX + 22, crankY + 226, 276),
+    ]);
+    addMesh(new THREE.TubeGeometry(inletCurve, 16, 32, 12, false), matBilletSilver);
+    const coneFilter = addMesh(new THREE.CylinderGeometry(60, 40, 116, 16), matDarkPlastic);
+    coneFilter.rotation.z = Math.PI * 0.5;
+    coneFilter.position.set(frontBlockX + 78, crankY + 226, 276);
+
+    const compressorOutletPos = new THREE.Vector3(rearBlockX + 292, crankY + 126, 286);
+    const compStub = addMesh(new THREE.CylinderGeometry(24, 27, 50, 12), matBilletSilver);
+    compStub.rotation.x = -0.42;
+    compStub.position.set(rearBlockX + 292, crankY + 152, 274);
+
+    // 68 mm (2.75") RH turbo downpipe sweeps smoothly past RHD steering shaft, leveling horizontally at underfloor V-band
+    const vag20DpStart = new THREE.Vector3(rearBlockX + 188, crankY + 188, 258);
+    const vag20DpEnd = new THREE.Vector3(firewallX - 185, floorY - 36, 225);
+    const vag20DpSpan = vag20DpStart.x - vag20DpEnd.x;
+    const downpipeCurve = new THREE.CubicBezierCurve3(
+      vag20DpStart,
+      new THREE.Vector3(vag20DpStart.x - vag20DpSpan * 0.45, vag20DpStart.y, 268),
+      new THREE.Vector3(vag20DpEnd.x + vag20DpSpan * 0.45, vag20DpEnd.y, 225),
+      vag20DpEnd
+    );
+    addMesh(new THREE.TubeGeometry(downpipeCurve, 32, 34, 14, false), matHeaderStainless);
+
+    // Nominal 190 mm custom EA888-to-T5 adapter/bellhousing + 2WD T5
+    addFordBellAndGearbox(rearBlockX, 190, 160, 102, resolvedGearbox, matCastAlloy, -1);
+
+    // Red Callout: RH Turbo & 2.75" Downpipe vs RHD Steering Shaft & Column
+    addHighlightBox(
+      engineGroup,
+      trackGeo,
+      matClashRed,
+      matClashLineRed,
+      rearBlockX + 155,
+      crankY + 135,
+      258,
+      235,
+      195,
+      125
+    );
+
+    addCoolingAndChargePackage({
+      radX: frontAxleX + 452, // 1,852 mm: clear of pulleys & behind Mk2 grille
+      radW: 560,
+      radH: 350,
+      radBotY: floorY + 195,
+      fanMode: 'twin-puller',
+      upperTarget: new THREE.Vector3(frontBlockX, crankY + 252, 56),
+      lowerTarget: new THREE.Vector3(frontBlockX + 12, crankY + 94, -62),
+      intercooler: {
+        icX: frontAxleX + 526, // 1,926 mm: fin front 1,959.5 mm (15.5 mm behind Mk2 grille)
+        icW: 540,
+        icH: 240,
+        icBotY: floorY + 225,
+        compressorOut: compressorOutletPos,
+        throttleIn: throttlePos,
+        pipeRadius: 28,
+      },
     });
   }
 }

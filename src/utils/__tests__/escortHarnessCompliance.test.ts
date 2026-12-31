@@ -35,14 +35,14 @@ describe('Escort Mk2 FIA Appendix J Art. 253.6 & Motorsport UK NCR Ch. 7 App. 7 
     const angleDeg = (Math.atan2(dropMm, spanFromSlotMm) * 180) / Math.PI;
     expect(angleDeg).toBeLessThanOrEqual(0);
     expect(angleDeg).toBeGreaterThanOrEqual(-20);
-    expect(angleDeg).toBeCloseTo(-11.1, 1);
+    expect(angleDeg).toBeCloseTo(-11.2, 1);
 
     // Total inward FHR/HANS convergence between left & right straps (FIA 10°–25°, ~20° recommended)
     const inwardDeltaMm = s.shoulderSlotHalfSpacingMm - s.shoulderBarHalfSpacingMm;
     const totalConvergenceDeg = (2 * Math.atan2(inwardDeltaMm, spanFromFaceMm) * 180) / Math.PI;
     expect(totalConvergenceDeg).toBeGreaterThanOrEqual(10);
     expect(totalConvergenceDeg).toBeLessThanOrEqual(25);
-    expect(totalConvergenceDeg).toBeCloseTo(20.1, 1);
+    expect(totalConvergenceDeg).toBeCloseTo(20.2, 1);
   });
 
   it('aligns tunnel/sill lap eyebolts collinearly through seat hip slots within 45°–60° and >=40 cm² × 3 mm plates', () => {

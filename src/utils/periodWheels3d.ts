@@ -346,37 +346,139 @@ export function buildPeriodWheelFace(options: BuildPeriodWheelFaceOptions): THRE
     emblem.position.z = dishFaceZ + outSign * 29;
     spokeGroup.add(emblem);
   } else {
-    // Minilite 8-Spoke (Iconic Works Escort Gr.4 / Minator cast-alloy):
-    // 8 sculpted tapered radial spokes, cast silver centre, polished outer lip & 4 chrome hex lug nuts
-    const hubR = wheelRadius * 0.3;
-    const hubGeo = trackGeo(new THREE.CylinderGeometry(hubR, hubR * 1.08, 30, 20));
+    // Minilite 8-Spoke (Iconic Works Escort Gr.4 / genuine Minilite cast-alloy):
+    // 8 sculpted doubly-curved half-round spokes (convex D-section across spoke width AND
+    // gentle outboard crown arch along the radial length from center boss into rim well),
+    // stepped cast hub boss, recessed lug pocket ring, center cap & 4 chrome hex lug nuts.
+    const hubR = wheelRadius * 0.31;
+    const hubGeo = trackGeo(new THREE.CylinderGeometry(hubR * 0.96, hubR * 1.12, 28, 28));
     hubGeo.rotateX(Math.PI * 0.5);
     const hubMesh = new THREE.Mesh(hubGeo, mats.center);
-    hubMesh.position.z = dishFaceZ + outSign * 6;
+    hubMesh.position.z = dishFaceZ + outSign * 4;
     spokeGroup.add(hubMesh);
 
-    const capGeo = trackGeo(new THREE.CylinderGeometry(hubR * 0.44, hubR * 0.48, 14, 18));
+    const capGeo = trackGeo(new THREE.CylinderGeometry(hubR * 0.44, hubR * 0.5, 16, 22));
     capGeo.rotateX(Math.PI * 0.5);
     const capMesh = new THREE.Mesh(capGeo, mats.lip);
     capMesh.name = 'wheel-center-cap';
-    capMesh.position.z = dishFaceZ + outSign * 21;
+    capMesh.position.z = dishFaceZ + outSign * 19;
     spokeGroup.add(capMesh);
 
-    const miniSpokeGeo = trackGeo(
-      makeTaperedSpokeGeo(
-        hubR * 0.72,
-        rimInnerR + 2,
-        wheelRadius * 0.088,
-        wheelRadius * 0.064,
-        18,
-        2.6
-      )
-    );
+    /**
+     * Builds a single authentic cast Minilite spoke oriented radially along +X:
+     *  - Curvature Plane 1 (Transverse / Y-Z cross-section): true rounded half-round (D-shaped)
+     *    convex front crown transitioning smoothly to a rounded rear rib.
+     *  - Curvature Plane 2 (Longitudinal / X-Z radial profile): arches smoothly outboard over
+     *    the brake caliper envelope and curves gently back down into the rim barrel seat.
+     *  - Exact smooth outward vertex normals and sealed root/tip caps.
+     */
+    const buildMiniliteHalfRoundSpokeGeo = (): THREE.BufferGeometry => {
+      const rStart = hubR * 0.78;
+      const rEnd = rimInnerR + 2.5;
+      const rSteps = 14; // longitudinal stations along spoke radius
+      const cSteps = 18; // circumferential points around closed half-round D-section
+
+      // Spoke taper & crown dimensions scaled strictly to rim radius
+      const halfWInner = wheelRadius * 0.112;
+      const halfWOuter = wheelRadius * 0.084;
+      const archLiftMax = Math.max(8, wheelRadius * 0.068); // radial longitudinal bow outboard
+      const frontCrownInner = Math.max(10, wheelRadius * 0.086);
+      const frontCrownOuter = Math.max(7.5, wheelRadius * 0.064);
+      const rearDepthInner = Math.max(6, wheelRadius * 0.044);
+      const rearDepthOuter = Math.max(4.5, wheelRadius * 0.032);
+
+      // Compute closed-ring vertices at each radial station t in [0..1]
+      const ringSize = cSteps + 1; // wrap seam duplicated cleanly for smooth UVs/indexing
+      const positions: number[] = [];
+      const indices: number[] = [];
+
+      const stationSpineZ = (t: number): number => {
+        // Authentic Minilite radial profile: rises smoothly outboard from hub boss,
+        // peaks around t ≈ 0.36 for caliper clearance, then curves gracefully back into the barrel
+        const archBow = Math.sin(Math.pow(t, 0.78) * Math.PI) * archLiftMax;
+        const hubToRimSlope = (1 - t) * 4.5 - t * 3.0;
+        return outSign * (hubToRimSlope + archBow);
+      };
+
+      for (let i = 0; i <= rSteps; i++) {
+        const t = i / rSteps;
+        const r = rStart + (rEnd - rStart) * t;
+
+        // Subtle flared cast-fillet blend where spoke meets hub boss (t < 0.18) and rim barrel (t > 0.85)
+        const rootFlare = 1 + 0.16 * Math.pow(Math.max(0, 1 - t / 0.22), 2);
+        const rimFlare = 1 + 0.11 * Math.pow(Math.max(0, (t - 0.82) / 0.18), 2);
+        const halfW = (halfWInner + (halfWOuter - halfWInner) * t) * rootFlare * rimFlare;
+
+        // Half-round front crown height (semi-elliptical ~0.78-0.86 of halfW for authentic plump D-section)
+        const crownH =
+          (frontCrownInner + (frontCrownOuter - frontCrownInner) * t) *
+          (1 - 0.12 * Math.pow(t, 2));
+        const backH = rearDepthInner + (rearDepthOuter - rearDepthInner) * t;
+        const zCenter = stationSpineZ(t);
+
+        for (let j = 0; j <= cSteps; j++) {
+          // theta in [0, 2*PI]: [0..PI] is the outboard half-round dome, [PI..2*PI] is the softly rounded back
+          const theta = (j / cSteps) * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const y = cosT * halfW;
+          const zLocal =
+            sinT >= 0
+              ? outSign * Math.pow(sinT, 0.92) * crownH // plump half-round convex front face
+              : -outSign * Math.pow(-sinT, 0.85) * backH; // smooth rounded rear cast rib
+
+          positions.push(r, y, zCenter + zLocal);
+        }
+      }
+
+      // Connect radial rings with consistent outward triangle winding
+      for (let i = 0; i < rSteps; i++) {
+        for (let j = 0; j < cSteps; j++) {
+          const i00 = i * ringSize + j;
+          const i01 = i * ringSize + (j + 1);
+          const i10 = (i + 1) * ringSize + j;
+          const i11 = (i + 1) * ringSize + (j + 1);
+          if (outSign > 0) {
+            indices.push(i00, i10, i11, i00, i11, i01);
+          } else {
+            indices.push(i00, i11, i10, i00, i01, i11);
+          }
+        }
+      }
+
+      // Seal root & rim-seat end caps cleanly
+      const rootCenterIdx = positions.length / 3;
+      positions.push(rStart, 0, stationSpineZ(0));
+      const tipCenterIdx = positions.length / 3;
+      positions.push(rEnd, 0, stationSpineZ(1));
+      const tipOffset = rSteps * ringSize;
+      for (let j = 0; j < cSteps; j++) {
+        if (outSign > 0) {
+          indices.push(rootCenterIdx, j + 1, j);
+          indices.push(tipCenterIdx, tipOffset + j, tipOffset + j + 1);
+        } else {
+          indices.push(rootCenterIdx, j, j + 1);
+          indices.push(tipCenterIdx, tipOffset + j + 1, tipOffset + j);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const miniSpokeGeo = trackGeo(buildMiniliteHalfRoundSpokeGeo());
     for (let s = 0; s < 8; s++) {
       const ang = (s / 8) * Math.PI * 2;
       const spoke = new THREE.Mesh(miniSpokeGeo, mats.center);
-      spoke.position.z = dishFaceZ + outSign * 5;
+      spoke.name = `minilite-spoke-${s}`;
+      spoke.position.z = dishFaceZ + outSign * 4;
       spoke.rotation.z = ang;
+      spoke.castShadow = true;
+      spoke.receiveShadow = true;
       spokeGroup.add(spoke);
     }
 
@@ -387,7 +489,7 @@ export function buildPeriodWheelFace(options: BuildPeriodWheelFaceOptions): THRE
       lug.position.set(
         Math.cos(ang) * pcdR,
         Math.sin(ang) * pcdR,
-        dishFaceZ + outSign * 21
+        dishFaceZ + outSign * 20
       );
       spokeGroup.add(lug);
     }

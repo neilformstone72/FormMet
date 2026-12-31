@@ -6,10 +6,24 @@ import {
   CageTemplateId,
   DoorBarMountType,
   EscortArchFlareType,
+  EscortBrakeSystemType,
+  EscortDrivelineAngleType,
+  EscortEnginePreset,
+  EscortExhaustFlexJointType,
+  EscortExhaustMufflerType,
+  EscortExhaustPlacementType,
+  EscortExhaustRouteType,
   EscortFrontBumperStyle,
+  EscortFrontLocateType,
   EscortFrontSpoilerStyle,
+  EscortGearboxType,
   EscortHeadlampStyle,
+  EscortIrsSpec,
+  EscortPedalBoxType,
+  EscortPropshaftSpecType,
   EscortRearSpoilerFinish,
+  EscortRearSpringType,
+  EscortRearTurretType,
   EscortSpotlightConfig,
   UnitSystem,
   VehicleWheelDesign,
@@ -20,6 +34,7 @@ import {
 } from './vehicleWireframes';
 import {
   buildRs200SolidModel,
+  computeRearTireGeometryMm,
   computeTireGeometryMm,
   Rs200LiveryId,
   ShowroomWheelTireSpec,
@@ -27,6 +42,7 @@ import {
 import { buildEscortMk2SolidModel } from './escortMk2SolidRenderer3d';
 import { buildEscortMk1SolidModel } from './escortMk1SolidRenderer3d';
 import { buildEscortMk2ChassisDatum3d } from './escortMk2Chassis3d';
+import { buildEscortHardware3D } from './escortHardware3d';
 import {
   CornerArticulationPose,
   WheelClearanceSummary,
@@ -71,6 +87,22 @@ export interface ShowroomBuildOptions {
   rearBumper?: EscortFrontBumperStyle;
   doorBarMount?: DoorBarMountType;
   doorBarsInstalled?: boolean;
+  showHardware?: boolean;
+  matchRearAxleToWheels?: boolean;
+  escortRearSpring?: EscortRearSpringType;
+  escortRearTurret?: EscortRearTurretType;
+  escortIrsSpec?: Partial<EscortIrsSpec>;
+  escortFrontLocate?: EscortFrontLocateType;
+  escortEnginePreset?: EscortEnginePreset;
+  escortGearboxOption?: EscortGearboxType;
+  escortPedalBox?: EscortPedalBoxType;
+  escortBrakeSystem?: EscortBrakeSystemType;
+  escortExhaustRoute?: EscortExhaustRouteType;
+  escortExhaustMuffler?: EscortExhaustMufflerType;
+  escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortExhaustFlexJoint?: EscortExhaustFlexJointType;
+  escortPropshaftSpec?: EscortPropshaftSpecType;
+  escortDrivelineAngle?: EscortDrivelineAngleType;
 }
 
 export interface ShowroomSceneAssets {
@@ -219,6 +251,19 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   const showCage = bodyMode !== 'body-only';
   const isXray = bodyMode === 'xray';
 
+  const isEscortShowroom =
+    templateId === 'escort-gr4' ||
+    vehicleModel === 'escort-mk1' ||
+    vehicleModel === 'escort-mk2' ||
+    Boolean(cageResult?.members.some((m) => m.spec.id === 'es22'));
+
+  const willMountEscortHardware =
+    options.showHardware !== false &&
+    bodyMode !== 'body-only' &&
+    isEscortShowroom &&
+    cageNodes.length > 0 &&
+    Boolean(cageResult?.members.some((m) => m.spec.id === 'es22'));
+
   // ------------------------------------------------------------------
   // 1. Solid Game-Quality Vehicle Bodywork
   // ------------------------------------------------------------------
@@ -253,6 +298,8 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
                 spotlightConfig: options.spotlightConfig ?? 'quad',
                 frontSpoiler: options.frontSpoiler ?? 'mexico-lip',
                 rearBumper: options.rearBumper ?? 'chrome',
+                showExhaustTip: !willMountEscortHardware,
+                showStaticInteriorProps: !willMountEscortHardware,
               })
             : buildEscortMk2SolidModel(dims, unitScale, {
                 livery,
@@ -269,6 +316,8 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
                 spotlightConfig: options.spotlightConfig ?? 'quad',
                 frontSpoiler: options.frontSpoiler ?? 'gr4-airdam',
                 rearBumper: options.rearBumper ?? 'satin-black',
+                showExhaustTip: !willMountEscortHardware,
+                showStaticInteriorProps: !willMountEscortHardware,
               });
       solidResult.group.position.y = rideHeightMm;
 
@@ -461,13 +510,6 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
         emissiveIntensity: 0.55,
       })
     );
-    const matWeldNode = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: cageFinish === 'chromoly' ? 0x94a3b8 : finishProps.color,
-        metalness: 0.78,
-        roughness: 0.34,
-      })
-    );
 
     const vUp = new THREE.Vector3(0, 1, 0);
     const vA = new THREE.Vector3();
@@ -492,7 +534,6 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
 
     const sharedUnitCyl = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 16, 1, false));
     const sharedUnitBox = trackGeo(new THREE.BoxGeometry(2, 1, 2));
-    const sharedNodeSphere = trackGeo(new THREE.SphereGeometry(1, 12, 10));
     const isBoltInDoorBar = options.doorBarMount === 'bolt-in';
     const areDoorBarsInstalled = options.doorBarsInstalled !== false;
     const matClevisSteel = isBoltInDoorBar
@@ -607,18 +648,62 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
       });
     }
 
-    // Weld junction spheres at primary structural nodes for clean capped intersections
-    const nodeGroup = new THREE.Group();
-    nodeGroup.name = 'solid-showroom-nodes';
-    for (const n of cageNodes) {
-      const sp = new THREE.Mesh(sharedNodeSphere, matWeldNode);
-      toSceneVec(n, sp.position);
-      sp.scale.setScalar(18);
-      nodeGroup.add(sp);
-    }
-    cageGroup.add(nodeGroup);
-
     root.add(cageGroup);
+  }
+
+  // ------------------------------------------------------------------
+  // 3. Escort Mechanical Hardware (Engine, Gearbox, Interior/Seats,
+  //    Pedal Box, Atlas Rear Axle, AP Brakes, Suspension, Propshaft & Exhaust)
+  // ------------------------------------------------------------------
+  if (willMountEscortHardware) {
+    const hardwareGroup = new THREE.Group();
+    hardwareGroup.name = 'solid-showroom-escort-hardware';
+
+    const rearTireGeo = wheelTire ? computeRearTireGeometryMm(wheelTire) : null;
+    const rearOffsetDeltaMm = rearTireGeo ? rearTireGeo.offsetDeltaMm : 0;
+    const baseWheelHalfTrack =
+      vehicleModel === 'escort-mk1'
+        ? options.escortArchFlare === 'standard-steel'
+          ? 662
+          : 724
+        : options.escortArchFlare === 'standard-steel'
+          ? 677
+          : 725;
+    const rearWheelTrackHalfMm = baseWheelHalfTrack + rearOffsetDeltaMm;
+    const isWattsLinkage =
+      options.escortRearSpring !== 'chapman-irs' &&
+      Boolean(cageResult?.members.some((m) => m.spec.id === 'wl1' || m.spec.id === 'wl2'));
+
+    buildEscortHardware3D({
+      cageRoot: hardwareGroup,
+      nodes: cageNodes,
+      unitScale,
+      rideHeightMm,
+      isWattsLinkage,
+      rearSpringType: options.escortRearSpring ?? 'coilover-4link',
+      rearTurretType: options.escortRearTurret ?? 'round-turrets',
+      escortIrsSpec: options.escortIrsSpec,
+      frontLocateType: options.escortFrontLocate ?? 'compression-strut',
+      enginePreset: options.escortEnginePreset ?? 'none',
+      gearboxOption: options.escortGearboxOption ?? 'matched-default',
+      pedalBoxType: options.escortPedalBox ?? 'floor-bias',
+      brakeSystemType: options.escortBrakeSystem ?? 'twin-bias-cylinders',
+      exhaustRoute: options.escortExhaustRoute ?? 'over-axle-lh',
+      exhaustMuffler: options.escortExhaustMuffler ?? 'resonator-plus-rear',
+      exhaustPlacement: options.escortExhaustPlacement ?? 'boot-recess-lh',
+      exhaustFlexJoint: options.escortExhaustFlexJoint ?? 'none',
+      propshaftSpec: options.escortPropshaftSpec ?? 'one-piece-hd-steel',
+      drivelineAngle: options.escortDrivelineAngle ?? 'matched-parallel',
+      isSoftwareGl,
+      toSceneVec: (p, s, yLift = 0) => new THREE.Vector3(p.x * s, yLift + p.z * s, -p.y * s),
+      disposableGeos: geometries,
+      disposableMats: materials,
+      matchRearAxleToWheels: Boolean(options.matchRearAxleToWheels),
+      rearWheelTrackHalfMm,
+      rearTailX: vehicleModel === 'escort-mk1' ? -1853 : -1930,
+    });
+
+    root.add(hardwareGroup);
   }
 
   // Compute exact framing center & bounding radius (ignoring contact shadow plane)
@@ -752,17 +837,10 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
       w.group.rotation.x = -w.sign * corner.camberDeg * DEG2RAD;
       w.group.rotation.z = 0;
 
+      // Keep tyres strictly matte black (clearance status is shown in the Fitment HUD without tinting rubber brown/red)
       if (w.tireMat) {
-        if (corner.status === 'interference') {
-          w.tireMat.emissive.setHex(0xdc2626);
-          w.tireMat.emissiveIntensity = 0.45;
-        } else if (corner.status === 'tight') {
-          w.tireMat.emissive.setHex(0xd97706);
-          w.tireMat.emissiveIntensity = 0.16;
-        } else {
-          w.tireMat.emissive.setHex(0x000000);
-          w.tireMat.emissiveIntensity = 0;
-        }
+        w.tireMat.emissive.setHex(0x000000);
+        w.tireMat.emissiveIntensity = 0;
       }
     }
   };

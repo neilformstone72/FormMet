@@ -106,12 +106,12 @@ export const ESCORT_HARNESS_ANCHOR_SPEC = {
   lapHipSlotHeightAboveSeatBase: 95.4, // z = 123.4 above floor
   lapPlateSizeMm: 64, // 64 × 64 mm = 40.96 cm² (≥ 40 cm² FIA/MSUK min)
   lapPlateThickMm: 5, // ≥ 3 mm FIA/MSUK min
-  // 6-Point twin anti-submarine crotch straps (independent bodyshell floorpan plates, NEVER seat rails)
+  // 6-Point twin anti-submarine crotch straps (independent bodyshell floorpan plates on +43 mm floorpan, NEVER seat rails)
   crotchSlotOffsetX: 36, // x = 266 (driver), centered in bucket shell trough (local x = 35)
-  crotchSlotHeightAboveSeatBase: 44, // z = 72 above floor
-  crotchFloorAnchorOffsetX: -4, // x = 226 (driver), 31 mm clear of rear seat rail, 16.8° rearward from buckle
+  crotchSlotHeightAboveSeatBase: 44, // z = 72 above sill datum
+  crotchFloorAnchorOffsetX: 9, // x = 239 (driver), 44 mm clear of rear rail, 16.75° rearward from buckle
   crotchFloorAnchorHalfSpacingMm: 52, // 104 mm C-to-C twin FIA 8853-2016 floorpan eyebolts
-  crotchFloorAnchorEyeHeightMm: 8, // 7/16" UNF eyebolt mounted through bodyshell floorpan plate
+  crotchFloorAnchorEyeHeightMm: 51, // 43 mm floorpan top + 8 mm eyebolt center height
   crotchPlateSizeMm: 65, // 65 × 65 mm = 42.25 cm² each (≥ 40 cm² FIA/MSUK min)
   crotchPlateThickMm: 5, // ≥ 3 mm FIA/MSUK min
   // Rotary camlock buckle
@@ -228,13 +228,13 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     matBrassFitting
   );
 
-  // Reference datums from active Escort cage nodes
-  const flNode = nodeById.get('FL');
+  // Reference datums from active Escort cage nodes (bulkheadX anchored to factory +1,000 mm datum, not FL footplate)
+  const stLNode = nodeById.get('STL');
   const mlNode = nodeById.get('ML');
   const hmlNode = nodeById.get('HML');
   const hmrNode = nodeById.get('HMR');
 
-  const bulkheadX = flNode ? toSceneVec(flNode, unitScale, rideHeightMm).x : 1000;
+  const bulkheadX = stLNode ? toSceneVec(stLNode, unitScale, rideHeightMm).x - 400 : 1000;
   const mainHoopX = mlNode ? toSceneVec(mlNode, unitScale, rideHeightMm).x : 0;
   const floorY = rideHeightMm; // Sill datum plane (vehicle z = 0)
 
@@ -399,9 +399,12 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
   const seatCenterOffset = 345; // ±345 mm clear between tunnel (±102 mm) and door bars (±580 mm)
   const barInnerZ = 100; // Welded into tunnel side plate
   const barOuterZ = 605; // Welded into inner sill doubler plate
-  const barY = floorY + 22; // Low-slung 35×35 mm FIA Art. 253.16 box tube for optimal 6'2" driver headroom
+  const barY = floorY + 22; // Seat-mount datum (keeps seatBaseY = +28 mm for FIA harness angles)
+  const floorPanBottomY = floorY + 29; // Exact Mk1/Mk2 cabin floorpan underside (z = +29..+43 mm)
+  const floorPanTopY = floorY + 43;
 
-  const crossBarGeo = trackGeo(new THREE.BoxGeometry(35, 35, barOuterZ - barInnerZ));
+  // Low-profile 35×16 mm crossmember spanning z = +29..+45 mm (flush with floorpan underside)
+  const crossBarGeo = trackGeo(new THREE.BoxGeometry(35, 16, barOuterZ - barInnerZ));
   const crotchPlateGeo = trackGeo(
     new THREE.BoxGeometry(
       ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateSizeMm,
@@ -409,8 +412,9 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
       ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateSizeMm
     )
   );
-  const sillDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
-  const tunnelDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 74, 6));
+  // Sill & tunnel doublers span z = +29..+63 mm (flush with underside, top clears lap belt plates at z = +63 mm)
+  const sillDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 34, 6));
+  const tunnelDoublerGeo = trackGeo(new THREE.BoxGeometry(82, 34, 6));
   const railLGeo = trackGeo(new THREE.BoxGeometry(360, 28, 63)); // Sec 2.6 2½"×1" longitudinal L-rail base
 
   // Billet alloy multi-hole FIA side-mount bracket profile (with lower hole pattern active for 6'2" driver)
@@ -508,17 +512,21 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     const seatZ = sideSign * seatCenterOffset;
     const barMidZ = sideSign * ((barInnerZ + barOuterZ) * 0.5);
 
-    // 10a. Twin FIA 35×35 mm Transverse Seat Crossmembers + Sill/Tunnel Spreader Plates
+    // 10a. Twin FIA Transverse Seat Crossmembers + Sill/Tunnel Spreader Plates (seated >= +29 mm floorpan underside)
+    const sideLabel = isDriver ? 'right' : 'left';
     for (const bx of [seatFrontBarX, seatRearBarX]) {
       const cBar = new THREE.Mesh(crossBarGeo, matBracketSteel);
-      cBar.position.set(bx, barY, barMidZ);
+      cBar.name = `escort-seat-crossbar-${sideLabel}-${bx}`;
+      cBar.position.set(bx, floorPanBottomY + 8, barMidZ);
       cBar.castShadow = !isSoftwareGl;
       cageRoot.add(cBar);
 
       const sillPlate = new THREE.Mesh(sillDoublerGeo, matBracketSteel);
-      sillPlate.position.set(bx, barY + 4, sideSign * (barOuterZ + 3));
+      sillPlate.name = `escort-seat-sill-doubler-${sideLabel}-${bx}`;
+      sillPlate.position.set(bx, floorPanBottomY + 17, sideSign * (barOuterZ + 3));
       const tunPlate = new THREE.Mesh(tunnelDoublerGeo, matBracketSteel);
-      tunPlate.position.set(bx, barY + 4, sideSign * (barInnerZ - 2));
+      tunPlate.name = `escort-seat-tunnel-doubler-${sideLabel}-${bx}`;
+      tunPlate.position.set(bx, floorPanBottomY + 17, sideSign * (barInnerZ - 2));
       cageRoot.add(sillPlate, tunPlate);
     }
 
@@ -697,15 +705,16 @@ export function buildEscortCockpit3D(ctx: EscortCockpit3DContext): void {
     }
 
     // 5 & 6: Twin FIA 8853-2016 Anti-Submarine Crotch Straps (6-point harness)
-    // Bolted independently to the bodyshell floorpan via twin 65×65×5 mm (42.25 cm²) steel counterplates
-    // + 7/16" UNF eyebolts (NEVER anchored to seat rails), angled 16.8° rearward from the rotary buckle
+    // Bolted independently on top of the +43 mm bodyshell floorpan via twin 65×65×5 mm (42.25 cm²) steel counterplates
+    // + 7/16" UNF eyebolts (NEVER anchored to seat rails), angled 16.75° rearward from the rotary buckle
     const crotchFloorX = seatBaseX + ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorOffsetX;
-    const crotchPlateY = floorY + ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateThickMm * 0.5;
+    const crotchPlateY = floorPanTopY + ESCORT_HARNESS_ANCHOR_SPEC.crotchPlateThickMm * 0.5;
     const crotchEyeY = floorY + ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorEyeHeightMm;
     for (const cSign of [-1, 1]) {
       const cOff = cSign * ESCORT_HARNESS_ANCHOR_SPEC.crotchFloorAnchorHalfSpacingMm;
       const flAnchor = new THREE.Vector3(crotchFloorX, crotchEyeY, seatZ + cOff);
       const fPlate = new THREE.Mesh(crotchPlateGeo, matBracketSteel);
+      fPlate.name = `escort-crotch-plate-${sideLabel}-${cSign > 0 ? 'outer' : 'inner'}`;
       fPlate.position.set(crotchFloorX, crotchPlateY, seatZ + cOff);
       const fEye = new THREE.Mesh(eyeboltRingGeo, matGoldCad);
       fEye.position.set(flAnchor.x, flAnchor.y + 8, flAnchor.z);

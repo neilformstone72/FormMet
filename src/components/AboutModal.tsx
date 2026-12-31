@@ -51,6 +51,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [zipDownloading, setZipDownloading] = useState(false);
+  const [zipProgress, setZipProgress] = useState<number>(0);
 
   const isElectronDesktop = Boolean(
     typeof window !== 'undefined' &&
@@ -194,15 +195,51 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
   const handleDownloadProjectZip = async () => {
     if (zipDownloading) return;
     setZipDownloading(true);
+    setZipProgress(0);
     setDownloadError(null);
     try {
-      const res = await fetch('/api/download-project-zip', { credentials: 'same-origin' });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/zip')) {
-        throw new Error(`Failed to create project zip (${res.status})`);
+      const prepRes = await fetch('/api/download-project-zip?prepare=1', {
+        credentials: 'same-origin',
+      });
+      if (!prepRes.ok) {
+        throw new Error(`Failed to prepare project zip (${prepRes.status})`);
       }
-      const blob = await res.blob();
-      triggerBlobSave(blob, 'FormMet-Windows-Project.zip');
+      const prep = (await prepRes.json()) as {
+        zipId?: string;
+        sizeBytes?: number;
+        filename?: string;
+      };
+      if (!prep.zipId || !prep.sizeBytes || prep.sizeBytes <= 0) {
+        throw new Error('Server returned an invalid project zip descriptor.');
+      }
+
+      // Download in 8 MB chunks so archives over 32 MB bypass reverse-proxy single-response limits
+      const CHUNK_SIZE = 8 * 1024 * 1024;
+      const chunks: ArrayBuffer[] = [];
+      let offset = 0;
+
+      while (offset < prep.sizeBytes) {
+        const length = Math.min(CHUNK_SIZE, prep.sizeBytes - offset);
+        const url = `/api/download-project-zip?zipId=${encodeURIComponent(prep.zipId)}&offset=${offset}&length=${length}`;
+        const chunkRes = await fetch(url, { credentials: 'same-origin' });
+        const contentType = chunkRes.headers.get('content-type') || '';
+        if (!chunkRes.ok || !contentType.includes('application/octet-stream')) {
+          throw new Error(`Failed to download project zip chunk (${chunkRes.status})`);
+        }
+        const buf = await chunkRes.arrayBuffer();
+        if (buf.byteLength !== length) {
+          throw new Error(`Incomplete zip chunk (${buf.byteLength} of ${length} bytes)`);
+        }
+        chunks.push(buf);
+        offset += buf.byteLength;
+        setZipProgress(Math.round((offset / prep.sizeBytes) * 100));
+      }
+
+      const blob = new Blob(chunks, { type: 'application/zip' });
+      if (blob.size !== prep.sizeBytes) {
+        throw new Error(`Project zip size mismatch (${blob.size} of ${prep.sizeBytes} bytes)`);
+      }
+      triggerBlobSave(blob, prep.filename || 'FormMet-Windows-Project.zip');
     } catch (err) {
       setDownloadError(
         err instanceof Error ? err.message : 'Failed to download project archive.'
@@ -380,9 +417,13 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
                       Extract ZIP to a local folder &amp; double-click build-windows-installer.bat
                     </div>
                   </div>
-                  <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0">
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded shrink-0 tabular-nums">
                     <FileArchive className="w-3.5 h-3.5" />
-                    {zipDownloading ? 'Zipping…' : 'ZIP'}
+                    {zipDownloading
+                      ? zipProgress > 0
+                        ? `${zipProgress}%`
+                        : 'Preparing…'
+                      : 'ZIP'}
                   </span>
                 </button>
               </div>

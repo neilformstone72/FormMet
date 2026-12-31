@@ -7,6 +7,7 @@ import {
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustFlexJointType,
   EscortExhaustMufflerType,
   EscortExhaustPlacementType,
   EscortExhaustRouteType,
@@ -342,6 +343,104 @@ export const VEHICLE_WHEEL_DESIGN_OPTIONS: VehicleWheelDesignSpec[] = [
   { id: 'bbs-mesh', label: 'BBS Cross-Spoke', shortLabel: 'BBS Mesh' },
 ];
 
+export type WheelWidthStaggerMode = 'square' | 'tarmac-stagger' | 'circuit-wide';
+
+export const VEHICLE_WHEEL_STAGGER_OPTIONS: ReadonlyArray<{
+  id: WheelWidthStaggerMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  { id: 'square', label: 'Square (Equal F/R)', shortLabel: 'Square', description: 'Matching front and rear wheel widths for rally / neutral balance' },
+  { id: 'tarmac-stagger', label: 'Tarmac Stagger (+Rear)', shortLabel: 'Stagger', description: 'Wider rear wheels & tyres tucked 10 mm inside arches (period RWD tarmac setup)' },
+  { id: 'circuit-wide', label: 'Circuit Wide (++Rear)', shortLabel: 'Circuit', description: 'Aggressive extra-wide rear wheels & deep-dish lip for circuit / hillclimb' },
+];
+
+export interface EscortWheelTrackSpec {
+  flareId: EscortArchFlareType;
+  staggerMode: WheelWidthStaggerMode;
+  tireRadiusMm: number;
+  rimRadiusMm: number;
+  tuckMm: number;
+  archOuterHalfFrontMm: number;
+  archOuterHalfRearMm: number;
+  frontWheelWidthMm: number;
+  rearWheelWidthMm: number;
+  frontTrackHalfMm: number;
+  rearTrackHalfMm: number;
+}
+
+/**
+ * Single source of truth for Escort Mk1 / Mk2 wheel widths, arch-tucked tracks,
+ * and wheel centerlines (mm). Exact 10 mm sidewall tuck inside the active arch flare.
+ */
+export function getEscortWheelTrackSpec(
+  isMk1: boolean,
+  archFlare: EscortArchFlareType = 'tarmac-1700',
+  staggerMode: WheelWidthStaggerMode = 'tarmac-stagger'
+): EscortWheelTrackSpec {
+  const flareId: EscortArchFlareType = isMk1 ? 'forest-13' : archFlare;
+  const tireRadiusMm = 310; // exact 620 mm rolling diameter (135 ride height + 175 = 310 -> y=0 ground)
+  const rimRadiusMm = flareId === 'tarmac-wide' ? 190.5 : 165; // 15" on wide tarmac, 13" classic
+  const archOuterHalfFrontMm =
+    flareId === 'standard-steel' ? 797.5 : flareId === 'tarmac-wide' ? 867.5 : 850;
+  const archOuterHalfRearMm =
+    flareId === 'standard-steel' ? 797.5 : flareId === 'tarmac-wide' ? 937.5 : 850;
+  const tuckMm = 10;
+
+  let frontWheelWidthMm = 215;
+  let rearWheelWidthMm = 215;
+  if (flareId === 'standard-steel') {
+    if (staggerMode === 'square') {
+      frontWheelWidthMm = 195;
+      rearWheelWidthMm = 195;
+    } else if (staggerMode === 'circuit-wide') {
+      frontWheelWidthMm = 185;
+      rearWheelWidthMm = 215;
+    } else {
+      frontWheelWidthMm = 195;
+      rearWheelWidthMm = 215;
+    }
+  } else if (flareId === 'tarmac-wide') {
+    if (staggerMode === 'square') {
+      frontWheelWidthMm = 245;
+      rearWheelWidthMm = 245;
+    } else if (staggerMode === 'circuit-wide') {
+      frontWheelWidthMm = 255;
+      rearWheelWidthMm = 315;
+    } else {
+      frontWheelWidthMm = 245;
+      rearWheelWidthMm = 285;
+    }
+  } else {
+    // Forest 13" / FIA Group 4 Tarmac 1,700 mm arches
+    if (staggerMode === 'square') {
+      frontWheelWidthMm = 215;
+      rearWheelWidthMm = 215;
+    } else if (staggerMode === 'circuit-wide') {
+      frontWheelWidthMm = 205;
+      rearWheelWidthMm = 265;
+    } else {
+      frontWheelWidthMm = 215;
+      rearWheelWidthMm = 255;
+    }
+  }
+
+  return {
+    flareId,
+    staggerMode,
+    tireRadiusMm,
+    rimRadiusMm,
+    tuckMm,
+    archOuterHalfFrontMm,
+    archOuterHalfRearMm,
+    frontWheelWidthMm,
+    rearWheelWidthMm,
+    frontTrackHalfMm: archOuterHalfFrontMm - tuckMm - frontWheelWidthMm * 0.5,
+    rearTrackHalfMm: archOuterHalfRearMm - tuckMm - rearWheelWidthMm * 0.5,
+  };
+}
+
 export interface VehicleWireframeStyle {
   wireColor?: number; // default cyan 0x38bdf8
   ghostPanelOpacity?: number; // 0 for pure wireframe, 0.08..0.15 for translucent panels
@@ -350,6 +449,7 @@ export interface VehicleWireframeStyle {
   showWheels?: boolean;
   wheelStyle?: 'wire' | 'solid'; // 'wire' = wireframe wheels, 'solid' = 3D rubber tyres & alloy wheels
   wheelDesign?: VehicleWheelDesign; // period alloy design when wheelStyle === 'solid'
+  wheelStagger?: WheelWidthStaggerMode; // equal vs wider-rear tarmac/circuit wheel widths
   rearSpoilerFinish?: EscortRearSpoilerFinish; // Escort Mk2 ducktail: matte black rubber or body-coloured GRP
   frontQuarterBumpers?: EscortFrontBumperStyle; // Escort Mk1/Mk2 Mexico front quarter bumpers
   templateId?: CageTemplateId;
@@ -510,6 +610,14 @@ export function buildVehicleWireframe(
     opacity: isOpaqueSteel ? 0.65 : 0.88,
     depthWrite: false,
   });
+  const wheelWireMat = isOpaqueSteel
+    ? new THREE.LineBasicMaterial({
+        color: 0x334155,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    : wireMat;
   const ghostMat: THREE.Material = isOpaqueSteel
     ? opaqueFinishSpec.isBareMetal
       ? new THREE.MeshStandardMaterial({
@@ -567,6 +675,9 @@ export function buildVehicleWireframe(
         depthWrite: false,
       });
   materials.push(wireMat, ghostMat, glassMat);
+  if (wheelWireMat !== wireMat) {
+    materials.push(wheelWireMat);
+  }
 
   // Shared PBR materials for optional solid 3D wheels & tyres (disposed via materials[])
   let solidWheelMats: {
@@ -585,9 +696,10 @@ export function buildVehicleWireframe(
     if (!solidWheelMats) {
       solidWheelMats = {
         tire: new THREE.MeshStandardMaterial({
-          color: 0x1b1f26,
-          roughness: 0.86,
-          metalness: 0.04,
+          color: 0x0f1217,
+          roughness: 0.92,
+          metalness: 0.02,
+          envMapIntensity: 0.25,
         }),
         lip: new THREE.MeshStandardMaterial({
           color: 0xe2e8f0,
@@ -654,12 +766,13 @@ export function buildVehicleWireframe(
     center: THREE.Vector3,
     tireRadius: number,
     wheelRadius: number,
-    tireWidth: number
+    tireWidth: number,
+    axleTag?: 'front' | 'rear'
   ) => {
     if (wheelStyle !== 'solid') {
       const wGeo = makeWheelWireframe(center, tireRadius, wheelRadius, tireWidth);
       geometries.push(wGeo);
-      group.add(new THREE.LineSegments(wGeo, wireMat));
+      group.add(new THREE.LineSegments(wGeo, wheelWireMat));
       return;
     }
 
@@ -667,6 +780,8 @@ export function buildVehicleWireframe(
     const wheelGroup = new THREE.Group();
     wheelGroup.name = 'vehicle-solid-wheel';
     wheelGroup.userData.wheelDesign = wheelDesign;
+    wheelGroup.userData.tireWidthMm = tireWidth;
+    if (axleTag) wheelGroup.userData.axle = axleTag;
     wheelGroup.position.copy(center);
 
     const halfW = tireWidth * 0.5;
@@ -1548,8 +1663,10 @@ export function buildVehicleWireframe(
 
     const rearAxleX = style.templateId === 'escort-gr4' ? -RL : -Math.max(RL, 1000);
     const frontAxleX = rearAxleX + 2400; // Exact 2,400 mm Escort wheelbase
-    const frontNoseX = frontAxleX + (isMk1 ? 710 : 725); // ~725 mm front overhang
-    const rearTailX = rearAxleX - (isMk1 ? 845 : 853); // 853 mm rear overhang (3,978 mm exact Mk2 length)
+    // Escort Mk2 RS-1800 verified Dutkiewicz 1:15 blueprint steel overhangs (WB = 2,400 mm):
+    // 575 mm front steel nose (+1,975 mm) & 930 mm rear steel tail (-1,930 mm) -> 3,905 mm bare steel shell.
+    const frontNoseX = frontAxleX + (isMk1 ? 710 : 575);
+    const rearTailX = rearAxleX - (isMk1 ? 845 : 930);
 
     // Authentic Escort Mk1/Mk2 bonnet trailing edge, scuttle plenum, windscreen & C-pillar stations:
     const bonnetRearCenterX = L + 95; // ~1,095 mm bonnet rear edge ahead of wiper scuttle
@@ -1602,7 +1719,7 @@ export function buildVehicleWireframe(
       ),
       // 1: Forward bonnet contour
       makeCamberedStation(
-        frontAxleX + 520,
+        frontAxleX + (isMk1 ? 520 : 460),
         isMk1 ? 642 : 648,
         bodyW - 24,
         isMk1 ? 610 : 626,
@@ -1828,7 +1945,7 @@ export function buildVehicleWireframe(
         2.0
       ),
       makeCamberedStation(
-        bootRearX + 16,
+        bootRearX + (isMk1 ? 16 : 24),
         315,
         bodyW - 54,
         315,
@@ -1837,10 +1954,10 @@ export function buildVehicleWireframe(
         2.0
       ),
       makeCamberedStation(
-        bootRearX + 22,
-        225,
+        bootRearX + (isMk1 ? 22 : 122),
+        isMk1 ? 225 : 152,
         bodyW - 58,
-        225,
+        isMk1 ? 225 : 152,
         -10,
         2.0,
         2.0
@@ -2382,30 +2499,195 @@ export function buildVehicleWireframe(
     }
 
     // Concentric Wheel Arch Cutouts + Wide Tarmac/Forest/Standard Flares seated flush onto side skin
-    const mk2ArchStyle =
-      style.escortArchFlare === 'forest-13' || style.escortArchFlare === 'standard-steel'
-        ? 'bubble'
-        : 'gr4-box';
-    addWheelArch(
-      frontAxleX,
-      escortWheelZ,
-      escortArchCutR,
-      bodyW,
-      frontArchW,
-      isMk1 ? 'bubble' : mk2ArchStyle,
-      20,
-      sampleEscortSideY
-    );
-    addWheelArch(
-      rearAxleX,
-      escortWheelZ,
-      escortArchCutR,
-      bodyW,
-      rearArchW,
-      isMk1 ? 'bubble' : mk2ArchStyle,
-      20,
-      sampleEscortSideY
-    );
+    if (isMk1) {
+      addWheelArch(
+        frontAxleX,
+        escortWheelZ,
+        escortArchCutR,
+        bodyW,
+        frontArchW,
+        'bubble',
+        20,
+        sampleEscortSideY
+      );
+      addWheelArch(
+        rearAxleX,
+        escortWheelZ,
+        escortArchCutR,
+        bodyW,
+        rearArchW,
+        'bubble',
+        20,
+        sampleEscortSideY
+      );
+    } else {
+      // Escort Mk2 pressed-alloy wheel arch extensions matching Solid Studio:
+      // broad almost-vertical outer skirt band around the wheel opening, rolled inner return lip,
+      // smooth pressed shoulder bend into the upper return shelf, and lower spat feet.
+      const addMk2PressedAlloyArch = (axleX: number, flareOutW: number) => {
+        const isStandardSteel = style.escortArchFlare === 'standard-steel';
+        const isForest = style.escortArchFlare === 'forest-13';
+        const isWideTarmac = style.escortArchFlare === 'tarmac-wide';
+
+        const radialBandMm = isStandardSteel ? 20 : isForest ? 50 : isWideTarmac ? 74 : 64;
+        const shelfRadialMm = isStandardSteel ? 10 : isForest ? 18 : isWideTarmac ? 28 : 24;
+        const lipReturnInMm = isStandardSteel ? 8 : 13;
+        const crownMaxZ = isStandardSteel
+          ? escortWheelZ + escortArchCutR + 30
+          : isForest
+            ? escortWheelZ + escortArchCutR + 62
+            : isWideTarmac
+              ? escortWheelZ + escortArchCutR + 104
+              : escortWheelZ + escortArchCutR + 90;
+
+        const frontEndX = axleX + escortArchCutR;
+        const rearEndX = axleX - escortArchCutR;
+        const frontFootZ = sampleRail(botRailPts, frontEndX).z;
+        const rearFootZ = sampleRail(botRailPts, rearEndX).z;
+
+        const innerLipReturn: Pt3[] = [];
+        const lipEdge: Pt3[] = [];
+        const skirtLow: Pt3[] = [];
+        const skirtHigh: Pt3[] = [];
+        const shoulderRound: Pt3[] = [];
+        const shelfMid: Pt3[] = [];
+        const bodyFlange: Pt3[] = [];
+
+        const pushRadialStation = (
+          ix: number,
+          iz: number,
+          rx: number,
+          rz: number,
+          bandScale = 1.0,
+          flareScale = 1.0
+        ) => {
+          const band = radialBandMm * bandScale;
+          const shelf = shelfRadialMm * bandScale;
+          const ptAtR = (rDist: number, yVal: number, zCap = crownMaxZ): Pt3 => {
+            const px = ix + rx * rDist;
+            const rawZ = iz + rz * rDist;
+            const pz = rz > 0.1 ? Math.min(zCap, rawZ) : rawZ;
+            return { x: px, z: pz, y: yVal };
+          };
+
+          const flangePos = ptAtR(band + shelf, bodyW, crownMaxZ);
+          const localBodyY = sampleEscortSideY(flangePos.x, flangePos.z);
+          const seatedBodyY = localBodyY - 4;
+          const effFlareW = seatedBodyY + Math.max(4, flareOutW - seatedBodyY) * flareScale;
+          const effFlareSpan = Math.max(4, effFlareW - seatedBodyY);
+          const skirtInLean = isStandardSteel ? 2.0 : Math.min(5.5, effFlareSpan * 0.08);
+          const shoulderIn = isStandardSteel ? 5.0 : Math.min(13.5, effFlareSpan * 0.2);
+
+          innerLipReturn.push({
+            x: ix + rx * 3,
+            z: iz + rz * 3,
+            y: Math.max(seatedBodyY - 6, effFlareW - lipReturnInMm),
+          });
+          lipEdge.push({ x: ix, z: iz, y: effFlareW - 1.2 });
+          skirtLow.push(ptAtR(band * 0.26, effFlareW, crownMaxZ - 14));
+          skirtHigh.push(ptAtR(band * 0.82, effFlareW - skirtInLean, crownMaxZ - 8));
+          shoulderRound.push(ptAtR(band, effFlareW - shoulderIn, crownMaxZ - 4));
+          shelfMid.push(
+            ptAtR(
+              band + shelf * 0.52,
+              seatedBodyY + (effFlareW - shoulderIn - seatedBodyY) * 0.48,
+              crownMaxZ - 1
+            )
+          );
+          bodyFlange.push({ x: flangePos.x, z: flangePos.z, y: seatedBodyY });
+        };
+
+        const frontMidZ = frontFootZ + (escortWheelZ - frontFootZ) * 0.5;
+        pushRadialStation(frontEndX, frontFootZ, 1, 0, 0.74, isStandardSteel ? 0.5 : 0.78);
+        pushRadialStation(frontEndX, frontMidZ, 1, 0, 0.9, isStandardSteel ? 0.82 : 0.95);
+
+        const archSamples = 22;
+        for (let i = 0; i <= archSamples; i++) {
+          const a = Math.PI * (i / archSamples);
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          const cx = axleX + ca * escortArchCutR;
+          const cz = Math.max(24, escortWheelZ + sa * escortArchCutR);
+          const shoulderBoost = 1.0 + 0.08 * Math.sin(a * 2) * Math.sin(a * 2);
+          pushRadialStation(cx, cz, ca, sa, shoulderBoost, 1.0);
+        }
+
+        const rearMidZ = rearFootZ + (escortWheelZ - rearFootZ) * 0.5;
+        pushRadialStation(rearEndX, rearMidZ, -1, 0, 0.9, isStandardSteel ? 0.82 : 0.95);
+        pushRadialStation(rearEndX, rearFootZ, -1, 0, 0.74, isStandardSteel ? 0.5 : 0.78);
+
+        const rows = [
+          innerLipReturn,
+          lipEdge,
+          skirtLow,
+          skirtHigh,
+          shoulderRound,
+          shelfMid,
+          bodyFlange,
+        ];
+        const nCols = lipEdge.length;
+
+        for (const sign of [1, -1]) {
+          // Crisp wireframe outlines along wheel opening, outer vertical shoulder crease, and body flange
+          addCurve(lipEdge.map((p) => ({ x: p.x, z: p.z, y: sign * p.y })));
+          addCurve(shoulderRound.map((p) => ({ x: p.x, z: p.z, y: sign * p.y })));
+          addCurve(bodyFlange.map((p) => ({ x: p.x, z: p.z, y: sign * p.y })));
+
+          for (let c = 0; c < nCols; c += 4) {
+            lineSegments.push([
+              toScene(lipEdge[c].x, lipEdge[c].z, sign * lipEdge[c].y),
+              toScene(shoulderRound[c].x, shoulderRound[c].z, sign * shoulderRound[c].y),
+            ]);
+            lineSegments.push([
+              toScene(shoulderRound[c].x, shoulderRound[c].z, sign * shoulderRound[c].y),
+              toScene(bodyFlange[c].x, bodyFlange[c].z, sign * bodyFlange[c].y),
+            ]);
+          }
+
+          if (panelOpacity > 0.005) {
+            for (let r = 0; r < rows.length - 1; r++) {
+              for (let c = 0; c < nCols - 1; c++) {
+                const p00 = rows[r][c];
+                const p01 = rows[r][c + 1];
+                const p10 = rows[r + 1][c];
+                const p11 = rows[r + 1][c + 1];
+                quadSurfaces.push([
+                  toScene(p00.x, p00.z, sign * p00.y),
+                  toScene(p01.x, p01.z, sign * p01.y),
+                  toScene(p11.x, p11.z, sign * p11.y),
+                  toScene(p10.x, p10.z, sign * p10.y),
+                ]);
+              }
+            }
+            // Seal lower front & rear spat end-caps
+            for (const epIdx of [0, nCols - 1]) {
+              const capRing = [
+                lipEdge[epIdx],
+                skirtLow[epIdx],
+                skirtHigh[epIdx],
+                shoulderRound[epIdx],
+                shelfMid[epIdx],
+                bodyFlange[epIdx],
+              ];
+              const innerY = bodyFlange[epIdx].y;
+              for (let k = 0; k < capRing.length - 1; k++) {
+                const a = capRing[k];
+                const b = capRing[k + 1];
+                quadSurfaces.push([
+                  toScene(a.x, a.z, sign * Math.min(a.y, innerY)),
+                  toScene(b.x, b.z, sign * Math.min(b.y, innerY)),
+                  toScene(b.x, b.z, sign * b.y),
+                  toScene(a.x, a.z, sign * a.y),
+                ]);
+              }
+            }
+          }
+        }
+      };
+
+      addMk2PressedAlloyArch(frontAxleX, frontArchW);
+      addMk2PressedAlloyArch(rearAxleX, rearArchW);
+    }
 
     // Front Grille, Lamps, Spoiler & Rear Tail Detailing
     if (isMk1) {
@@ -3307,23 +3589,17 @@ export function buildVehicleWireframe(
     }
 
     if (showWheels) {
-      const flareId = isMk1 ? 'forest-13' : (style.escortArchFlare ?? 'tarmac-1700');
-      const tireR = 310; // exact 620 mm rolling diameter (135 mm ride height + 175 mm = 310 mm -> y=0 ground)
-      const rimR = flareId === 'tarmac-wide' ? 190.5 : 165; // 15" Minilite on wide tarmac arches, 13" on classic arches
-      const frontWheelW =
-        flareId === 'standard-steel' ? 195 : flareId === 'tarmac-wide' ? 245 : 215;
-      const rearWheelW =
-        flareId === 'standard-steel' ? 195 : flareId === 'tarmac-wide' ? 285 : 225;
-      const frontTrackHalf =
-        flareId === 'standard-steel' ? 695 : flareId === 'tarmac-wide' ? 740 : 735;
-      const rearTrackHalf =
-        flareId === 'standard-steel' ? 695 : flareId === 'tarmac-wide' ? 785 : 735;
+      const trackSpec = getEscortWheelTrackSpec(
+        isMk1,
+        style.escortArchFlare ?? 'tarmac-1700',
+        style.wheelStagger ?? 'tarmac-stagger'
+      );
       const wheelZ = 175; // 135 mm ride height + 175 mm = 310 mm = exact tire rolling radius
       for (const sign of [1, -1]) {
-        const fCenter = toScene(frontAxleX, wheelZ, sign * frontTrackHalf);
-        const rCenter = toScene(rearAxleX, wheelZ, sign * rearTrackHalf);
-        addWheel(fCenter, tireR, rimR, frontWheelW);
-        addWheel(rCenter, tireR, rimR, rearWheelW);
+        const fCenter = toScene(frontAxleX, wheelZ, sign * trackSpec.frontTrackHalfMm);
+        const rCenter = toScene(rearAxleX, wheelZ, sign * trackSpec.rearTrackHalfMm);
+        addWheel(fCenter, trackSpec.tireRadiusMm, trackSpec.rimRadiusMm, trackSpec.frontWheelWidthMm, 'front');
+        addWheel(rCenter, trackSpec.tireRadiusMm, trackSpec.rimRadiusMm, trackSpec.rearWheelWidthMm, 'rear');
       }
     }
   }
@@ -4428,6 +4704,7 @@ export function calculateVehicleClearance(
     escortExhaustRoute?: EscortExhaustRouteType;
     escortExhaustMuffler?: EscortExhaustMufflerType;
     escortExhaustPlacement?: EscortExhaustPlacementType;
+    escortExhaustFlexJoint?: EscortExhaustFlexJointType;
     escortPropshaftSpec?: EscortPropshaftSpecType;
     escortDrivelineAngle?: EscortDrivelineAngleType;
     escortRearSpring?: EscortRearSpringType;
@@ -4654,6 +4931,7 @@ export function calculateVehicleClearance(
       eng === 'ford-xflow-rocket' ||
       eng === 'ford-pinto-t9' ||
       eng === 'ford-bda-zf' ||
+      eng === 'ford-duratec-20-t9' ||
       eng === 'ford-duratec-nc6' ||
       eng === 'ford-millington-qbe60g' ||
       eng === 'rover-k18-t9' ||
@@ -4663,7 +4941,9 @@ export function calculateVehicleClearance(
       eng === 'ford-pinto-t9' ||
       eng === 'ford-zetec-t9' ||
       eng === 'ford-st170-t9' ||
-      eng === 'ford-ecoboost-23-i4';
+      eng === 'ford-ecoboost-23-i4' ||
+      eng === 'vag-18t-t5' ||
+      eng === 'vag-20t-ea888-t5';
 
     let brakeClearMm = 54;
     let brakeStatus: 'clear' | 'tight' | 'interference' = 'clear';
@@ -4863,6 +5143,15 @@ export function calculateVehicleClearance(
               }
             : undefined,
       });
+    } else if (rearSpring === 'chapman-irs') {
+      zones.push({
+        zone: 'Retropower-Style Chapman-Strut IRS & Sierra 7" Diff Subframe',
+        targetTube: 'IRS Subframe / A-Frames / Nitron Struts / ±539 Turrets',
+        clearanceMm: 24,
+        clearanceIn: Number((24 / 25.4).toFixed(2)),
+        status: 'clear',
+        note: 'Bespoke tubular subframe, Sierra 7" diff (178 mm crown wheel / ~182 mm ear width), Mk1 Focus RS CV halfshafts, Freelander uprights w/ Mk1 Mondeo hubs, wide lower A-frames, and Nitron 3-way Chapman struts replace the live axle (no Panhard/Watts rod). Hardpoint defaults are conceptual and user-editable.',
+      });
     } else {
       zones.push({
         zone: 'Gr.4 4-Link Boxes, Coilovers & Rear Arch Turrets',
@@ -4959,6 +5248,17 @@ export function calculateVehicleClearance(
         exStatus = 'clear';
         exNote =
           'Primary silencer shifted forward into underfloor channel (x=-35 mm) with 71 mm road clearance (matching sump guard plane) and open boot valance.';
+      }
+
+      const exFlexJoint = options.escortExhaustFlexJoint ?? 'none';
+      if (exFlexJoint === 'flexi-100mm' || exFlexJoint === 'flexi-150mm') {
+        const lenLabel = exFlexJoint === 'flexi-100mm' ? '4" (101.6 mm)' : '6" (152.4 mm)';
+        exClearMm = Math.min(exClearMm, 12);
+        if (exStatus === 'clear') exStatus = 'tight';
+        exNote += ` Downpipe/collector ${lenLabel} T304 interlock flexi (~92 mm OD on 2.5") clears raised floorY+18 mm heatshield (+6 mm gap) but hangs 31 mm below ±380 mm rail bottom (floorY-82 mm).`;
+      } else if (exFlexJoint === 'ball-and-socket') {
+        exNote +=
+          ' Downpipe/collector spherical ball-and-socket flange (±3°–5° swivel, 98 mm horizontal bolt ears) clears raised floorY+18 mm heatshield and keeps rally/anti-lag durability with zero bellows.';
       }
 
       zones.push({
@@ -5399,7 +5699,8 @@ export function calculateVehicleClearance(
                           note: '45 mm Jenvey ITBs on LH (-Z) stay clear of steering and brake master cylinders; shallow RWD sump clears WCXM.',
                         },
                       ]
-                    : options.escortEnginePreset === 'ford-duratec-nc6'
+                    : options.escortEnginePreset === 'ford-duratec-nc6' ||
+                        options.escortEnginePreset === 'ford-duratec-20-t9'
                       ? (() => {
                           const duratecSb1ClearMm = Number((sb1BottomZMm - 529).toFixed(1));
                           const duratecSb1Status: 'clear' | 'tight' | 'interference' =
@@ -5616,7 +5917,89 @@ export function calculateVehicleClearance(
                                       },
                                     ];
                                   })()
-                                : [
+                                : options.escortEnginePreset === 'vag-18t-t5'
+                                  ? (() => {
+                                      const vag18Sb1ClearMm = Number((sb1BottomZMm - 525).toFixed(1));
+                                      const vag18Sb1Status: 'clear' | 'tight' | 'interference' =
+                                        vag18Sb1ClearMm >= 25 ? 'clear' : vag18Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                                      return [
+                                        {
+                                          zone: 'VAG 1.8T 20V RH Turbo & 2.5" Downpipe vs RHD Steering',
+                                          targetTube: 'RHD Steering Shaft & Brake Cylinders',
+                                          clearanceMm: -16,
+                                          status: 'interference',
+                                          note: 'Estimated outer mockup (verified 88.0 mm bore pitch, 220.0 mm deck, 1,781 cc, ~145–150 kg dressed). Longitudinal orientation puts K03/K04 turbo & downpipe on RH (+Z), clashing with the RHD Escort steering shaft. Requires tight tubular manifold, heat shielding, and double-UJ offset steering shaft.',
+                                        },
+                                        {
+                                          zone: '1.8T 20V Cam Cover vs SB1 Strut Brace',
+                                          targetTube: isOctagonSb1
+                                            ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                                            : 'SB1 · Front Strut Brace (x=1400)',
+                                          clearanceMm: vag18Sb1ClearMm,
+                                          status: vag18Sb1Status,
+                                          note: `Cast-iron 058/06A block + 20V head/coils (~525 mm est. datum); +${vag18Sb1ClearMm.toFixed(0)} mm under ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm).`,
+                                          suggestedSolution:
+                                            vag18Sb1Status !== 'clear' && !isOctagonSb1
+                                              ? {
+                                                  id: 'fix-vag18-sb1-octagon',
+                                                  label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                                                  description:
+                                                    'Lifts SB1 into a regular octagon (+643.3 mm bottom) for clear margin above the 20V cam cover and coils.',
+                                                  patch: { escortStrutBrace: 'octagon' },
+                                                }
+                                              : undefined,
+                                        },
+                                        {
+                                          zone: 'RWD Motorsport 190 mm T5 Bellhousing & Tunnel Roof',
+                                          targetTube: 'Gr.4 Tunnel Spine (+235 mm) & A4 Sump Pattern',
+                                          clearanceMm: -85,
+                                          status: 'interference',
+                                          note: 'Uses verified RWD Motorsport VAG 1.8T-to-T5 bellhousing (190 mm / 7.48 in, 0° upright, Audi A4 longitudinal starter/spigot, lower bolts match A4 sump). T5 top shift cover (+320 mm) clashes with standard Gr.4 tunnel (+235 mm) — raise tunnel +95 mm (factory T5 rated ~265–300 lb-ft).',
+                                        },
+                                      ];
+                                    })()
+                                  : options.escortEnginePreset === 'vag-20t-ea888-t5'
+                                    ? (() => {
+                                        const vag20Sb1ClearMm = Number((sb1BottomZMm - 541).toFixed(1));
+                                        const vag20Sb1Status: 'clear' | 'tight' | 'interference' =
+                                          vag20Sb1ClearMm >= 25 ? 'clear' : vag20Sb1ClearMm >= 10 ? 'tight' : 'interference';
+                                        return [
+                                          {
+                                            zone: 'VAG 2.0T EA888 RH Turbo & 2.75" Downpipe vs RHD Steering',
+                                            targetTube: 'RHD Steering Shaft & Brake Cylinders',
+                                            clearanceMm: -18,
+                                            status: 'interference',
+                                            note: 'Estimated outer mockup (verified 88.0 mm bore pitch, 220.0 mm deck, 1,984 cc, ~132–148 kg dressed). Longitudinal orientation puts K03/IHI turbo & 68 mm downpipe on RH (+Z), clashing with the RHD Escort steering shaft. Requires tight tubular manifold, heatshielding, and offset UJ steering shaft.',
+                                          },
+                                          {
+                                            zone: 'EA888 Tall Head & GDI HPFP vs SB1 Strut Brace',
+                                            targetTube: isOctagonSb1
+                                              ? 'SB1 · Octagon Clearance Brace (x=1400)'
+                                              : 'SB1 · Front Strut Brace (x=1400)',
+                                            clearanceMm: vag20Sb1ClearMm,
+                                            status: vag20Sb1Status,
+                                            note: `Closed-deck iron block + 16V head + top HPFP (~541 mm est. datum); +${vag20Sb1ClearMm.toFixed(0)} mm under ${sb1Label} (+${sb1BottomZMm.toFixed(0)} mm).`,
+                                            suggestedSolution:
+                                              vag20Sb1Status !== 'clear' && !isOctagonSb1
+                                                ? {
+                                                    id: 'fix-vag20-sb1-octagon',
+                                                    label: 'Switch to Octagon Strut Brace (+79 mm clearance)',
+                                                    description:
+                                                      'Lifts SB1 into a regular octagon (+643.3 mm bottom) for clear margin above the EA888 cam cover and GDI pump.',
+                                                    patch: { escortStrutBrace: 'octagon' },
+                                                  }
+                                                : undefined,
+                                          },
+                                          {
+                                            zone: 'EA888 Custom T5 Bellhousing, Raised Tunnel & Torque',
+                                            targetTube: 'Gr.4 Tunnel Spine (+235 mm) & Rear Bolt Pattern',
+                                            clearanceMm: -85,
+                                            status: 'interference',
+                                            note: 'EA888 bolt pattern differs from classic 1.8T — requires custom adapter/bellhousing verification (190 mm nominal depth modeled). T5 top cover clashes with standard Gr.4 tunnel (+95 mm raise needed). Stock T5 rated ~265–300 lb-ft; tuned Stage 2+ EA888 (320+ lb-ft) needs an upgraded gearset or beefier box.',
+                                          },
+                                        ];
+                                      })()
+                                    : [
                             {
                               zone: 'C20XE Rear Cam Distributor vs Escort Bulkhead',
                               targetTube: 'Firewall Bulkhead (x=1045..1095)',
@@ -5705,7 +6088,13 @@ export function calculateVehicleClearance(
           },
         },
       });
-    } else if (activeGearbox === 't5' && options.escortEnginePreset !== 'ford-yb-t5' && options.escortEnginePreset !== 'gm-ls-60-t5') {
+    } else if (
+      activeGearbox === 't5' &&
+      options.escortEnginePreset !== 'ford-yb-t5' &&
+      options.escortEnginePreset !== 'vag-18t-t5' &&
+      options.escortEnginePreset !== 'vag-20t-ea888-t5' &&
+      options.escortEnginePreset !== 'gm-ls-60-t5'
+    ) {
       zones.push({
         zone: 'Selected T5 5-Spd Case vs Gr.4 Tunnel Roof',
         targetTube: 'Gr.4 Tunnel Spine',

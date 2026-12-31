@@ -17,6 +17,8 @@ import {
   WorkspaceTab,
 } from '../types/engineering';
 import { TransmissionWorkspaceInput } from './transmissionMath';
+import type { PerformanceSimInput } from './performanceSimMath';
+import type { BrakeSystemInput } from './brakeSystemMath';
 import type { LatheTurningInput } from './latheTurningMath';
 import type { CoachbuildingWorkspaceState } from '../components/CoachbuildingWorkspace';
 import type { FestiveMetalcraftWorkspaceState } from '../components/FestiveMetalcraftWorkspace';
@@ -131,6 +133,8 @@ export interface SavedProjectRecord {
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
   transmissionInput?: TransmissionWorkspaceInput;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
   tubeInput: TubeBendInput;
   jointInput: JointProfileInput;
   cageInput: CageAssemblyInput;
@@ -743,6 +747,8 @@ export function parseUploadedProjectFile(rawJson: string): SavedProjectRecord | 
       wireInput: candidate.wireInput,
       suspensionInput: candidate.suspensionInput,
       transmissionInput: candidate.transmissionInput,
+      performanceSimInput: candidate.performanceSimInput,
+      brakeSystemInput: candidate.brakeSystemInput,
       tubeInput: candidate.tubeInput,
       jointInput: candidate.jointInput,
       cageInput: candidate.cageInput,

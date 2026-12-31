@@ -139,6 +139,7 @@ export const DesignDrawingsView: React.FC<DesignDrawingsViewProps> = ({
                   { id: 'coilover-4link', label: '4-Link Coilover' },
                   { id: 'slipper-leaf', label: 'Slipper Leaf' },
                   { id: 'standard-leaf', label: 'Standard Leaf' },
+                  { id: 'chapman-irs', label: 'Chapman IRS' },
                 ] as const
               ).map((opt) => (
                 <button
@@ -157,7 +158,9 @@ export const DesignDrawingsView: React.FC<DesignDrawingsViewProps> = ({
             </div>
           )}
 
-          {input.templateId === 'escort-gr4' && onSwitchEscortLinkage && (
+          {input.templateId === 'escort-gr4' &&
+            onSwitchEscortLinkage &&
+            rearSpring !== 'chapman-irs' && (
             <div className="flex items-center bg-slate-100 p-0.5 rounded border border-slate-200 mr-1">
               {(
                 [

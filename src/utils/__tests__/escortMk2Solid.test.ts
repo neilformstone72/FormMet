@@ -6,6 +6,7 @@ import {
   createDefaultFiaPrimarySpec,
   createDefaultFiaSecondarySpec,
   createDefaultRs200Dimensions,
+  migrateLegacyEscortGr4FloorNodes,
 } from '../cageTemplates';
 import { calculateCageAssembly } from '../cageAssemblyMath';
 import {
@@ -13,7 +14,10 @@ import {
   ESCORT_ARCH_FLARE_OPTIONS,
   getEscortArchFlareMetrics,
 } from '../escortMk2SolidRenderer3d';
-import { buildEscortHardware3D } from '../escortHardware3d';
+import {
+  buildEscortHardware3D,
+  computeEscortRearAxleSpec,
+} from '../escortHardware3d';
 import { buildShowroomScene } from '../solidShowroomBuilder';
 import {
   computeRearTireGeometryMm,
@@ -33,9 +37,11 @@ import {
 } from '../../data/escortMk2ChassisData';
 import { buildEscortMk2ChassisDatum3d } from '../escortMk2Chassis3d';
 import { buildVehicleInternalPanels3D } from '../vehicleInternalPanels3d';
+import { buildEscortTubularFrontEnd3d } from '../escortTubularFrontEnd3d';
 import {
   buildVehicleWireframe,
   ESCORT_FRONT_BUMPER_OPTIONS,
+  getEscortWheelTrackSpec,
   OPAQUE_SHELL_FINISH_OPTIONS,
   VEHICLE_WHEEL_DESIGN_OPTIONS,
 } from '../vehicleWireframes';
@@ -970,10 +976,10 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
       const y = bodyPos.getY(i);
       const z = bodyPos.getZ(i);
       expect(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)).toBe(true);
-      if (x > 2150 && Math.abs(z) < 790) {
+      if (x > 2000 && Math.abs(z) < 790) {
         minAirDamY = Math.min(minAirDamY, y);
       }
-      if (x > 2050 && y > 400 && Math.abs(z) > 740) {
+      if (x > 1900 && y > 400 && Math.abs(z) > 740) {
         hasFrontWingCorner = true;
       }
       if (x < -1280 && x > -1520 && y > 550 && Math.abs(z) > 740) {
@@ -1234,9 +1240,9 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
     expect(boxL.max.z).toBeLessThan(-400);
     expect(boxR.min.z).toBeGreaterThan(400);
     // Wraps tightly around front wing corner (~78 mm side return past corner bend, total X-depth ~110-135 mm)
-    expect(boxL.min.x).toBeGreaterThan(2050);
-    expect(boxL.min.x).toBeLessThan(2085);
-    expect(boxL.max.x).toBeGreaterThan(2165);
+    expect(boxL.min.x).toBeGreaterThan(1900);
+    expect(boxL.min.x).toBeLessThan(1940);
+    expect(boxL.max.x).toBeGreaterThan(2015);
     expect(boxL.max.x - boxL.min.x).toBeLessThan(140);
     // Verify Mk2 front indicators mount directly inside the front quarter bumpers when bumpers are fitted
     const blkIndL = blkL.getObjectByName('escort-mk2-front-indicator-left')!;
@@ -1249,7 +1255,7 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
     const indCenterL = indBoxL.getCenter(new THREE.Vector3());
     // Centered at bumper height (z = 314 mm -> scene y = 314) and sitting proud of the bumper face
     expect(indCenterL.y).toBeCloseTo(314, 1);
-    expect(indBoxL.max.x).toBeGreaterThan(2170);
+    expect(indBoxL.max.x).toBeGreaterThan(2020);
     // Confirm only the 2 bumper-mounted indicators exist (no duplicate valance indicators)
     let mk2IndCountFitted = 0;
     blk.group.traverse((obj) => {
@@ -1308,7 +1314,7 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
     const valBoxL = new THREE.Box3().setFromObject(valIndL);
     const valCenterL = valBoxL.getCenter(new THREE.Vector3());
     expect(valCenterL.y).toBeCloseTo(382, 1);
-    expect(valBoxL.max.x).toBeLessThan(2150);
+    expect(valBoxL.max.x).toBeLessThan(2005);
     for (const g of none.geometries) g.dispose();
     for (const m of none.materials) m.dispose();
   });
@@ -1343,6 +1349,48 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
       expect(wheelBox.min.y).toBeCloseTo(0, 1);
       expect(showroom.rideHeightMm).toBeCloseTo(rideHeightMm, 1);
 
+      // Verify Minilite 8-spoke geometry has true 2-plane curvature (transverse half-round dome + longitudinal radial arch)
+      if (opt.id === 'minilite') {
+        const spoke0 = frontL.getObjectByName('minilite-spoke-0') as THREE.Mesh | undefined;
+        expect(spoke0).toBeDefined();
+        const pos = spoke0!.geometry.attributes.position;
+        // Sample centerline vs edge Z at mid-spoke (transverse curvature) and mid-spoke vs root/tip Z (radial arch)
+        let rMin = Infinity;
+        let rMax = -Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          const rx = pos.getX(i);
+          rMin = Math.min(rMin, rx);
+          rMax = Math.max(rMax, rx);
+        }
+        const rMid = (rMin + rMax) * 0.5;
+        let maxMidY = 0;
+        for (let i = 0; i < pos.count; i++) {
+          if (Math.abs(pos.getX(i) - rMid) < 10) {
+            maxMidY = Math.max(maxMidY, Math.abs(pos.getY(i)));
+          }
+        }
+        let centerOutMag = 0;
+        let edgeOutMag = 0;
+        let rootOutMag = 0;
+        let tipOutMag = 0;
+        for (let i = 0; i < pos.count; i++) {
+          const rx = pos.getX(i);
+          const ry = Math.abs(pos.getY(i));
+          const rzAbs = Math.abs(pos.getZ(i));
+          if (Math.abs(rx - rMid) < 10) {
+            if (ry < 3) centerOutMag = Math.max(centerOutMag, rzAbs);
+            if (ry > maxMidY * 0.98) edgeOutMag = Math.max(edgeOutMag, rzAbs);
+          }
+          if (rx < rMin + 4 && ry < 3) rootOutMag = Math.max(rootOutMag, rzAbs);
+          if (rx > rMax - 4 && ry < 3) tipOutMag = Math.max(tipOutMag, rzAbs);
+        }
+        // 1. Transverse half-round curvature: spoke centerline crowns significantly further outboard than outer side edges (~12 mm on 13" wheel)
+        expect(centerOutMag - edgeOutMag).toBeGreaterThan(10);
+        // 2. Longitudinal radial arch: mid-spoke crowns further outboard than both hub root and rim tip
+        expect(centerOutMag).toBeGreaterThan(rootOutMag + 3);
+        expect(centerOutMag).toBeGreaterThan(tipOutMag + 6);
+      }
+
       showroom.dispose();
     }
   });
@@ -1372,7 +1420,8 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
 
     // Short real-world side return: stops well ahead of front arch leading edge (1400 + 342 = 1742 mm)
     const bBoxL = new THREE.Box3().setFromObject(bL);
-    expect(bBoxL.min.x).toBeGreaterThan(2050);
+    expect(bBoxL.min.x).toBeGreaterThan(1900);
+    expect(bBoxL.min.x).toBeLessThan(1945);
     // Clears lower Cibie spotlight outer edge (355 + 84 = 439 mm)
     expect(Math.abs(bBoxL.max.z)).toBeGreaterThan(450);
 
@@ -1428,5 +1477,1033 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
     expect(indValBox.getCenter(new THREE.Vector3()).y).toBeCloseTo(304 + 135, 1);
     none.dispose();
   });
+
+  it('matches Dutkiewicz 1:15 RS-1800 overhangs (575F / 930R), rear valance tuck, and extended Section 44-9 chassis rails', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const bare = buildEscortMk2SolidModel(dims, 1.0, {
+      livery: 'signal-yellow',
+      showWheels: false,
+      showContactShadow: false,
+      frontQuarterBumpers: 'none',
+      rearBumper: 'none',
+      spotlightConfig: 'none',
+      frontSpoiler: 'none',
+    });
+    bare.group.updateMatrixWorld(true);
+
+    const frontFascia = bare.group.getObjectByName('escort-front-fascia-left') as THREE.Mesh;
+    const rearFascia = bare.group.getObjectByName('escort-rear-fascia-left') as THREE.Mesh;
+    expect(frontFascia).toBeDefined();
+    expect(rearFascia).toBeDefined();
+
+    frontFascia.geometry.computeBoundingBox();
+    rearFascia.geometry.computeBoundingBox();
+    const fBox = frontFascia.geometry.boundingBox!;
+    const rBox = rearFascia.geometry.boundingBox!;
+
+    // Verified steel overhangs relative to frontAxle (+1,400) & rearAxle (-1,000)
+    expect(fBox.max.x).toBeCloseTo(1975, 1); // +575 mm steel nose
+    expect(fBox.min.x).toBeLessThan(1936); // lower front valance tucks back to meet Sec 44-9 crossmember
+    expect(rBox.min.x).toBeCloseTo(-1930, 1); // -930 mm steel rear tail
+    expect(rBox.max.x).toBeGreaterThan(-1800); // lower rear valance slopes forward to ~-1,792 mm
+
+    for (const g of bare.geometries) g.dispose();
+    for (const m of bare.materials) m.dispose();
+    for (const t of bare.textures) t.dispose();
+
+    // Verify Section 44-9 chassis rails extend to front lower crossmember (+1,934) & rear valance (-1,779.2)
+    // while keeping datum pins on exact factory holes (+1,739.0 / -509.25 / -1,664.2)
+    const chassis = buildEscortMk2ChassisDatum3d(1, 1400);
+    chassis.group.updateMatrixWorld(true);
+    const railL = chassis.group.getObjectByName('chassis-rail-left') as THREE.Mesh;
+    expect(railL).toBeDefined();
+    expect(chassis.group.getObjectByName('front-lower-crossmember-44-9')).toBeDefined();
+    expect(chassis.group.getObjectByName('rear-valance-tie-44-9')).toBeDefined();
+    railL.geometry.computeBoundingBox();
+    const railBox = railL.geometry.boundingBox!;
+    expect(railBox.max.x).toBeGreaterThanOrEqual(1930);
+    expect(railBox.min.x).toBeLessThanOrEqual(-1775);
+
+    const pinFront = chassis.group.getObjectByName('datum-pin-front-left')!;
+    const pinRearEnd = chassis.group.getObjectByName('datum-pin-rear-end-left')!;
+    expect(pinFront.position.x).toBeCloseTo(1739.0, 2);
+    expect(pinRearEnd.position.x).toBeCloseTo(-1664.2, 2);
+
+    for (const g of chassis.geometries) g.dispose();
+    for (const m of chassis.materials) m.dispose();
+  });
+
+  it('supports selectable staggered wheel widths front/rear (Square, Tarmac Stagger, Circuit Wide) with exact 10 mm arch tuck and 13" tarmac stagger preset', () => {
+    const dims = createDefaultEscortDimensions('mm');
+
+    const measureAxles = (stagger: 'square' | 'tarmac-stagger' | 'circuit-wide', flare: 'tarmac-1700' | 'tarmac-wide') => {
+      const wf = buildVehicleWireframe('escort-mk2', dims, 1.0, {
+        opaqueSteel: true,
+        wheelStyle: 'solid',
+        wheelDesign: 'minilite',
+        wheelStagger: stagger,
+        escortArchFlare: flare,
+        templateId: 'escort-gr4',
+      });
+      const fronts: THREE.Object3D[] = [];
+      const rears: THREE.Object3D[] = [];
+      wf.group.traverse((obj) => {
+        if (obj.name === 'vehicle-solid-wheel') {
+          if (obj.userData.axle === 'front') fronts.push(obj);
+          if (obj.userData.axle === 'rear') rears.push(obj);
+        }
+      });
+      expect(fronts.length).toBe(2);
+      expect(rears.length).toBe(2);
+      const frontW = fronts[0].userData.tireWidthMm as number;
+      const rearW = rears[0].userData.tireWidthMm as number;
+      const frontOuterHalf = Math.abs(fronts[0].position.z) + frontW * 0.5;
+      const rearOuterHalf = Math.abs(rears[0].position.z) + rearW * 0.5;
+      for (const g of wf.geometries) g.dispose();
+      for (const m of wf.materials) m.dispose();
+      return { frontW, rearW, frontOuterHalf, rearOuterHalf };
+    };
+
+    // Gr.4 1,700 mm arches (outer half = 850 mm -> exact 10 mm tuck at 840 mm)
+    const sq1700 = measureAxles('square', 'tarmac-1700');
+    expect(sq1700.frontW).toBe(215);
+    expect(sq1700.rearW).toBe(215);
+    expect(sq1700.frontOuterHalf).toBeCloseTo(840, 2);
+    expect(sq1700.rearOuterHalf).toBeCloseTo(840, 2);
+
+    const stg1700 = measureAxles('tarmac-stagger', 'tarmac-1700');
+    expect(stg1700.frontW).toBe(215);
+    expect(stg1700.rearW).toBe(255);
+    expect(stg1700.frontOuterHalf).toBeCloseTo(840, 2);
+    expect(stg1700.rearOuterHalf).toBeCloseTo(840, 2);
+
+    const cir1700 = measureAxles('circuit-wide', 'tarmac-1700');
+    expect(cir1700.frontW).toBe(205);
+    expect(cir1700.rearW).toBe(265);
+    expect(cir1700.frontOuterHalf).toBeCloseTo(840, 2);
+    expect(cir1700.rearOuterHalf).toBeCloseTo(840, 2);
+
+    // Wide 15" arches (1,735F / 1,875R -> 867.5F / 937.5R -> exact 10 mm tuck at 857.5F / 927.5R)
+    const cirWide = measureAxles('circuit-wide', 'tarmac-wide');
+    expect(cirWide.frontW).toBe(255);
+    expect(cirWide.rearW).toBe(315);
+    expect(cirWide.frontOuterHalf).toBeCloseTo(857.5, 2);
+    expect(cirWide.rearOuterHalf).toBeCloseTo(927.5, 2);
+
+    // Verify new 13" tarmac stagger preset (205/60R13F + 245/50R13R) matches rolling diameter within 1.1 mm
+    const presets = getWheelTirePresetsForVehicle('escort-mk2');
+    const stg13 = presets.find((p) => p.id === 'escort-gr4-stagger13');
+    expect(stg13).toBeDefined();
+    const f13 = computeTireGeometryMm(stg13!.spec);
+    const r13 = computeRearTireGeometryMm(stg13!.spec);
+    expect(f13.tireDiaMm).toBeCloseTo(576.2, 2);
+    expect(r13.tireDiaMm).toBeCloseTo(575.2, 2);
+    expect(Math.abs(f13.tireDiaMm - r13.tireDiaMm)).toBeLessThanOrEqual(1.1);
+  });
+
+  it('builds valid Escort Mk2 tubular front-end concepts (MacPherson Sec 44-9 & Double Wishbone) with exact wide-bay math and UK IVA/track-only flags', () => {
+    const assertFiniteMeshVertices = (group: THREE.Group) => {
+      let meshCount = 0;
+      group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.geometry) return;
+        meshCount++;
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          expect(Number.isFinite(pos.getX(i))).toBe(true);
+          expect(Number.isFinite(pos.getY(i))).toBe(true);
+          expect(Number.isFinite(pos.getZ(i))).toBe(true);
+        }
+      });
+      expect(meshCount).toBeGreaterThan(10);
+    };
+
+    // 1. MacPherson strut layout aligned to exact Ford Section 44-9 pickups
+    const mp = buildEscortTubularFrontEnd3d({
+      layout: 'macpherson-strut',
+      showRemovableNose: true,
+      enginePreset: 'gm-ls-60-t5',
+      archFlare: 'tarmac-1700',
+      wheelPokesOutsideArch: false,
+      frontAxleXMm: 1400,
+      unitScale: 1,
+      rideHeightMm: 135,
+    });
+    assertFiniteMeshVertices(mp.group);
+    expect(mp.metrics.clearBayWidthMm).toBe(820);
+    expect(mp.metrics.lsHeaderClearancePerSideMm).toBeCloseTo(33.0, 2);
+    expect(mp.metrics.noseMarginMm).toBeGreaterThanOrEqual(50);
+    expect(mp.metrics.bodyWidthMarginPerSideMm).toBeGreaterThan(0);
+    expect(mp.metrics.wheelbaseMm).toBe(2400);
+    expect(mp.metrics.wheelbaseDeltaMm).toBe(0);
+    expect(mp.metrics.totalTubeLengthM).toBeGreaterThan(5);
+    expect(mp.metrics.estimatedSteelMassKg).toBeGreaterThan(5);
+    expect(mp.metrics.roadStatus).toBe('iva-review');
+
+    const strutL = mp.group.getObjectByName('tubular-strut-top-ring-left')!;
+    const strutR = mp.group.getObjectByName('tubular-strut-top-ring-right')!;
+    expect(strutL).toBeDefined();
+    expect(strutR).toBeDefined();
+    expect(strutL.position.x).toBeCloseTo(1400, 2);
+    expect(strutL.position.y).toBeCloseTo(135 + 565.8, 2); // 700.80 mm scene Y
+    expect(strutR.position.z - strutL.position.z).toBeCloseTo(910.0, 2);
+    for (const g of mp.geometries) g.dispose();
+    for (const m of mp.materials) m.dispose();
+
+    // 2. Double-wishbone SLA concept layout
+    const dw = buildEscortTubularFrontEnd3d({
+      layout: 'double-wishbone',
+      showRemovableNose: true,
+      enginePreset: 'gm-ls-60-t5',
+      archFlare: 'tarmac-1700',
+      wheelPokesOutsideArch: false,
+      frontAxleXMm: 1400,
+      unitScale: 1,
+      rideHeightMm: 135,
+    });
+    assertFiniteMeshVertices(dw.group);
+    expect(dw.group.getObjectByName('concept-lower-arm-f-left')).toBeDefined();
+    expect(dw.group.getObjectByName('concept-upper-arm-f-right')).toBeDefined();
+    expect(dw.group.getObjectByName('concept-coilover-spring-left')).toBeDefined();
+    expect(dw.metrics.clearBayWidthMm).toBe(820);
+    expect(dw.metrics.lsHeaderClearancePerSideMm).toBeCloseTo(33.0, 2);
+    expect(dw.metrics.noseMarginMm).toBeGreaterThanOrEqual(50);
+    expect(dw.metrics.wheelbaseDeltaMm).toBe(0);
+    expect(dw.metrics.totalTubeLengthM).toBeGreaterThan(5);
+    expect(dw.metrics.estimatedSteelMassKg).toBeGreaterThan(5);
+    expect(dw.metrics.roadStatus).toBe('iva-review');
+    for (const g of dw.geometries) g.dispose();
+    for (const m of dw.materials) m.dispose();
+
+    // 3. Tyre protruding outside arch flips overall status to 'track-only'
+    const poke = buildEscortTubularFrontEnd3d({
+      layout: 'macpherson-strut',
+      showRemovableNose: false,
+      wheelPokesOutsideArch: true,
+    });
+    expect(poke.metrics.roadStatus).toBe('track-only');
+    expect(poke.group.getObjectByName('tubular-nose-lower-bar')).toBeUndefined();
+    const coverageChk = poke.metrics.checks.find((c) => c.id === 'wheel-coverage');
+    expect(coverageChk?.status).toBe('track-only');
+    for (const g of poke.geometries) g.dispose();
+    for (const m of poke.materials) m.dispose();
+  });
+
+  it('resizes Escort rear Atlas axle tube, casing flanges, halfshaft stubs, hub flanges, and brakes to match active wheel/tyre track', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const cage = buildCageGeometryFromTemplate(
+      'escort-gr4',
+      dims,
+      createDefaultFiaPrimarySpec('mm'),
+      createDefaultFiaSecondarySpec('mm'),
+      'mm'
+    );
+    const toSceneVec = (p: { x: number; y: number; z: number }, s: number, yLift = 0) =>
+      new THREE.Vector3(p.x * s, p.z * s + yLift, -p.y * s);
+
+    // Stock/fixed baseline (toggle OFF): 50.0" (1,270 mm) Narrow Atlas / 1,408 mm hub-to-hub
+    const stockSpec = computeEscortRearAxleSpec(false, 770);
+    expect(stockSpec.casingWidthMm).toBeCloseTo(1270, 2);
+    expect(stockSpec.hubToHubWidthMm).toBeCloseTo(1408, 2);
+    expect(stockSpec.rearDiscHalfMm).toBeCloseTo(700, 2);
+    expect(stockSpec.rearCaliperBracketHalfMm).toBeCloseTo(676, 2);
+
+    const buildAndMeasure = (
+      match: boolean,
+      flare: 'standard-steel' | 'tarmac-1700' | 'tarmac-wide',
+      stagger: 'square' | 'tarmac-stagger' | 'circuit-wide'
+    ) => {
+      const track = getEscortWheelTrackSpec(false, flare, stagger);
+      const root = new THREE.Group();
+      const geos: THREE.BufferGeometry[] = [];
+      const mats: THREE.Material[] = [];
+      buildEscortHardware3D({
+        cageRoot: root,
+        nodes: cage.nodes,
+        unitScale: 1,
+        rideHeightMm: 135,
+        isWattsLinkage: false,
+        rearSpringType: 'coilover-4link',
+        isSoftwareGl: true,
+        toSceneVec,
+        disposableGeos: geos,
+        disposableMats: mats,
+        matchRearAxleToWheels: match,
+        rearWheelTrackHalfMm: track.rearTrackHalfMm,
+      });
+      const tube = root.getObjectByName('escort-rear-axle-tube') as THREE.Mesh;
+      const flangeL = root.getObjectByName('escort-rear-casing-flange-left')!;
+      const flangeR = root.getObjectByName('escort-rear-casing-flange-right')!;
+      const hubR = root.getObjectByName('escort-rear-hub-flange-right')!;
+      const stubR = root.getObjectByName('escort-rear-halfshaft-stub-right')!;
+      const discR = root.getObjectByName('rear-brake-disc-right')!;
+      const brkR = root.getObjectByName('rear-caliper-bracket-right')!;
+      expect(tube).toBeDefined();
+      const tubeLen = (tube.geometry as THREE.CylinderGeometry).parameters.height;
+      const casingSpan = flangeR.position.z - flangeL.position.z;
+      const hubHalf = hubR.position.z;
+      const discHalf = discR.position.z;
+      const brkHalf = brkR.position.z + 4; // undo -4 ExtrudeGeometry centering offset
+      const stubLen = stubR.userData.stubLengthMm as number;
+      for (const g of geos) g.dispose();
+      for (const m of mats) m.dispose();
+      return { track, tubeLen, casingSpan, hubHalf, discHalf, brkHalf, stubLen };
+    };
+
+    // 1. Toggle OFF stays on legacy fixed axle (50.0" / 1,270 mm Narrow Atlas casing, ~1,408–1,410.6 mm hub-to-hub)
+    const offWide = buildAndMeasure(false, 'tarmac-wide', 'circuit-wide');
+    expect(offWide.casingSpan).toBeCloseTo(1270, 2);
+    expect(offWide.hubHalf).toBeGreaterThanOrEqual(704);
+    expect(offWide.hubHalf).toBeLessThanOrEqual(706);
+    expect(offWide.discHalf).toBeCloseTo(700, 2);
+    expect(offWide.brkHalf).toBeCloseTo(676, 2);
+
+    // 2. Toggle ON with standard steel + 215 mm rear -> CL = 680 mm, hub = 1,360 mm, casing = 1,222 mm
+    const onStd = buildAndMeasure(true, 'standard-steel', 'tarmac-stagger');
+    expect(onStd.track.rearTrackHalfMm).toBeCloseTo(680, 2);
+    expect(onStd.hubHalf).toBeCloseTo(680, 2);
+    expect(onStd.casingSpan).toBeCloseTo(1222, 2);
+    expect(onStd.tubeLen).toBeCloseTo(1222, 2);
+    expect(onStd.stubLen).toBeCloseTo(69, 2);
+    expect(onStd.discHalf).toBeCloseTo(676, 2);
+    expect(onStd.brkHalf).toBeCloseTo(652, 2);
+
+    // 3. Toggle ON with Gr.4 1,700 mm + 255 mm tarmac stagger -> CL = 712.5 mm, casing = 1,287 mm
+    const on1700 = buildAndMeasure(true, 'tarmac-1700', 'tarmac-stagger');
+    expect(on1700.track.rearTrackHalfMm).toBeCloseTo(712.5, 2);
+    expect(on1700.hubHalf).toBeCloseTo(712.5, 2);
+    expect(on1700.casingSpan).toBeCloseTo(1287, 2);
+    expect(on1700.tubeLen).toBeCloseTo(1287, 2);
+    expect(on1700.discHalf).toBeCloseTo(708.5, 2);
+
+    // 4. Toggle ON with Wide 15" + 315 mm circuit wide -> CL = 770 mm, hub = 1,540 mm, casing = 1,402 mm
+    const onWide = buildAndMeasure(true, 'tarmac-wide', 'circuit-wide');
+    expect(onWide.track.rearTrackHalfMm).toBeCloseTo(770, 2);
+    expect(onWide.hubHalf).toBeCloseTo(770, 2);
+    expect(onWide.casingSpan).toBeCloseTo(1402, 2);
+    expect(onWide.tubeLen).toBeCloseTo(1402, 2);
+    expect(onWide.stubLen).toBeCloseTo(69, 2);
+    expect(onWide.discHalf).toBeCloseTo(766, 2);
+    expect(onWide.brkHalf).toBeCloseTo(742, 2);
+  });
+
+  it('mounts Escort mechanical hardware in Solid Studio across solid/xray/cage-only modes and matches showroom wheel CL', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const presets = getWheelTirePresetsForVehicle('escort-mk2');
+    const wheelPreset = presets[presets.length - 1]!;
+    const rearOffset = computeRearTireGeometryMm(wheelPreset.spec).offsetDeltaMm;
+    const expectedRearHalf = 725 + rearOffset; // escort-mk2 tarmac-1700 baseWheelHalfTrack = 725
+
+    for (const mode of ['solid', 'xray', 'cage-only'] as const) {
+      const s = buildShowroomScene({
+        vehicleModel: 'escort-mk2',
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        cageResult,
+        cageNodes: built.nodes,
+        bodyMode: mode,
+        livery: 'signal-yellow',
+        cageFinish: 'chromoly',
+        wheelTire: wheelPreset.spec,
+        escortArchFlare: 'tarmac-1700',
+        escortEnginePreset: 'gm-ls-60-t5',
+        showHardware: true,
+        matchRearAxleToWheels: true,
+        isSoftwareGl: true,
+      });
+      const hw = s.root.getObjectByName('solid-showroom-escort-hardware');
+      expect(hw).toBeDefined();
+      const tube = hw!.getObjectByName('escort-rear-axle-tube') as THREE.Mesh;
+      expect(tube).toBeDefined();
+      const expectedCasing = (expectedRearHalf - 69) * 2;
+      expect((tube.geometry as THREE.CylinderGeometry).parameters.height).toBeCloseTo(expectedCasing, 2);
+      const hubR = hw!.getObjectByName('escort-rear-hub-flange-right')!;
+      expect(hubR.position.z).toBeCloseTo(expectedRearHalf, 2);
+      s.dispose();
+    }
+
+    // Omitted in body-only mode and when showHardware is false
+    const bodyOnly = buildShowroomScene({
+      vehicleModel: 'escort-mk2',
+      dims,
+      unit: 'mm',
+      templateId: 'escort-gr4',
+      cageResult,
+      cageNodes: built.nodes,
+      bodyMode: 'body-only',
+      livery: 'signal-yellow',
+      cageFinish: 'chromoly',
+      showHardware: true,
+      isSoftwareGl: true,
+    });
+    expect(bodyOnly.root.getObjectByName('solid-showroom-escort-hardware')).toBeUndefined();
+    bodyOnly.dispose();
+
+    const hwOff = buildShowroomScene({
+      vehicleModel: 'escort-mk2',
+      dims,
+      unit: 'mm',
+      templateId: 'escort-gr4',
+      cageResult,
+      cageNodes: built.nodes,
+      bodyMode: 'xray',
+      livery: 'signal-yellow',
+      cageFinish: 'chromoly',
+      showHardware: false,
+      isSoftwareGl: true,
+    });
+    expect(hwOff.root.getObjectByName('solid-showroom-escort-hardware')).toBeUndefined();
+    hwOff.dispose();
+  });
+
+  it('keeps radiators, cooling fans, mount brackets, and intercoolers strictly behind Escort front grille and valance across all 14 engine presets', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const presets = [
+      'ford-xflow-rocket',
+      'ford-pinto-t9',
+      'ford-bda-zf',
+      'ford-yb-t5',
+      'ford-zetec-t9',
+      'ford-st170-t9',
+      'ford-duratec-20-t9',
+      'ford-duratec-nc6',
+      'ford-ecoboost-10-i3',
+      'ford-ecoboost-23-i4',
+      'ford-millington-qbe60g',
+      'rover-k18-t9',
+      'rover-k19-vhpd-t9',
+      'vauxhall-c20xe-t9',
+      'vag-18t-t5',
+      'vag-20t-ea888-t5',
+      'gm-ls-60-t5',
+    ] as const;
+    const turboPresets = new Set([
+      'ford-yb-t5',
+      'ford-ecoboost-10-i3',
+      'ford-ecoboost-23-i4',
+      'vag-18t-t5',
+      'vag-20t-ea888-t5',
+    ]);
+
+    // Shortest nose = Escort Mk2: frontNoseX = 1,975 mm; tucked lower valance at z=195, |y|=327 ≈ 1,966 mm
+    const maxAllowedFrontX = 1966.0;
+    const coolingPrefix = /^escort-(radiator|cooling-fan|intercooler)-/;
+
+    for (const preset of presets) {
+      const s = buildShowroomScene({
+        vehicleModel: 'escort-mk2',
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        cageResult,
+        cageNodes: built.nodes,
+        bodyMode: 'xray',
+        livery: 'signal-yellow',
+        cageFinish: 'chromoly',
+        escortEnginePreset: preset,
+        showHardware: true,
+        isSoftwareGl: true,
+      });
+      s.root.updateMatrixWorld(true);
+
+      const hw = s.root.getObjectByName('solid-showroom-escort-hardware')!;
+      expect(hw).toBeDefined();
+      expect(hw.getObjectByName('escort-radiator-core')).toBeDefined();
+      expect(hw.getObjectByName('escort-cooling-fan-0')).toBeDefined();
+
+      let checkedCount = 0;
+      let maxRadAndMountFrontX = -Infinity;
+      let minIcCoreRearX = Infinity;
+      const box = new THREE.Box3();
+
+      hw.traverse((obj) => {
+        if (!coolingPrefix.test(obj.name)) return;
+        box.setFromObject(obj);
+        if (box.isEmpty()) return;
+        checkedCount++;
+        // Strictly behind Mk2 grille (1,975 mm) and lower valance tuck (~1,966 mm)
+        expect(box.max.x, `${preset}:${obj.name} max.x`).toBeLessThanOrEqual(maxAllowedFrontX);
+        // Filler cap & headers stay below Mk2 bonnet underside
+        expect(box.max.y, `${preset}:${obj.name} max.y`).toBeLessThan(s.rideHeightMm + 608);
+
+        if (obj.name.startsWith('escort-radiator-')) {
+          maxRadAndMountFrontX = Math.max(maxRadAndMountFrontX, box.max.x);
+        }
+        if (obj.name === 'escort-intercooler-core' || obj.name.startsWith('escort-intercooler-bar-')) {
+          minIcCoreRearX = Math.min(minIcCoreRearX, box.min.x);
+        }
+      });
+
+      expect(checkedCount).toBeGreaterThanOrEqual(10);
+
+      if (turboPresets.has(preset)) {
+        expect(hw.getObjectByName('escort-intercooler-core')).toBeDefined();
+        expect(minIcCoreRearX - maxRadAndMountFrontX, `${preset} rad-to-FMIC gap`).toBeGreaterThanOrEqual(4);
+      }
+
+      s.dispose();
+    }
+  });
+
+  it('seats all Escort rollcage plinth plates (ML/MR/FL/FR) flush on top of and strictly inside Mk1 & Mk2 cabin floorpans behind the bulkhead', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const configs = [
+      { model: 'escort-mk2' as const, panName: 'escort-cabin-floor-pan-left', panNameR: 'escort-cabin-floor-pan-right' },
+      { model: 'escort-mk1' as const, panName: 'escort-mk1-cabin-floor-pan-left', panNameR: 'escort-mk1-cabin-floor-pan-right' },
+    ];
+
+    for (const cfg of configs) {
+      const s = buildShowroomScene({
+        vehicleModel: cfg.model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        cageResult,
+        cageNodes: built.nodes,
+        bodyMode: 'xray',
+        livery: 'signal-yellow',
+        cageFinish: 'chromoly',
+        showHardware: true,
+        isSoftwareGl: true,
+      });
+      s.root.updateMatrixWorld(true);
+
+      const panL = s.root.getObjectByName(cfg.panName)!;
+      const panR = s.root.getObjectByName(cfg.panNameR)!;
+      const panBoxL = new THREE.Box3().setFromObject(panL);
+      const panBoxR = new THREE.Box3().setFromObject(panR);
+      const floorTopY = panBoxL.max.y;
+
+      for (const side of ['ml', 'mr', 'fl', 'fr'] as const) {
+        const plinth = s.root.getObjectByName(`escort-cage-plinth-${side}`)!;
+        expect(plinth, `${cfg.model}:${side}`).toBeDefined();
+        const pb = new THREE.Box3().setFromObject(plinth);
+
+        // Flush on top of cabin floorpan (zero air gap below, zero hanging under sill)
+        expect(pb.min.y, `${cfg.model}:${side} bottom`).toBeCloseTo(floorTopY, 2);
+        // Inside longitudinal floorpan X bounds (rear edge to +1,000 mm bulkhead)
+        expect(pb.min.x, `${cfg.model}:${side} min.x`).toBeGreaterThanOrEqual(panBoxL.min.x);
+        expect(pb.max.x, `${cfg.model}:${side} max.x`).toBeLessThanOrEqual(panBoxL.max.x);
+        // Inside lateral floorpan bounds (left = -Z, right = +Z)
+        const targetPan = side.endsWith('l') ? panBoxL : panBoxR;
+        expect(pb.min.z, `${cfg.model}:${side} min.z`).toBeGreaterThanOrEqual(targetPan.min.z);
+        expect(pb.max.z, `${cfg.model}:${side} max.z`).toBeLessThanOrEqual(targetPan.max.z);
+      }
+
+      s.dispose();
+    }
+  });
+
+  it('migrates legacy saved escort-gr4 floor feet onto +43 mm floorpan and keeps all cockpit plates/doublers above the +29 mm underside', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+
+    // Simulate legacy autosaved project from localStorage (z = 0, |y| = 640 / 614.4, FL/FR x = 1000)
+    const legacyNodes = built.nodes.map((n) => {
+      if (n.id === 'ML') return { ...n, x: 0, y: 640, z: 0 };
+      if (n.id === 'MR') return { ...n, x: 0, y: -640, z: 0 };
+      if (n.id === 'FL') return { ...n, x: 1000, y: 614.4, z: 0 };
+      if (n.id === 'FR') return { ...n, x: 1000, y: -614.4, z: 0 };
+      return n;
+    });
+
+    const migrated = migrateLegacyEscortGr4FloorNodes(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: legacyNodes,
+        members: built.members,
+      },
+      'mm'
+    );
+    expect(migrated.changed).toBe(true);
+
+    // Re-running migration on already-migrated nodes must be a no-op
+    const secondPass = migrateLegacyEscortGr4FloorNodes(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: migrated.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+    expect(secondPass.changed).toBe(false);
+
+    // Preserves exact FIA harness bar height HH = 665 mm
+    const hml = migrated.nodes.find((n) => n.id === 'HML')!;
+    expect(hml.z).toBeCloseTo(dims.harnessHeight, 1);
+
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: migrated.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const s = buildShowroomScene({
+      vehicleModel: 'escort-mk2',
+      dims,
+      unit: 'mm',
+      templateId: 'escort-gr4',
+      cageResult,
+      cageNodes: migrated.nodes,
+      bodyMode: 'xray',
+      livery: 'signal-yellow',
+      cageFinish: 'chromoly',
+      showHardware: true,
+      isSoftwareGl: true,
+    });
+    s.root.updateMatrixWorld(true);
+
+    const panL = s.root.getObjectByName('escort-cabin-floor-pan-left')!;
+    const panBoxL = new THREE.Box3().setFromObject(panL);
+    const floorBottomY = panBoxL.min.y;
+    const floorTopY = panBoxL.max.y;
+
+    for (const side of ['ml', 'mr', 'fl', 'fr'] as const) {
+      const pb = new THREE.Box3().setFromObject(
+        s.root.getObjectByName(`escort-cage-plinth-${side}`)!
+      );
+      expect(pb.min.y, `migrated plinth ${side}`).toBeCloseTo(floorTopY, 2);
+      expect(pb.max.x, `migrated plinth ${side} max.x`).toBeLessThanOrEqual(panBoxL.max.x);
+    }
+
+    let floorHardwareCount = 0;
+    const hw = s.root.getObjectByName('solid-showroom-escort-hardware')!;
+    hw.traverse((obj) => {
+      if (!/^escort-(seat-(crossbar|sill-doubler|tunnel-doubler)|crotch-plate)-/.test(obj.name)) {
+        return;
+      }
+      floorHardwareCount++;
+      const b = new THREE.Box3().setFromObject(obj);
+      expect(b.min.y, `${obj.name} underside`).toBeGreaterThanOrEqual(floorBottomY - 0.1);
+      if (obj.name.startsWith('escort-crotch-plate-')) {
+        expect(b.min.y, `${obj.name} seated on floorpan top`).toBeCloseTo(floorTopY, 2);
+      }
+    });
+    expect(floorHardwareCount).toBe(16);
+
+    s.dispose();
+  });
+
+  it('shows only one exhaust tip when live hardware is mounted and clears Mk1/Mk2 rear lower valances even with 3.0" V8 pipe', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const configs = [
+      {
+        model: 'escort-mk2' as const,
+        staticName: 'escort-mk2-static-exhaust-tip',
+        rearTailX: -1930,
+        valanceBottomAboveFloorMm: 175,
+      },
+      {
+        model: 'escort-mk1' as const,
+        staticName: 'escort-mk1-static-exhaust-tip',
+        rearTailX: -1853,
+        valanceBottomAboveFloorMm: 178,
+      },
+    ];
+
+    for (const cfg of configs) {
+      const liveScene = buildShowroomScene({
+        vehicleModel: cfg.model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        cageResult,
+        cageNodes: built.nodes,
+        bodyMode: 'xray',
+        livery: 'signal-yellow',
+        cageFinish: 'chromoly',
+        escortEnginePreset: 'gm-ls-60-t5',
+        escortExhaustRoute: 'over-axle-lh',
+        escortExhaustMuffler: 'resonator-plus-rear',
+        escortExhaustPlacement: 'boot-recess-lh',
+        showHardware: true,
+        isSoftwareGl: true,
+      });
+      liveScene.root.updateMatrixWorld(true);
+
+      // No free-floating duplicate tip or placeholder interior props when live hardware is mounted
+      expect(liveScene.root.getObjectByName(cfg.staticName), `${cfg.model} static tip`).toBeUndefined();
+      if (cfg.model === 'escort-mk2') {
+        expect(liveScene.root.getObjectByName('escort-mk2-static-steering-hoop')).toBeUndefined();
+      } else {
+        expect(liveScene.root.getObjectByName('escort-mk1-static-seat-left')).toBeUndefined();
+        expect(liveScene.root.getObjectByName('escort-mk1-static-seat-right')).toBeUndefined();
+      }
+      const tip = liveScene.root.getObjectByName('escort-exhaust-tail-tip-0')!;
+      expect(tip, `${cfg.model} live tip`).toBeDefined();
+
+      const tb = new THREE.Box3().setFromObject(tip);
+      const valanceBottomY = liveScene.rideHeightMm + cfg.valanceBottomAboveFloorMm;
+      // Strictly clears beneath rear lower valance (>= 10 mm air gap) and exits past rearTailX
+      expect(tb.max.y, `${cfg.model} tip top vs valance`).toBeLessThanOrEqual(valanceBottomY - 10);
+      expect(tb.min.x, `${cfg.model} tip exits past rear valance`).toBeLessThan(cfg.rearTailX - 25);
+      // Still keeps healthy ground clearance (> 200 mm)
+      expect(tb.min.y, `${cfg.model} tip ground clearance`).toBeGreaterThan(200);
+      liveScene.dispose();
+
+      // Body-only preview still keeps its decorative tip & placeholder interior props since no live hardware is mounted
+      const bodyOnly = buildShowroomScene({
+        vehicleModel: cfg.model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        cageResult,
+        cageNodes: built.nodes,
+        bodyMode: 'body-only',
+        livery: 'signal-yellow',
+        cageFinish: 'chromoly',
+        showHardware: true,
+        isSoftwareGl: true,
+      });
+      expect(bodyOnly.root.getObjectByName(cfg.staticName)).toBeDefined();
+      expect(bodyOnly.root.getObjectByName('escort-exhaust-tail-tip-0')).toBeUndefined();
+      if (cfg.model === 'escort-mk2') {
+        expect(bodyOnly.root.getObjectByName('escort-mk2-static-steering-hoop')).toBeDefined();
+      } else {
+        expect(bodyOnly.root.getObjectByName('escort-mk1-static-seat-left')).toBeDefined();
+        expect(bodyOnly.root.getObjectByName('escort-mk1-static-seat-right')).toBeDefined();
+      }
+      bodyOnly.dispose();
+    }
+  });
+
+  it('keeps Escort front chassis rails, lower crossmember, and all mechanical hardware strictly behind the Mk2 front panel/valance', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const s = buildShowroomScene({
+      vehicleModel: 'escort-mk2',
+      dims,
+      unit: 'mm',
+      templateId: 'escort-gr4',
+      cageResult,
+      cageNodes: built.nodes,
+      bodyMode: 'xray',
+      livery: 'signal-yellow',
+      cageFinish: 'chromoly',
+      escortEnginePreset: 'gm-ls-60-t5',
+      showHardware: true,
+      isSoftwareGl: true,
+    });
+    s.root.updateMatrixWorld(true);
+
+    const hw = s.root.getObjectByName('solid-showroom-escort-hardware')!;
+    expect(hw).toBeDefined();
+
+    // Exact Mk2 lower front valance worst-case rail corner at z=128, |y|=411 is ~1,952.7 mm; Sec 44-9 datum is +1,934 mm
+    for (const name of [
+      'escort-chassis-rail-left-0',
+      'escort-chassis-rail-right-0',
+      'escort-front-lower-crossmember',
+    ]) {
+      const obj = hw.getObjectByName(name)!;
+      expect(obj, name).toBeDefined();
+      const b = new THREE.Box3().setFromObject(obj);
+      expect(b.max.x, `${name} max.x`).toBeLessThanOrEqual(1940);
+    }
+
+    // No mechanical hardware mesh anywhere may poke past the tucked Mk2 front valance (~1,966 mm)
+    const box = new THREE.Box3();
+    hw.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      box.setFromObject(m);
+      if (box.isEmpty()) return;
+      expect(box.max.x, `hw mesh ${m.name || '(unnamed)'} max.x`).toBeLessThanOrEqual(1966);
+    });
+
+    s.dispose();
+  });
+
+  it('keeps Escort Mk1/Mk2 livery stripes and decals strictly on exterior FrontSide with plain solid-paint interior liners', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const checks = [
+      {
+        model: 'escort-mk2' as const,
+        outerSkins: ['escort-side-skin-left', 'escort-side-skin-right'],
+        innerSkins: ['escort-side-skin-inner-left', 'escort-side-skin-inner-right'],
+        decals: [
+          'escort-mk2-door-roundel-left',
+          'escort-mk2-door-roundel-right',
+          'escort-mk2-rs1800-badge-left',
+          'escort-mk2-rs1800-badge-right',
+        ],
+      },
+      {
+        model: 'escort-mk1' as const,
+        outerSkins: ['escort-mk1-side-skin-left', 'escort-mk1-side-skin-right'],
+        innerSkins: ['escort-mk1-side-skin-inner-left', 'escort-mk1-side-skin-inner-right'],
+        decals: ['escort-mk1-door-roundel-left', 'escort-mk1-door-roundel-right'],
+      },
+    ];
+
+    for (const cfg of checks) {
+      const s = buildShowroomScene({
+        vehicleModel: cfg.model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        bodyMode: 'solid',
+        livery: 'rally-livery',
+        cageFinish: 'chromoly',
+        isSoftwareGl: true,
+      });
+
+      for (const name of cfg.outerSkins) {
+        const mesh = s.root.getObjectByName(name) as THREE.Mesh | undefined;
+        expect(mesh, `${cfg.model}:${name}`).toBeDefined();
+        const mat = mesh!.material as THREE.MeshPhysicalMaterial;
+        expect(mat.side, `${cfg.model}:${name} side`).toBe(THREE.FrontSide);
+      }
+      for (const name of cfg.innerSkins) {
+        const mesh = s.root.getObjectByName(name) as THREE.Mesh | undefined;
+        expect(mesh, `${cfg.model}:${name}`).toBeDefined();
+        const mat = mesh!.material as THREE.MeshPhysicalMaterial;
+        expect(mat.side, `${cfg.model}:${name} side`).toBe(THREE.BackSide);
+        expect(mat.map, `${cfg.model}:${name} must have no livery map`).toBeNull();
+      }
+      for (const name of cfg.decals) {
+        const mesh = s.root.getObjectByName(name) as THREE.Mesh | undefined;
+        if (!mesh) continue; // Canvas textures are null in headless Node Vitest
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        expect(mat.side, `${cfg.model}:${name} side`).toBe(THREE.FrontSide);
+      }
+
+      // In X-Ray mode, ghosted outer skins stay FrontSide and inner liners stay BackSide
+      const xray = buildShowroomScene({
+        vehicleModel: cfg.model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        bodyMode: 'xray',
+        livery: 'rally-livery',
+        cageFinish: 'chromoly',
+        isSoftwareGl: true,
+      });
+      for (const name of cfg.outerSkins) {
+        const mat = (xray.root.getObjectByName(name) as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+        expect(mat.side, `${cfg.model}:xray:${name} side`).toBe(THREE.FrontSide);
+      }
+      for (const name of cfg.innerSkins) {
+        const mat = (xray.root.getObjectByName(name) as THREE.Mesh).material as THREE.MeshPhysicalMaterial;
+        expect(mat.side, `${cfg.model}:xray:${name} side`).toBe(THREE.BackSide);
+      }
+      xray.dispose();
+
+      s.dispose();
+    }
+  });
+
+  it('mounts downpipe/collector flexi & ball-and-socket joints cleanly below raised floorpan heatshields across engine layouts', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const primary = createDefaultFiaPrimarySpec('mm');
+    const secondary = createDefaultFiaSecondarySpec('mm');
+    const built = buildCageGeometryFromTemplate('escort-gr4', dims, primary, secondary, 'mm');
+    const cageResult = calculateCageAssembly(
+      {
+        templateId: 'escort-gr4',
+        projectName: built.projectName,
+        ruleStandard: built.ruleStandard,
+        primarySpec: primary,
+        secondarySpec: secondary,
+        stockStickLength: 6000,
+        sawKerf: 2.4,
+        weldGap: 1.0,
+        dimensions: dims,
+        nodes: built.nodes,
+        members: built.members,
+      },
+      'mm'
+    );
+
+    const engines = [
+      'ford-yb-t5',
+      'vag-20t-ea888-t5',
+      'ford-duratec-20-t9',
+      'ford-zetec-t9',
+      'gm-ls-60-t5',
+    ] as const;
+
+    for (const engine of engines) {
+      for (const joint of ['flexi-100mm', 'flexi-150mm', 'ball-and-socket'] as const) {
+        const scene = buildShowroomScene({
+          vehicleModel: 'escort-mk2',
+          dims,
+          unit: 'mm',
+          templateId: 'escort-gr4',
+          cageResult,
+          cageNodes: built.nodes,
+          bodyMode: 'xray',
+          livery: 'signal-yellow',
+          cageFinish: 'chromoly',
+          escortEnginePreset: engine,
+          escortExhaustRoute: 'over-axle-lh',
+          escortExhaustMuffler: 'resonator-plus-rear',
+          escortExhaustPlacement: 'boot-recess-lh',
+          escortExhaustFlexJoint: joint,
+          showHardware: true,
+          isSoftwareGl: true,
+        });
+        scene.root.updateMatrixWorld(true);
+
+        const floorY = scene.rideHeightMm;
+        const shieldBottomY = floorY + 16; // raised shield center floorY+18, thickness 4 mm
+        const floorPanBottomY = floorY + 29;
+        expect(shieldBottomY + 4).toBeLessThan(floorPanBottomY);
+
+        if (joint === 'ball-and-socket') {
+          const found: THREE.Object3D[] = [];
+          scene.root.traverse((obj) => {
+            if (obj.name === 'escort-exhaust-ball-socket-joint') found.push(obj);
+          });
+          expect(found.length, `${engine}:${joint}`).toBe(engine === 'gm-ls-60-t5' ? 2 : 1);
+        } else {
+          const found: THREE.Object3D[] = [];
+          scene.root.traverse((obj) => {
+            if (obj.name === 'escort-exhaust-flexi-joint') found.push(obj);
+          });
+          expect(found.length, `${engine}:${joint}`).toBe(engine === 'gm-ls-60-t5' ? 2 : 1);
+          for (const fg of found) {
+            const box = new THREE.Box3().setFromObject(fg);
+            // Strictly clears raised floorY+18 mm heatshield underside (floorY+16 mm) with zero overlap
+            expect(box.max.y, `${engine}:${joint} top vs shield`).toBeLessThan(shieldBottomY);
+          }
+        }
+
+        scene.dispose();
+      }
+    }
+  });
 });
+
+
+
 

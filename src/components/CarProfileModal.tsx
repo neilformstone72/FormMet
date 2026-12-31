@@ -17,7 +17,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { UnitSystem } from '../types/engineering';
+import { EscortEnginePreset, UnitSystem } from '../types/engineering';
 import {
   CAR_PROFILE_PRESETS,
   CarDriveType,
@@ -34,6 +34,7 @@ import { SavedProjectRecord } from '../utils/projectStorage';
 import { exportCarProfileSpecPDF } from '../utils/carProfilePdf';
 import { FiringOrderType } from '../utils/raceRallyExtendedMath2';
 import { TRANSMISSION_PRESETS } from '../utils/transmissionMath';
+import { ESCORT_ENGINE_PRESET_OPTIONS } from '../utils/escortEngineMockups3d';
 
 interface CarProfileModalProps {
   isOpen: boolean;
@@ -722,6 +723,28 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                       {TRANSMISSION_PRESETS.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block sm:col-span-2">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      3D Engine Bay Mockup (Syncs Escort Model)
+                    </span>
+                    <select
+                      value={draft.escortEnginePreset ?? ''}
+                      onChange={(e) =>
+                        setField(
+                          'escortEnginePreset',
+                          (e.target.value || undefined) as EscortEnginePreset | undefined
+                        )
+                      }
+                      className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs bg-white"
+                    >
+                      <option value="">Keep Current 3D Engine (No Override)</option>
+                      {ESCORT_ENGINE_PRESET_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
                         </option>
                       ))}
                     </select>

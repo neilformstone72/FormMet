@@ -206,6 +206,11 @@ export function getEscortGearboxOutputAnchor(
       bellLen = 165;
       maxEngineRpm = 7800;
       break;
+    case 'ford-duratec-20-t9':
+      rearBlockX = frontAxleX - 235;
+      bellLen = 165;
+      maxEngineRpm = 7500;
+      break;
     case 'ford-duratec-nc6':
       rearBlockX = frontAxleX - 235;
       bellLen = 165;
@@ -240,6 +245,16 @@ export function getEscortGearboxOutputAnchor(
       rearBlockX = frontAxleX - 255;
       bellLen = 170;
       maxEngineRpm = 8000;
+      break;
+    case 'vag-18t-t5':
+      rearBlockX = frontAxleX - 235;
+      bellLen = 190; // RWD Motorsport VAG 1.8T-to-T5 bellhousing (7.48 in / 190 mm)
+      maxEngineRpm = 7300; // 6,800 stock rev-cut ceiling + 500 rpm
+      break;
+    case 'vag-20t-ea888-t5':
+      rearBlockX = frontAxleX - 235;
+      bellLen = 190; // Nominal T5 depth (custom EA888 bellhousing/adapter required)
+      maxEngineRpm = 7300; // 6,800 stock CCZB hard cut + 500 rpm
       break;
     case 'gm-ls-60-t5':
       rearBlockX = frontAxleX - 290;

@@ -4,11 +4,13 @@ import {
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustFlexJointType,
   EscortExhaustMufflerType,
   EscortExhaustPlacementType,
   EscortExhaustRouteType,
   EscortFrontLocateType,
   EscortGearboxType,
+  EscortIrsSpec,
   EscortPedalBoxType,
   EscortPropshaftSpecType,
   EscortRearSpringType,
@@ -18,6 +20,7 @@ import { buildEscortBrakes3D } from './escortBrakes3d';
 import { buildEscortCockpit3D } from './escortCockpit3d';
 import { buildEscortEngineMockup3D } from './escortEngineMockups3d';
 import { buildEscortExhaust3D } from './escortExhaust3d';
+import { buildEscortIrs3D } from './escortIrs3d';
 import { buildEscortPropshaft3D } from './escortPropshaft3d';
 
 export interface EscortDynamicLinkRef {
@@ -42,6 +45,7 @@ export interface EscortHardware3DContext {
   isWattsLinkage: boolean;
   rearSpringType?: EscortRearSpringType;
   rearTurretType?: EscortRearTurretType;
+  escortIrsSpec?: Partial<EscortIrsSpec>;
   frontLocateType?: EscortFrontLocateType;
   enginePreset?: EscortEnginePreset;
   gearboxOption?: EscortGearboxType;
@@ -50,6 +54,7 @@ export interface EscortHardware3DContext {
   exhaustRoute?: EscortExhaustRouteType;
   exhaustMuffler?: EscortExhaustMufflerType;
   exhaustPlacement?: EscortExhaustPlacementType;
+  exhaustFlexJoint?: EscortExhaustFlexJointType;
   propshaftSpec?: EscortPropshaftSpecType;
   drivelineAngle?: EscortDrivelineAngleType;
   isSoftwareGl: boolean;
@@ -59,6 +64,89 @@ export interface EscortHardware3DContext {
   dynamicLinks?: EscortDynamicLinkRef[];
   rearAxleOffsetGroups?: THREE.Group[];
   initialTravelMm?: number;
+  /** Resize Atlas axle tube, casing flanges, halfshaft stubs, hubs & brakes to match active rear wheel CL (ET0 ref) */
+  matchRearAxleToWheels?: boolean;
+  /** Active rear wheel centerline half-track in mm (from getEscortWheelTrackSpec) */
+  rearWheelTrackHalfMm?: number;
+  /** Rear lower valance edge X datum (Mk2 = -1,930 mm, Mk1 = -1,853 mm) for exact exhaust exit alignment */
+  rearTailX?: number;
+}
+
+export interface EscortRearAxleDimensions {
+  matchedToWheels: boolean;
+  /** Hub mounting face half-span from car centerline (mm, ET0 wheel CL reference when matched) */
+  hubFlangeHalfMm: number;
+  /** Total hub-face-to-hub-face width (mm) */
+  hubToHubWidthMm: number;
+  /** Atlas axle casing tube flange-to-flange half-span (mm) */
+  casingHalfMm: number;
+  /** Atlas axle casing tube flange-to-flange total width (mm) */
+  casingWidthMm: number;
+  /** Floating hub stub / outer halfshaft extension from casing end flange to hub face (mm per side) */
+  hubStubLenMm: number;
+  /** Exact centerline-to-hub-face halfshaft reach per side (mm; excludes unverified internal diff spline offset) */
+  halfshaftClToHubMm: number;
+  /** Rear brake rotor centerline half-span (mm) */
+  rearDiscHalfMm: number;
+  /** Rear weld-on caliper bracket half-span (mm) */
+  rearCaliperBracketHalfMm: number;
+  /** Delta vs standard 50.0" (1,270 mm) Narrow Atlas casing flange-to-flange width (mm) */
+  deltaVsNarrowAtlasMm: number;
+  /** Closest standard Ford Atlas casing label for reference */
+  closestAtlasRef: string;
+}
+
+const STOCK_GR4_HUB_HALF_MM = 704.0; // 1,408 mm hub-to-hub baseline
+const STOCK_NARROW_ATLAS_HALF_MM = 635.0; // 1,270 mm (50.0") flange-to-flange
+const FLOATING_HUB_STACK_MM = STOCK_GR4_HUB_HALF_MM - STOCK_NARROW_ATLAS_HALF_MM; // 69.0 mm
+const REAR_DISC_INBOARD_OFFSET_MM = STOCK_GR4_HUB_HALF_MM - 700.0; // 4.0 mm
+const REAR_CALIPER_BRK_INBOARD_OFFSET_MM = STOCK_GR4_HUB_HALF_MM - 676.0; // 28.0 mm
+const MIN_CASING_HALF_MM = 555.0; // clears fixed ±539 mm rear shock turrets
+
+/**
+ * Pure exact math for Escort Mk1 / Mk2 Atlas rear axle casing tube & halfshaft span.
+ * Keeps the verified Gr.4 floating-hub stack (69 mm casing-to-hub, 4 mm disc, 28 mm bracket) constant.
+ */
+export function computeEscortRearAxleSpec(
+  matchToWheels: boolean,
+  rearWheelTrackHalfMm?: number
+): EscortRearAxleDimensions {
+  const matched = Boolean(matchToWheels && typeof rearWheelTrackHalfMm === 'number' && Number.isFinite(rearWheelTrackHalfMm));
+  const hubFlangeHalfMm = matched ? rearWheelTrackHalfMm! : STOCK_GR4_HUB_HALF_MM;
+  const casingHalfMm = matched
+    ? Math.max(MIN_CASING_HALF_MM, hubFlangeHalfMm - FLOATING_HUB_STACK_MM)
+    : STOCK_NARROW_ATLAS_HALF_MM;
+  const casingWidthMm = casingHalfMm * 2;
+  const hubToHubWidthMm = hubFlangeHalfMm * 2;
+
+  const atlasRefs: Array<{ w: number; label: string }> = [
+    { w: 1232, label: '48.5" Baby (1,232 mm)' },
+    { w: 1270, label: '50.0" Narrow (1,270 mm)' },
+    { w: 1321, label: '52.0" Capri (1,321 mm)' },
+  ];
+  let closestAtlasRef = 'Custom Wide Tube';
+  let minDiff = Infinity;
+  for (const ref of atlasRefs) {
+    const diff = Math.abs(casingWidthMm - ref.w);
+    if (diff < minDiff) {
+      minDiff = diff;
+      closestAtlasRef = diff <= 18 ? ref.label : casingWidthMm > 1321 ? 'Custom Wide Tube' : 'Custom Narrow Tube';
+    }
+  }
+
+  return {
+    matchedToWheels: matched,
+    hubFlangeHalfMm,
+    hubToHubWidthMm,
+    casingHalfMm,
+    casingWidthMm,
+    hubStubLenMm: hubFlangeHalfMm - casingHalfMm,
+    halfshaftClToHubMm: hubFlangeHalfMm,
+    rearDiscHalfMm: hubFlangeHalfMm - REAR_DISC_INBOARD_OFFSET_MM,
+    rearCaliperBracketHalfMm: hubFlangeHalfMm - REAR_CALIPER_BRK_INBOARD_OFFSET_MM,
+    deltaVsNarrowAtlasMm: casingWidthMm - STOCK_NARROW_ATLAS_HALF_MM * 2,
+    closestAtlasRef,
+  };
 }
 
 interface RoseJointHandle {
@@ -107,6 +195,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     exhaustRoute = 'over-axle-lh',
     exhaustMuffler = 'resonator-plus-rear',
     exhaustPlacement = 'boot-recess-lh',
+    exhaustFlexJoint = 'none',
     propshaftSpec = 'one-piece-hd-steel',
     drivelineAngle = 'matched-parallel',
     isSoftwareGl,
@@ -116,7 +205,14 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     dynamicLinks = [],
     rearAxleOffsetGroups = [],
     initialTravelMm = 0,
+    matchRearAxleToWheels = false,
+    rearWheelTrackHalfMm,
+    rearTailX,
+    escortIrsSpec,
   } = ctx;
+  const isChapmanIrs = rearSpringType === 'chapman-irs';
+
+  const rearAxleSpec = computeEscortRearAxleSpec(matchRearAxleToWheels, rearWheelTrackHalfMm);
 
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const sgC = nodeById.get('SGC_BL');
@@ -608,10 +704,28 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       ? toSceneVec(axLL, unitScale, rideHeightMm + 38)
       : null;
 
-  if (pAxleCenterRef) {
+  if (pAxleCenterRef && isChapmanIrs) {
+    buildEscortIrs3D({
+      parent: cageRoot,
+      rearAxleX: pAxleCenterRef.x,
+      rearAxleY: pAxleCenterRef.y,
+      rideHeightMm,
+      wheelHalfTrackMm: rearAxleSpec.hubToHubWidthMm * 0.5,
+      irsSpec: escortIrsSpec,
+      rearTurretType: ctx.rearTurretType ?? 'round-turrets',
+      isSoftwareGl,
+      disposableGeos,
+      disposableMats,
+      matBracketSteel,
+      matBilletSilver,
+      matChrome,
+      matGoldCad,
+      matAxleCase,
+    });
+  } else if (pAxleCenterRef) {
     const axleCenterX = pAxleCenterRef.x;
     const axleCenterY = pAxleCenterRef.y;
-    const axleW =
+    const defaultAxleW =
       axLL && axLR
         ? Math.max(
             1408,
@@ -630,13 +744,23 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
             )
           : 1408;
 
-    const tubeGeo = trackGeo(new THREE.CylinderGeometry(32, 32, axleW, 20));
+    const axleW = rearAxleSpec.matchedToWheels ? rearAxleSpec.hubToHubWidthMm : defaultAxleW;
+    const casingHalfW = rearAxleSpec.casingHalfMm;
+    // When matched to wheels, dark Atlas casing tube spans cleanly flange-to-flange so the resized
+    // billet halfshaft/floating-hub extensions read crisply right out to the wheel centerlines.
+    const tubeSpanMm = rearAxleSpec.matchedToWheels ? casingHalfW * 2 : axleW;
+
+    const tubeGeo = trackGeo(new THREE.CylinderGeometry(32, 32, tubeSpanMm, 20));
     tubeGeo.rotateX(Math.PI * 0.5);
     const diffGeo = trackGeo(new THREE.SphereGeometry(106, 18, 16));
     const diffRingGeo = trackGeo(new THREE.CylinderGeometry(114, 114, 16, 18));
     diffRingGeo.rotateZ(Math.PI * 0.5);
 
     const tubeMesh = new THREE.Mesh(tubeGeo, matAxleCase);
+    tubeMesh.name = 'escort-rear-axle-tube';
+    tubeMesh.userData.casingWidthMm = casingHalfW * 2;
+    tubeMesh.userData.hubToHubWidthMm = axleW;
+    tubeMesh.userData.matchedToWheels = rearAxleSpec.matchedToWheels;
     tubeMesh.position.set(axleCenterX, axleCenterY, 0);
     const diffMesh = new THREE.Mesh(diffGeo, matAxleCase);
     diffMesh.position.set(axleCenterX, axleCenterY, 0);
@@ -644,27 +768,31 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     diffRing.position.set(axleCenterX - 38, axleCenterY, 0);
     rearAxleParent.add(tubeMesh, diffMesh, diffRing);
 
-    // 50" (1,270 mm) Narrow Atlas casing end flanges + outer fully-floating wheel hub flanges
+    // Atlas casing end flanges + outer fully-floating halfshaft/hub stubs & wheel hub flanges
     if (axbR) {
-      const casingHalfW = 635; // 50.0 in (1,270 mm) flange-to-flange Narrow Atlas casing
+      const stubLen = Math.max(24, axleW * 0.5 - casingHalfW);
       const casingFlangeGeo = trackGeo(new THREE.CylinderGeometry(48, 48, 12, 16));
       casingFlangeGeo.rotateX(Math.PI * 0.5);
-      const hubStubGeo = trackGeo(
-        new THREE.CylinderGeometry(28, 30, Math.max(24, axleW * 0.5 - casingHalfW), 16)
-      );
+      const hubStubGeo = trackGeo(new THREE.CylinderGeometry(28, 30, stubLen, 16));
       hubStubGeo.rotateX(Math.PI * 0.5);
       const flangeGeo = trackGeo(new THREE.CylinderGeometry(54, 54, 18, 16));
       flangeGeo.rotateX(Math.PI * 0.5);
       for (const sign of [1, -1] as const) {
+        const side = sign === -1 ? 'left' : 'right';
         const casingFlange = new THREE.Mesh(casingFlangeGeo, matBracketSteel);
+        casingFlange.name = `escort-rear-casing-flange-${side}`;
         casingFlange.position.set(axleCenterX, axleCenterY, sign * casingHalfW);
         const hubStub = new THREE.Mesh(hubStubGeo, matBilletSilver);
+        hubStub.name = `escort-rear-halfshaft-stub-${side}`;
+        hubStub.userData.stubLengthMm = stubLen;
+        hubStub.userData.halfshaftClToHubMm = axleW * 0.5;
         hubStub.position.set(
           axleCenterX,
           axleCenterY,
           sign * ((casingHalfW + axleW * 0.5) * 0.5)
         );
         const flange = new THREE.Mesh(flangeGeo, matBilletSilver);
+        flange.name = `escort-rear-hub-flange-${side}`;
         flange.position.set(axleCenterX, axleCenterY, sign * (axleW * 0.5));
         rearAxleParent.add(casingFlange, hubStub, flange);
       }
@@ -1736,13 +1864,15 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     const n = nodeById.get(id);
     if (!n) continue;
     const p = toSceneVec(n, unitScale, rideHeightMm);
+    // ExtrudeGeometry rotated +PI/2 around X spans local y = -3.5..0, so +3.5 seats flush ON TOP of p.y
     const pMesh = new THREE.Mesh(plinthGeo, matBracketSteel);
-    pMesh.position.set(p.x, p.y - 2, p.z);
+    pMesh.name = `escort-cage-plinth-${id.toLowerCase()}`;
+    pMesh.position.set(p.x, p.y + 3.5, p.z);
     cageRoot.add(pMesh);
     for (const dx of [-54, 54]) {
       for (const dz of [-54, 54]) {
         const b = new THREE.Mesh(m8Geo, matGoldCad);
-        b.position.set(p.x + dx, p.y + 3, p.z + dz);
+        b.position.set(p.x + dx, p.y + 7.5, p.z + dz);
         cageRoot.add(b);
       }
     }
@@ -1779,8 +1909,8 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       ? toSceneVec(flNode, unitScale, rideHeightMm).x + 400
       : 1400;
   const rearAxleX = pAxleCenterRef ? pAxleCenterRef.x : -1000;
-  const frontRailEndX = frontAxleX + 665;
-  const bulkheadX = flNode ? toSceneVec(flNode, unitScale, rideHeightMm).x : 1000;
+  const frontRailEndX = frontAxleX + 525; // Swept +9 mm cap ends at +1,934 mm (Ford Sec 44-9 front lower crossmember datum)
+  const bulkheadX = frontAxleX - 400; // Factory Escort bulkhead datum (+1,000 mm), independent of FL footplate
   const mainHoopX = mlNode ? toSceneVec(mlNode, unitScale, rideHeightMm).x : 0;
   const rearRailEndX = rearAxleX - 755;
 
@@ -1802,7 +1932,8 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     pts: THREE.Vector3[],
     widthZ: number,
     heightY: number,
-    mat: THREE.Material
+    mat: THREE.Material,
+    namePrefix = 'escort-chassis-rail'
   ) => {
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
@@ -1812,6 +1943,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       if (len < 1) continue;
       const segGeo = trackGeo(new THREE.BoxGeometry(len + 18, heightY, widthZ));
       const mesh = new THREE.Mesh(segGeo, mat);
+      mesh.name = `${namePrefix}-${i}`;
       mesh.position.copy(a).add(b).multiplyScalar(0.5);
       const dir = segVec.normalize();
       const pitchZ = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
@@ -1838,7 +1970,13 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
       new THREE.Vector3(rearAxleX - 95, rideHeightMm + 320, zRearRail),
       new THREE.Vector3(rearRailEndX, rideHeightMm + 275, zRearRail),
     ];
-    addBoxRailSweep(railPts, 62, 74, matChassisRail);
+    addBoxRailSweep(
+      railPts,
+      62,
+      74,
+      matChassisRail,
+      `escort-chassis-rail-${sign > 0 ? 'right' : 'left'}`
+    );
 
     const flitchGeo = trackGeo(new THREE.BoxGeometry(165, 110, 68));
     const flitch = new THREE.Mesh(flitchGeo, matTurretSteel);
@@ -1849,6 +1987,7 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
 
   const frontLowerCrossGeo = trackGeo(new THREE.BoxGeometry(36, 42, 820));
   const frontLowerCross = new THREE.Mesh(frontLowerCrossGeo, matChassisRail);
+  frontLowerCross.name = 'escort-front-lower-crossmember';
   frontLowerCross.position.set(frontRailEndX - 10, rideHeightMm + 165, 0);
   cageRoot.add(frontLowerCross);
 
@@ -2501,6 +2640,9 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     matGoldCad,
     matBilletSilver,
     matChrome,
+    rearDiscZMm: rearAxleSpec.rearDiscHalfMm,
+    rearCaliperBracketZMm: rearAxleSpec.rearCaliperBracketHalfMm,
+    skipRear: isChapmanIrs,
   });
 
   // -------------------------------------------------------------------------
@@ -2554,8 +2696,10 @@ export function buildEscortHardware3D(ctx: EscortHardware3DContext): EscortHardw
     exhaustRoute,
     exhaustMuffler,
     exhaustPlacement,
+    exhaustFlexJoint,
     isWattsLinkage,
     isSoftwareGl,
+    rearTailX,
     disposableGeos,
     disposableMats,
     matBracketSteel,

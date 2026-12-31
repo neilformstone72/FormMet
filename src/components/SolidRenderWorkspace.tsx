@@ -75,6 +75,7 @@ import {
 import { exportEscortMk2JigCheckPDF } from '../utils/escortMk2JigPdf';
 import { CarProfile } from '../utils/carProfileStorage';
 import {
+  calculateArchFillOffsets,
   calculateWheelArticulationAndClearance,
   createDefaultWheelArticulationState,
   WheelArticulationState,
@@ -88,7 +89,8 @@ type CameraAngleId =
   | 'front'
   | 'rear'
   | 'top'
-  | 'low';
+  | 'low'
+  | 'under';
 
 type ClipAxis = 'off' | 'x' | 'y' | 'z';
 
@@ -115,6 +117,13 @@ const CAMERA_PRESETS: CameraPresetMeta[] = [
     dir: [0.82, 0.04, 0.57],
     distMul: 2.1,
     targetOffsetY: -120,
+  },
+  {
+    id: 'under',
+    label: 'Under',
+    keyHint: '8',
+    dir: [0.35, -0.78, 0.52],
+    distMul: 1.95,
   },
 ];
 
@@ -277,6 +286,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const [activeAngle, setActiveAngle] = useState<CameraAngleId>('rear-3q');
   const [turntable, setTurntable] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
+  const [showHardware, setShowHardware] = useState(true);
+  const [matchRearAxle, setMatchRearAxle] = useState(false);
 
   // Inspection & export controls (Priority 3 & 4)
   const [inspectOpen, setInspectOpen] = useState(false);
@@ -360,9 +371,34 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       setRearBumper(cageInput.escortRearBumper);
     }
   }, [cageInput.escortRearBumper]);
+  const [autoFillArchOffset, setAutoFillArchOffset] = useState(true);
   const handleArchFlareChange = (next: EscortArchFlareType) => {
     setArchFlare(next);
     onUpdateEscortArchFlare?.(next);
+    if (autoFillArchOffset) {
+      setWheelTire((prev) => {
+        const fill = calculateArchFillOffsets(vehicleModel, next, prev, 10);
+        const staggered =
+          prev.rearRimDiaIn !== undefined ||
+          prev.rearTireWidthMm !== undefined ||
+          prev.rearAspectRatioPct !== undefined ||
+          prev.rearOffsetDeltaMm !== undefined ||
+          fill.idealFrontOffsetDeltaMm !== fill.idealRearOffsetDeltaMm;
+        return staggered
+          ? {
+              ...prev,
+              offsetDeltaMm: fill.idealFrontOffsetDeltaMm,
+              rearRimDiaIn: prev.rearRimDiaIn ?? prev.rimDiaIn,
+              rearTireWidthMm: prev.rearTireWidthMm ?? prev.tireWidthMm,
+              rearAspectRatioPct: prev.rearAspectRatioPct ?? prev.aspectRatioPct,
+              rearOffsetDeltaMm: fill.idealRearOffsetDeltaMm,
+            }
+          : {
+              ...prev,
+              offsetDeltaMm: fill.idealFrontOffsetDeltaMm,
+            };
+      });
+    }
   };
   const handleWheelDesignChange = (next: VehicleWheelDesign) => {
     setWheelDesign(next);
@@ -440,9 +476,38 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     [wheelTire]
   );
   const isStaggeredWheels =
+    wheelTire.rearRimDiaIn !== undefined ||
     wheelTire.rearTireWidthMm !== undefined ||
     wheelTire.rearAspectRatioPct !== undefined ||
     wheelTire.rearOffsetDeltaMm !== undefined;
+  const archFillInfo = useMemo(
+    () => calculateArchFillOffsets(vehicleModel, archFlare, wheelTire, 10),
+    [vehicleModel, archFlare, wheelTire]
+  );
+  const applyArchFillOffsets = () => {
+    setWheelTire((prev) => {
+      const fill = calculateArchFillOffsets(vehicleModel, archFlare, prev, 10);
+      const needsRearOffset =
+        prev.rearRimDiaIn !== undefined ||
+        prev.rearTireWidthMm !== undefined ||
+        prev.rearAspectRatioPct !== undefined ||
+        prev.rearOffsetDeltaMm !== undefined ||
+        fill.idealFrontOffsetDeltaMm !== fill.idealRearOffsetDeltaMm;
+      return needsRearOffset
+        ? {
+            ...prev,
+            offsetDeltaMm: fill.idealFrontOffsetDeltaMm,
+            rearRimDiaIn: prev.rearRimDiaIn ?? prev.rimDiaIn,
+            rearTireWidthMm: prev.rearTireWidthMm ?? prev.tireWidthMm,
+            rearAspectRatioPct: prev.rearAspectRatioPct ?? prev.aspectRatioPct,
+            rearOffsetDeltaMm: fill.idealRearOffsetDeltaMm,
+          }
+        : {
+            ...prev,
+            offsetDeltaMm: fill.idealFrontOffsetDeltaMm,
+          };
+    });
+  };
   const matchedWheelPresetId = useMemo(() => {
     const found = wheelTirePresets.find(
       (preset) =>
@@ -450,6 +515,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         wheelTire.tireWidthMm === preset.spec.tireWidthMm &&
         wheelTire.aspectRatioPct === preset.spec.aspectRatioPct &&
         (wheelTire.offsetDeltaMm ?? 0) === (preset.spec.offsetDeltaMm ?? 0) &&
+        (wheelTire.rearRimDiaIn ?? wheelTire.rimDiaIn) ===
+          (preset.spec.rearRimDiaIn ?? preset.spec.rimDiaIn) &&
         (wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm) ===
           (preset.spec.rearTireWidthMm ?? preset.spec.tireWidthMm) &&
         (wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct) ===
@@ -602,6 +669,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       spotlightConfig: EscortSpotlightConfig;
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
+      showHardware: boolean;
+      matchRearAxleToWheels: boolean;
     }) => void;
     applyStudio: (preset: ShowroomStudioPreset, gridVis: boolean) => void;
     applyExplode: (pct: number) => void;
@@ -615,8 +684,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const onSelectMemberRef = useRef(setSelectedMemberId);
   onSelectMemberRef.current = setSelectedMemberId;
   const wheelClearanceRef = useRef<WheelClearanceSummary | null>(null);
-  wheelClearanceRef.current =
-    isArticulationActive || wheelClearance.overallStatus !== 'clear' ? wheelClearance : null;
+  wheelClearanceRef.current = isArticulationActive ? wheelClearance : null;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -698,6 +766,10 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     rimLight.position.set(-3200, 1900, -2600);
     scene.add(rimLight);
 
+    const underLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    underLight.position.set(1100, -2600, 900);
+    scene.add(underLight);
+
     const floorGeo = new THREE.CircleGeometry(18000, 64);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
@@ -739,7 +811,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     controls.panSpeed = 0.7;
     controls.minDistance = 1200;
     controls.maxDistance = 11500;
-    controls.maxPolarAngle = Math.PI * 0.492;
+    controls.maxPolarAngle = Math.PI * 0.96;
     controls.autoRotateSpeed = 0.85;
     controls.target.set(200, 580, 0);
     controls.update();
@@ -798,7 +870,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         camGoalTarget.y = Math.max(220, camGoalTarget.y + preset.targetOffsetY);
       }
       camGoalPos.copy(camGoalTarget).addScaledVector(dir, dist);
-      if (camGoalPos.y < 180) camGoalPos.y = 180;
+      if (preset.dir[1] >= 0 && camGoalPos.y < 180) camGoalPos.y = 180;
 
       if (immediate) {
         camera.position.copy(camGoalPos);
@@ -834,6 +906,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       spotlightConfig: EscortSpotlightConfig;
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
+      showHardware: boolean;
+      matchRearAxleToWheels: boolean;
     }) => {
       const isFirst = currentAssets === null;
       if (currentAssets) {
@@ -869,6 +943,22 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         rearBumper: opts.rearBumper,
         doorBarMount: opts.cageInput.doorBarMount,
         doorBarsInstalled: opts.cageInput.doorBarsInstalled,
+        showHardware: opts.showHardware,
+        matchRearAxleToWheels: opts.matchRearAxleToWheels,
+        escortRearSpring: opts.cageInput.escortRearSpring,
+        escortRearTurret: opts.cageInput.escortRearTurret,
+        escortIrsSpec: opts.cageInput.escortIrsSpec,
+        escortFrontLocate: opts.cageInput.escortFrontLocate,
+        escortEnginePreset: opts.cageInput.escortEnginePreset,
+        escortGearboxOption: opts.cageInput.escortGearboxOption,
+        escortPedalBox: opts.cageInput.escortPedalBox,
+        escortBrakeSystem: opts.cageInput.escortBrakeSystem,
+        escortExhaustRoute: opts.cageInput.escortExhaustRoute,
+        escortExhaustMuffler: opts.cageInput.escortExhaustMuffler,
+        escortExhaustPlacement: opts.cageInput.escortExhaustPlacement,
+        escortExhaustFlexJoint: opts.cageInput.escortExhaustFlexJoint,
+        escortPropshaftSpec: opts.cageInput.escortPropshaftSpec,
+        escortDrivelineAngle: opts.cageInput.escortDrivelineAngle,
       });
       next.applyExplode(opts.explodePct);
       next.setClippingPlane(makeClipPlane(opts.clipAxis, opts.clipOffset));
@@ -958,6 +1048,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       spotlightConfig,
       frontSpoiler,
       rearBumper,
+      showHardware,
+      matchRearAxleToWheels: matchRearAxle,
     });
     applyStudio(studioPreset, showGrid);
 
@@ -1047,6 +1139,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       spotlightConfig,
       frontSpoiler,
       rearBumper,
+      showHardware,
+      matchRearAxleToWheels: matchRearAxle,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1070,6 +1164,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     spotlightConfig,
     frontSpoiler,
     rearBumper,
+    showHardware,
+    matchRearAxle,
   ]);
 
   useEffect(() => {
@@ -1081,9 +1177,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   }, [clipAxis, clipOffset]);
 
   useEffect(() => {
-    apiRef.current?.applyWheelArticulation(
-      isArticulationActive || wheelClearance.overallStatus !== 'clear' ? wheelClearance : null
-    );
+    apiRef.current?.applyWheelArticulation(isArticulationActive ? wheelClearance : null);
   }, [wheelClearance, isArticulationActive]);
 
   useEffect(() => {
@@ -1392,6 +1486,33 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             </select>
           )}
 
+          {bodyMode !== 'body-only' && isEscortVehicle && (
+            <div className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}>
+              <button
+                type="button"
+                onClick={() => setShowHardware((v) => !v)}
+                title="Toggle engine, gearbox, seats, interior, Atlas rear axle, brakes, exhaust, and suspension hardware"
+                className={`px-2 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                  showHardware ? btnActiveCls : btnInactiveCls
+                }`}
+              >
+                Hardware
+              </button>
+              {showHardware && (
+                <button
+                  type="button"
+                  onClick={() => setMatchRearAxle((v) => !v)}
+                  title="Resize Atlas rear axle casing tube & halfshaft span to match active rear wheel centerline (ET0 ref)"
+                  className={`px-2 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                    matchRearAxle ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  Match Axle
+                </button>
+              )}
+            </div>
+          )}
+
           <div className={`flex items-center gap-0.5 rounded p-0.5 ${isLight ? 'bg-slate-200/70' : 'bg-slate-900/90'}`}>
             {(['dark-cyclorama', 'light-studio', 'pit-bay'] as const).map((p) => (
               <button
@@ -1620,16 +1741,39 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               })}
             </div>
 
+            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={applyArchFillOffsets}
+                className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer transition-colors ${btnInactiveCls}`}
+                title="Set exact front & rear wheel offsets so outer tyre sidewalls sit 10 mm inside the arch lip"
+              >
+                Fill Arches (10 mm tuck)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoFillArchOffset((v) => !v)}
+                className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer transition-colors ${
+                  autoFillArchOffset ? btnActiveCls : btnInactiveCls
+                }`}
+                title="Automatically shift wheel offset when changing tyre width or arch flares so wheels stay flush in the arches"
+              >
+                Auto-Match Offset: {autoFillArchOffset ? 'On' : 'Off'}
+              </button>
+            </div>
+
             <div className="space-y-2">
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className={hudMutedCls}>Rim Diameter</span>
+                  <span className={hudMutedCls}>
+                    {isStaggeredWheels ? 'Front Rim Diameter' : 'Rim Diameter'}
+                  </span>
                   <span className="tabular-nums font-medium">{wheelTire.rimDiaIn}&quot;</span>
                 </div>
                 <input
                   type="range"
                   min={13}
-                  max={18}
+                  max={20}
                   step={1}
                   value={wheelTire.rimDiaIn}
                   onChange={(e) =>
@@ -1648,13 +1792,22 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                 </div>
                 <input
                   type="range"
-                  min={175}
-                  max={335}
+                  min={165}
+                  max={345}
                   step={5}
                   value={wheelTire.tireWidthMm}
-                  onChange={(e) =>
-                    setWheelTire((prev) => ({ ...prev, tireWidthMm: Number(e.target.value) }))
-                  }
+                  onChange={(e) => {
+                    const nextW = Number(e.target.value);
+                    setWheelTire((prev) => {
+                      const nextSpec: ShowroomWheelTireSpec = { ...prev, tireWidthMm: nextW };
+                      if (!autoFillArchOffset) return nextSpec;
+                      const fill = calculateArchFillOffsets(vehicleModel, archFlare, nextSpec, 10);
+                      return {
+                        ...nextSpec,
+                        offsetDeltaMm: fill.idealFrontOffsetDeltaMm,
+                      };
+                    });
+                  }}
                   className="w-full accent-sky-500 cursor-pointer"
                 />
               </div>
@@ -1668,8 +1821,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                 </div>
                 <input
                   type="range"
-                  min={30}
-                  max={70}
+                  min={25}
+                  max={75}
                   step={5}
                   value={wheelTire.aspectRatioPct}
                   onChange={(e) =>
@@ -1682,17 +1835,22 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               <div className="space-y-0.5">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className={hudMutedCls}>
-                    {isStaggeredWheels ? 'Front Track / Offset Δ' : 'Track / Offset Δ'}
+                    {isStaggeredWheels ? 'Front Offset Δ (In / Out)' : 'Offset Δ (In / Out)'}
                   </span>
                   <span className="tabular-nums font-medium">
                     {(wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
                     {wheelTire.offsetDeltaMm ?? 0} mm
+                    <span className={`ml-1.5 text-[10px] ${archFillInfo.frontOuterTuckMm < 0 ? 'text-rose-400' : hudMutedCls}`}>
+                      ({archFillInfo.frontOuterTuckMm >= 0
+                        ? `${archFillInfo.frontOuterTuckMm} mm tuck`
+                        : `${Math.abs(archFillInfo.frontOuterTuckMm)} mm poke`})
+                    </span>
                   </span>
                 </div>
                 <input
                   type="range"
-                  min={-25}
-                  max={70}
+                  min={-60}
+                  max={120}
                   step={1}
                   value={wheelTire.offsetDeltaMm ?? 0}
                   onChange={(e) =>
@@ -1702,112 +1860,154 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                 />
               </div>
 
-              {isEscortVehicle && (
-                <div className="pt-1 space-y-2 border-t border-white/10">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium">Staggered Rear Fitment</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setWheelTire((prev) =>
-                          isStaggeredWheels
-                            ? {
-                                rimDiaIn: prev.rimDiaIn,
-                                tireWidthMm: prev.tireWidthMm,
-                                aspectRatioPct: prev.aspectRatioPct,
-                                offsetDeltaMm: prev.offsetDeltaMm ?? 0,
-                              }
-                            : {
-                                ...prev,
-                                rearTireWidthMm: Math.min(335, Math.max(prev.tireWidthMm + 40, 285)),
-                                rearAspectRatioPct: Math.max(30, prev.aspectRatioPct - 5),
-                                rearOffsetDeltaMm: Math.min(70, Math.max((prev.offsetDeltaMm ?? 0) + 45, 45)),
-                              }
-                        )
-                      }
-                      className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer ${
-                        isStaggeredWheels ? btnActiveCls : btnInactiveCls
-                      }`}
-                    >
-                      {isStaggeredWheels ? 'On' : 'Off'}
-                    </button>
-                  </div>
-
-                  {isStaggeredWheels && (
-                    <>
-                      <div className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className={hudMutedCls}>Rear Tyre Width</span>
-                          <span className="tabular-nums font-medium">
-                            {wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm} mm
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={175}
-                          max={335}
-                          step={5}
-                          value={wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm}
-                          onChange={(e) =>
-                            setWheelTire((prev) => ({
-                              ...prev,
-                              rearTireWidthMm: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-sky-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className={hudMutedCls}>Rear Aspect Ratio</span>
-                          <span className="tabular-nums font-medium">
-                            {wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={30}
-                          max={70}
-                          step={5}
-                          value={wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}
-                          onChange={(e) =>
-                            setWheelTire((prev) => ({
-                              ...prev,
-                              rearAspectRatioPct: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-sky-500 cursor-pointer"
-                        />
-                      </div>
-
-                      <div className="space-y-0.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className={hudMutedCls}>Rear Track / Offset Δ</span>
-                          <span className="tabular-nums font-medium">
-                            {(wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
-                            {wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0} mm
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={-25}
-                          max={70}
-                          step={1}
-                          value={wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0}
-                          onChange={(e) =>
-                            setWheelTire((prev) => ({
-                              ...prev,
-                              rearOffsetDeltaMm: Number(e.target.value),
-                            }))
-                          }
-                          className="w-full accent-sky-500 cursor-pointer"
-                        />
-                      </div>
-                    </>
-                  )}
+              <div className="pt-1 space-y-2 border-t border-white/10">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-medium">Staggered Rear Fitment</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setWheelTire((prev) => {
+                        if (isStaggeredWheels) {
+                          return {
+                            rimDiaIn: prev.rimDiaIn,
+                            tireWidthMm: prev.tireWidthMm,
+                            aspectRatioPct: prev.aspectRatioPct,
+                            offsetDeltaMm: prev.offsetDeltaMm ?? 0,
+                          };
+                        }
+                        const proposedRearWidth = Math.min(385, Math.max(prev.tireWidthMm + 50, 295));
+                        const proposed: ShowroomWheelTireSpec = {
+                          ...prev,
+                          rearRimDiaIn: prev.rimDiaIn,
+                          rearTireWidthMm: proposedRearWidth,
+                          rearAspectRatioPct: Math.max(25, prev.aspectRatioPct - 5),
+                        };
+                        const fill = calculateArchFillOffsets(vehicleModel, archFlare, proposed, 10);
+                        return {
+                          ...proposed,
+                          rearOffsetDeltaMm: fill.idealRearOffsetDeltaMm,
+                        };
+                      })
+                    }
+                    className={`px-2 py-0.5 text-[10.5px] font-medium rounded cursor-pointer ${
+                      isStaggeredWheels ? btnActiveCls : btnInactiveCls
+                    }`}
+                  >
+                    {isStaggeredWheels ? 'On' : 'Off'}
+                  </button>
                 </div>
-              )}
+
+                {isStaggeredWheels && (
+                  <>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={hudMutedCls}>Rear Rim Diameter</span>
+                        <span className="tabular-nums font-medium">
+                          {wheelTire.rearRimDiaIn ?? wheelTire.rimDiaIn}&quot;
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={13}
+                        max={20}
+                        step={1}
+                        value={wheelTire.rearRimDiaIn ?? wheelTire.rimDiaIn}
+                        onChange={(e) =>
+                          setWheelTire((prev) => ({
+                            ...prev,
+                            rearRimDiaIn: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-sky-500 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={hudMutedCls}>Rear Tyre Width</span>
+                        <span className="tabular-nums font-medium">
+                          {wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm} mm
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={175}
+                        max={385}
+                        step={5}
+                        value={wheelTire.rearTireWidthMm ?? wheelTire.tireWidthMm}
+                        onChange={(e) => {
+                          const nextRearW = Number(e.target.value);
+                          setWheelTire((prev) => {
+                            const nextSpec: ShowroomWheelTireSpec = {
+                              ...prev,
+                              rearTireWidthMm: nextRearW,
+                            };
+                            if (!autoFillArchOffset) return nextSpec;
+                            const fill = calculateArchFillOffsets(vehicleModel, archFlare, nextSpec, 10);
+                            return {
+                              ...nextSpec,
+                              rearOffsetDeltaMm: fill.idealRearOffsetDeltaMm,
+                            };
+                          });
+                        }}
+                        className="w-full accent-sky-500 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={hudMutedCls}>Rear Aspect Ratio</span>
+                        <span className="tabular-nums font-medium">
+                          {wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={25}
+                        max={75}
+                        step={5}
+                        value={wheelTire.rearAspectRatioPct ?? wheelTire.aspectRatioPct}
+                        onChange={(e) =>
+                          setWheelTire((prev) => ({
+                            ...prev,
+                            rearAspectRatioPct: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-sky-500 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className={hudMutedCls}>Rear Offset Δ (In / Out)</span>
+                        <span className="tabular-nums font-medium">
+                          {(wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0) >= 0 ? '+' : ''}
+                          {wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0} mm
+                          <span className={`ml-1.5 text-[10px] ${archFillInfo.rearOuterTuckMm < 0 ? 'text-rose-400' : hudMutedCls}`}>
+                            ({archFillInfo.rearOuterTuckMm >= 0
+                              ? `${archFillInfo.rearOuterTuckMm} mm tuck`
+                              : `${Math.abs(archFillInfo.rearOuterTuckMm)} mm poke`})
+                          </span>
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-60}
+                        max={120}
+                        step={1}
+                        value={wheelTire.rearOffsetDeltaMm ?? wheelTire.offsetDeltaMm ?? 0}
+                        onChange={(e) =>
+                          setWheelTire((prev) => ({
+                            ...prev,
+                            rearOffsetDeltaMm: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full accent-sky-500 cursor-pointer"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className={`text-[11px] leading-relaxed tabular-nums ${hudMutedCls}`}>

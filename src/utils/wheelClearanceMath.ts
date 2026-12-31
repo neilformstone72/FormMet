@@ -232,6 +232,70 @@ function getVehicleArchEnvelope(
   };
 }
 
+export interface ArchFillOffsetSummary {
+  /** Exact offset Δ (mm) that places the front outer tyre sidewall targetTuckMm inside the front outer arch */
+  idealFrontOffsetDeltaMm: number;
+  /** Exact offset Δ (mm) that places the rear outer tyre sidewall targetTuckMm inside the rear outer arch */
+  idealRearOffsetDeltaMm: number;
+  /** Current outer tyre sidewall tuck inside front outer arch (mm; + = tucked inside, - = proud/poking) */
+  frontOuterTuckMm: number;
+  /** Current outer tyre sidewall tuck inside rear outer arch (mm; + = tucked inside, - = proud/poking) */
+  rearOuterTuckMm: number;
+  frontArchOuterHalfWidthMm: number;
+  rearArchOuterHalfWidthMm: number;
+  frontBaseHalfTrackMm: number;
+  rearBaseHalfTrackMm: number;
+}
+
+/**
+ * Closed-form arch-fill offset calculation:
+ *   outerSidewallY = baseHalfTrackMm + offsetDeltaMm + tireWidthMm / 2
+ *   idealOffsetDeltaMm = (archOuterHalfWidthMm - targetTuckMm) - baseHalfTrackMm - tireWidthMm / 2
+ *
+ * Clamped to the physical wheel/hub offset envelope [-60, +120] mm.
+ */
+export function calculateArchFillOffsets(
+  vehicleModel: VehicleWireframeModel,
+  archFlare: EscortArchFlareType,
+  wheelTire: ShowroomWheelTireSpec,
+  targetTuckMm = 10
+): ArchFillOffsetSummary {
+  const frontTire = computeTireGeometryMm(wheelTire);
+  const rearTire = computeRearTireGeometryMm(wheelTire);
+  const env = getVehicleArchEnvelope(vehicleModel, archFlare, frontTire.tireRadiusMm);
+
+  const clampOffset = (val: number) => Math.max(-60, Math.min(120, Math.round(val)));
+
+  const rawFrontIdeal =
+    env.frontArchOuterHalfWidthMm - targetTuckMm - env.frontBaseHalfTrackMm - frontTire.tireWidthMm * 0.5;
+  const rawRearIdeal =
+    env.rearArchOuterHalfWidthMm - targetTuckMm - env.rearBaseHalfTrackMm - rearTire.tireWidthMm * 0.5;
+
+  const frontOuterTuckMm = Number(
+    (
+      env.frontArchOuterHalfWidthMm -
+      (env.frontBaseHalfTrackMm + frontTire.offsetDeltaMm + frontTire.tireWidthMm * 0.5)
+    ).toFixed(1)
+  );
+  const rearOuterTuckMm = Number(
+    (
+      env.rearArchOuterHalfWidthMm -
+      (env.rearBaseHalfTrackMm + rearTire.offsetDeltaMm + rearTire.tireWidthMm * 0.5)
+    ).toFixed(1)
+  );
+
+  return {
+    idealFrontOffsetDeltaMm: clampOffset(rawFrontIdeal),
+    idealRearOffsetDeltaMm: clampOffset(rawRearIdeal),
+    frontOuterTuckMm,
+    rearOuterTuckMm,
+    frontArchOuterHalfWidthMm: env.frontArchOuterHalfWidthMm,
+    rearArchOuterHalfWidthMm: env.rearArchOuterHalfWidthMm,
+    frontBaseHalfTrackMm: env.frontBaseHalfTrackMm,
+    rearBaseHalfTrackMm: env.rearBaseHalfTrackMm,
+  };
+}
+
 /**
  * Computes exact Ackermann inside/outside front steering angles (deg).
  * Positive steeringAngleDeg = left turn (left wheel is inner, larger lock angle).

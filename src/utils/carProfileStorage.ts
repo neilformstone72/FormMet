@@ -1,4 +1,8 @@
-import { CageAssemblyInput, SuspensionAnalysisInput } from '../types/engineering';
+import {
+  CageAssemblyInput,
+  EscortEnginePreset,
+  SuspensionAnalysisInput,
+} from '../types/engineering';
 import { EngineeringRefState } from './engineeringRefMath';
 import { GEARBOX_PRESETS, RaceRallyRefState } from './raceRallyRefMath';
 import { ExtendedRaceRallyState } from './raceRallyExtendedMath';
@@ -65,6 +69,7 @@ export interface CarProfile {
   peakTorqueRpm: number;
   finalDrive: number;
   gearboxPresetId?: string;
+  escortEnginePreset?: EscortEnginePreset;
   firingOrder: FiringOrderType;
   fuelType: CarFuelType;
 
@@ -141,6 +146,7 @@ export const CAR_PROFILE_PRESETS: CarProfilePreset[] = [
       peakTorqueRpm: 6200,
       finalDrive: 4.44,
       gearboxPresetId: 'ford-type9-sccr',
+      escortEnginePreset: 'ford-bda-zf',
       firingOrder: '1-3-4-2',
       fuelType: 'petrol-na',
       frontBrakeBiasPct: 68,
@@ -189,6 +195,7 @@ export const CAR_PROFILE_PRESETS: CarProfilePreset[] = [
       peakTorqueRpm: 5800,
       finalDrive: 4.11,
       gearboxPresetId: 'bgh-type9-e8',
+      escortEnginePreset: 'ford-duratec-20-t9',
       firingOrder: '1-3-4-2',
       fuelType: 'petrol-na',
       frontBrakeBiasPct: 74,
@@ -511,6 +518,7 @@ export function loadCarProfileLibrary(): CarProfile[] {
       .map((item) => ({
         ...fallback,
         ...item,
+        escortEnginePreset: item.escortEnginePreset,
         id: String(item.id),
         name: typeof item.name === 'string' && item.name.trim() ? item.name : fallback.name,
         updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : new Date().toISOString(),
@@ -593,6 +601,7 @@ export function parseUploadedCarProfile(rawJson: string): CarProfile | null {
     return {
       ...base,
       ...candidate,
+      escortEnginePreset: candidate.escortEnginePreset,
       id: generateCarProfileId(),
       updatedAt: new Date().toISOString(),
     };
@@ -826,13 +835,20 @@ export function applyCarProfileToCage(
   prev: CageAssemblyInput,
   unit: 'mm' | 'in' = 'mm'
 ): CageAssemblyInput {
-  if (!prev.kitSpec) return prev;
+  let next = prev;
+  if (prev.templateId === 'escort-gr4' && car.escortEnginePreset) {
+    next = {
+      ...next,
+      escortEnginePreset: car.escortEnginePreset,
+    };
+  }
+  if (!next.kitSpec) return next;
   const sc = unit === 'in' ? 1 / 25.4 : 1;
   const dec = unit === 'in' ? 2 : 0;
   return {
-    ...prev,
+    ...next,
     kitSpec: {
-      ...prev.kitSpec,
+      ...next.kitSpec,
       frontTrack: Number((car.frontTrackMm * sc).toFixed(dec)),
       rearTrack: Number((car.rearTrackMm * sc).toFixed(dec)),
     },

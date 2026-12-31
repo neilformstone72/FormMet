@@ -436,7 +436,7 @@ export function buildEscortRearSpringItems(
   const cds12gaWall = roundVal(2.64 * s);
   const cds10gaWall = roundVal(3.25 * s);
 
-  if (rearSpring === 'standard-leaf') {
+  if (rearSpring === 'standard-leaf' || rearSpring === 'chapman-irs') {
     return { nodes: [], members: [] };
   }
 
@@ -604,9 +604,11 @@ export function switchEscortRearSetup(
   const halfWidth = dims.width * 0.5;
 
   const effectiveLinkage: EscortRearLinkageType =
-    rearSpring === 'coilover-4link' && linkage === 'leaf-only'
-      ? '5-link-panhard'
-      : linkage;
+    rearSpring === 'chapman-irs'
+      ? 'leaf-only'
+      : rearSpring === 'coilover-4link' && linkage === 'leaf-only'
+        ? '5-link-panhard'
+        : linkage;
 
   const rearSwapNodeIds = new Set([
     'AX_LL',
@@ -2702,11 +2704,18 @@ export function buildCageGeometryFromTemplate(
 
   if (templateId === 'escort-gr4') {
     // Ford Escort Mk1 / Mk2 Group 4 Rally Preparation Manual (Charles Reynolds / Boreham Works)
-    const ml = { x: 0, y: roundVal(W2), z: 0 };
-    const mr = { x: 0, y: roundVal(-W2), z: 0 };
+    // Footplates seated flush on top of cabin floorpan (z = +43 mm, spanning +29..+43 mm) and strictly
+    // inside both Mk1 (±655 mm) / Mk2 (±670 mm) floorpans & behind bulkhead (+1,000 mm) for 152×152 mm plinths.
+    const floorZ = roundVal(43 * s);
+    const footY = roundVal(Math.min(W2, 578 * s));
+    const frontFootX = roundVal(Math.min(L, 920 * s));
+
+    const ml = { x: 0, y: footY, z: floorZ };
+    const mr = { x: 0, y: -footY, z: floorZ };
     const tml = { x: roundVal(-45 * s), y: roundVal(RW2), z: roundVal(H) };
     const tmr = { x: roundVal(-45 * s), y: roundVal(-RW2), z: roundVal(H) };
-    const hFrac = HH / Math.max(1, H);
+    // Preserve exact FIA harness bar height z = HH collinear along raised ML -> TML legs
+    const hFrac = Math.max(0, Math.min(1, (HH - floorZ) / Math.max(1, H - floorZ)));
     const hml = lerpPt(ml, tml, hFrac);
     const hmr = lerpPt(mr, tmr, hFrac);
     const dblR = lerpPt(ml, tml, 0.43);
@@ -2714,13 +2723,14 @@ export function buildCageGeometryFromTemplate(
     const mdl = lerpPt(ml, tml, 0.14);
     const mdr = lerpPt(mr, tmr, 0.14);
 
-    const fl = { x: roundVal(L), y: roundVal(W2 * 0.96), z: 0 };
-    const fr = { x: roundVal(L), y: roundVal(-W2 * 0.96), z: 0 };
+    const frontFootY = roundVal(Math.min(W2 * 0.96, 578 * s));
+    const fl = { x: frontFootX, y: frontFootY, z: floorZ };
+    const fr = { x: frontFootX, y: -frontFootY, z: floorZ };
     const ftl = { x: roundVal(aTopX), y: roundVal(RW2 * 0.94), z: roundVal(H * 0.96) };
     const ftr = { x: roundVal(aTopX), y: roundVal(-RW2 * 0.94), z: roundVal(H * 0.96) };
     const adl = {
-      x: roundVal(L - 46 * s),
-      y: roundVal(W2 * 0.95),
+      x: roundVal(frontFootX - 10 * s),
+      y: frontFootY,
       z: roundVal(H * 0.54),
     };
     const adr = { x: adl.x, y: -adl.y, z: adl.z };
@@ -2746,9 +2756,11 @@ export function buildCageGeometryFromTemplate(
     // Wheel center is 310 mm above road; sill datum (z=0) is 135 mm above road -> axle centerline = 175 mm above sill
     const axleZ = roundVal(175 * s);
     const effectiveLinkage: EscortRearLinkageType =
-      escortRearSpring === 'coilover-4link' && escortRearLinkage === 'leaf-only'
-        ? '5-link-panhard'
-        : escortRearLinkage;
+      escortRearSpring === 'chapman-irs'
+        ? 'leaf-only'
+        : escortRearSpring === 'coilover-4link' && escortRearLinkage === 'leaf-only'
+          ? '5-link-panhard'
+          : escortRearLinkage;
     const rearSpringItems = buildEscortRearSpringItems(
       axleX,
       axleZ,
@@ -4689,7 +4701,106 @@ export function createDefaultCageInput(unit: UnitSystem): CageAssemblyInput {
     escortRearLinkage: '5-link-panhard',
     escortFrontLocate: 'compression-strut',
     escortStrutBrace: 'straight',
-    escortEnginePreset: 'gm-ls-60-t5',
+    escortEnginePreset: 'ford-bda-zf',
     escortGearboxOption: 'matched-default',
   };
 }
+
+/**
+ * Migrates legacy saved `escort-gr4` projects whose floor feet (ML/MR/FL/FR) were
+ * placed below/outside the cabin floorpan (e.g. z = 0, |y| = 640, x = 1000 mm)
+ * onto the top of the +43 mm floorpan strictly inside both Mk1/Mk2 sills and behind
+ * the +1,000 mm bulkhead, while keeping collinear hoop/door nodes aligned.
+ */
+export function migrateLegacyEscortGr4FloorNodes(
+  cage: CageAssemblyInput,
+  unit: UnitSystem
+): { changed: boolean; nodes: CageNode[] } {
+  if (cage.templateId !== 'escort-gr4') {
+    return { changed: false, nodes: cage.nodes };
+  }
+  const s = unit === 'in' ? 1 / 25.4 : 1;
+  const roundVal = (v: number) => Number(v.toFixed(unit === 'in' ? 2 : 1));
+  const lerp = (
+    a: { x: number; y: number; z: number },
+    b: { x: number; y: number; z: number },
+    t: number
+  ) => ({
+    x: roundVal(a.x + (b.x - a.x) * t),
+    y: roundVal(a.y + (b.y - a.y) * t),
+    z: roundVal(a.z + (b.z - a.z) * t),
+  });
+
+  const needsFix = cage.nodes.some(
+    (n) =>
+      ((n.id === 'ML' || n.id === 'MR') && (n.z < 40 * s || Math.abs(n.y) > 580 * s)) ||
+      ((n.id === 'FL' || n.id === 'FR') &&
+        (n.z < 40 * s || Math.abs(n.y) > 580 * s || n.x > 925 * s))
+  );
+  if (!needsFix) {
+    return { changed: false, nodes: cage.nodes };
+  }
+
+  const W2 = (cage.dimensions?.width ?? 1280 * s) * 0.5;
+  const RW2 = Math.min(W2, (cage.dimensions?.roofWidth ?? 1080 * s) * 0.5);
+  const H = cage.dimensions?.height ?? 1120 * s;
+  const L = cage.dimensions?.cabinLength ?? 1000 * s;
+  const HH = Math.min(H * 0.78, Math.max(cage.dimensions?.harnessHeight ?? 665 * s, H * 0.2));
+
+  const floorZ = roundVal(43 * s);
+  const footY = roundVal(Math.min(W2, 578 * s));
+  const frontFootX = roundVal(Math.min(L, 920 * s));
+  const frontFootY = roundVal(Math.min(W2 * 0.96, 578 * s));
+
+  const ml = { x: 0, y: footY, z: floorZ };
+  const mr = { x: 0, y: -footY, z: floorZ };
+  const tmlNode = cage.nodes.find((n) => n.id === 'TML');
+  const tmrNode = cage.nodes.find((n) => n.id === 'TMR');
+  const tml = tmlNode
+    ? { x: tmlNode.x, y: tmlNode.y, z: tmlNode.z }
+    : { x: roundVal(-45 * s), y: roundVal(RW2), z: roundVal(H) };
+  const tmr = tmrNode
+    ? { x: tmrNode.x, y: tmrNode.y, z: tmrNode.z }
+    : { x: roundVal(-45 * s), y: roundVal(-RW2), z: roundVal(H) };
+
+  const hFrac = Math.max(0, Math.min(1, (HH - floorZ) / Math.max(1, H - floorZ)));
+  const hml = lerp(ml, tml, hFrac);
+  const hmr = lerp(mr, tmr, hFrac);
+  const dblR = lerp(ml, tml, 0.43);
+  const dbrR = lerp(mr, tmr, 0.43);
+  const mdl = lerp(ml, tml, 0.14);
+  const mdr = lerp(mr, tmr, 0.14);
+
+  const fl = { x: frontFootX, y: frontFootY, z: floorZ };
+  const fr = { x: frontFootX, y: -frontFootY, z: floorZ };
+  const adl = { x: roundVal(frontFootX - 10 * s), y: frontFootY, z: roundVal(H * 0.54) };
+  const adr = { x: adl.x, y: -adl.y, z: adl.z };
+  const fdl = lerp(fl, adl, 0.5);
+  const fdr = lerp(fr, adr, 0.5);
+
+  const remap = new Map<string, { x: number; y: number; z: number }>([
+    ['ML', ml],
+    ['MR', mr],
+    ['HML', hml],
+    ['HMR', hmr],
+    ['DBL_R', dblR],
+    ['DBR_R', dbrR],
+    ['MDL', mdl],
+    ['MDR', mdr],
+    ['FL', fl],
+    ['FR', fr],
+    ['ADL', adl],
+    ['ADR', adr],
+    ['FDL', fdl],
+    ['FDR', fdr],
+  ]);
+
+  return {
+    changed: true,
+    nodes: cage.nodes.map((n) => {
+      const target = remap.get(n.id);
+      return target ? { ...n, x: target.x, y: target.y, z: target.z } : n;
+    }),
+  };
+}
+

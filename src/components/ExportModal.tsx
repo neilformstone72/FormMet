@@ -82,6 +82,8 @@ import {
 } from '../utils/exporters';
 import { CarProfile } from '../utils/carProfileStorage';
 import { SavedProjectRecord } from '../utils/projectStorage';
+import type { PerformanceSimInput } from '../utils/performanceSimMath';
+import type { BrakeSystemInput } from '../utils/brakeSystemMath';
 import {
   DEFAULT_WORKSHOP_PACKET_SECTIONS,
   WorkshopPacketSections,
@@ -115,6 +117,8 @@ interface ExportModalProps {
   jointResult: JointProfileResult;
   cageInput?: CageAssemblyInput;
   cageResult?: CageAssemblyResult;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
 }
 
 function getToolMakingLabel(
@@ -170,8 +174,12 @@ function getActiveTabDisplayName(activeTab: WorkspaceTab): string {
       return '3D Solid Studio';
     case 'suspension':
       return 'Suspension';
+    case 'brakes':
+      return 'Brake System';
     case 'transmission':
       return 'Transmission';
+    case 'performance':
+      return 'Performance Simulator';
     case 'wiring':
       return 'Wiring & PDM';
     case 'torque':
@@ -212,6 +220,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   jointResult,
   cageInput,
   cageResult,
+  performanceSimInput,
+  brakeSystemInput,
 }) => {
   const [activeLane, setActiveLane] = useState<ExportLane>('printouts');
   const [packetSections, setPacketSections] = useState<WorkshopPacketSections>(
@@ -277,6 +287,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           jointResult,
           cageInput,
           cageResult,
+          performanceSimInput,
+          brakeSystemInput,
         });
       })
       .finally(() => {

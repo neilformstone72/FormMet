@@ -1556,9 +1556,11 @@ export function calculateCageAssembly(
     const drivetrainWeightKg =
       ks.enginePreset === 'ford-zetec-t9'
         ? 168
-        : ks.enginePreset === 'mazda-miata'
-          ? 174
-          : 102;
+        : ks.enginePreset === 'ford-duratec-he'
+          ? 148
+          : ks.enginePreset === 'mazda-miata'
+            ? 174
+            : 102;
 
     const alloyPanelsWeightKg = Number(
       sheetPanels.reduce((acc, p) => acc + p.weightKg, 0).toFixed(1)
@@ -1616,9 +1618,11 @@ export function calculateCageAssembly(
 
     const rearSpring = input.escortRearSpring ?? 'coilover-4link';
     const rearLinkage =
-      rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
-        ? '5-link-panhard'
-        : input.escortRearLinkage ?? '5-link-panhard';
+      rearSpring === 'chapman-irs'
+        ? 'leaf-only'
+        : rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
+          ? '5-link-panhard'
+          : input.escortRearLinkage ?? '5-link-panhard';
 
     fabricatedPanels = [
       {
@@ -1731,9 +1735,38 @@ export function calculateCageAssembly(
                 notes: '4.0 mm forward chassis rail clevises + lower axle saddle brackets carrying twin 20½" × 1" CDS anti-tramp bars (TR1/TR2) preventing axle wind-up.',
               },
             ]
-          : [
-              {
-                id: 'escort-leaf-front-hanger',
+          : rearSpring === 'chapman-irs'
+            ? [
+                {
+                  id: 'escort-irs-subframe-mounts',
+                  name: 'Chapman IRS Tubular Subframe Chassis Mounts (Set of 4, Conceptual)',
+                  materialId: 'mild-steel-a36',
+                  thicknessMm: 4.0,
+                  flatLengthMm: 148,
+                  widthMm: 112,
+                  bendsCount: 2,
+                  flangesMm: [34, 44, 34],
+                  bendAngles: [90, 90],
+                  weightKg: sheetMass(148, 112, 4.0, steelDensity, 4),
+                  notes: '4.0 mm folded saddle mounts tying bespoke Chapman IRS tubular subframe to ±450 mm Escort chassis rails (conceptual packaging defaults).',
+                },
+                {
+                  id: 'escort-irs-diff-cradle',
+                  name: 'Sierra 7" Diff Upper & Side Ear Mounting Brackets (Set of 3)',
+                  materialId: 'mild-steel-a36',
+                  thicknessMm: 5.0,
+                  flatLengthMm: 136,
+                  widthMm: 92,
+                  bendsCount: 1,
+                  flangesMm: [46, 46],
+                  bendAngles: [90],
+                  weightKg: sheetMass(136, 92, 5.0, steelDensity, 3),
+                  notes: '5.0 mm steel ears locating Ford Sierra 7-inch differential (~182 mm casing ear width, single through-bolt upper mount).',
+                },
+              ]
+            : [
+                {
+                  id: 'escort-leaf-front-hanger',
                 name: 'Standard Leaf Spring Front Chassis Hanger (Pair)',
                 materialId: 'mild-steel-a36',
                 thicknessMm: 3.0,

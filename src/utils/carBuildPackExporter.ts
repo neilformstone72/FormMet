@@ -84,6 +84,18 @@ import {
   createDefaultWorkshopFabState,
 } from './workshopFabMath';
 import { buildChassisGussetDXFString } from './workshopFabExporters';
+import {
+  createDefaultPerformanceSimInput,
+  PerformanceSimInput,
+  simulateVehiclePerformance,
+  syncPerformanceInputFromCarAndTransmission,
+} from './performanceSimMath';
+import {
+  BrakeSystemInput,
+  calculateBrakeSystem,
+  createDefaultBrakeSystemInput,
+  syncBrakeInputFromCarProfile,
+} from './brakeSystemMath';
 
 export interface CarBuildPackWorkspacePayload {
   unit?: UnitSystem;
@@ -104,12 +116,16 @@ export interface CarBuildPackWorkspacePayload {
   jointResult?: JointProfileResult;
   cageInput?: CageAssemblyInput;
   cageResult?: CageAssemblyResult;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
 }
 
 export interface CarBuildPackOptions {
   coldCrankInput?: ColdCrankInput;
   pinoutChannels?: MotorsportPinoutChannel[];
   frontKinematicsInput?: FrontKinematicsInput;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
   engineeringRefsSnapshot?: Record<string, unknown>;
   wiringLoomSnapshot?: Record<string, unknown>;
   workspace?: CarBuildPackWorkspacePayload;
@@ -147,6 +163,37 @@ export interface CarBuildPackManifest {
     frontAntiDivePct: number;
     brakeNoseDiveMm: number;
     peakJointAngleDeg: number;
+  };
+  performanceSummary: {
+    runningMassKg: number;
+    peakEngineHp: number;
+    powerToWeightHpPerTonne: number;
+    time0To60MphSec: number | null;
+    time0To100KmhSec: number | null;
+    time0To100MphSec: number | null;
+    quarterMileTimeSec: number | null;
+    quarterMileTrapMph: number | null;
+    topSpeedMph: number;
+    topSpeedKmh: number;
+    topSpeedLimiter: string;
+    mechCorneringG: number;
+    aeroCorneringGAt100Mph: number;
+    braking60To0M: number;
+    braking60To0Ft: number;
+    peakBrakingG: number;
+  };
+  brakeSystemSummary: {
+    frontMcDiaIn: number;
+    rearMcDiaIn: number;
+    pedalRatio: number;
+    balanceBarFrontPct: number;
+    actualFrontBiasPct: number;
+    idealFrontBiasAtTargetGPct: number;
+    lockupOrder: string;
+    pedalForceFor1GN: number;
+    pedalTravelAtTargetGMm: number;
+    frontRotorPeakTempC: number;
+    thermalRiskLabel: string;
   };
   parametricCadScripts: CadScriptArtifact[];
   engineeringRefsSnapshot?: Record<string, unknown>;
@@ -251,6 +298,29 @@ export function buildCarBuildPackManifest(
     generateHeaderFlangeOpenScadScript(flangeParams),
   ];
 
+  const brakeIn: BrakeSystemInput =
+    options.brakeSystemInput ??
+    options.workspace?.brakeSystemInput ??
+    syncBrakeInputFromCarProfile(createDefaultBrakeSystemInput(), car);
+  const brakeRes = calculateBrakeSystem(brakeIn);
+
+  const perfIn: PerformanceSimInput =
+    options.performanceSimInput ??
+    options.workspace?.performanceSimInput ??
+    syncPerformanceInputFromCarAndTransmission(
+      createDefaultPerformanceSimInput(),
+      car,
+      undefined,
+      { frontBrakeBiasPct: brakeRes.actualFrontBiasPct }
+    );
+  const perfRes = simulateVehiclePerformance(perfIn);
+  const thermalRiskLabel =
+    brakeRes.frontRotorPeakRepeatedC >= 680
+      ? 'High Fade Risk (>680 °C)'
+      : brakeRes.frontRotorPeakRepeatedC >= 520
+        ? 'Track Duty (520–680 °C)'
+        : 'Safe Thermal Margin';
+
   return {
     format: 'formmet-one-click-car-build-pack',
     version: 1,
@@ -284,6 +354,42 @@ export function buildCarBuildPackManifest(
       brakeNoseDiveMm: fkRes.brakeNoseDiveMm,
       peakJointAngleDeg: fkRes.peakJointAngleDeg,
     },
+    performanceSummary: {
+      runningMassKg: perfRes.runningMassKg,
+      peakEngineHp: Number(perfRes.peakEngineHp.toFixed(1)),
+      powerToWeightHpPerTonne: Number(perfRes.powerToWeightHpPerTonne.toFixed(1)),
+      time0To60MphSec:
+        perfRes.zeroTo60MphSec !== null ? Number(perfRes.zeroTo60MphSec.toFixed(2)) : null,
+      time0To100KmhSec:
+        perfRes.zeroTo100KmhSec !== null ? Number(perfRes.zeroTo100KmhSec.toFixed(2)) : null,
+      time0To100MphSec:
+        perfRes.zeroTo100MphSec !== null ? Number(perfRes.zeroTo100MphSec.toFixed(2)) : null,
+      quarterMileTimeSec:
+        perfRes.quarterMileTimeSec !== null ? Number(perfRes.quarterMileTimeSec.toFixed(2)) : null,
+      quarterMileTrapMph:
+        perfRes.quarterMileTrapMph !== null ? Number(perfRes.quarterMileTrapMph.toFixed(1)) : null,
+      topSpeedMph: Number(perfRes.topSpeedMph.toFixed(1)),
+      topSpeedKmh: Number(perfRes.topSpeedKmh.toFixed(1)),
+      topSpeedLimiter: perfRes.topSpeedLimiter,
+      mechCorneringG: Number(perfRes.mechCorneringG.toFixed(2)),
+      aeroCorneringGAt100Mph: Number(perfRes.aeroCorneringGAt100Mph.toFixed(2)),
+      braking60To0M: Number(perfRes.braking60To0M.toFixed(1)),
+      braking60To0Ft: Number(perfRes.braking60To0Ft.toFixed(1)),
+      peakBrakingG: Number(perfRes.peakBrakingG.toFixed(2)),
+    },
+    brakeSystemSummary: {
+      frontMcDiaIn: brakeIn.frontMcDiaIn,
+      rearMcDiaIn: brakeIn.rearMcDiaIn,
+      pedalRatio: brakeIn.pedalRatio,
+      balanceBarFrontPct: brakeIn.balanceBarFrontPct,
+      actualFrontBiasPct: Number(brakeRes.actualFrontBiasPct.toFixed(1)),
+      idealFrontBiasAtTargetGPct: Number(brakeRes.idealFrontBiasAtTargetG.toFixed(1)),
+      lockupOrder: brakeRes.lockupOrder,
+      pedalForceFor1GN: Math.round(brakeRes.pedalForceFor1G_N),
+      pedalTravelAtTargetGMm: Number(brakeRes.pedalTravelAtThreshold_Mm.toFixed(1)),
+      frontRotorPeakTempC: Math.round(brakeRes.frontRotorPeakRepeatedC),
+      thermalRiskLabel,
+    },
     parametricCadScripts,
     engineeringRefsSnapshot: options.engineeringRefsSnapshot,
     wiringLoomSnapshot: options.wiringLoomSnapshot,
@@ -295,7 +401,13 @@ export function buildCarBuildPackManifest(
  * kinematics, cold-crank electrical/pinout summary, linked projects, quote, and CAD manifest.
  */
 export function buildCarBuildPackDossierHtml(manifest: CarBuildPackManifest): string {
-  const { carProfile: car, coldCrankSummary: cc, frontKinematicsSummary: fk } = manifest;
+  const {
+    carProfile: car,
+    coldCrankSummary: cc,
+    frontKinematicsSummary: fk,
+    performanceSummary: perf,
+    brakeSystemSummary: brk,
+  } = manifest;
   const hpPerTonne = Math.round((car.targetHp / Math.max(1, car.vehicleMassKg)) * 1000);
   const frontKg = Math.round(car.vehicleMassKg * (car.staticFrontPct / 100));
   const rearKg = Math.round(car.vehicleMassKg - frontKg);
@@ -436,6 +548,52 @@ export function buildCarBuildPackDossierHtml(manifest: CarBuildPackManifest): st
     </tbody>
   </table>
 
+  <h2>2B. Estimated Vehicle Performance &amp; Hydraulic Brake System</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>0–60 mph / 0–100 km/h</th>
+        <th>0–100 mph</th>
+        <th>¼ Mile (Trap)</th>
+        <th>Top Speed (Vmax)</th>
+        <th>Cornering G (Mech / 100 mph)</th>
+        <th>60–0 mph Braking</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="mono">
+        <td>${perf.time0To60MphSec !== null ? `${perf.time0To60MphSec.toFixed(2)} s` : '—'} / ${perf.time0To100KmhSec !== null ? `${perf.time0To100KmhSec.toFixed(2)} s` : '—'}</td>
+        <td>${perf.time0To100MphSec !== null ? `${perf.time0To100MphSec.toFixed(2)} s` : '—'}</td>
+        <td>${perf.quarterMileTimeSec !== null ? `${perf.quarterMileTimeSec.toFixed(2)} s` : '—'}${perf.quarterMileTrapMph !== null ? ` (${perf.quarterMileTrapMph.toFixed(1)} mph)` : ''}</td>
+        <td>${perf.topSpeedMph.toFixed(1)} mph (${perf.topSpeedKmh.toFixed(0)} km/h)</td>
+        <td>${perf.mechCorneringG.toFixed(2)} G / ${perf.aeroCorneringGAt100Mph.toFixed(2)} G</td>
+        <td>${perf.braking60To0M.toFixed(1)} m (${perf.braking60To0Ft.toFixed(0)} ft · ${perf.peakBrakingG.toFixed(2)} G)</td>
+      </tr>
+    </tbody>
+  </table>
+  <table>
+    <thead>
+      <tr>
+        <th>Dual Master Cylinders &amp; Pedal</th>
+        <th>Actual vs Ideal Front Bias</th>
+        <th>Lockup Margin</th>
+        <th>1.0 g Pedal Effort</th>
+        <th>Pedal Travel @ Target g</th>
+        <th>Front Rotor Peak Temp</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="mono">
+        <td>F ${brk.frontMcDiaIn.toFixed(3)}&quot; / R ${brk.rearMcDiaIn.toFixed(3)}&quot; · ${brk.pedalRatio.toFixed(1)}:1 · Bar ${brk.balanceBarFrontPct}% F</td>
+        <td>${brk.actualFrontBiasPct.toFixed(1)}% vs ${brk.idealFrontBiasAtTargetGPct.toFixed(1)}%</td>
+        <td>${escapeHtml(brk.lockupOrder)}</td>
+        <td>${brk.pedalForceFor1GN} N (${Math.round(brk.pedalForceFor1GN * 0.224809)} lbf)</td>
+        <td>${brk.pedalTravelAtTargetGMm.toFixed(1)} mm</td>
+        <td>${brk.frontRotorPeakTempC} °C (${escapeHtml(brk.thermalRiskLabel)})</td>
+      </tr>
+    </tbody>
+  </table>
+
   <h2>3. Linked Workshop Projects &amp; Estimate</h2>
   ${
     car.lastQuoteSummary
@@ -486,7 +644,7 @@ export function buildCarBuildPackZipBytes(
 
   const entries: ZipEntryInput[] = [];
 
-  // 00. Core Dossier & Manifest
+  // 00. Core Dossier, Manifest & Performance/Brake CSV Summary
   entries.push({
     name: '00-BUILD-DOSSIER.html',
     data: buildCarBuildPackDossierHtml(manifest),
@@ -494,6 +652,42 @@ export function buildCarBuildPackZipBytes(
   entries.push({
     name: '00-BUILD-MANIFEST.json',
     data: JSON.stringify(manifest, null, 2),
+  });
+  const pSum = manifest.performanceSummary;
+  const bSum = manifest.brakeSystemSummary;
+  const perfBrakeCsvLines = [
+    'Category,Metric,Value,Unit',
+    `Vehicle,Car Profile,"${car.name.replace(/"/g, '""')}",`,
+    `Performance,Running Mass,${pSum.runningMassKg},kg`,
+    `Performance,Peak Engine Power,${pSum.peakEngineHp},hp`,
+    `Performance,Power-to-Weight,${pSum.powerToWeightHpPerTonne},hp/tonne`,
+    `Performance,0-60 mph,${pSum.time0To60MphSec ?? 'N/A'},s`,
+    `Performance,0-100 km/h,${pSum.time0To100KmhSec ?? 'N/A'},s`,
+    `Performance,0-100 mph,${pSum.time0To100MphSec ?? 'N/A'},s`,
+    `Performance,Quarter Mile Time,${pSum.quarterMileTimeSec ?? 'N/A'},s`,
+    `Performance,Quarter Mile Trap,${pSum.quarterMileTrapMph ?? 'N/A'},mph`,
+    `Performance,Top Speed (mph),${pSum.topSpeedMph},mph`,
+    `Performance,Top Speed (km/h),${pSum.topSpeedKmh},km/h`,
+    `Performance,Top Speed Limiter,${pSum.topSpeedLimiter},`,
+    `Performance,Mechanical Cornering G,${pSum.mechCorneringG},G`,
+    `Performance,Cornering G at 100 mph,${pSum.aeroCorneringGAt100Mph},G`,
+    `Performance,60-0 mph Braking Distance,${pSum.braking60To0M},m`,
+    `Performance,Peak Braking Decel,${pSum.peakBrakingG},G`,
+    `Brakes,Front Master Cylinder,${bSum.frontMcDiaIn},in`,
+    `Brakes,Rear Master Cylinder,${bSum.rearMcDiaIn},in`,
+    `Brakes,Pedal Ratio,${bSum.pedalRatio},:1`,
+    `Brakes,Balance Bar Front Split,${bSum.balanceBarFrontPct},%`,
+    `Brakes,Actual Front Brake Bias,${bSum.actualFrontBiasPct},%`,
+    `Brakes,Ideal Front Bias at Target G,${bSum.idealFrontBiasAtTargetGPct},%`,
+    `Brakes,Lockup Order,"${bSum.lockupOrder.replace(/"/g, '""')}",`,
+    `Brakes,1.0G Pedal Effort,${bSum.pedalForceFor1GN},N`,
+    `Brakes,Pedal Travel at Target G,${bSum.pedalTravelAtTargetGMm},mm`,
+    `Brakes,Front Rotor Peak Temp,${bSum.frontRotorPeakTempC},C`,
+    `Brakes,Thermal Risk,"${bSum.thermalRiskLabel.replace(/"/g, '""')}",`,
+  ];
+  entries.push({
+    name: '01-PERFORMANCE-AND-BRAKE-SUMMARY.csv',
+    data: perfBrakeCsvLines.join('\n'),
   });
 
   // 01. Printable Workshop Build Packet PDF

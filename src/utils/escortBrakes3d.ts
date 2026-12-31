@@ -15,6 +15,12 @@ export interface EscortBrakes3DContext {
   matGoldCad: THREE.Material;
   matBilletSilver: THREE.Material;
   matChrome: THREE.Material;
+  /** Half-track Z position of rear brake rotor centerline (default 700 mm for fixed Gr.4 Atlas) */
+  rearDiscZMm?: number;
+  /** Half-track Z position of rear weld-on caliper bracket (default 676 mm) */
+  rearCaliperBracketZMm?: number;
+  /** Skip rear Atlas disc/caliper assembly when Chapman-strut IRS renders its own custom rear brakes. */
+  skipRear?: boolean;
 }
 
 /**
@@ -42,6 +48,9 @@ export function buildEscortBrakes3D(ctx: EscortBrakes3DContext): void {
     matGoldCad,
     matBilletSilver,
     matChrome,
+    rearDiscZMm = 700,
+    rearCaliperBracketZMm = 676,
+    skipRear = false,
   } = ctx;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -228,6 +237,7 @@ export function buildEscortBrakes3D(ctx: EscortBrakes3DContext): void {
   // =========================================================================
   // 2. REAR BRAKES: Ø240 × 10 mm Atlas Discs + AP Racing CP2383 2-Pot Calipers
   // =========================================================================
+  if (skipRear) return;
   const rDiscR = 120; // 240 mm OD (9.45" Gr.4 Atlas solid rear disc)
   const rRotorGeo = trackGeo(new THREE.CylinderGeometry(rDiscR, rDiscR, 10, 32));
   rRotorGeo.rotateX(Math.PI * 0.5);
@@ -252,13 +262,14 @@ export function buildEscortBrakes3D(ctx: EscortBrakes3DContext): void {
     new THREE.ExtrudeGeometry(rCalBracketShape, { depth: 8, bevelEnabled: false })
   );
 
-  const rearDiscZ = 700;
+  const rearDiscZ = rearDiscZMm;
 
   for (const sign of [1, -1]) {
     const discZ = sign * rearDiscZ;
 
     // A. Solid/Grooved Rear Rotor + Alloy Hat + 4x108 Wheel Studs
     const rDiscGrp = new THREE.Group();
+    rDiscGrp.name = sign === -1 ? 'rear-brake-disc-left' : 'rear-brake-disc-right';
     rDiscGrp.position.set(rearAxleX, hubY, discZ);
 
     const rRotor = new THREE.Mesh(rRotorGeo, matRotorIron);
@@ -315,9 +326,10 @@ export function buildEscortBrakes3D(ctx: EscortBrakes3DContext): void {
     rCalGrp.add(rBadge, rBleed);
     rearAxleParent.add(rCalGrp);
 
-    // 8 mm Weld-On Atlas Axle Caliper Mounting Bracket wrapping axle casing (z = ±678 mm)
+    // 8 mm Weld-On Atlas Axle Caliper Mounting Bracket wrapping axle casing
     const rBrk = new THREE.Mesh(rCalBracketGeo, matBracketSteel);
-    rBrk.position.set(rearAxleX, hubY, sign * 676 - 4);
+    rBrk.name = sign === -1 ? 'rear-caliper-bracket-left' : 'rear-caliper-bracket-right';
+    rBrk.position.set(rearAxleX, hubY, sign * rearCaliperBracketZMm - 4);
     rBrk.rotation.z = rAng;
     rearAxleParent.add(rBrk);
   }

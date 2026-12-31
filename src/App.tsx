@@ -189,6 +189,16 @@ const TransmissionWorkspace = lazyWithRetry(() =>
     default: m.TransmissionWorkspace,
   }))
 );
+const BrakeSystemWorkspace = lazyWithRetry(() =>
+  import('./components/BrakeSystemWorkspace').then((m) => ({
+    default: m.BrakeSystemWorkspace,
+  }))
+);
+const PerformanceSimWorkspace = lazyWithRetry(() =>
+  import('./components/PerformanceSimWorkspace').then((m) => ({
+    default: m.PerformanceSimWorkspace,
+  }))
+);
 const BracketDesignWorkspace = lazyWithRetry(() =>
   import('./components/BracketDesignWorkspace').then((m) => ({
     default: m.BracketDesignWorkspace,
@@ -290,6 +300,7 @@ import {
   createDefaultRs200SquareSpec,
   createDefaultSecondarySpec,
   createDefaultSpecMiataDimensions,
+  migrateLegacyEscortGr4FloorNodes,
 } from './utils/cageTemplates';
 import { calculateJointProfile } from './utils/jointProfileMath';
 import {
@@ -352,6 +363,18 @@ import {
   TransmissionWorkspaceInput,
 } from './utils/transmissionMath';
 import {
+  createDefaultPerformanceSimInput,
+  syncPerformanceInputFromCarAndTransmission,
+  type PerformanceSimInput,
+} from './utils/performanceSimMath';
+import {
+  calculateBrakeSystem,
+  createDefaultBrakeSystemInput,
+  syncBrakeInputFromCarProfile,
+  type BrakeSystemInput,
+} from './utils/brakeSystemMath';
+import { buildSyncedCarSetupOverview } from './utils/carSetupOverviewMath';
+import {
   applyCarProfileToCage,
   applyCarProfileToEngineeringRefs,
   applyCarProfileToSuspension,
@@ -363,7 +386,7 @@ import {
   saveCarProfileLibrary,
 } from './utils/carProfileStorage';
 import { createDefaultEngineeringRefState } from './utils/engineeringRefMath';
-import { createDefaultRaceRallyRefState } from './utils/raceRallyRefMath';
+import { createDefaultRaceRallyRefState, type RaceRallyRefState } from './utils/raceRallyRefMath';
 import { createDefaultExtendedRaceRallyState } from './utils/raceRallyExtendedMath';
 import { createDefaultExtended2State } from './utils/raceRallyExtendedMath2';
 import {
@@ -406,6 +429,8 @@ interface SavedWorkspaceState {
   wireInput?: WireSpecInput;
   suspensionInput?: SuspensionAnalysisInput;
   transmissionInput?: TransmissionWorkspaceInput;
+  performanceSimInput?: PerformanceSimInput;
+  brakeSystemInput?: BrakeSystemInput;
   tubeInput?: TubeBendInput;
   jointInput?: JointProfileInput;
   cageInput?: CageAssemblyInput;
@@ -735,18 +760,23 @@ function normalizeSavedCageInput(
         n.x > axleX - 135 * s
     );
 
+    const floorMigration = migrateLegacyEscortGr4FloorNodes(cage, savedUnit);
+    const baseNodes = floorMigration.nodes;
+
     const normalizedRearSpring = cage.escortRearSpring ?? 'coilover-4link';
     const normalizedFront = cage.escortFrontLocate ?? 'compression-strut';
-    const normalizedEngine = cage.escortEnginePreset ?? 'gm-ls-60-t5';
+    const normalizedEngine = cage.escortEnginePreset ?? 'ford-bda-zf';
     const normalizedGearbox = cage.escortGearboxOption ?? 'matched-default';
     const normalizedPedalBox = cage.escortPedalBox ?? 'floor-bias';
     const normalizedBrakeSystem = cage.escortBrakeSystem ?? 'twin-bias-cylinders';
     const normalizedExhaustRoute = cage.escortExhaustRoute ?? 'over-axle-lh';
     const normalizedExhaustMuffler = cage.escortExhaustMuffler ?? 'resonator-plus-rear';
     const normalizedExhaustPlacement = cage.escortExhaustPlacement ?? 'boot-recess-lh';
+    const normalizedExhaustFlexJoint = cage.escortExhaustFlexJoint ?? 'none';
     const normalizedPropshaftSpec = cage.escortPropshaftSpec ?? 'one-piece-hd-steel';
     const normalizedDrivelineAngle = cage.escortDrivelineAngle ?? 'matched-parallel';
     if (
+      floorMigration.changed ||
       needsStrutFix ||
       needsPanhardFix ||
       needsWattsFix ||
@@ -759,6 +789,7 @@ function normalizeSavedCageInput(
       cage.escortExhaustRoute !== normalizedExhaustRoute ||
       cage.escortExhaustMuffler !== normalizedExhaustMuffler ||
       cage.escortExhaustPlacement !== normalizedExhaustPlacement ||
+      cage.escortExhaustFlexJoint !== normalizedExhaustFlexJoint ||
       cage.escortPropshaftSpec !== normalizedPropshaftSpec ||
       cage.escortDrivelineAngle !== normalizedDrivelineAngle
     ) {
@@ -773,9 +804,10 @@ function normalizeSavedCageInput(
         escortExhaustRoute: normalizedExhaustRoute,
         escortExhaustMuffler: normalizedExhaustMuffler,
         escortExhaustPlacement: normalizedExhaustPlacement,
+        escortExhaustFlexJoint: normalizedExhaustFlexJoint,
         escortPropshaftSpec: normalizedPropshaftSpec,
         escortDrivelineAngle: normalizedDrivelineAngle,
-        nodes: cage.nodes.map((n) => {
+        nodes: baseNodes.map((n) => {
           if (needsStrutFix && (n.id === 'STL' || n.id === 'STR')) {
             return { ...n, z: targetZ };
           }
@@ -887,13 +919,14 @@ function createCageInputForTemplate(
     escortRearSpring: templateId === 'escort-gr4' ? 'coilover-4link' : undefined,
     escortRearLinkage: templateId === 'escort-gr4' ? '5-link-panhard' : undefined,
     escortFrontLocate: templateId === 'escort-gr4' ? 'compression-strut' : undefined,
-    escortEnginePreset: templateId === 'escort-gr4' ? 'gm-ls-60-t5' : undefined,
+    escortEnginePreset: templateId === 'escort-gr4' ? 'ford-bda-zf' : undefined,
     escortGearboxOption: templateId === 'escort-gr4' ? 'matched-default' : undefined,
     escortPedalBox: templateId === 'escort-gr4' ? 'floor-bias' : undefined,
     escortBrakeSystem: templateId === 'escort-gr4' ? 'twin-bias-cylinders' : undefined,
     escortExhaustRoute: templateId === 'escort-gr4' ? 'over-axle-lh' : undefined,
     escortExhaustMuffler: templateId === 'escort-gr4' ? 'resonator-plus-rear' : undefined,
     escortExhaustPlacement: templateId === 'escort-gr4' ? 'boot-recess-lh' : undefined,
+    escortExhaustFlexJoint: templateId === 'escort-gr4' ? 'none' : undefined,
     escortPropshaftSpec: templateId === 'escort-gr4' ? 'one-piece-hd-steel' : undefined,
     escortDrivelineAngle: templateId === 'escort-gr4' ? 'matched-parallel' : undefined,
   };
@@ -940,6 +973,8 @@ function bootstrapProjectsState(): {
       wireInput: proj.wireInput ?? createDefaultWireInput(),
       suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
       transmissionInput: proj.transmissionInput ?? createDefaultTransmissionInput(),
+      performanceSimInput: proj.performanceSimInput ?? createDefaultPerformanceSimInput(),
+      brakeSystemInput: proj.brakeSystemInput ?? createDefaultBrakeSystemInput(),
       cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
     }));
     const savedActiveId = loadActiveProjectId();
@@ -979,6 +1014,8 @@ function bootstrapProjectsState(): {
     wireInput: legacy.wireInput ?? createDefaultWireInput(),
     suspensionInput: legacy.suspensionInput ?? createDefaultSuspensionInput(),
     transmissionInput: legacy.transmissionInput ?? createDefaultTransmissionInput(),
+    performanceSimInput: legacy.performanceSimInput ?? createDefaultPerformanceSimInput(),
+    brakeSystemInput: legacy.brakeSystemInput ?? createDefaultBrakeSystemInput(),
     tubeInput: legacy.tubeInput ?? createDefaultTubeInput(initialUnit),
     jointInput: legacy.jointInput ?? createDefaultJointInput(initialUnit),
     cageInput: initialCage,
@@ -1051,6 +1088,8 @@ export default function App() {
     summary: string;
     suspensionInput: SuspensionAnalysisInput;
     transmissionInput: TransmissionWorkspaceInput;
+    performanceSimInput: PerformanceSimInput;
+    brakeSystemInput: BrakeSystemInput;
     cageInput: CageAssemblyInput;
     refsSnapshot: Record<string, unknown> | undefined;
   } | null>(null);
@@ -1152,6 +1191,16 @@ export default function App() {
     const legacy = loadSavedWorkspace();
     return legacy.transmissionInput ?? createDefaultTransmissionInput();
   });
+  const [performanceSimInput, setPerformanceSimInput] = useState<PerformanceSimInput>(() => {
+    if (initialActive.performanceSimInput) return initialActive.performanceSimInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.performanceSimInput ?? createDefaultPerformanceSimInput();
+  });
+  const [brakeSystemInput, setBrakeSystemInput] = useState<BrakeSystemInput>(() => {
+    if (initialActive.brakeSystemInput) return initialActive.brakeSystemInput;
+    const legacy = loadSavedWorkspace();
+    return legacy.brakeSystemInput ?? createDefaultBrakeSystemInput();
+  });
   const [tubeInput, setTubeInput] = useState<TubeBendInput>(initialActive.tubeInput);
   const [jointInput, setJointInput] = useState<JointProfileInput>(initialActive.jointInput);
   const [cageInput, setCageInput] = useState<CageAssemblyInput>(initialActive.cageInput);
@@ -1187,6 +1236,8 @@ export default function App() {
     wireInput,
     suspensionInput,
     transmissionInput,
+    performanceSimInput,
+    brakeSystemInput,
     tubeInput,
     jointInput,
     cageInput,
@@ -1240,8 +1291,12 @@ export default function App() {
         return wireInput;
       case 'suspension':
         return suspensionInput;
+      case 'brakes':
+        return brakeSystemInput;
       case 'transmission':
         return transmissionInput;
+      case 'performance':
+        return performanceSimInput;
       case 'tube':
         return tubeInput;
       case 'joint':
@@ -1303,8 +1358,14 @@ export default function App() {
       case 'suspension':
         setSuspensionInput(value as SuspensionAnalysisInput);
         break;
+      case 'brakes':
+        setBrakeSystemInput(value as BrakeSystemInput);
+        break;
       case 'transmission':
         setTransmissionInput(value as TransmissionWorkspaceInput);
+        break;
+      case 'performance':
+        setPerformanceSimInput(value as PerformanceSimInput);
         break;
       case 'tube':
         setTubeInput(value as TubeBendInput);
@@ -1564,6 +1625,8 @@ export default function App() {
           wireInput,
           suspensionInput,
           transmissionInput,
+          performanceSimInput,
+          brakeSystemInput,
           tubeInput,
           jointInput,
           cageInput,
@@ -1601,6 +1664,8 @@ export default function App() {
                 wireInput,
                 suspensionInput,
                 transmissionInput,
+                performanceSimInput,
+                brakeSystemInput,
                 tubeInput,
                 jointInput,
                 cageInput,
@@ -1649,6 +1714,8 @@ export default function App() {
     wireInput,
     suspensionInput,
     transmissionInput,
+    performanceSimInput,
+    brakeSystemInput,
     tubeInput,
     jointInput,
     cageInput,
@@ -1973,6 +2040,8 @@ export default function App() {
       wireInput,
       suspensionInput,
       transmissionInput,
+      performanceSimInput,
+      brakeSystemInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -2011,6 +2080,8 @@ export default function App() {
       wireInput,
       suspensionInput,
       transmissionInput,
+      performanceSimInput,
+      brakeSystemInput,
       tubeInput,
       jointInput,
       cageInput,
@@ -2084,6 +2155,8 @@ export default function App() {
               wireInput,
               suspensionInput,
               transmissionInput,
+              performanceSimInput,
+              brakeSystemInput,
               tubeInput,
               jointInput,
               cageInput: nextCage,
@@ -2214,6 +2287,8 @@ export default function App() {
       wireInput: JSON.parse(JSON.stringify(wireInput)),
       suspensionInput: JSON.parse(JSON.stringify(suspensionInput)),
       transmissionInput: JSON.parse(JSON.stringify(transmissionInput)),
+      performanceSimInput: JSON.parse(JSON.stringify(performanceSimInput)),
+      brakeSystemInput: JSON.parse(JSON.stringify(brakeSystemInput)),
       tubeInput: JSON.parse(JSON.stringify(tubeInput)),
       jointInput: JSON.parse(JSON.stringify(jointInput)),
       cageInput: clonedCage,
@@ -2259,6 +2334,8 @@ export default function App() {
     const nextWire = createDefaultWireInput();
     const nextSuspension = createDefaultSuspensionInput();
     const nextTransmission = createDefaultTransmissionInput();
+    const nextPerformance = createDefaultPerformanceSimInput();
+    const nextBrakes = createDefaultBrakeSystemInput();
     const nextTube = createDefaultTubeInput(targetUnit);
     const nextJoint = createDefaultJointInput(targetUnit);
     const nextCage = createCageInputForTemplate(templateId, targetUnit, trimmed);
@@ -2287,6 +2364,8 @@ export default function App() {
       wireInput: nextWire,
       suspensionInput: nextSuspension,
       transmissionInput: nextTransmission,
+      performanceSimInput: nextPerformance,
+      brakeSystemInput: nextBrakes,
       tubeInput: nextTube,
       jointInput: nextJoint,
       cageInput: nextCage,
@@ -2318,6 +2397,8 @@ export default function App() {
               wireInput,
               suspensionInput,
               transmissionInput,
+              performanceSimInput,
+              brakeSystemInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -2347,6 +2428,8 @@ export default function App() {
     setWireInput(nextWire);
     setSuspensionInput(nextSuspension);
     setTransmissionInput(nextTransmission);
+    setPerformanceSimInput(nextPerformance);
+    setBrakeSystemInput(nextBrakes);
     setTubeInput(nextTube);
     setJointInput(nextJoint);
     setCageInput(nextCage);
@@ -2382,6 +2465,8 @@ export default function App() {
               wireInput,
               suspensionInput,
               transmissionInput,
+              performanceSimInput,
+              brakeSystemInput,
               tubeInput,
               jointInput,
               cageInput,
@@ -2421,6 +2506,8 @@ export default function App() {
     setWireInput(target.wireInput ?? createDefaultWireInput());
     setSuspensionInput(target.suspensionInput ?? createDefaultSuspensionInput());
     setTransmissionInput(target.transmissionInput ?? createDefaultTransmissionInput());
+    setPerformanceSimInput(target.performanceSimInput ?? createDefaultPerformanceSimInput());
+    setBrakeSystemInput(target.brakeSystemInput ?? createDefaultBrakeSystemInput());
     setTubeInput(target.tubeInput);
     setJointInput(target.jointInput);
     setCageInput(normalizedCage);
@@ -2528,6 +2615,12 @@ export default function App() {
       transmissionInput: JSON.parse(
         JSON.stringify(source.transmissionInput ?? createDefaultTransmissionInput())
       ),
+      performanceSimInput: JSON.parse(
+        JSON.stringify(source.performanceSimInput ?? createDefaultPerformanceSimInput())
+      ),
+      brakeSystemInput: JSON.parse(
+        JSON.stringify(source.brakeSystemInput ?? createDefaultBrakeSystemInput())
+      ),
       tubeInput: JSON.parse(JSON.stringify(source.tubeInput)),
       jointInput: JSON.parse(JSON.stringify(source.jointInput)),
       cageInput: {
@@ -2607,6 +2700,8 @@ export default function App() {
       setWireInput(fallback.wireInput ?? createDefaultWireInput());
       setSuspensionInput(fallback.suspensionInput ?? createDefaultSuspensionInput());
       setTransmissionInput(fallback.transmissionInput ?? createDefaultTransmissionInput());
+      setPerformanceSimInput(fallback.performanceSimInput ?? createDefaultPerformanceSimInput());
+      setBrakeSystemInput(fallback.brakeSystemInput ?? createDefaultBrakeSystemInput());
       setTubeInput(fallback.tubeInput);
       setJointInput(fallback.jointInput);
       setCageInput(normalizedCage);
@@ -2641,6 +2736,10 @@ export default function App() {
       imported.suspensionInput ?? createDefaultSuspensionInput();
     const normalizedTransmission =
       imported.transmissionInput ?? createDefaultTransmissionInput();
+    const normalizedPerformance =
+      imported.performanceSimInput ?? createDefaultPerformanceSimInput();
+    const normalizedBrakes =
+      imported.brakeSystemInput ?? createDefaultBrakeSystemInput();
     const normalizedImported: SavedProjectRecord = {
       ...imported,
       rollingInput: normalizedRolling,
@@ -2659,6 +2758,8 @@ export default function App() {
       wireInput: normalizedWire,
       suspensionInput: normalizedSuspension,
       transmissionInput: normalizedTransmission,
+      performanceSimInput: normalizedPerformance,
+      brakeSystemInput: normalizedBrakes,
       cageInput: normalizedCage,
     };
     setProjects((prev) => {
@@ -2685,6 +2786,8 @@ export default function App() {
     setWireInput(normalizedWire);
     setSuspensionInput(normalizedSuspension);
     setTransmissionInput(normalizedTransmission);
+    setPerformanceSimInput(normalizedPerformance);
+    setBrakeSystemInput(normalizedBrakes);
     setTubeInput(normalizedImported.tubeInput);
     setJointInput(normalizedImported.jointInput);
     setCageInput(normalizedCage);
@@ -2748,6 +2851,8 @@ export default function App() {
     wireInput: proj.wireInput ?? createDefaultWireInput(),
     suspensionInput: proj.suspensionInput ?? createDefaultSuspensionInput(),
     transmissionInput: proj.transmissionInput ?? createDefaultTransmissionInput(),
+    performanceSimInput: proj.performanceSimInput ?? createDefaultPerformanceSimInput(),
+    brakeSystemInput: proj.brakeSystemInput ?? createDefaultBrakeSystemInput(),
     cageInput: normalizeSavedCageInput(proj.cageInput, proj.unit),
   });
 
@@ -2772,6 +2877,8 @@ export default function App() {
     setWireInput(normalized.wireInput!);
     setSuspensionInput(normalized.suspensionInput!);
     setTransmissionInput(normalized.transmissionInput!);
+    setPerformanceSimInput(normalized.performanceSimInput!);
+    setBrakeSystemInput(normalized.brakeSystemInput!);
     setTubeInput(normalized.tubeInput);
     setJointInput(normalized.jointInput);
     setCageInput(normalized.cageInput);
@@ -3228,6 +3335,20 @@ export default function App() {
     }
   };
 
+  const computeSyncedPerformanceExtras = (
+    profile: CarProfile,
+    targetBrakeIn: BrakeSystemInput
+  ) => {
+    const refsSnap = readEngineeringRefsSnapshot();
+    const savedRaceRally = refsSnap?.raceRally as Partial<RaceRallyRefState> | undefined;
+    const overview = buildSyncedCarSetupOverview(profile, savedRaceRally);
+    const brakeRes = calculateBrakeSystem(targetBrakeIn);
+    return {
+      frontRollStiffnessPct: Number(overview.rideArb.frontRollStiffPct.toFixed(1)),
+      frontBrakeBiasPct: Number(brakeRes.actualFrontBiasPct.toFixed(1)),
+    };
+  };
+
   const handleSyncCarToAll = (profile: CarProfile) => {
     // 0. Capture pre-sync backup for one-click revert
     const refsBefore = readEngineeringRefsSnapshot();
@@ -3237,13 +3358,18 @@ export default function App() {
       summary,
       suspensionInput,
       transmissionInput,
+      performanceSimInput,
+      brakeSystemInput,
       cageInput,
       refsSnapshot: refsBefore,
     });
 
-    // 1. Sync Suspension, Transmission & Cage Track Widths
+    // 1. Sync Suspension, Brake System, Transmission, Performance Simulator & Cage Track Widths
+    const nextSyncedTx = applyCarProfileToTransmission(profile, transmissionInput);
+    const nextSyncedBrakes = syncBrakeInputFromCarProfile(brakeSystemInput, profile);
     setSuspensionInput((prev) => applyCarProfileToSuspension(profile, prev));
-    setTransmissionInput((prev) => applyCarProfileToTransmission(profile, prev));
+    setBrakeSystemInput(nextSyncedBrakes);
+    setTransmissionInput(nextSyncedTx);
     setCageInput((prev) => applyCarProfileToCage(profile, prev, unit));
 
     // 2. Sync Engineering References saved state via safeStorage (so it works even if unmounted)
@@ -3283,6 +3409,11 @@ export default function App() {
     const syncedRefs = applyCarProfileToEngineeringRefs(profile, base);
     writeEngineeringRefsSnapshot(syncedRefs);
 
+    const perfExtras = computeSyncedPerformanceExtras(profile, nextSyncedBrakes);
+    setPerformanceSimInput((prev) =>
+      syncPerformanceInputFromCarAndTransmission(prev, profile, nextSyncedTx, perfExtras)
+    );
+
     // 3. Trigger live sync if EngineeringReferencesWorkspace is currently mounted
     setCarSyncVersion((v) => v + 1);
 
@@ -3301,6 +3432,8 @@ export default function App() {
     if (!carSyncBackup) return;
     setSuspensionInput(carSyncBackup.suspensionInput);
     setTransmissionInput(carSyncBackup.transmissionInput);
+    setPerformanceSimInput(carSyncBackup.performanceSimInput);
+    setBrakeSystemInput(carSyncBackup.brakeSystemInput);
     setCageInput(carSyncBackup.cageInput);
     if (carSyncBackup.refsSnapshot) {
       writeEngineeringRefsSnapshot(carSyncBackup.refsSnapshot);
@@ -3377,6 +3510,8 @@ export default function App() {
             jointResult: jointResult ?? undefined,
             cageInput,
             cageResult: cageResult ?? undefined,
+            performanceSimInput,
+            brakeSystemInput,
           }
         );
       });
@@ -3947,6 +4082,57 @@ export default function App() {
             onSyncActiveCar={() => handleSyncCarToAll(activeCarProfile)}
           />
         )}
+        {activeTab === 'brakes' && (
+          <BrakeSystemWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={brakeSystemInput}
+            onChange={setBrakeSystemInput}
+            onReset={() => setBrakeSystemInput(createDefaultBrakeSystemInput())}
+            activeCarName={activeCarProfile.name}
+            onSyncActiveCar={() => {
+              setBrakeSystemInput((prev) =>
+                syncBrakeInputFromCarProfile(prev, activeCarProfile)
+              );
+              showStatusToast(
+                `Synced "${activeCarProfile.name}" mass, wheelbase, CG, discs & tyres into Brake System`
+              );
+            }}
+            onApplyBiasToPerformance={(biasPct) => {
+              setPerformanceSimInput((prev) => ({
+                ...prev,
+                frontBrakeBiasPct: Number(biasPct.toFixed(1)),
+              }));
+              showStatusToast(
+                `Applied ${biasPct.toFixed(1)}% front hydraulic brake bias to Performance Simulator`
+              );
+            }}
+          />
+        )}
+        {activeTab === 'performance' && (
+          <PerformanceSimWorkspace
+            unit={unit}
+            onUnitChange={handleUnitChange}
+            input={performanceSimInput}
+            onChange={setPerformanceSimInput}
+            onReset={() => setPerformanceSimInput(createDefaultPerformanceSimInput())}
+            activeCarName={activeCarProfile.name}
+            onSyncActiveCar={() => {
+              const extras = computeSyncedPerformanceExtras(activeCarProfile, brakeSystemInput);
+              setPerformanceSimInput((prev) =>
+                syncPerformanceInputFromCarAndTransmission(
+                  prev,
+                  activeCarProfile,
+                  transmissionInput,
+                  extras
+                )
+              );
+              showStatusToast(
+                `Synced "${activeCarProfile.name}" chassis, gearbox, ${extras.frontRollStiffnessPct}% F roll stiffness & ${extras.frontBrakeBiasPct}% F brake bias`
+              );
+            }}
+          />
+        )}
         {activeTab === 'engineering-ref' && (
           <EngineeringReferencesWorkspace
             unit={unit}
@@ -4035,6 +4221,8 @@ export default function App() {
               jointResult={jointResult}
               cageInput={cageInput}
               cageResult={cageResult}
+              performanceSimInput={performanceSimInput}
+              brakeSystemInput={brakeSystemInput}
             />
           </Suspense>
         )}
@@ -4189,6 +4377,8 @@ export default function App() {
                       jointResult: jointResult ?? undefined,
                       cageInput,
                       cageResult: cageResult ?? undefined,
+                      performanceSimInput,
+                      brakeSystemInput,
                     }
                   );
                 }
@@ -4206,6 +4396,9 @@ export default function App() {
             profiles={carProfiles}
             activeProfile={activeCarProfile}
             linkedProjectCount={projects.filter((p) => p.carProfileId === activeCarProfile.id).length}
+            performanceSimInput={performanceSimInput}
+            brakeSystemInput={brakeSystemInput}
+            transmissionInput={transmissionInput}
             onSelectProfile={handleSelectCarProfile}
             onSyncProfile={handleSyncCarToAll}
             onOpenCarProfile={() => setCarProfileOpen(true)}

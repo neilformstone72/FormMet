@@ -23,7 +23,9 @@ export type WorkspaceTab =
   | 'shop-geometry'
   | 'wiring'
   | 'suspension'
+  | 'brakes'
   | 'transmission'
+  | 'performance'
   | 'clever-techniques'
   | 'coffee-arcade'
   | 'engineering-ref';
@@ -652,7 +654,30 @@ export type CageRuleStandard = 'msuk-ncr-2026' | 'scca' | 'fia-appj' | 'nhra' | 
 export type EscortRearSpringType =
   | 'coilover-4link'
   | 'slipper-leaf'
-  | 'standard-leaf';
+  | 'standard-leaf'
+  | 'chapman-irs';
+
+/**
+ * Parametric geometry inputs for the Retropower-inspired Chapman-strut IRS option.
+ * Donor parts are verified from retropower.co.uk / mk1escort.org (Ford Sierra 7" diff
+ * with Quaife ATB, Freelander rear uprights/bearings, Mk1 Mondeo rear hubs, Mk1 Focus RS
+ * CV joints, Nitron 3-way struts, Sierra rear calipers). Exact Retropower CAD hardpoints
+ * are NOT publicly published, so these fields are user-editable conceptual defaults.
+ */
+export interface EscortIrsSpec {
+  /** Inboard lower A-frame wishbone pivot half-width from vehicle CL (mm; conceptual default 205 mm). */
+  inboardPivotHalfWidthMm: number;
+  /** Lower A-frame pivot vertical offset relative to rear axle CL (mm; conceptual default -78 mm). */
+  lowerPivotOffsetZMm: number;
+  /** Chapman strut inward inclination angle from vertical (degrees; conceptual default 9°). */
+  strutInclinationDeg: number;
+  /** Custom rear brake disc outer diameter for 13" wheel clearance (mm; conceptual default 240 mm). */
+  rearDiscOdMm: number;
+  /** Sierra 7" diff output flange-to-flange width (mm; conceptual default 310 mm, varies tripod vs Lobro). */
+  diffFlangeWidthMm: number;
+  /** Static rear wheel camber setting (degrees, negative = top inward; conceptual default -1.0°). */
+  staticCamberDeg: number;
+}
 export type EscortRearTurretType = 'round-turrets' | 'square-turrets';
 export type EscortArchFlareType =
   | 'standard-steel'
@@ -681,6 +706,7 @@ export type EscortEnginePreset =
   | 'ford-yb-t5'
   | 'ford-zetec-t9'
   | 'ford-st170-t9'
+  | 'ford-duratec-20-t9'
   | 'ford-duratec-nc6'
   | 'ford-ecoboost-10-i3'
   | 'ford-ecoboost-23-i4'
@@ -688,6 +714,8 @@ export type EscortEnginePreset =
   | 'rover-k18-t9'
   | 'rover-k19-vhpd-t9'
   | 'vauxhall-c20xe-t9'
+  | 'vag-18t-t5'
+  | 'vag-20t-ea888-t5'
   | 'gm-ls-60-t5';
 
 export type EscortGearboxType =
@@ -723,6 +751,12 @@ export type EscortExhaustPlacementType =
   | 'boot-recess-lh'
   | 'transverse-rear'
   | 'mid-floor-shifted';
+
+export type EscortExhaustFlexJointType =
+  | 'none'
+  | 'flexi-100mm'
+  | 'flexi-150mm'
+  | 'ball-and-socket';
 
 export type EscortPropshaftSpecType =
   | 'one-piece-hd-steel'
@@ -794,7 +828,11 @@ export interface CageDimensions {
   harnessHeight: number; // Harness bar height Z
 }
 
-export type LocostEnginePreset = 'ford-zetec-t9' | 'mazda-miata' | 'bike-hayabusa';
+export type LocostEnginePreset =
+  | 'ford-zetec-t9'
+  | 'ford-duratec-he'
+  | 'mazda-miata'
+  | 'bike-hayabusa';
 export type LocostAxleType = 'live-axle' | 'irs-diff';
 export type LocostHoodStyle = 'open' | 'alloy-louvered' | 'painted';
 export type LocostScreenStyle = 'full-windscreen' | 'aero-screen';
@@ -858,6 +896,7 @@ export interface CageAssemblyInput {
   kitSpec?: LocostKitSpec;
   escortRearSpring?: EscortRearSpringType;
   escortRearLinkage?: EscortRearLinkageType;
+  escortIrsSpec?: Partial<EscortIrsSpec>;
   escortFrontLocate?: EscortFrontLocateType;
   escortStrutBrace?: EscortStrutBraceType;
   escortEnginePreset?: EscortEnginePreset;
@@ -867,6 +906,7 @@ export interface CageAssemblyInput {
   escortExhaustRoute?: EscortExhaustRouteType;
   escortExhaustMuffler?: EscortExhaustMufflerType;
   escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortExhaustFlexJoint?: EscortExhaustFlexJointType;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   escortDrivelineAngle?: EscortDrivelineAngleType;
   escortRearTurret?: EscortRearTurretType;
@@ -933,6 +973,7 @@ export interface SuggestedSolutionPatch {
   escortExhaustRoute?: EscortExhaustRouteType;
   escortExhaustMuffler?: EscortExhaustMufflerType;
   escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortExhaustFlexJoint?: EscortExhaustFlexJointType;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   escortDrivelineAngle?: EscortDrivelineAngleType;
   escortRearTurret?: EscortRearTurretType;

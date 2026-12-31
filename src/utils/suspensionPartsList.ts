@@ -6,6 +6,11 @@ import {
   CageAssemblyResult,
   UnitSystem,
 } from '../types/engineering';
+import {
+  computeEscortIrsGeometry,
+  RETROPOWER_IRS_VERIFIED_FACTS,
+} from './escortIrsMath';
+import { getEscortWheelTrackSpec } from './vehicleWireframes';
 
 export type SuspensionPartCategory =
   | 'links-arms-brackets'
@@ -66,17 +71,21 @@ function getConfigSummary(input: CageAssemblyInput): string {
   if (input.templateId === 'escort-gr4') {
     const rearSpring = input.escortRearSpring ?? 'coilover-4link';
     const springLabel =
-      rearSpring === 'slipper-leaf'
-        ? 'Rally Slipper Leaf'
-        : rearSpring === 'standard-leaf'
-          ? 'Standard Multi-Leaf'
-          : 'Gr.4 4-Link Coilover';
+      rearSpring === 'chapman-irs'
+        ? 'Chapman-Strut IRS (Retropower-Spec)'
+        : rearSpring === 'slipper-leaf'
+          ? 'Rally Slipper Leaf'
+          : rearSpring === 'standard-leaf'
+            ? 'Standard Multi-Leaf'
+            : 'Gr.4 4-Link Coilover';
     const rearLabel =
-      input.escortRearLinkage === 'leaf-only' && rearSpring !== 'coilover-4link'
-        ? 'Leaf-Located Only'
-        : input.escortRearLinkage === '6-link-watts'
-          ? '6-Link Watts Linkage'
-          : '5-Link Panhard Rod';
+      rearSpring === 'chapman-irs'
+        ? 'Independent Rear (No Panhard/Watts)'
+        : input.escortRearLinkage === 'leaf-only' && rearSpring !== 'coilover-4link'
+          ? 'Leaf-Located Only'
+          : input.escortRearLinkage === '6-link-watts'
+            ? '6-Link Watts Linkage'
+            : '5-Link Panhard Rod';
     const frontLabel =
       input.escortFrontLocate === 'double-width-arb'
         ? 'Fwd Double-Width Anti-Dive ARB'
@@ -192,12 +201,14 @@ export function buildSuspensionPartsList(
 
   if (input.templateId === 'escort-gr4') {
     const rearSpring = input.escortRearSpring ?? 'coilover-4link';
-    const rearLinkage =
-      rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
+    const isIrs = rearSpring === 'chapman-irs';
+    const rearLinkage = isIrs
+      ? 'leaf-only'
+      : rearSpring === 'coilover-4link' && input.escortRearLinkage === 'leaf-only'
         ? '5-link-panhard'
         : input.escortRearLinkage ?? '5-link-panhard';
-    const isWatts = rearLinkage === '6-link-watts';
-    const isPanhard = rearLinkage === '5-link-panhard';
+    const isWatts = !isIrs && rearLinkage === '6-link-watts';
+    const isPanhard = !isIrs && rearLinkage === '5-link-panhard';
     const isArb = input.escortFrontLocate === 'double-width-arb';
 
     if (rearSpring === 'coilover-4link') {
@@ -354,7 +365,7 @@ export function buildSuspensionPartsList(
         unitLabel: 'pcs',
         isFastener: true,
       });
-    } else {
+    } else if (rearSpring === 'standard-leaf') {
       // --- Standard Escort Semi-Elliptic Leaf Springs ---
       push({
         partCode: 'LF-ST-01',
@@ -383,6 +394,124 @@ export function buildSuspensionPartsList(
         partName: 'M12 Axle U-Bolts, Front Spring Eye Bolts & Twin-Plate Shackle Pins/Nuts',
         specification: '4× M12 U-bolts + 8× heavy nuts/washers + 2× 1/2" front eye bolts + 4× shackle cross-pins/Nylocs',
         qty: 26,
+        unitLabel: 'pcs',
+        isFastener: true,
+      });
+    } else if (isIrs) {
+      const track = getEscortWheelTrackSpec(
+        false,
+        input.escortArchFlare ?? 'tarmac-1700',
+        'tarmac-stagger'
+      );
+      const irsGeo = computeEscortIrsGeometry(input.escortIrsSpec, track.rearTrackHalfMm);
+
+      push({
+        partCode: 'IRS-SUB-01',
+        category: 'links-arms-brackets',
+        subAssembly: 'Chapman-Strut IRS Subframe (Conceptual Defaults)',
+        partName: 'Bespoke Tubular Steel Rear IRS Subframe Cradle',
+        specification: `Fabricated CDS cradle tying ±450 mm chassis rails to Sierra 7" diff (~${RETROPOWER_IRS_VERIFIED_FACTS.diffCasingEarWidthMm} mm ear width) & lower pivots (±${fmtMmInUnit(irsGeo.spec.inboardPivotHalfWidthMm, unit, 0)} CL)`,
+        qty: 1,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-ARM-01',
+        category: 'links-arms-brackets',
+        subAssembly: 'Chapman-Strut IRS Arms (Conceptual Defaults)',
+        partName: 'Wide Tubular Steel Lower A-Frame Wishbones (Lotus Elan–Style, LH & RH)',
+        specification: `Derived pivot-to-pivot span ${fmtMmInUnit(irsGeo.wishboneLengthMm, unit)} · inboard drop ${fmtMmInUnit(irsGeo.spec.lowerPivotOffsetZMm, unit, 0)} from axle CL`,
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-TOE-01',
+        category: 'links-arms-brackets',
+        subAssembly: 'Chapman-Strut IRS Arms (Conceptual Defaults)',
+        partName: 'Adjustable Rear Toe-Control Links (LH & RH)',
+        specification: 'Tubular turnbuckle rods with RH/LH male rod ends & jam nuts (locks toe under bump/droop)',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-DIF-01',
+        category: 'brakes-hubs',
+        subAssembly: 'Chapman-Strut IRS Driveline (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.diffModel}`,
+        specification: `${RETROPOWER_IRS_VERIFIED_FACTS.diffCrownWheelMm} mm crown wheel · single through-bolt upper mount · user flange width ${fmtMmInUnit(irsGeo.spec.diffFlangeWidthMm, unit, 0)}`,
+        qty: 1,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-HS-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Chapman-Strut IRS Driveline (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.cvJointDonor}`,
+        specification: `Derived CV-to-CV length ${fmtMmInUnit(irsGeo.halfshaftLengthMm, unit)} per side (matched to ${fmtMmInUnit(irsGeo.wheelHalfTrackMm, unit, 0)} half-track) + 4× Lobro CV joints & ribbed boots`,
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-UP-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Chapman-Strut IRS Corners (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.uprightDonor}`,
+        specification: `Static camber ${irsGeo.spec.staticCamberDeg.toFixed(2)}° · pressed wheel bearings + Chapman strut upper clamp`,
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-HUB-01',
+        category: 'brakes-hubs',
+        subAssembly: 'Chapman-Strut IRS Corners (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.hubDonor}`,
+        specification: '4×108 PCD rear hubs machined/sleeved to Freelander bearing bore',
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-DM-01',
+        category: 'dampers-springs-arb',
+        subAssembly: 'Chapman-Strut IRS Dampers (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.damperDonor}`,
+        specification: `Inclination ${irsGeo.spec.strutInclinationDeg.toFixed(1)}° · derived eye-to-eye ${fmtMmInUnit(irsGeo.strutEyeToEyeMm, unit)} · top mount ±${fmtMmInUnit(irsGeo.strutTopHalfYMm, unit)}`,
+        qty: 2,
+        unitLabel: 'ea',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-RJ-01',
+        category: 'joints-bushes-bearings',
+        subAssembly: 'Chapman-Strut IRS Joints & Bearings',
+        partName: '1/2" / M14 Wishbone & Toe-Link Spherical Joints + Outer Ball Joints',
+        specification: '8× inboard A-frame / toe-link spherical rod ends & PU bushes + 2× outer lower ball joints + 16× misalignment spacers',
+        qty: 26,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'IRS-BRK-01',
+        category: 'brakes-hubs',
+        subAssembly: 'Chapman-Strut IRS Rear Brakes (Verified Retropower Donor)',
+        partName: `${RETROPOWER_IRS_VERIFIED_FACTS.caliperDonor}`,
+        specification: `Custom Ø${irsGeo.spec.rearDiscOdMm} mm discs + shortened top-hats (min barrel R ${irsGeo.minWheelInnerRadiusMm.toFixed(1)} mm · ${irsGeo.clears13InchWheel ? 'clears 13" steel wheel' : 'EXCEEDS 13" barrel'})`,
+        qty: 4,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+      push({
+        partCode: 'FST-IRS-01',
+        category: 'fasteners',
+        subAssembly: 'Chapman-Strut IRS Fasteners',
+        partName: 'Subframe M12, Diff Through-Bolt, Wishbone/Toe M12/1/2" UNF & Lobro CV Bolts',
+        specification: '8× M12 subframe bolts/Nylocs + 3× diff mounting bolts + 12× wishbone/toe shear bolts/Nylocs + 24× M8/M10 12.9 CV flange bolts & flat washers',
+        qty: 86,
         unitLabel: 'pcs',
         isFastener: true,
       });
@@ -576,7 +705,7 @@ export function buildSuspensionPartsList(
         unitLabel: 'ea',
         isFastener: false,
       });
-    } else {
+    } else if (!isIrs) {
       push({
         partCode: 'RDM-ST-01',
         category: 'dampers-springs-arb',
@@ -599,7 +728,7 @@ export function buildSuspensionPartsList(
       });
     }
 
-    if (rearSpring !== 'standard-leaf') {
+    if (rearSpring !== 'standard-leaf' && !isIrs) {
       push({
         partCode: 'RCV-BM-01',
         category: 'joints-bushes-bearings',
@@ -652,16 +781,18 @@ export function buildSuspensionPartsList(
       });
     }
 
-    push({
-      partCode: 'AXL-SD-01',
-      category: 'links-arms-brackets',
-      subAssembly: 'Atlas Axle Brace (Sec 6.2)',
-      partName: 'Underslung Axle Brace Weld-On Tube Saddles & Diff Cradle',
-      specification: '2× curved 78 mm OD tube saddles + 1× central diff dropout weld cradle for AX1',
-      qty: 3,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
+    if (!isIrs) {
+      push({
+        partCode: 'AXL-SD-01',
+        category: 'links-arms-brackets',
+        subAssembly: 'Atlas Axle Brace (Sec 6.2)',
+        partName: 'Underslung Axle Brace Weld-On Tube Saddles & Diff Cradle',
+        specification: '2× curved 78 mm OD tube saddles + 1× central diff dropout weld cradle for AX1',
+        qty: 3,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+    }
 
     // --- Front Suspension: WCXM, TCAs, McPherson Struts & Top Mounts ---
     push({
@@ -911,16 +1042,18 @@ export function buildSuspensionPartsList(
       unitLabel: 'pcs',
       isFastener: false,
     });
-    push({
-      partCode: 'BRK-RR-01',
-      category: 'brakes-hubs',
-      subAssembly: 'Rear Atlas Brakes (Sec 7)',
-      partName: 'Rear Ø240×10 mm Solid/Grooved Discs, Alloy Hats & AP CP2383 2-Pot Calipers',
-      specification: '2× 240 mm rear rotors + 2× alloy hats + 2× AP CP2383 calipers + 2× 8 mm weld-on Atlas axle caliper brackets',
-      qty: 8,
-      unitLabel: 'pcs',
-      isFastener: false,
-    });
+    if (!isIrs) {
+      push({
+        partCode: 'BRK-RR-01',
+        category: 'brakes-hubs',
+        subAssembly: 'Rear Atlas Brakes (Sec 7)',
+        partName: 'Rear Ø240×10 mm Solid/Grooved Discs, Alloy Hats & AP CP2383 2-Pot Calipers',
+        specification: '2× 240 mm rear rotors + 2× alloy hats + 2× AP CP2383 calipers + 2× 8 mm weld-on Atlas axle caliper brackets',
+        qty: 8,
+        unitLabel: 'pcs',
+        isFastener: false,
+      });
+    }
     push({
       partCode: 'FST-BRK-01',
       category: 'fasteners',

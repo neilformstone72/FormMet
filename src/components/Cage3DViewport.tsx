@@ -47,11 +47,13 @@ import {
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustFlexJointType,
   EscortExhaustMufflerType,
   EscortExhaustPlacementType,
   EscortExhaustRouteType,
   EscortFrontLocateType,
   EscortGearboxType,
+  EscortIrsSpec,
   EscortPedalBoxType,
   EscortPropshaftSpecType,
   EscortRearLinkageType,
@@ -68,6 +70,7 @@ import {
 } from '../utils/escortCockpit3d';
 import {
   buildEscortHardware3D,
+  computeEscortRearAxleSpec,
   EscortDynamicLinkRef,
   EscortHardwareController,
 } from '../utils/escortHardware3d';
@@ -76,6 +79,7 @@ import {
   ESCORT_GEARBOX_OPTIONS,
 } from '../utils/escortEngineMockups3d';
 import {
+  ESCORT_EXHAUST_FLEX_JOINT_OPTIONS,
   ESCORT_EXHAUST_MUFFLER_OPTIONS,
   ESCORT_EXHAUST_ROUTE_OPTIONS,
 } from '../utils/escortExhaust3d';
@@ -88,13 +92,16 @@ import {
   EscortFrontBumperStyle,
   EscortRearSpoilerFinish,
   getDefaultVehicleForTemplate,
+  getEscortWheelTrackSpec,
   getOpaqueShellFinishSpec,
   OPAQUE_SHELL_FINISH_OPTIONS,
   OpaqueShellFinishId,
   VEHICLE_WHEEL_DESIGN_OPTIONS,
+  VEHICLE_WHEEL_STAGGER_OPTIONS,
   VEHICLE_WIREFRAME_OPTIONS,
   VehicleWheelDesign,
   VehicleWireframeModel,
+  WheelWidthStaggerMode,
 } from '../utils/vehicleWireframes';
 import { buildVehicleInternalPanels3D } from '../utils/vehicleInternalPanels3d';
 import { CockpitErgoInput, CockpitErgoReport } from '../utils/cockpitErgoMath';
@@ -104,6 +111,11 @@ import {
   RS200_LIVERY_OPTIONS,
   Rs200LiveryId,
 } from '../utils/rs200SolidRenderer3d';
+import {
+  buildEscortTubularFrontEnd3d,
+  type TubularFrontEndMetrics,
+  type TubularFrontLayout,
+} from '../utils/escortTubularFrontEnd3d';
 
 interface Cage3DViewportProps {
   result: CageAssemblyResult;
@@ -120,6 +132,7 @@ interface Cage3DViewportProps {
   onEscortRearSpringChange?: (spring: EscortRearSpringType) => void;
   escortRearTurret?: EscortRearTurretType;
   onEscortRearTurretChange?: (turret: EscortRearTurretType) => void;
+  escortIrsSpec?: Partial<EscortIrsSpec>;
   escortArchFlare?: EscortArchFlareType;
   onEscortArchFlareChange?: (flare: EscortArchFlareType) => void;
   escortWheelDesign?: VehicleWheelDesign;
@@ -144,6 +157,8 @@ interface Cage3DViewportProps {
   escortExhaustMuffler?: EscortExhaustMufflerType;
   onEscortExhaustMufflerChange?: (muffler: EscortExhaustMufflerType) => void;
   escortExhaustPlacement?: EscortExhaustPlacementType;
+  escortExhaustFlexJoint?: EscortExhaustFlexJointType;
+  onEscortExhaustFlexJointChange?: (joint: EscortExhaustFlexJointType) => void;
   escortPropshaftSpec?: EscortPropshaftSpecType;
   onEscortPropshaftSpecChange?: (spec: EscortPropshaftSpecType) => void;
   escortDrivelineAngle?: EscortDrivelineAngleType;
@@ -201,6 +216,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   onEscortRearSpringChange,
   escortRearTurret,
   onEscortRearTurretChange,
+  escortIrsSpec,
   escortArchFlare,
   onEscortArchFlareChange,
   escortWheelDesign,
@@ -225,6 +241,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   escortExhaustMuffler,
   onEscortExhaustMufflerChange,
   escortExhaustPlacement,
+  escortExhaustFlexJoint,
+  onEscortExhaustFlexJointChange,
   escortPropshaftSpec,
   onEscortPropshaftSpecChange,
   escortDrivelineAngle,
@@ -278,6 +296,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   const [wheelDesign, setWheelDesign] = useState<VehicleWheelDesign>(
     () => escortWheelDesign ?? 'minilite'
   );
+  const [wheelStagger, setWheelStagger] = useState<WheelWidthStaggerMode>('tarmac-stagger');
+  const [matchRearAxleToWheels, setMatchRearAxleToWheels] = useState(false);
   const [rearSpoilerFinish, setRearSpoilerFinish] = useState<EscortRearSpoilerFinish>(
     () => escortRearSpoilerFinish ?? 'matte-black-rubber'
   );
@@ -315,6 +335,14 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     boot: boolean;
   }>({ engineBay: true, cabin: true, boot: true });
   const [showClearanceDrawer, setShowClearanceDrawer] = useState(false);
+
+  // Toggleable 3D Tubular Front-End Concept Overlay (Escort Mk2)
+  const [showTubularFront, setShowTubularFront] = useState(false);
+  const [tubularFrontLayout, setTubularFrontLayout] =
+    useState<TubularFrontLayout>('macpherson-strut');
+  const [tubularShowNose, setTubularShowNose] = useState(true);
+  const [tubularTrackOnlyOverride, setTubularTrackOnlyOverride] = useState(false);
+  const [tubularChecksOpen, setTubularChecksOpen] = useState(true);
 
   // Suspension bump/droop travel verification state (-80 mm droop .. +80 mm bump)
   const [suspensionTravelMm, setSuspensionTravelMm] = useState(0);
@@ -359,6 +387,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       exhaustRoute?: EscortExhaustRouteType,
       exhaustMuffler?: EscortExhaustMufflerType,
       exhaustPlacement?: EscortExhaustPlacementType,
+      exhaustFlexJoint?: EscortExhaustFlexJointType,
       propshaftSpec?: EscortPropshaftSpecType,
       drivelineAngle?: EscortDrivelineAngleType,
       internalVis?: boolean,
@@ -376,7 +405,13 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       wheelStyleArg?: 'wire' | 'solid',
       wheelDesignArg?: VehicleWheelDesign,
       rearSpoilerFinishArg?: EscortRearSpoilerFinish,
-      frontQuarterBumpersArg?: EscortFrontBumperStyle
+      frontQuarterBumpersArg?: EscortFrontBumperStyle,
+      wheelStaggerArg?: WheelWidthStaggerMode,
+      showTubularFrontArg?: boolean,
+      tubularFrontLayoutArg?: TubularFrontLayout,
+      tubularShowNoseArg?: boolean,
+      matchRearAxleToWheelsArg?: boolean,
+      irsSpecArg?: Partial<EscortIrsSpec>
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -443,7 +478,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.85);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.85);
+    const keyLight = new THREE.DirectionalLight(0xfefcf9, 1.85);
     keyLight.position.set(2200, 3200, 1800);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -652,11 +687,6 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       roughness: 0.2,
       emissive: 0xdc2626,
       emissiveIntensity: 0.9,
-    });
-    const matNodeDot = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      metalness: 0.3,
-      roughness: 0.4,
     });
 
     // Animation & software-WebGL pacing state
@@ -870,6 +900,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       exhaustRoute?: EscortExhaustRouteType,
       exhaustMuffler?: EscortExhaustMufflerType,
       exhaustPlacement?: EscortExhaustPlacementType,
+      exhaustFlexJoint?: EscortExhaustFlexJointType,
       propshaftSpec?: EscortPropshaftSpecType,
       drivelineAngle?: EscortDrivelineAngleType,
       internalVis = false,
@@ -891,7 +922,13 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       wheelStyleArg: 'wire' | 'solid' = 'wire',
       wheelDesignArg: VehicleWheelDesign = 'minilite',
       rearSpoilerFinishArg: EscortRearSpoilerFinish = 'matte-black-rubber',
-      frontQuarterBumpersArg: EscortFrontBumperStyle = 'satin-black'
+      frontQuarterBumpersArg: EscortFrontBumperStyle = 'satin-black',
+      wheelStaggerArg: WheelWidthStaggerMode = 'tarmac-stagger',
+      showTubularFrontArg = false,
+      tubularFrontLayoutArg: TubularFrontLayout = 'macpherson-strut',
+      tubularShowNoseArg = true,
+      matchRearAxleToWheelsArg = false,
+      irsSpecArg?: Partial<EscortIrsSpec>
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -1186,6 +1223,11 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       const isEscortPrep = res.members.some((m) => m.spec.id === 'es22');
       if (isEscortPrep && !activeKit) {
         const isWattsLinkage = res.members.some((m) => m.spec.id === 'wl1' || m.spec.id === 'wl2');
+        const escortTrack = getEscortWheelTrackSpec(
+          vModel === 'escort-mk1',
+          archFlareArg ?? 'tarmac-1700',
+          wheelStaggerArg
+        );
         escortController = buildEscortHardware3D({
           cageRoot,
           nodes: nodeList,
@@ -1202,6 +1244,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           exhaustRoute: exhaustRoute ?? 'over-axle-lh',
           exhaustMuffler: exhaustMuffler ?? 'resonator-plus-rear',
           exhaustPlacement: exhaustPlacement ?? 'boot-recess-lh',
+          exhaustFlexJoint: exhaustFlexJoint ?? 'none',
           propshaftSpec: propshaftSpec ?? 'one-piece-hd-steel',
           drivelineAngle: drivelineAngle ?? 'matched-parallel',
           isSoftwareGl,
@@ -1211,6 +1254,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           dynamicLinks,
           rearAxleOffsetGroups,
           initialTravelMm: suspensionTravelRef.current,
+          matchRearAxleToWheels: matchRearAxleToWheelsArg,
+          rearWheelTrackHalfMm: escortTrack.rearTrackHalfMm,
+          escortIrsSpec: irsSpecArg,
         });
       }
 
@@ -1312,23 +1358,17 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         }
       }
 
-      // Highlight weld nodes for active step or node reference dots (only during step/cage inspection or non-Locost)
-      if (!hideCageForSolid && nodeList.length > 0 && (!activeKit || activeStep !== null)) {
-        const dotGeo = new THREE.SphereGeometry(9, 10, 10);
+      // Highlight weld nodes for active step only (avoid floating raw bend-control dots outside curved hoops)
+      if (!hideCageForSolid && activeStepNodes.size > 0 && nodeList.length > 0 && (!activeKit || activeStep !== null)) {
         const ringGeo = new THREE.TorusGeometry(32, 5, 10, 24);
-        disposableGeos.push(dotGeo, ringGeo);
+        disposableGeos.push(ringGeo);
         for (const n of nodeList) {
+          if (!activeStepNodes.has(n.id)) continue;
           const p = toSceneVec(n, unitScale, rideHeightMm);
-          if (activeStepNodes.has(n.id)) {
-            const ring = new THREE.Mesh(ringGeo, matWeldRing);
-            ring.position.copy(p);
-            ring.rotation.x = Math.PI * 0.5;
-            cageRoot.add(ring);
-          } else if (!heatmapVis) {
-            const dotMesh = new THREE.Mesh(dotGeo, matNodeDot);
-            dotMesh.position.copy(p);
-            cageRoot.add(dotMesh);
-          }
+          const ring = new THREE.Mesh(ringGeo, matWeldRing);
+          ring.position.copy(p);
+          ring.rotation.x = Math.PI * 0.5;
+          cageRoot.add(ring);
         }
       }
 
@@ -1390,6 +1430,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           showWheels: !activeKit,
           wheelStyle: wheelStyleArg,
           wheelDesign: wheelDesignArg,
+          wheelStagger: wheelStaggerArg,
           rearSpoilerFinish: rearSpoilerFinishArg,
           frontQuarterBumpers: frontQuarterBumpersArg,
           templateId: tplId,
@@ -1417,6 +1458,23 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         cageRoot.add(internalScene.group);
         disposableGeos.push(...internalScene.geometries);
         disposableMats.push(...internalScene.materials);
+      }
+
+      // Toggleable 3D Tubular Front-End Concept Overlay (Escort Mk2, always mm coordinates -> unitScale: 1)
+      if (showTubularFrontArg && vModel === 'escort-mk2' && !activeKit) {
+        const tubular = buildEscortTubularFrontEnd3d({
+          layout: tubularFrontLayoutArg,
+          showRemovableNose: tubularShowNoseArg,
+          enginePreset,
+          archFlare: archFlareArg ?? 'tarmac-1700',
+          wheelPokesOutsideArch: false,
+          frontAxleXMm: 1400,
+          unitScale: 1,
+          rideHeightMm,
+        });
+        cageRoot.add(tubular.group);
+        disposableGeos.push(...tubular.geometries);
+        disposableMats.push(...tubular.materials);
       }
 
       if (driverErgoVis && ergoReportArg) {
@@ -1592,7 +1650,6 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       matWeldOptimal.dispose();
       matWeldCaution.dispose();
       matWeldAlert.dispose();
-      matNodeDot.dispose();
       envTex.dispose();
       controls.dispose();
       renderer.dispose();
@@ -1628,6 +1685,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       escortExhaustRoute,
       escortExhaustMuffler,
       escortExhaustPlacement,
+      escortExhaustFlexJoint,
       escortPropshaftSpec,
       escortDrivelineAngle,
       showInternalPanels,
@@ -1645,7 +1703,13 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       wheelDisplayStyle,
       wheelDesign,
       rearSpoilerFinish,
-      frontQuarterBumpers
+      frontQuarterBumpers,
+      wheelStagger,
+      showTubularFront,
+      tubularFrontLayout,
+      tubularShowNose,
+      matchRearAxleToWheels,
+      escortIrsSpec
     );
   }, [
     result,
@@ -1670,6 +1734,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     escortExhaustRoute,
     escortExhaustMuffler,
     escortExhaustPlacement,
+    escortExhaustFlexJoint,
     escortPropshaftSpec,
     escortDrivelineAngle,
     showInternalPanels,
@@ -1688,6 +1753,12 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     wheelDesign,
     rearSpoilerFinish,
     frontQuarterBumpers,
+    wheelStagger,
+    showTubularFront,
+    tubularFrontLayout,
+    tubularShowNose,
+    matchRearAxleToWheels,
+    escortIrsSpec,
   ]);
 
   useEffect(() => {
@@ -1844,6 +1915,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
         escortExhaustRoute: escortExhaustRoute ?? 'over-axle-lh',
         escortExhaustMuffler: escortExhaustMuffler ?? 'resonator-plus-rear',
         escortExhaustPlacement: escortExhaustPlacement ?? 'boot-recess-lh',
+        escortExhaustFlexJoint: escortExhaustFlexJoint ?? 'none',
         escortPropshaftSpec: escortPropshaftSpec ?? 'one-piece-hd-steel',
         escortDrivelineAngle: escortDrivelineAngle ?? 'matched-parallel',
         isEscortPrep,
@@ -1863,12 +1935,58 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     escortExhaustRoute,
     escortExhaustMuffler,
     escortExhaustPlacement,
+    escortExhaustFlexJoint,
     escortPropshaftSpec,
     escortDrivelineAngle,
     isEscortPrep,
   ]);
 
-  const hasTopRightOverlay = Boolean(measureMode || measurements.length > 0 || selectedMember);
+  const tubularFrontMetrics: TubularFrontEndMetrics | null = useMemo(() => {
+    if (!showTubularFront || selectedVehicleModel !== 'escort-mk2' || kitSpec) {
+      return null;
+    }
+    const temp = buildEscortTubularFrontEnd3d({
+      layout: tubularFrontLayout,
+      showRemovableNose: tubularShowNose,
+      enginePreset: escortEnginePreset ?? 'none',
+      archFlare: escortArchFlare ?? 'tarmac-1700',
+      wheelPokesOutsideArch: false,
+      frontAxleXMm: 1400,
+      unitScale: 1,
+      rideHeightMm: 135,
+    });
+    const metrics = temp.metrics;
+    for (const g of temp.geometries) g.dispose();
+    for (const m of temp.materials) m.dispose();
+    return metrics;
+  }, [
+    showTubularFront,
+    selectedVehicleModel,
+    kitSpec,
+    tubularFrontLayout,
+    tubularShowNose,
+    escortEnginePreset,
+    escortArchFlare,
+  ]);
+
+  const effectiveTubularStatus: 'iva-review' | 'track-only' =
+    tubularTrackOnlyOverride || tubularFrontMetrics?.roadStatus === 'track-only'
+      ? 'track-only'
+      : 'iva-review';
+
+  const escortRearTrackAndAxle = useMemo(() => {
+    const track = getEscortWheelTrackSpec(
+      selectedVehicleModel === 'escort-mk1',
+      escortArchFlare ?? 'tarmac-1700',
+      wheelStagger
+    );
+    const axle = computeEscortRearAxleSpec(matchRearAxleToWheels, track.rearTrackHalfMm);
+    return { track, axle };
+  }, [selectedVehicleModel, escortArchFlare, wheelStagger, matchRearAxleToWheels]);
+
+  const hasTopRightOverlay = Boolean(
+    measureMode || measurements.length > 0 || selectedMember || tubularFrontMetrics
+  );
 
   return (
     <div
@@ -1981,6 +2099,18 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-slate-500 border border-slate-300/70 inline-block" />
                 Internal Steel
+              </span>
+            )}
+            {showTubularFront && selectedVehicleModel === 'escort-mk2' && !kitSpec && (
+              <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
+                Tubular Front
+                {tubularShowNose && (
+                  <>
+                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block ml-1" />
+                    Nose
+                  </>
+                )}
               </span>
             )}
             {showDriverErgo && cockpitErgoReport && (
@@ -2131,6 +2261,123 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                 {(selectedMember.startCope ? 1 : 0) + (selectedMember.endCope ? 1 : 0)}{' '}
                 coped end(s)
               </div>
+            </div>
+          )}
+
+          {tubularFrontMetrics && (
+            <div className="w-full bg-slate-950/95 border border-emerald-500/50 rounded-md px-3 py-2 text-xs text-slate-100 shadow-lg">
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Tubular Front Concept</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowTubularFront(false)}
+                  title="Hide Tubular Front Concept overlay"
+                  className="p-0.5 text-slate-400 hover:text-white rounded cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <span className="text-[10.5px] text-slate-400">
+                  {tubularFrontMetrics.layout === 'macpherson-strut'
+                    ? 'MacPherson (Sec 44-9)'
+                    : 'Double Wishbone (SLA)'}
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold uppercase tracking-wide border ${
+                    effectiveTubularStatus === 'track-only'
+                      ? 'bg-red-950 text-red-300 border-red-500/60'
+                      : 'bg-amber-950 text-amber-300 border-amber-500/50'
+                  }`}
+                >
+                  {effectiveTubularStatus === 'track-only' ? 'TRACK ONLY' : 'IVA REVIEW'}
+                </span>
+              </div>
+
+              <div className="mt-1.5 grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] font-mono tabular-nums text-slate-300">
+                <div>
+                  <span className="text-slate-500">Bay </span>
+                  <span className="text-emerald-300 font-semibold">
+                    {tubularFrontMetrics.clearBayWidthMm} mm
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">LS Clr </span>
+                  <span className="text-emerald-300 font-semibold">
+                    +{tubularFrontMetrics.lsHeaderClearancePerSideMm.toFixed(1)}/side
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Nose </span>
+                  <span>+{tubularFrontMetrics.noseMarginMm.toFixed(1)} mm</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">WB </span>
+                  <span>{tubularFrontMetrics.wheelbaseMm} (Δ0)</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Tube </span>
+                  <span>{tubularFrontMetrics.totalTubeLengthM.toFixed(2)} m</span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Steel </span>
+                  <span>{tubularFrontMetrics.estimatedSteelMassKg.toFixed(1)} kg</span>
+                </div>
+              </div>
+              <div className="mt-1 text-[9.5px] font-mono text-slate-500">
+                {tubularFrontMetrics.primaryTubeSpec} · {tubularFrontMetrics.secondaryTubeSpec}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTubularChecksOpen((v) => !v)}
+                className="mt-1.5 w-full flex items-center justify-between text-[10.5px] text-slate-300 hover:text-white pt-1 border-t border-slate-800 cursor-pointer"
+              >
+                <span>Checks &amp; UK IVA Flags ({tubularFrontMetrics.checks.length})</span>
+                <span className="font-mono text-slate-500">{tubularChecksOpen ? '−' : '+'}</span>
+              </button>
+
+              {tubularChecksOpen && (
+                <div className="mt-1.5 space-y-1 max-h-[165px] overflow-y-auto pr-0.5">
+                  {tubularTrackOnlyOverride && (
+                    <div className="rounded bg-red-950/70 border border-red-500/50 px-2 py-1 text-[10px] leading-snug text-red-200">
+                      <span className="font-bold">TRACK ONLY FLAG:</span> Marked non-road-legal for circuit/hillclimb/stage-off-road use only.
+                    </div>
+                  )}
+                  {tubularFrontMetrics.checks.map((chk) => (
+                    <div
+                      key={chk.id}
+                      className={`rounded border px-2 py-1 text-[10px] leading-snug ${
+                        chk.status === 'track-only'
+                          ? 'bg-red-950/60 border-red-500/40 text-red-200'
+                          : chk.status === 'warning'
+                            ? 'bg-amber-950/40 border-amber-500/35 text-amber-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-300'
+                      }`}
+                    >
+                      <div className="font-semibold flex items-center justify-between gap-1">
+                        <span>{chk.label}</span>
+                        <span
+                          className={`font-mono text-[9px] uppercase ${
+                            chk.status === 'track-only'
+                              ? 'text-red-300'
+                              : chk.status === 'warning'
+                                ? 'text-amber-300'
+                                : 'text-emerald-400'
+                          }`}
+                        >
+                          {chk.status === 'track-only' ? 'TRACK' : chk.status === 'warning' ? 'IVA' : 'OK'}
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] opacity-85 mt-0.5">{chk.detail}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2666,6 +2913,57 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                               </option>
                             ))}
                           </select>
+                          {(selectedVehicleModel === 'escort-mk2' ||
+                            selectedVehicleModel === 'escort-mk1') && (
+                            <div
+                              className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700 shrink-0"
+                              title="Front / Rear wheel width stagger: Square (equal F/R), Tarmac Stagger (wider rear), or Circuit Wide (extra-wide deep-dish rear)"
+                            >
+                              <span className="px-1.5 text-[10.5px] text-slate-400 select-none whitespace-nowrap">
+                                F/R
+                              </span>
+                              {VEHICLE_WHEEL_STAGGER_OPTIONS.map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setWheelStagger(opt.id)}
+                                  title={opt.description}
+                                  className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
+                                    wheelStagger === opt.id
+                                      ? 'bg-sky-600 text-white'
+                                      : 'text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  {opt.shortLabel}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {(selectedVehicleModel === 'escort-mk2' ||
+                            selectedVehicleModel === 'escort-mk1') &&
+                            isEscortPrep && (
+                              <button
+                                type="button"
+                                onClick={() => setMatchRearAxleToWheels((v) => !v)}
+                                title={
+                                  matchRearAxleToWheels
+                                    ? `Rear axle resized to active ${escortRearTrackAndAxle.track.rearWheelWidthMm} mm rear wheel CL (ET0 ref): Atlas casing ${escortRearTrackAndAxle.axle.casingWidthMm.toFixed(1)} mm flange-to-flange (${escortRearTrackAndAxle.axle.closestAtlasRef}), hubs ${escortRearTrackAndAxle.axle.hubToHubWidthMm.toFixed(1)} mm, halfshaft reach ${escortRearTrackAndAxle.axle.halfshaftClToHubMm.toFixed(1)} mm/side from CL (excludes internal diff spline offset).`
+                                    : `Resize Atlas axle casing tube, flanges, halfshaft stubs, hubs & brakes to match active ${escortRearTrackAndAxle.track.rearWheelWidthMm} mm rear wheel CL (currently fixed 50.0" / 1,270 mm Narrow Atlas, 1,408 mm hub-to-hub).`
+                                }
+                                className={`flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-medium rounded border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                                  matchRearAxleToWheels
+                                    ? 'bg-emerald-600 text-white border-emerald-500'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white hover:bg-slate-700'
+                                }`}
+                              >
+                                <span>Match Axle</span>
+                                {matchRearAxleToWheels && (
+                                  <span className="font-mono text-[10px] opacity-95 tabular-nums">
+                                    {escortRearTrackAndAxle.axle.casingWidthMm.toFixed(0)}mm
+                                  </span>
+                                )}
+                              </button>
+                            )}
                         </div>
                       )}
 
@@ -2728,6 +3026,62 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                           ))}
                         </div>
                       )}
+
+                    {selectedVehicleModel === 'escort-mk2' && !kitSpec && showTubularFront && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <div
+                          className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-emerald-500/40 shrink-0"
+                          title="Choose tubular front-end suspension layout: Ford Sec 44-9 MacPherson struts or blank-page Double Wishbone"
+                        >
+                          <span className="px-1.5 text-[10.5px] text-emerald-300 select-none whitespace-nowrap">
+                            Front End
+                          </span>
+                          {(
+                            [
+                              { id: 'macpherson-strut', label: 'MacPherson' },
+                              { id: 'double-wishbone', label: 'Wishbone' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setTubularFrontLayout(opt.id)}
+                              className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap transition-colors ${
+                                tubularFrontLayout === opt.id
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTubularShowNose((v) => !v)}
+                          title="Toggle removable bolt-on front slam-panel & radiator carrier frame"
+                          className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                            tubularShowNose
+                              ? 'bg-amber-600 text-white border-amber-500'
+                              : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-slate-200'
+                          }`}
+                        >
+                          Nose
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTubularTrackOnlyOverride((v) => !v)}
+                          title="Flag build intent: UK road-legal IVA review vs clearly flagged Track-Only build"
+                          className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                            tubularTrackOnlyOverride
+                              ? 'bg-red-700 text-white border-red-500'
+                              : 'bg-slate-800 text-amber-300 border-amber-500/40 hover:text-amber-200'
+                          }`}
+                        >
+                          {tubularTrackOnlyOverride ? 'Track Only' : 'Road / IVA'}
+                        </button>
+                      </div>
+                    )}
 
                     {vehicleDisplayMode === 'solid' && selectedVehicleModel === 'rs200-groupb' && (
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -2853,6 +3207,9 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                           <option value="standard-leaf" className="bg-slate-900 text-slate-100">
                             Standard Leaf
                           </option>
+                          <option value="chapman-irs" className="bg-slate-900 text-slate-100">
+                            Chapman IRS (Retropower)
+                          </option>
                         </select>
                         {onEscortRearTurretChange &&
                           (escortRearSpring ?? 'coilover-4link') !== 'standard-leaf' && (
@@ -2888,7 +3245,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                             ))}
                           </select>
                         )}
-                        {onEscortRearLinkageChange && (
+                        {onEscortRearLinkageChange &&
+                          (escortRearSpring ?? 'coilover-4link') !== 'chapman-irs' && (
                           <select
                             aria-label="Escort Rear Axle Locator"
                             value={escortRearLinkage ?? '5-link-panhard'}
@@ -3006,6 +3364,25 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                                   </option>
                                 ))}
                               </select>
+                              {onEscortExhaustFlexJointChange &&
+                                (escortExhaustRoute ?? 'over-axle-lh') !== 'none' && (
+                                  <select
+                                    aria-label="Escort Exhaust Flex Joint"
+                                    value={escortExhaustFlexJoint ?? 'none'}
+                                    onChange={(e) =>
+                                      onEscortExhaustFlexJointChange(
+                                        e.target.value as EscortExhaustFlexJointType
+                                      )
+                                    }
+                                    className="px-2 py-1 text-[11px] font-semibold rounded cursor-pointer bg-slate-800 text-cyan-200 border border-slate-700"
+                                  >
+                                    {ESCORT_EXHAUST_FLEX_JOINT_OPTIONS.map((opt) => (
+                                      <option key={opt.id} value={opt.id} className="bg-slate-900 text-slate-100">
+                                        {opt.shortLabel}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                               <select
                                 aria-label="Escort Propshaft Spec"
                                 value={escortPropshaftSpec ?? 'one-piece-hd-steel'}
@@ -3121,6 +3498,25 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                           ? `${cockpitErgoReport.broomstickMarginMm >= 0 ? '+' : ''}${cockpitErgoReport.broomstickMarginMm.toFixed(0)}mm`
                           : `${cockpitErgoReport.minClearanceMm.toFixed(0)}mm`}
                       </span>
+                    </button>
+                  )}
+
+                  {/* Toggleable 3D Tubular Front-End Concept Overlay (Escort Mk2) */}
+                  {selectedVehicleModel === 'escort-mk2' && !kitSpec && (
+                    <button
+                      type="button"
+                      onClick={() => setShowTubularFront((v) => !v)}
+                      title="Toggle 3D tubular front-end concept overlay (820 mm wide bay, MacPherson Sec 44-9 or Double Wishbone, UK IVA flags)"
+                      className={`flex items-center gap-1.5 px-2 py-1 text-[11px] rounded cursor-pointer whitespace-nowrap shrink-0 border ${
+                        showTubularFront
+                          ? tubularTrackOnlyOverride
+                            ? 'bg-red-700 text-white border-red-500'
+                            : 'bg-emerald-600 text-white border-emerald-500'
+                          : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border-slate-700'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5" />
+                      <span>Tubular Front</span>
                     </button>
                   )}
 

@@ -1,14 +1,25 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  calculateArchFillOffsets,
   calculateWheelArticulationAndClearance,
   computeAckermannAnglesDeg,
   createDefaultWheelArticulationState,
 } from '../wheelClearanceMath';
 import { createDefaultSuspensionInput } from '../suspensionMath';
-import { createDefaultEscortDimensions } from '../cageTemplates';
+import {
+  createDefaultEscortDimensions,
+  createDefaultRs200Dimensions,
+} from '../cageTemplates';
 import { buildShowroomScene } from '../solidShowroomBuilder';
 import { CAR_PROFILE_PRESETS } from '../carProfileStorage';
+import {
+  buildRs200SolidModel,
+  computeRearTireGeometryMm,
+  computeTireGeometryMm,
+} from '../rs200SolidRenderer3d';
+import { buildEscortMk2SolidModel } from '../escortMk2SolidRenderer3d';
+import { buildEscortMk1SolidModel } from '../escortMk1SolidRenderer3d';
 
 describe('Live Suspension-to-3D Wheel Articulation & Clearance Math', () => {
   it('computes exact closed-form Ackermann inside/outside steering angles', () => {
@@ -210,6 +221,226 @@ describe('Live Suspension-to-3D Wheel Articulation & Clearance Math', () => {
       expect(fl.rotation.y).toBe(0);
 
       scene.dispose();
+    }
+  });
+
+  it('keeps tyres strictly matte black (zero amber/brown emissive tint) on 245F / 285R R15 Wide even under tight/interference clearance', () => {
+    const dims = createDefaultEscortDimensions('mm');
+    const susp = createDefaultSuspensionInput();
+    const wideStaggerSpec = {
+      rimDiaIn: 15,
+      tireWidthMm: 245,
+      aspectRatioPct: 40,
+      offsetDeltaMm: 10,
+      rearTireWidthMm: 285,
+      rearAspectRatioPct: 35,
+      rearOffsetDeltaMm: 55,
+    };
+
+    for (const model of ['escort-mk1', 'escort-mk2'] as const) {
+      const scene = buildShowroomScene({
+        vehicleModel: model,
+        dims,
+        unit: 'mm',
+        templateId: 'escort-gr4',
+        bodyMode: 'solid',
+        livery: 'rally-livery',
+        cageFinish: 'chromoly',
+        escortArchFlare: 'tarmac-1700',
+        wheelTire: wideStaggerSpec,
+      });
+
+      const tightSummary = calculateWheelArticulationAndClearance({
+        vehicleModel: model,
+        archFlare: 'tarmac-1700',
+        wheelTire: wideStaggerSpec,
+        suspensionInput: susp,
+        articulation: {
+          frontTravelMm: 45,
+          rearTravelMm: 45,
+          steeringAngleDeg: 28,
+          staticCamberDeg: 0,
+          rideHeightDeltaMm: 0,
+          syncCarProfileTrack: false,
+        },
+      });
+      // Confirm this combo actually exercises tight/interference status
+      expect(tightSummary.overallStatus).not.toBe('clear');
+
+      scene.applyWheelArticulation(tightSummary);
+
+      let checkedTires = 0;
+      scene.root.traverse((obj) => {
+        if (obj.name !== 'wheel-tire') return;
+        const m = obj as THREE.Mesh;
+        const mat = m.material as THREE.MeshStandardMaterial;
+        expect(mat.emissive.getHex()).toBe(0x000000);
+        expect(mat.emissiveIntensity).toBe(0);
+        // Dark neutral black rubber (low R/G/B and never warm brown)
+        expect(mat.color.r).toBeLessThan(0.15);
+        expect(mat.color.g).toBeLessThan(0.15);
+        expect(mat.color.b).toBeLessThan(0.18);
+        expect(mat.color.r).toBeLessThanOrEqual(mat.color.b + 0.01);
+        checkedTires++;
+      });
+      expect(checkedTires).toBe(4);
+      scene.dispose();
+    }
+  });
+
+  it('supports differing front & rear rim diameters, ultra-wide rear tyres, and exact arch-fill offsets across Escort Mk1, Escort Mk2, and RS200', () => {
+    // 1. Escort Mk2 Wide 15" with 225/45R15 front & 355/30R17 rear
+    const escortStaggerBase = {
+      rimDiaIn: 15,
+      tireWidthMm: 225,
+      aspectRatioPct: 45,
+      offsetDeltaMm: 0,
+      rearRimDiaIn: 17,
+      rearTireWidthMm: 355,
+      rearAspectRatioPct: 30,
+      rearOffsetDeltaMm: 0,
+    };
+    const escortFill = calculateArchFillOffsets('escort-mk2', 'tarmac-wide', escortStaggerBase, 10);
+    // Front Wide arch halfW = 867.5, baseHalfTrack = 725, halfWidth = 112.5 -> ideal = 867.5 - 10 - 725 - 112.5 = +20 mm
+    expect(escortFill.idealFrontOffsetDeltaMm).toBe(20);
+    // Rear Wide arch halfW = 937.5, baseHalfTrack = 725, halfWidth = 177.5 -> ideal = 937.5 - 10 - 725 - 177.5 = +25 mm
+    expect(escortFill.idealRearOffsetDeltaMm).toBe(25);
+
+    const escortMatched = {
+      ...escortStaggerBase,
+      offsetDeltaMm: escortFill.idealFrontOffsetDeltaMm,
+      rearOffsetDeltaMm: escortFill.idealRearOffsetDeltaMm,
+    };
+    const escortMatchedCheck = calculateArchFillOffsets('escort-mk2', 'tarmac-wide', escortMatched, 10);
+    expect(escortMatchedCheck.frontOuterTuckMm).toBeCloseTo(10, 1);
+    expect(escortMatchedCheck.rearOuterTuckMm).toBeCloseTo(10, 1);
+
+    const fGeo = computeTireGeometryMm(escortMatched);
+    const rGeo = computeRearTireGeometryMm(escortMatched);
+    expect(fGeo.rimDiaMm).toBeCloseTo(15 * 25.4, 3);
+    expect(rGeo.rimDiaMm).toBeCloseTo(17 * 25.4, 3);
+    expect(fGeo.label).toBe('225/45R15');
+    expect(rGeo.label).toBe('355/30R17');
+
+    // 2. Verify RS200 Evolution renders true staggered front/rear rim diameters & widths flush on y = 0
+    const rsStaggerBase = {
+      rimDiaIn: 17,
+      tireWidthMm: 245,
+      aspectRatioPct: 40,
+      offsetDeltaMm: 0,
+      rearRimDiaIn: 18,
+      rearTireWidthMm: 315,
+      rearAspectRatioPct: 30,
+      rearOffsetDeltaMm: 0,
+    };
+    const rsFill = calculateArchFillOffsets('rs200-groupb', 'tarmac-1700', rsStaggerBase, 10);
+    // RS200 rear arch halfW = 881.5, baseHalfTrack = 748.5, halfWidth = 157.5 -> ideal = 881.5 - 10 - 748.5 - 157.5 = -34.5 -> -34 mm
+    expect(rsFill.idealRearOffsetDeltaMm).toBe(-34);
+
+    const rsMatched = {
+      ...rsStaggerBase,
+      offsetDeltaMm: rsFill.idealFrontOffsetDeltaMm,
+      rearOffsetDeltaMm: rsFill.idealRearOffsetDeltaMm,
+    };
+    const rsDims = createDefaultRs200Dimensions('mm');
+    const rsScene = buildShowroomScene({
+      vehicleModel: 'rs200-groupb',
+      dims: rsDims,
+      unit: 'mm',
+      templateId: 'rs200-spaceframe',
+      bodyMode: 'solid',
+      livery: 'rally-livery',
+      cageFinish: 'chromoly',
+      wheelTire: rsMatched,
+    });
+    rsScene.root.updateMatrixWorld(true);
+
+    const measureWheel = (name: string) => {
+      const grp = rsScene.root.getObjectByName(name)!;
+      expect(grp).toBeDefined();
+      return new THREE.Box3().setFromObject(grp);
+    };
+    const fl = measureWheel('rs200-wheel-front-left');
+    const rl = measureWheel('rs200-wheel-rear-left');
+    // Both front 17" and rear 18" tyres sit strictly flush on studio floor y = 0
+    expect(fl.min.y).toBeCloseTo(0, 1);
+    expect(rl.min.y).toBeCloseTo(0, 1);
+    // Rear tyre is visibly wider than front tyre (315 mm vs 245 mm)
+    expect(rl.max.z - rl.min.z).toBeCloseTo(315, 1);
+    expect(fl.max.z - fl.min.z).toBeCloseTo(245, 1);
+    // Rear outer sidewall sits cleanly tucked ~10 mm inside 881.5 mm RS200 arch
+    expect(Math.abs(rl.min.z)).toBeCloseTo(881.5 - 9.5, 1);
+    rsScene.dispose();
+  });
+
+  it('frames windows with period matte EPDM sealing rubbers and removes obstructing solid cabin cubes on Escort Mk1, Mk2, and RS200', () => {
+    const escortDims = createDefaultEscortDimensions('mm');
+    const rsDims = createDefaultRs200Dimensions('mm');
+
+    const models = [
+      {
+        label: 'Escort Mk2',
+        built: buildEscortMk2SolidModel(escortDims, 1.0, { showWheels: false, showContactShadow: false }),
+        floorName: 'escort-cabin-floor-pan',
+        requiredRubbers: [
+          'escort-windscreen-rubber-bot-left',
+          'escort-windscreen-rubber-top-left',
+          'escort-windscreen-rubber-side-left',
+          'escort-backlight-rubber-bot-left',
+          'escort-backlight-rubber-top-left',
+          'escort-side-rubber-top-left',
+          'escort-side-rubber-waist-left',
+          'escort-side-rubber-vert-left',
+        ],
+      },
+      {
+        label: 'Escort Mk1',
+        built: buildEscortMk1SolidModel(escortDims, 1.0, { showWheels: false, showContactShadow: false }),
+        floorName: 'escort-mk1-cabin-floor-pan',
+        requiredRubbers: [
+          'escort-mk1-windscreen-rubber-bot',
+          'escort-mk1-windscreen-rubber-top',
+          'escort-mk1-windscreen-rubber-side-left',
+          'escort-mk1-rear-screen-rubber-bot',
+          'escort-mk1-rear-screen-rubber-top',
+          'escort-mk1-side-rubber-top-front-left',
+          'escort-mk1-side-rubber-waist-front-left',
+        ],
+      },
+      {
+        label: 'RS200',
+        built: buildRs200SolidModel(rsDims, 1.0, { showWheels: false, showContactShadow: false }),
+        floorName: 'rs200-cabin-floor-pan',
+        requiredRubbers: [
+          'rs200-windscreen-rubber-bot-left',
+          'rs200-windscreen-rubber-top-left',
+          'rs200-rear-glass-rubber-bot-left',
+          'rs200-rear-glass-rubber-top-left',
+          'rs200-side-rubber-waist-left',
+          'rs200-side-rubber-top-left',
+          'rs200-side-rubber-front-left',
+        ],
+      },
+    ];
+
+    for (const entry of models) {
+      entry.built.group.updateMatrixWorld(true);
+      for (const rubberName of entry.requiredRubbers) {
+        const mesh = entry.built.group.getObjectByName(rubberName) as THREE.Mesh | undefined;
+        expect(mesh, `${entry.label} missing ${rubberName}`).toBeDefined();
+        const mat = mesh!.material as THREE.MeshStandardMaterial;
+        expect(mat.roughness).toBeGreaterThanOrEqual(0.8);
+      }
+
+      // Cabin floor pan sits low below roll-cage mounting plates (max.y < 80 mm), with zero solid cabin cube!
+      const floor = entry.built.group.getObjectByName(entry.floorName) as THREE.Mesh | undefined;
+      expect(floor, `${entry.label} missing ${entry.floorName}`).toBeDefined();
+      const floorBox = new THREE.Box3().setFromObject(floor!);
+      expect(floorBox.max.y).toBeLessThan(80);
+
+      for (const g of entry.built.geometries) g.dispose();
+      for (const m of entry.built.materials) m.dispose();
+      for (const t of entry.built.textures) t.dispose();
     }
   });
 });

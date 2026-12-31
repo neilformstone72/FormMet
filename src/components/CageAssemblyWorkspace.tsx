@@ -42,11 +42,13 @@ import {
   EscortBrakeSystemType,
   EscortDrivelineAngleType,
   EscortEnginePreset,
+  EscortExhaustFlexJointType,
   EscortExhaustMufflerType,
   EscortExhaustPlacementType,
   EscortExhaustRouteType,
   EscortFrontLocateType,
   EscortGearboxType,
+  EscortIrsSpec,
   EscortPedalBoxType,
   EscortStrutBraceType,
   EscortPropshaftSpecType,
@@ -81,6 +83,15 @@ import {
   getEscortArchFlareMetrics,
 } from '../utils/escortMk2SolidRenderer3d';
 import {
+  computeEscortIrsGeometry,
+  DEFAULT_ESCORT_IRS_SPEC,
+  ESCORT_IRS_LIMITS,
+  normalizeEscortIrsSpec,
+  RETROPOWER_IRS_VERIFIED_FACTS,
+} from '../utils/escortIrsMath';
+import { getEscortWheelTrackSpec } from '../utils/vehicleWireframes';
+import {
+  ESCORT_EXHAUST_FLEX_JOINT_OPTIONS,
   ESCORT_EXHAUST_MUFFLER_OPTIONS,
   ESCORT_EXHAUST_PLACEMENT_OPTIONS,
   ESCORT_EXHAUST_ROUTE_OPTIONS,
@@ -331,7 +342,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     const escortFrontLocate: EscortFrontLocateType =
       input.escortFrontLocate ?? 'compression-strut';
     const escortEnginePreset: EscortEnginePreset =
-      input.escortEnginePreset ?? 'gm-ls-60-t5';
+      input.escortEnginePreset ?? 'ford-bda-zf';
     const escortGearboxOption: EscortGearboxType =
       input.escortGearboxOption ?? 'matched-default';
     const escortPedalBox: EscortPedalBoxType =
@@ -344,6 +355,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       input.escortExhaustMuffler ?? 'resonator-plus-rear';
     const escortExhaustPlacement: EscortExhaustPlacementType =
       input.escortExhaustPlacement ?? 'boot-recess-lh';
+    const escortExhaustFlexJoint: EscortExhaustFlexJointType =
+      input.escortExhaustFlexJoint ?? 'none';
     const escortPropshaftSpec: EscortPropshaftSpecType =
       input.escortPropshaftSpec ?? 'one-piece-hd-steel';
     const escortDrivelineAngle: EscortDrivelineAngleType =
@@ -374,6 +387,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
         templateId === 'escort-gr4' ? escortExhaustMuffler : input.escortExhaustMuffler,
       escortExhaustPlacement:
         templateId === 'escort-gr4' ? escortExhaustPlacement : input.escortExhaustPlacement,
+      escortExhaustFlexJoint:
+        templateId === 'escort-gr4' ? escortExhaustFlexJoint : input.escortExhaustFlexJoint,
       escortPropshaftSpec:
         templateId === 'escort-gr4' ? escortPropshaftSpec : input.escortPropshaftSpec,
       escortDrivelineAngle:
@@ -401,6 +416,24 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       escortRearLinkage: swapped.escortRearLinkage,
       nodes: swapped.nodes,
       members: swapped.members,
+    });
+  };
+
+  const handleEscortIrsSpecChange = (patch: Partial<EscortIrsSpec>) => {
+    const nextSpec = normalizeEscortIrsSpec({
+      ...input.escortIrsSpec,
+      ...patch,
+    });
+    onChange({
+      ...input,
+      escortIrsSpec: nextSpec,
+    });
+  };
+
+  const handleResetEscortIrsSpec = () => {
+    onChange({
+      ...input,
+      escortIrsSpec: { ...DEFAULT_ESCORT_IRS_SPEC },
     });
   };
 
@@ -471,7 +504,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
   };
 
   const isEscortFastRoadTrackPresetActive =
-    (input.escortEnginePreset ?? 'none') === 'ford-duratec-nc6' &&
+    (input.escortEnginePreset ?? 'none') === 'ford-duratec-20-t9' &&
     (input.escortGearboxOption ?? 'matched-default') === 'bgh-type9-hd' &&
     (input.escortRearSpring ?? 'coilover-4link') === 'coilover-4link' &&
     (input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts' &&
@@ -482,6 +515,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     (input.escortExhaustRoute ?? 'over-axle-lh') === 'over-axle-lh' &&
     (input.escortExhaustMuffler ?? 'resonator-plus-rear') === 'resonator-plus-rear' &&
     (input.escortExhaustPlacement ?? 'boot-recess-lh') === 'boot-recess-lh' &&
+    (input.escortExhaustFlexJoint ?? 'none') === 'none' &&
     (input.escortPropshaftSpec ?? 'one-piece-hd-steel') === 'one-piece-hd-steel' &&
     (input.escortDrivelineAngle ?? 'matched-parallel') === 'matched-parallel';
 
@@ -509,13 +543,14 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
       escortRearLinkage: rearSwitched.escortRearLinkage,
       escortFrontLocate: 'compression-strut',
       escortStrutBrace: braceSwitched.escortStrutBrace,
-      escortEnginePreset: 'ford-duratec-nc6',
+      escortEnginePreset: 'ford-duratec-20-t9',
       escortGearboxOption: 'bgh-type9-hd',
       escortPedalBox: 'floor-bias',
       escortBrakeSystem: 'twin-bias-cylinders',
       escortExhaustRoute: 'over-axle-lh',
       escortExhaustMuffler: 'resonator-plus-rear',
       escortExhaustPlacement: 'boot-recess-lh',
+      escortExhaustFlexJoint: 'none',
       escortPropshaftSpec: 'one-piece-hd-steel',
       escortDrivelineAngle: 'matched-parallel',
     });
@@ -581,6 +616,15 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     onChange({
       ...input,
       escortExhaustPlacement: nextPlacement,
+    });
+  };
+
+  const handleEscortExhaustFlexJointChange = (nextJoint: EscortExhaustFlexJointType) => {
+    const current = input.escortExhaustFlexJoint ?? 'none';
+    if (current === nextJoint && input.templateId === 'escort-gr4') return;
+    onChange({
+      ...input,
+      escortExhaustFlexJoint: nextJoint,
     });
   };
 
@@ -802,6 +846,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
     if (p.escortExhaustMuffler !== undefined) next.escortExhaustMuffler = p.escortExhaustMuffler;
     if (p.escortExhaustPlacement !== undefined)
       next.escortExhaustPlacement = p.escortExhaustPlacement;
+    if (p.escortExhaustFlexJoint !== undefined)
+      next.escortExhaustFlexJoint = p.escortExhaustFlexJoint;
     if (p.escortPropshaftSpec !== undefined) next.escortPropshaftSpec = p.escortPropshaftSpec;
     if (p.escortDrivelineAngle !== undefined) next.escortDrivelineAngle = p.escortDrivelineAngle;
 
@@ -1751,19 +1797,22 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
                     <span>Rear Suspension Springing</span>
                     <span className="font-mono text-[10px] text-slate-500">
-                      {(input.escortRearSpring ?? 'coilover-4link') === 'slipper-leaf'
-                        ? 'Sec 5.5 + TR1/2'
-                        : (input.escortRearSpring ?? 'coilover-4link') === 'standard-leaf'
-                          ? 'Mk1/2 Leaf'
-                          : 'Sec 5.4 / 5.11'}
+                      {(input.escortRearSpring ?? 'coilover-4link') === 'chapman-irs'
+                        ? 'Retropower IRS'
+                        : (input.escortRearSpring ?? 'coilover-4link') === 'slipper-leaf'
+                          ? 'Sec 5.5 + TR1/2'
+                          : (input.escortRearSpring ?? 'coilover-4link') === 'standard-leaf'
+                            ? 'Mk1/2 Leaf'
+                            : 'Sec 5.4 / 5.11'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
+                  <div className="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded border border-slate-200">
                     {(
                       [
                         { id: 'coilover-4link', label: '4-Link Coil' },
                         { id: 'slipper-leaf', label: 'Slipper Leaf' },
                         { id: 'standard-leaf', label: 'Std Leaf' },
+                        { id: 'chapman-irs', label: 'Chapman IRS' },
                       ] as const
                     ).map((opt) => {
                       const active =
@@ -1785,6 +1834,180 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     })}
                   </div>
                 </div>
+
+                {(input.escortRearSpring ?? 'coilover-4link') === 'chapman-irs' &&
+                  (() => {
+                    const track = getEscortWheelTrackSpec(
+                      false,
+                      input.escortArchFlare ?? 'tarmac-1700',
+                      'tarmac-stagger'
+                    );
+                    const irsGeo = computeEscortIrsGeometry(
+                      input.escortIrsSpec,
+                      track.rearTrackHalfMm
+                    );
+                    const irsFields: Array<{
+                      key: keyof EscortIrsSpec;
+                      label: string;
+                      unitLabel: string;
+                    }> = [
+                      {
+                        key: 'inboardPivotHalfWidthMm',
+                        label: 'Inboard Pivot Half-Width',
+                        unitLabel: 'mm',
+                      },
+                      {
+                        key: 'lowerPivotOffsetZMm',
+                        label: 'Lower Pivot Z Offset',
+                        unitLabel: 'mm',
+                      },
+                      {
+                        key: 'strutInclinationDeg',
+                        label: 'Strut Inclination',
+                        unitLabel: '°',
+                      },
+                      {
+                        key: 'diffFlangeWidthMm',
+                        label: 'Sierra 7" Flange Width',
+                        unitLabel: 'mm',
+                      },
+                      {
+                        key: 'rearDiscOdMm',
+                        label: 'Custom Rear Disc OD',
+                        unitLabel: 'mm',
+                      },
+                      {
+                        key: 'staticCamberDeg',
+                        label: 'Static Camber',
+                        unitLabel: '°',
+                      },
+                    ];
+
+                    return (
+                      <div className="rounded border border-sky-200 bg-sky-50/70 p-2.5 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-[11px] font-semibold text-sky-950">
+                              Chapman-Strut IRS Hardpoints
+                            </div>
+                            <div className="text-[9.5px] leading-snug text-sky-800/90 mt-0.5">
+                              Conceptual user-editable defaults — exact Retropower CAD hardpoints
+                              are not publicly published.
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleResetEscortIrsSpec}
+                            className="px-2 py-0.5 text-[10px] font-semibold rounded border border-sky-300 bg-white text-sky-900 hover:bg-sky-100 cursor-pointer shrink-0"
+                          >
+                            Reset Defaults
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {irsFields.map(({ key, label, unitLabel }) => {
+                            const lim = ESCORT_IRS_LIMITS[key];
+                            const val = irsGeo.spec[key];
+                            return (
+                              <div key={key} className="space-y-0.5">
+                                <div className="flex items-center justify-between text-[10px] text-slate-700">
+                                  <span className="font-medium">{label}</span>
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      min={lim.min}
+                                      max={lim.max}
+                                      step={lim.step}
+                                      value={val}
+                                      onChange={(e) => {
+                                        const num = Number(e.target.value);
+                                        if (Number.isFinite(num)) {
+                                          handleEscortIrsSpecChange({ [key]: num });
+                                        }
+                                      }}
+                                      className="w-14 px-1 py-0.5 text-right font-mono text-[10px] bg-white border border-slate-300 rounded text-slate-900"
+                                    />
+                                    <span className="w-5 font-mono text-[9.5px] text-slate-500">
+                                      {unitLabel}
+                                    </span>
+                                  </div>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={lim.min}
+                                  max={lim.max}
+                                  step={lim.step}
+                                  value={val}
+                                  onChange={(e) =>
+                                    handleEscortIrsSpecChange({
+                                      [key]: Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-full h-1.5 accent-sky-600 cursor-pointer"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-sky-200/80 text-[10px]">
+                          <div className="bg-white/90 border border-sky-200/70 rounded px-2 py-1">
+                            <div className="text-[9px] text-slate-500 uppercase">
+                              Halfshaft (CV–CV)
+                            </div>
+                            <div className="font-mono font-semibold text-slate-900">
+                              {irsGeo.halfshaftLengthMm.toFixed(1)} mm
+                            </div>
+                          </div>
+                          <div className="bg-white/90 border border-sky-200/70 rounded px-2 py-1">
+                            <div className="text-[9px] text-slate-500 uppercase">
+                              A-Frame Span
+                            </div>
+                            <div className="font-mono font-semibold text-slate-900">
+                              {irsGeo.wishboneLengthMm.toFixed(1)} mm
+                            </div>
+                          </div>
+                          <div className="bg-white/90 border border-sky-200/70 rounded px-2 py-1">
+                            <div className="text-[9px] text-slate-500 uppercase">
+                              Strut Eye-to-Eye
+                            </div>
+                            <div className="font-mono font-semibold text-slate-900">
+                              {irsGeo.strutEyeToEyeMm.toFixed(1)} mm
+                            </div>
+                          </div>
+                          <div className="bg-white/90 border border-sky-200/70 rounded px-2 py-1">
+                            <div className="text-[9px] text-slate-500 uppercase">
+                              Min Wheel Inner R
+                            </div>
+                            <div className="flex items-center justify-between gap-1 font-mono font-semibold text-slate-900">
+                              <span>{irsGeo.minWheelInnerRadiusMm.toFixed(1)} mm</span>
+                              <span
+                                className={`text-[9px] font-sans font-semibold px-1 rounded ${
+                                  irsGeo.clears13InchWheel
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {irsGeo.clears13InchWheel ? '13" OK' : '>13"'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-[9.5px] leading-snug text-slate-600 pt-1 border-t border-sky-200/80">
+                          <span className="font-semibold text-slate-800">
+                            Verified donor parts:
+                          </span>{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.diffModel},{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.uprightDonor},{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.hubDonor},{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.cvJointDonor},{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.damperDonor},{' '}
+                          {RETROPOWER_IRS_VERIFIED_FACTS.caliperDonor}.
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 {(input.escortRearSpring ?? 'coilover-4link') !== 'standard-leaf' && (
                   <div className="space-y-1">
@@ -1861,52 +2084,54 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-                    <span>Rear Axle Lateral Locator</span>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      {(input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts'
-                        ? 'Sec 5.12'
-                        : (input.escortRearLinkage ?? '5-link-panhard') === 'leaf-only'
-                          ? 'Leaf Springs'
-                          : 'Sec 5.13'}
-                    </span>
+                {(input.escortRearSpring ?? 'coilover-4link') !== 'chapman-irs' && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+                      <span>Rear Axle Lateral Locator</span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {(input.escortRearLinkage ?? '5-link-panhard') === '6-link-watts'
+                          ? 'Sec 5.12'
+                          : (input.escortRearLinkage ?? '5-link-panhard') === 'leaf-only'
+                            ? 'Leaf Springs'
+                            : 'Sec 5.13'}
+                      </span>
+                    </div>
+                    <div
+                      className={`grid gap-1 bg-slate-100 p-0.5 rounded border border-slate-200 ${
+                        (input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
+                          ? 'grid-cols-3'
+                          : 'grid-cols-2'
+                      }`}
+                    >
+                      {(
+                        [
+                          { id: '5-link-panhard', label: 'Panhard' },
+                          { id: '6-link-watts', label: 'Watts Link' },
+                          ...((input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
+                            ? ([{ id: 'leaf-only', label: 'Leaf Only' }] as const)
+                            : []),
+                        ] as const
+                      ).map((opt) => {
+                        const active =
+                          (input.escortRearLinkage ?? '5-link-panhard') === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleEscortLinkageChange(opt.id)}
+                            className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
+                              active
+                                ? 'bg-amber-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div
-                    className={`grid gap-1 bg-slate-100 p-0.5 rounded border border-slate-200 ${
-                      (input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
-                        ? 'grid-cols-3'
-                        : 'grid-cols-2'
-                    }`}
-                  >
-                    {(
-                      [
-                        { id: '5-link-panhard', label: 'Panhard' },
-                        { id: '6-link-watts', label: 'Watts Link' },
-                        ...((input.escortRearSpring ?? 'coilover-4link') !== 'coilover-4link'
-                          ? ([{ id: 'leaf-only', label: 'Leaf Only' }] as const)
-                          : []),
-                      ] as const
-                    ).map((opt) => {
-                      const active =
-                        (input.escortRearLinkage ?? '5-link-panhard') === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleEscortLinkageChange(opt.id)}
-                          className={`px-2 py-1 text-[11px] font-semibold rounded cursor-pointer whitespace-nowrap transition-colors ${
-                            active
-                              ? 'bg-amber-600 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                )}
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
@@ -2263,6 +2488,26 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           </select>
                         </div>
                       </div>
+                      <div>
+                        <div className="text-[10px] font-medium text-slate-600 mb-1">
+                          Downpipe / Collector Flex Joint
+                        </div>
+                        <select
+                          value={input.escortExhaustFlexJoint ?? 'none'}
+                          onChange={(e) =>
+                            handleEscortExhaustFlexJointChange(
+                              e.target.value as EscortExhaustFlexJointType
+                            )
+                          }
+                          className="w-full px-2 py-1 text-[11px] bg-slate-50 border border-slate-300 rounded font-medium text-slate-800 cursor-pointer"
+                        >
+                          {ESCORT_EXHAUST_FLEX_JOINT_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       {(() => {
                         const rOpt =
                           ESCORT_EXHAUST_ROUTE_OPTIONS.find(
@@ -2276,15 +2521,22 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                           ESCORT_EXHAUST_PLACEMENT_OPTIONS.find(
                             (o) => o.id === (input.escortExhaustPlacement ?? 'boot-recess-lh')
                           ) ?? ESCORT_EXHAUST_PLACEMENT_OPTIONS[0];
+                        const fOpt =
+                          ESCORT_EXHAUST_FLEX_JOINT_OPTIONS.find(
+                            (o) => o.id === (input.escortExhaustFlexJoint ?? 'none')
+                          ) ?? ESCORT_EXHAUST_FLEX_JOINT_OPTIONS[0];
                         return (
                           <div className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[10px] text-slate-600 space-y-0.5">
                             <div className="font-semibold text-slate-800">
-                              {rOpt.shortLabel} · {pOpt.shortLabel}
+                              {rOpt.shortLabel} · {pOpt.shortLabel} · {fOpt.shortLabel}
                             </div>
                             <div className="font-mono text-[9.5px] text-slate-700">
                               {mOpt.spec}
                             </div>
-                            <div className="text-slate-500 pt-0.5">{rOpt.summary}</div>
+                            <div className="font-mono text-[9.5px] text-slate-600">
+                              {fOpt.spec}
+                            </div>
+                            <div className="text-slate-500 pt-0.5">{fOpt.id === 'none' ? rOpt.summary : fOpt.summary}</div>
                           </div>
                         );
                       })()}
@@ -2520,6 +2772,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                     className="w-full px-2 py-1 text-xs bg-white border border-slate-300 rounded"
                   >
                     <option value="ford-zetec-t9">Ford Zetec 2.0 + Type-9 5-Spd</option>
+                    <option value="ford-duratec-he">Ford Duratec HE 2.0 (All-Alloy) + Type-9 5-Spd</option>
                     <option value="mazda-miata">Mazda MX-5 / Miata BP 1.8</option>
                     <option value="bike-hayabusa">Suzuki Hayabusa 1340 BEC</option>
                   </select>
@@ -3678,6 +3931,7 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   onEscortRearSpringChange={handleEscortRearSpringChange}
                   escortRearTurret={input.escortRearTurret}
                   onEscortRearTurretChange={handleEscortRearTurretChange}
+                  escortIrsSpec={input.escortIrsSpec}
                   escortArchFlare={input.escortArchFlare}
                   onEscortArchFlareChange={handleEscortArchFlareChange}
                   escortWheelDesign={input.escortWheelDesign}
@@ -3708,6 +3962,8 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                   escortExhaustMuffler={input.escortExhaustMuffler}
                   onEscortExhaustMufflerChange={handleEscortExhaustMufflerChange}
                   escortExhaustPlacement={input.escortExhaustPlacement}
+                  escortExhaustFlexJoint={input.escortExhaustFlexJoint}
+                  onEscortExhaustFlexJointChange={handleEscortExhaustFlexJointChange}
                   escortPropshaftSpec={input.escortPropshaftSpec}
                   onEscortPropshaftSpecChange={handleEscortPropshaftSpecChange}
                   escortDrivelineAngle={input.escortDrivelineAngle}
@@ -4791,7 +5047,9 @@ export const CageAssemblyWorkspace: React.FC<CageAssemblyWorkspaceProps> = ({
                             ? 'Hayabusa 1340cc inline-4 + 6-spd sequential + reverse diff box, 4-into-1 stainless sidepipe & alloy radiator.'
                             : input.kitSpec?.enginePreset === 'mazda-miata'
                               ? 'Mazda BP 1.8L twin-cam + 5-spd gearbox, 4-into-1 stainless sidepipe, shortened propshaft & alloy radiator.'
-                              : 'Ford Zetec 2.0L DOHC + ITB trumpets + Type-9 5-spd gearbox, 4-into-1 stainless sidepipe & alloy radiator.'}
+                              : input.kitSpec?.enginePreset === 'ford-duratec-he'
+                                ? 'Ford Duratec HE 2.0L (1,999 cc, 87.5×83.1 mm) all-alloy DOHC + RH ITBs, LH 4-into-1 stainless sidepipe, Type-9 5-spd & alloy radiator (~20 kg lighter est. vs Zetec).'
+                                : 'Ford Zetec 2.0L DOHC + ITB trumpets + Type-9 5-spd gearbox, 4-into-1 stainless sidepipe & alloy radiator.'}
                         </p>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded">

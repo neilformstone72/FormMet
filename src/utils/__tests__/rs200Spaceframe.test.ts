@@ -357,7 +357,163 @@ describe('RS200-Inspired Mid-Engine Spaceframe (Path 1)', () => {
       livery: 'rally-livery',
       cageFinish: 'cobalt',
     });
-    expect(cageOnly.geometries.length).toBe(3); // shared cyl + box + node sphere
+    expect(cageOnly.geometries.length).toBe(2); // shared cyl + box (floating node spheres removed)
+    expect(cageOnly.root.getObjectByName('solid-showroom-nodes')).toBeUndefined();
     cageOnly.dispose();
+  });
+
+  it('seals RS200 bonnet-to-fender seams, curved front/rear fascias, cantrail/A-pillar trim, wheelhouses & continuous underbody tray', () => {
+    const dims = createDefaultRs200Dimensions('mm');
+    const solid = buildRs200SolidModel(dims, 1.0, {
+      livery: 'rally-livery',
+      showWheels: false,
+      showContactShadow: false,
+    });
+    solid.group.updateMatrixWorld(true);
+
+    const avgNormalX = (mesh: THREE.Mesh): number => {
+      const nAttr = mesh.geometry.getAttribute('normal');
+      let sum = 0;
+      for (let i = 0; i < nAttr.count; i++) sum += nAttr.getX(i);
+      return sum / Math.max(1, nAttr.count);
+    };
+
+    const getBox = (name: string): THREE.Box3 => {
+      const m = solid.group.getObjectByName(name) as THREE.Mesh | undefined;
+      expect(m, `missing RS200 mesh ${name}`).toBeDefined();
+      m!.geometry.computeBoundingBox();
+      return new THREE.Box3().copy(m!.geometry.boundingBox!).applyMatrix4(m!.matrixWorld);
+    };
+
+    const frontL = solid.group.getObjectByName('rs200-front-fascia-left') as THREE.Mesh;
+    const rearL = solid.group.getObjectByName('rs200-rear-fascia-left') as THREE.Mesh;
+    expect(frontL).toBeDefined();
+    expect(rearL).toBeDefined();
+    expect(avgNormalX(frontL)).toBeGreaterThan(0.85);
+    expect(avgNormalX(rearL)).toBeLessThan(-0.85);
+
+    // Side skin spans exact swept bonnet corner to swept rear-deck corner (0 mm outboard corner gap)
+    const sideBox = getBox('rs200-side-skin-left');
+    const frontBox = getBox('rs200-front-fascia-left');
+    const underbodyBox = getBox('rs200-underbody-tray-left');
+    expect(Math.abs(sideBox.max.x - frontBox.min.x)).toBeLessThan(2);
+    const rearPos = rearL.geometry.getAttribute('position');
+    let rearOuterCornerX = Infinity;
+    for (let i = 0; i < rearPos.count; i++) {
+      // Left side outer edge is near -Z (~ -789..-823 mm)
+      if (rearPos.getZ(i) < -785) {
+        rearOuterCornerX = Math.min(rearOuterCornerX, rearPos.getX(i));
+      }
+    }
+    expect(Math.abs(sideBox.min.x - rearOuterCornerX)).toBeLessThan(2);
+    expect(underbodyBox.max.x - underbodyBox.min.x).toBeGreaterThan(3900);
+
+    for (const part of [
+      'rs200-sail-panel-left',
+      'rs200-sail-panel-right',
+      'rs200-roof-cantrail-left',
+      'rs200-roof-cantrail-right',
+      'rs200-a-pillar-seal-left',
+      'rs200-a-pillar-seal-right',
+      'rs200-wheelhouse-front-left',
+      'rs200-wheelhouse-rear-left',
+    ]) {
+      expect(solid.group.getObjectByName(part), `missing RS200 ${part}`).toBeDefined();
+    }
+
+    for (const g of solid.geometries) g.dispose();
+    for (const m of solid.materials) m.dispose();
+    for (const t of solid.textures) t.dispose();
+  });
+
+  it('keeps RS200 livery panels and decals strictly on exterior FrontSide with plain BackSide inner liners and outward normals', () => {
+    const avgNormalDot = (mesh: THREE.Mesh, dir: THREE.Vector3): number => {
+      const nAttr = mesh.geometry.getAttribute('normal');
+      const v = new THREE.Vector3();
+      let sum = 0;
+      for (let i = 0; i < nAttr.count; i++) {
+        v.fromBufferAttribute(nAttr, i).normalize();
+        sum += v.dot(dir);
+      }
+      return sum / Math.max(1, nAttr.count);
+    };
+
+    const dims = createDefaultRs200Dimensions('mm');
+    const solid = buildRs200SolidModel(dims, 1.0, {
+      livery: 'rally-livery',
+      showWheels: false,
+      showContactShadow: false,
+    });
+
+    for (const [outerName, innerName] of [
+      ['rs200-side-skin-left', 'rs200-side-skin-inner-left'],
+      ['rs200-side-skin-right', 'rs200-side-skin-inner-right'],
+      ['rs200-sail-panel-left', 'rs200-sail-panel-inner-left'],
+      ['rs200-sail-panel-right', 'rs200-sail-panel-inner-right'],
+      ['rs200-spoiler-bridge-left', 'rs200-spoiler-bridge-inner-left'],
+      ['rs200-spoiler-bridge-right', 'rs200-spoiler-bridge-inner-right'],
+      ['rs200-c-pillar-left', 'rs200-c-pillar-inner-left'],
+      ['rs200-c-pillar-right', 'rs200-c-pillar-inner-right'],
+    ]) {
+      const outer = solid.group.getObjectByName(outerName) as THREE.Mesh | undefined;
+      const inner = solid.group.getObjectByName(innerName) as THREE.Mesh | undefined;
+      expect(outer, `missing RS200 outer mesh ${outerName}`).toBeDefined();
+      expect(inner, `missing RS200 inner liner ${innerName}`).toBeDefined();
+      const oMat = outer!.material as THREE.MeshPhysicalMaterial;
+      const iMat = inner!.material as THREE.MeshPhysicalMaterial;
+      expect(oMat.side, `${outerName} side`).toBe(THREE.FrontSide);
+      expect(iMat.side, `${innerName} side`).toBe(THREE.BackSide);
+      expect(iMat.map, `${innerName} must have no livery map`).toBeNull();
+    }
+
+    // Both C-pillars must face strictly outward on left (-Z) and right (+Z)
+    const cLeft = solid.group.getObjectByName('rs200-c-pillar-left') as THREE.Mesh;
+    const cRight = solid.group.getObjectByName('rs200-c-pillar-right') as THREE.Mesh;
+    expect(avgNormalDot(cLeft, new THREE.Vector3(0, 0, -1))).toBeGreaterThan(0.15);
+    expect(avgNormalDot(cRight, new THREE.Vector3(0, 0, 1))).toBeGreaterThan(0.15);
+
+    // Rear buttress solid slabs must have outward-facing winding after Z reflection
+    for (const [bName, outSign] of [
+      ['rs200-rear-buttress-left', -1],
+      ['rs200-rear-buttress-right', 1],
+    ] as const) {
+      const bMesh = solid.group.getObjectByName(bName) as THREE.Mesh | undefined;
+      expect(bMesh, `missing ${bName}`).toBeDefined();
+      const bMat = bMesh!.material as THREE.MeshPhysicalMaterial;
+      expect(bMat.side).toBe(THREE.FrontSide);
+      const pos = bMesh!.geometry.getAttribute('position');
+      const norm = bMesh!.geometry.getAttribute('normal');
+      bMesh!.geometry.computeBoundingBox();
+      const bb = bMesh!.geometry.boundingBox!;
+      const outerZ = outSign < 0 ? bb.min.z : bb.max.z;
+      let outerSum = 0;
+      let outerCount = 0;
+      for (let i = 0; i < pos.count; i += 3) {
+        if (
+          Math.abs(pos.getZ(i) - outerZ) < 1 &&
+          Math.abs(pos.getZ(i + 1) - outerZ) < 1 &&
+          Math.abs(pos.getZ(i + 2) - outerZ) < 1
+        ) {
+          outerSum += norm.getZ(i) * outSign;
+          outerCount++;
+        }
+      }
+      expect(outerCount).toBeGreaterThan(0);
+      expect(outerSum / outerCount).toBeGreaterThan(0.95);
+    }
+
+    // Any decal mesh created (when canvas is available) must remain strictly FrontSide
+    solid.group.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat && mat.transparent && mat.alphaTest > 0) {
+        expect(mat.side, `${mesh.name} decal side`).toBe(THREE.FrontSide);
+      }
+    });
+
+    for (const g of solid.geometries) g.dispose();
+    for (const m of solid.materials) m.dispose();
+    for (const t of solid.textures) t.dispose();
   });
 });

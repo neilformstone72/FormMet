@@ -124,6 +124,17 @@ function collectProjectFiles(dir: string, relBase = ''): Array<{ relPath: string
   return out;
 }
 
+const ZIP_STORE_EXTENSIONS = new Set([
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.zip',
+  '.woff2',
+]);
+
 function createProjectZipBuffer(): Buffer {
   const files = collectProjectFiles(process.cwd());
   const localChunks: Buffer[] = [];
@@ -136,7 +147,10 @@ function createProjectZipBuffer(): Buffer {
       const normalized = raw.toString('utf8').replace(/\r?\n/g, '\r\n');
       raw = Buffer.from(normalized, 'utf8');
     }
-    const compressed = zlib.deflateRawSync(raw, { level: 6 });
+    const ext = path.extname(file.relPath).toLowerCase();
+    const shouldStore = ZIP_STORE_EXTENSIONS.has(ext);
+    const payload = shouldStore ? raw : zlib.deflateRawSync(raw, { level: 6 });
+    const compressionMethod = shouldStore ? 0 : 8;
     const nameBuf = Buffer.from(`FormMet/${file.relPath}`, 'utf8');
     const crc = crc32(raw);
 
@@ -144,11 +158,11 @@ function createProjectZipBuffer(): Buffer {
     localHeader.writeUInt32LE(0x04034b50, 0);
     localHeader.writeUInt16LE(20, 4);
     localHeader.writeUInt16LE(0x0800, 6);
-    localHeader.writeUInt16LE(8, 8);
+    localHeader.writeUInt16LE(compressionMethod, 8);
     localHeader.writeUInt16LE(0, 10);
     localHeader.writeUInt16LE(0x5421, 12);
     localHeader.writeUInt32LE(crc, 14);
-    localHeader.writeUInt32LE(compressed.length, 18);
+    localHeader.writeUInt32LE(payload.length, 18);
     localHeader.writeUInt32LE(raw.length, 22);
     localHeader.writeUInt16LE(nameBuf.length, 26);
     localHeader.writeUInt16LE(0, 28);
@@ -158,11 +172,11 @@ function createProjectZipBuffer(): Buffer {
     centralHeader.writeUInt16LE(20, 4);
     centralHeader.writeUInt16LE(20, 6);
     centralHeader.writeUInt16LE(0x0800, 8);
-    centralHeader.writeUInt16LE(8, 10);
+    centralHeader.writeUInt16LE(compressionMethod, 10);
     centralHeader.writeUInt16LE(0, 12);
     centralHeader.writeUInt16LE(0x5421, 14);
     centralHeader.writeUInt32LE(crc, 16);
-    centralHeader.writeUInt32LE(compressed.length, 20);
+    centralHeader.writeUInt32LE(payload.length, 20);
     centralHeader.writeUInt32LE(raw.length, 24);
     centralHeader.writeUInt16LE(nameBuf.length, 28);
     centralHeader.writeUInt16LE(0, 30);
@@ -172,9 +186,9 @@ function createProjectZipBuffer(): Buffer {
     centralHeader.writeUInt32LE(0, 38);
     centralHeader.writeUInt32LE(offset, 42);
 
-    localChunks.push(localHeader, nameBuf, compressed);
+    localChunks.push(localHeader, nameBuf, payload);
     centralChunks.push(centralHeader, nameBuf);
-    offset += localHeader.length + nameBuf.length + compressed.length;
+    offset += localHeader.length + nameBuf.length + payload.length;
   }
 
   const centralDir = Buffer.concat(centralChunks);
@@ -189,6 +203,31 @@ function createProjectZipBuffer(): Buffer {
   eocd.writeUInt16LE(0, 20);
 
   return Buffer.concat([...localChunks, centralDir, eocd]);
+}
+
+interface CachedProjectZip {
+  id: string;
+  buffer: Buffer;
+  createdAt: number;
+}
+
+const PROJECT_ZIP_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedProjectZip: CachedProjectZip | null = null;
+let cachedProjectZipTimer: NodeJS.Timeout | null = null;
+
+function prepareCachedProjectZip(): CachedProjectZip {
+  const buffer = createProjectZipBuffer();
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  cachedProjectZip = { id, buffer, createdAt: Date.now() };
+  if (cachedProjectZipTimer) {
+    clearTimeout(cachedProjectZipTimer);
+  }
+  cachedProjectZipTimer = setTimeout(() => {
+    cachedProjectZip = null;
+    cachedProjectZipTimer = null;
+  }, PROJECT_ZIP_CACHE_TTL_MS);
+  cachedProjectZipTimer.unref?.();
+  return cachedProjectZip;
 }
 
 async function startServer() {
@@ -245,15 +284,60 @@ async function startServer() {
     res.json({ buildState });
   });
 
-  app.get('/api/download-project-zip', (_req, res) => {
+  app.get('/api/download-project-zip', (req, res) => {
     try {
+      const prepareParam = req.query.prepare;
+      if (prepareParam === '1' || prepareParam === 'true') {
+        const prepared = prepareCachedProjectZip();
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+          zipId: prepared.id,
+          sizeBytes: prepared.buffer.length,
+          filename: 'FormMet-Windows-Project.zip',
+        });
+        return;
+      }
+
+      const offsetParam = req.query.offset;
+      const lengthParam = req.query.length;
+      if (offsetParam !== undefined && lengthParam !== undefined) {
+        const requestedZipId = typeof req.query.zipId === 'string' ? req.query.zipId : '';
+        if (!cachedProjectZip || (requestedZipId && cachedProjectZip.id !== requestedZipId)) {
+          res.status(409).json({ error: 'Project ZIP session expired — please retry download' });
+          return;
+        }
+        const totalSize = cachedProjectZip.buffer.length;
+        const offset = Number(offsetParam);
+        const length = Number(lengthParam);
+        if (
+          !Number.isInteger(offset) ||
+          !Number.isInteger(length) ||
+          offset < 0 ||
+          offset >= totalSize ||
+          length <= 0 ||
+          length > MAX_CHUNK_BYTES
+        ) {
+          res.status(400).json({ error: 'Invalid chunk range' });
+          return;
+        }
+        const endExclusive = Math.min(offset + length, totalSize);
+        const slice = cachedProjectZip.buffer.subarray(offset, endExclusive);
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Length', String(slice.length));
+        res.setHeader('X-Total-Size', String(totalSize));
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(slice);
+        return;
+      }
+
       const zipBuf = createProjectZipBuffer();
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', 'attachment; filename="FormMet-Windows-Project.zip"');
       res.setHeader('Content-Length', String(zipBuf.length));
       res.setHeader('Cache-Control', 'no-store');
       res.send(zipBuf);
-    } catch {
+    } catch (err) {
+      console.error('Failed to create project zip:', err);
       res.status(500).json({ error: 'Failed to create project zip' });
     }
   });

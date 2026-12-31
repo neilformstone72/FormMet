@@ -204,9 +204,10 @@ export function buildLocostSubAssemblies({
     roughness: 0.72,
   });
   const matRubber = new THREE.MeshStandardMaterial({
-    color: 0x111827,
-    metalness: 0.04,
-    roughness: 0.88,
+    color: 0x0f1217,
+    metalness: 0.02,
+    roughness: 0.92,
+    envMapIntensity: 0.25,
   });
   const matRedAnodized = new THREE.MeshStandardMaterial({
     color: 0xdc2626,
@@ -257,9 +258,11 @@ export function buildLocostSubAssemblies({
   const engineCoverColor =
     kitSpec.enginePreset === 'ford-zetec-t9'
       ? 0x1d4ed8
-      : kitSpec.enginePreset === 'mazda-miata'
-        ? 0xb91c1c
-        : 0xb45309;
+      : kitSpec.enginePreset === 'ford-duratec-he'
+        ? 0x334155
+        : kitSpec.enginePreset === 'mazda-miata'
+          ? 0xb91c1c
+          : 0xb45309;
   const matValveCover = new THREE.MeshStandardMaterial({
     color: engineCoverColor,
     metalness: 0.45,
@@ -571,6 +574,10 @@ export function buildLocostSubAssemblies({
     const driveGroup = new THREE.Group();
     const engCenterX = (sbl.x + ebl.x) * 0.5 + 45;
     const isBeck = kitSpec.enginePreset === 'bike-hayabusa';
+    const isDuratec = kitSpec.enginePreset === 'ford-duratec-he';
+    // Duratec HE has reversed ports vs Zetec/Miata: intake ITBs on RH (+Z), exhaust/sidepipe on LH (-Z)
+    const intakeSide = isDuratec ? 1 : -1;
+    const exhaustSide = isDuratec ? -1 : 1;
 
     // Oil Sump + Lower Block + Cylinder Head
     const sumpGeo = new THREE.BoxGeometry(isBeck ? 280 : 440, 85, isBeck ? 260 : 210);
@@ -584,7 +591,7 @@ export function buildLocostSubAssemblies({
     sump.castShadow = castShadow;
     driveGroup.add(sump);
 
-    const block = new THREE.Mesh(blockGeo, matCastIron);
+    const block = new THREE.Mesh(blockGeo, isDuratec ? matAlloy : matCastIron);
     block.position.set(engCenterX, rideHeightMm + 170, 0);
     block.castShadow = castShadow;
     driveGroup.add(block);
@@ -599,7 +606,7 @@ export function buildLocostSubAssemblies({
     cover.castShadow = castShadow;
     driveGroup.add(cover);
 
-    // 4 Individual Throttle Body / Air Trumpets on driver left (-Z)
+    // 4 Individual Throttle Body / Air Trumpets (LH -Z normally; RH +Z on Duratec HE)
     const trumpetGeo = new THREE.CylinderGeometry(28, 19, 88, 14);
     trumpetGeo.rotateX(Math.PI / 2);
     const railGeo = new THREE.CylinderGeometry(11, 11, 350, 10);
@@ -609,22 +616,30 @@ export function buildLocostSubAssemblies({
     for (let c = 0; c < 4; c++) {
       const cx = engCenterX + (c - 1.5) * (isBeck ? 68 : 96);
       const tMesh = new THREE.Mesh(trumpetGeo, matChrome);
-      tMesh.position.set(cx, rideHeightMm + 345, isBeck ? -160 : -148);
-      tMesh.rotation.x = 0.28;
+      tMesh.position.set(cx, rideHeightMm + 345, intakeSide * (isBeck ? 160 : 148));
+      tMesh.rotation.x = -intakeSide * 0.28;
       driveGroup.add(tMesh);
     }
 
-    // 4-into-1 Exhaust Header & Stainless Sidepipe down right side (+Z)
+    // 4-into-1 Exhaust Header & Stainless Sidepipe (RH +Z normally; LH -Z on Duratec HE)
     const collectorPos = new THREE.Vector3(
       engCenterX - 245,
       rideHeightMm + 185,
-      Math.abs(sbr.z) + 75
+      exhaustSide * (Math.abs(sbr.z) + 75)
     );
     for (let c = 0; c < 4; c++) {
       const cx = engCenterX + (c - 1.5) * (isBeck ? 65 : 94);
-      const port = new THREE.Vector3(cx, rideHeightMm + 315, 110);
-      const elbow = new THREE.Vector3(cx - 25, rideHeightMm + 275, Math.abs(sbr.z) + 52);
-      const midRun = new THREE.Vector3(cx - 110, rideHeightMm + 205, Math.abs(sbr.z) + 76);
+      const port = new THREE.Vector3(cx, rideHeightMm + 315, exhaustSide * 110);
+      const elbow = new THREE.Vector3(
+        cx - 25,
+        rideHeightMm + 275,
+        exhaustSide * (Math.abs(sbr.z) + 52)
+      );
+      const midRun = new THREE.Vector3(
+        cx - 110,
+        rideHeightMm + 205,
+        exhaustSide * (Math.abs(sbr.z) + 76)
+      );
       const pipeCurve = new THREE.CatmullRomCurve3([port, elbow, midRun, collectorPos]);
       const pipeGeo = new THREE.TubeGeometry(pipeCurve, 20, 17, 10, false);
       disposableGeos.push(pipeGeo);
@@ -633,9 +648,13 @@ export function buildLocostSubAssemblies({
       driveGroup.add(pMesh);
     }
 
-    // Sidepipe Muffler Can + Tailpipe exiting ahead of right rear wheel
+    // Sidepipe Muffler Can + Tailpipe exiting ahead of rear wheel
     const mufflerStart = collectorPos.clone();
-    const mufflerEnd = new THREE.Vector3(mbr.x + 280, rideHeightMm + 160, Math.abs(sbr.z) + 78);
+    const mufflerEnd = new THREE.Vector3(
+      mbr.x + 280,
+      rideHeightMm + 160,
+      exhaustSide * (Math.abs(sbr.z) + 78)
+    );
     addOrientedCylinder(
       driveGroup,
       mufflerStart,
@@ -647,7 +666,11 @@ export function buildLocostSubAssemblies({
       castShadow,
       18
     );
-    const tailTip = new THREE.Vector3(mbr.x + 120, rideHeightMm + 150, Math.abs(sbr.z) + 128);
+    const tailTip = new THREE.Vector3(
+      mbr.x + 120,
+      rideHeightMm + 150,
+      exhaustSide * (Math.abs(sbr.z) + 128)
+    );
     addOrientedCylinder(
       driveGroup,
       mufflerEnd,
