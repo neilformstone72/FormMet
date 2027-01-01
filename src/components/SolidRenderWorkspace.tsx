@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  Box,
   Camera,
   Download,
   FileCheck2,
@@ -14,6 +15,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { PanelCadExportSection } from './PanelCadExportSection';
 import {
   CageAssemblyInput,
   CageAssemblyResult,
@@ -287,10 +289,12 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const [turntable, setTurntable] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [showHardware, setShowHardware] = useState(true);
+  const [showStdTunnel, setShowStdTunnel] = useState(false);
   const [matchRearAxle, setMatchRearAxle] = useState(false);
 
   // Inspection & export controls (Priority 3 & 4)
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [sceneRevision, setSceneRevision] = useState(0);
   const [highlightClearance, setHighlightClearance] = useState(false);
   const [explodePct, setExplodePct] = useState(0);
   const [clipAxis, setClipAxis] = useState<ClipAxis>('off');
@@ -670,6 +674,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
       showHardware: boolean;
+      showStdTunnel: boolean;
       matchRearAxleToWheels: boolean;
     }) => void;
     applyStudio: (preset: ShowroomStudioPreset, gridVis: boolean) => void;
@@ -679,10 +684,13 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     setAngle: (id: CameraAngleId, immediate?: boolean) => void;
     setTurntable: (enabled: boolean) => void;
     snapshot: () => void;
+    getSceneRoot: () => THREE.Group | null;
+    getRideHeightMm: () => number;
   } | null>(null);
 
   const onSelectMemberRef = useRef(setSelectedMemberId);
   onSelectMemberRef.current = setSelectedMemberId;
+  const onSceneRebuiltRef = useRef(() => setSceneRevision((r) => r + 1));
   const wheelClearanceRef = useRef<WheelClearanceSummary | null>(null);
   wheelClearanceRef.current = isArticulationActive ? wheelClearance : null;
 
@@ -907,6 +915,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
       showHardware: boolean;
+      showStdTunnel: boolean;
       matchRearAxleToWheels: boolean;
     }) => {
       const isFirst = currentAssets === null;
@@ -944,6 +953,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         doorBarMount: opts.cageInput.doorBarMount,
         doorBarsInstalled: opts.cageInput.doorBarsInstalled,
         showHardware: opts.showHardware,
+        showStdTunnel: opts.showStdTunnel,
         matchRearAxleToWheels: opts.matchRearAxleToWheels,
         escortRearSpring: opts.cageInput.escortRearSpring,
         escortRearTurret: opts.cageInput.escortRearTurret,
@@ -969,6 +979,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       modelRadius = next.radius;
       plinthRing.position.set(next.center.x, 0.8, next.center.z);
       if (isFirst) setAngle('rear-3q', true);
+      onSceneRebuiltRef.current();
     };
 
     const applyStudio = (preset: ShowroomStudioPreset, gridVis: boolean) => {
@@ -1022,6 +1033,8 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         controls.autoRotate = enabled;
       },
       snapshot,
+      getSceneRoot: () => currentAssets?.root ?? null,
+      getRideHeightMm: () => currentAssets?.rideHeightMm ?? 0,
     };
 
     rebuild({
@@ -1049,6 +1062,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontSpoiler,
       rearBumper,
       showHardware,
+      showStdTunnel,
       matchRearAxleToWheels: matchRearAxle,
     });
     applyStudio(studioPreset, showGrid);
@@ -1140,6 +1154,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontSpoiler,
       rearBumper,
       showHardware,
+      showStdTunnel,
       matchRearAxleToWheels: matchRearAxle,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1165,6 +1180,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     frontSpoiler,
     rearBumper,
     showHardware,
+    showStdTunnel,
     matchRearAxle,
   ]);
 
@@ -1320,6 +1336,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               [
                 { id: 'solid', label: 'Solid' },
                 { id: 'xray', label: 'X-Ray' },
+                { id: 'cage-wire', label: 'Wire' },
                 { id: 'cage-only', label: 'Cage' },
                 { id: 'body-only', label: 'Body' },
               ] as const
@@ -1337,7 +1354,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             ))}
           </div>
 
-          {bodyMode !== 'cage-only' && (
+          {bodyMode !== 'cage-only' && bodyMode !== 'cage-wire' && (
             <select
               value={livery}
               onChange={(e) => setLivery(e.target.value as Rs200LiveryId)}
@@ -1510,6 +1527,20 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                   Match Axle
                 </button>
               )}
+              {(vehicleModel === 'escort-mk2' ||
+                vehicleModel === 'escort-mk1' ||
+                bodyMode === 'cage-wire') && (
+                <button
+                  type="button"
+                  onClick={() => setShowStdTunnel((v) => !v)}
+                  title="Un-hide the standard gearbox & propshaft tunnel to inspect real-world fitment and clearance"
+                  className={`px-2 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                    showStdTunnel ? btnActiveCls : btnInactiveCls
+                  }`}
+                >
+                  Tunnel
+                </button>
+              )}
             </div>
           )}
 
@@ -1527,6 +1558,24 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setInspectOpen(true);
+              window.setTimeout(() => {
+                document.getElementById('panel-cad-export-section')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }, 80);
+            }}
+            title="Pick any visible 3D panel and export exact 1:1 STL, OBJ, 3D DXF, or GLB"
+            className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded cursor-pointer transition-colors whitespace-nowrap shrink-0 ${btnInactiveCls}`}
+          >
+            <Box className="w-3.5 h-3.5" />
+            <span>Panel CAD</span>
+          </button>
 
           <button
             type="button"
@@ -2603,7 +2652,17 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
             </div>
           )}
 
-          {/* 4. DXF Layer & Geometry Audit + Unified Build Packet */}
+          {/* 4. 3D Panel CAD Exporter (exact 1:1 STL / OBJ / 3D DXF / GLB) */}
+          <PanelCadExportSection
+            getSceneRoot={() => apiRef.current?.getSceneRoot() ?? null}
+            getRideHeightMm={() => apiRef.current?.getRideHeightMm() ?? 0}
+            sceneRevision={sceneRevision}
+            defaultUnit={unit}
+            isLight={isLight}
+            vehicleLabel={vehicleModel}
+          />
+
+          {/* 5. DXF Layer & Geometry Audit + Unified Build Packet */}
           <div className={`border-t pt-3 space-y-2.5 ${isLight ? 'border-slate-200' : 'border-white/10'}`}>
             <div className="flex items-center gap-1.5 text-xs font-medium">
               <FileCheck2 className="w-3.5 h-3.5 text-sky-400" />

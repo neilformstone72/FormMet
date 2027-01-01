@@ -107,6 +107,8 @@ export interface EscortMk1SolidBuildOptions {
   showExhaustTip?: boolean;
   /** Render simplified standalone interior placeholder props such as block seats (disable when live cockpit hardware is mounted). */
   showStaticInteriorProps?: boolean;
+  /** Force-render the stamped standard gearbox & propshaft tunnel even when live hardware is mounted (clearance inspection). */
+  showStdTunnel?: boolean;
 }
 
 export interface EscortMk1SolidSceneResult {
@@ -525,6 +527,7 @@ export function buildEscortMk1SolidModel(
     rearBumper = 'chrome',
     showExhaustTip = true,
     showStaticInteriorProps = true,
+    showStdTunnel = false,
   } = options;
 
   const archSpec = getEscortMk1ArchFlareMetrics(archFlare);
@@ -676,6 +679,68 @@ export function buildEscortMk1SolidModel(
       side: THREE.DoubleSide,
     })
   );
+  // Subtle recessed shut-line / panel-gap shadow material (natural dark charcoal, soft opacity)
+  const matPanelGap = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0x1e2228,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+      side: THREE.DoubleSide,
+    })
+  );
+  const addSubtlePanelGap = (
+    pts3D: THREE.Vector3[],
+    name: string,
+    halfWidthMm = 1.65,
+    normalHint: THREE.Vector3 = new THREE.Vector3(0, 1, 0)
+  ) => {
+    if (pts3D.length < 2) return;
+    const verts: number[] = [];
+    const tan = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const sides: THREE.Vector3[] = pts3D.map((_, i) => {
+      const p0 = pts3D[Math.max(0, i - 1)];
+      const p1 = pts3D[Math.min(pts3D.length - 1, i + 1)];
+      tan.subVectors(p1, p0);
+      if (tan.lengthSq() < 1e-8) return new THREE.Vector3(1, 0, 0);
+      tan.normalize();
+      side.crossVectors(tan, normalHint);
+      if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
+      return side.normalize().clone();
+    });
+    for (let i = 0; i < pts3D.length - 1; i++) {
+      const a = pts3D[i];
+      const b = pts3D[i + 1];
+      const sa = sides[i];
+      const sb = sides[i + 1];
+      const ax0 = a.x - sa.x * halfWidthMm;
+      const ay0 = a.y - sa.y * halfWidthMm;
+      const az0 = a.z - sa.z * halfWidthMm;
+      const ax1 = a.x + sa.x * halfWidthMm;
+      const ay1 = a.y + sa.y * halfWidthMm;
+      const az1 = a.z + sa.z * halfWidthMm;
+      const bx0 = b.x - sb.x * halfWidthMm;
+      const by0 = b.y - sb.y * halfWidthMm;
+      const bz0 = b.z - sb.z * halfWidthMm;
+      const bx1 = b.x + sb.x * halfWidthMm;
+      const by1 = b.y + sb.y * halfWidthMm;
+      const bz1 = b.z + sb.z * halfWidthMm;
+      verts.push(ax0, ay0, az0, bx0, by0, bz0, bx1, by1, bz1);
+      verts.push(ax0, ay0, az0, bx1, by1, bz1, ax1, ay1, az1);
+    }
+    const geo = trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, matPanelGap);
+    mesh.name = name;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    group.add(mesh);
+  };
   const matWheelWell = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x0b0d12,
@@ -902,6 +967,35 @@ export function buildEscortMk1SolidModel(
   }
   addLoft(bonnetStations, matBodySolid, upOut, false, true, sideUV, 'escort-mk1-bonnet');
 
+  // Subtle natural Mk1 bonnet opening shut lines (inner wing seams at t=±0.875, rear cowl & front nose lip)
+  {
+    const idxL = 15;
+    const idxR = 1;
+    addSubtlePanelGap(
+      bonnetStations.map((st) => toScene(st[idxL].x, st[idxL].z + 1.2, st[idxL].y)),
+      'escort-mk1-bonnet-gap-left',
+      1.7
+    );
+    addSubtlePanelGap(
+      bonnetStations.map((st) => toScene(st[idxR].x, st[idxR].z + 1.2, st[idxR].y)),
+      'escort-mk1-bonnet-gap-right',
+      1.7
+    );
+    const bRear = bonnetStations[bonnetStations.length - 1];
+    addSubtlePanelGap(
+      bRear.slice(idxR, idxL + 1).map((p) => toScene(p.x, p.z + 1.2, p.y)),
+      'escort-mk1-bonnet-gap-rear',
+      1.7
+    );
+    const bFront = bonnetStations[0];
+    addSubtlePanelGap(
+      bFront.slice(idxR, idxL + 1).map((p) => toScene(p.x + 1.1, p.z + 0.8, p.y)),
+      'escort-mk1-bonnet-gap-front',
+      1.6,
+      new THREE.Vector3(1, 0.7, 0).normalize()
+    );
+  }
+
   const scuttleStations: Pt3[][] = [
     makeRow(bonnetRearCenterX, 704, yTopAt(bonnetRearCornerX), 674, 14, 2.0),
     makeRow(cowlCenterX, cowlCrownZ, yTopAt(cowlEdgeX), cowlEdgeZ, 24, 2.0),
@@ -1120,6 +1214,35 @@ export function buildEscortMk1SolidModel(
   bootStations.push(bootTailRow);
   addLoft(bootStations, matBodySolid, upOut, false, true, sideUV, 'escort-mk1-bootlid');
 
+  // Subtle natural Mk1 bootlid opening shut lines (inner quarter seams at t=±0.875, front & rear lip)
+  {
+    const idxL = 15;
+    const idxR = 1;
+    addSubtlePanelGap(
+      bootStations.map((st) => toScene(st[idxL].x, st[idxL].z + 1.2, st[idxL].y)),
+      'escort-mk1-boot-gap-left',
+      1.65
+    );
+    addSubtlePanelGap(
+      bootStations.map((st) => toScene(st[idxR].x, st[idxR].z + 1.2, st[idxR].y)),
+      'escort-mk1-boot-gap-right',
+      1.65
+    );
+    const btFront = bootStations[0];
+    addSubtlePanelGap(
+      btFront.slice(idxR, idxL + 1).map((p) => toScene(p.x, p.z + 1.2, p.y)),
+      'escort-mk1-boot-gap-front',
+      1.65
+    );
+    const btRear = bootStations[bootStations.length - 1];
+    addSubtlePanelGap(
+      btRear.slice(idxR, idxL + 1).map((p) => toScene(p.x - 1.1, p.z + 0.8, p.y)),
+      'escort-mk1-boot-gap-rear',
+      1.55,
+      new THREE.Vector3(-1, 0.7, 0).normalize()
+    );
+  }
+
   // ------------------------------------------------------------------
   // 2. Continuous Watertight Coke-Bottle Side Skins + Wheel Arch Cutouts
   // ------------------------------------------------------------------
@@ -1210,7 +1333,7 @@ export function buildEscortMk1SolidModel(
     return 32 * Math.pow(t, 1.55);
   };
 
-  const sideStations: Pt3[][] = skinXs.map((x) => {
+  const sampleSideColumn = (x: number): Pt3[] => {
     const topZ = sampleLinear(topZPts, x);
     let botZ = sampleLinear(botZPts, x);
     const dF = Math.abs(x - frontAxleX);
@@ -1258,7 +1381,27 @@ export function buildEscortMk1SolidModel(
       ptAt(valLowZ, yValLow),
       ptAt(botZ, yBot),
     ];
-  });
+  };
+
+  // Exact side-skin half-width at any (x, z) matching the rendered 8-row body loft 1-to-1
+  const sampleSideSkinY = (x: number, z: number): number => {
+    const col = sampleSideColumn(x); // ordered topZ (0) -> botZ (7)
+    if (z >= col[0].z) return col[0].y;
+    const last = col.length - 1;
+    if (z <= col[last].z) return col[last].y;
+    for (let i = 0; i < last; i++) {
+      const a = col[i];
+      const b = col[i + 1];
+      if (z <= a.z && z >= b.z) {
+        const span = a.z - b.z;
+        const t = span > 1e-5 ? (a.z - z) / span : 0;
+        return a.y + (b.y - a.y) * t;
+      }
+    }
+    return col[last].y;
+  };
+
+  const sideStations: Pt3[][] = skinXs.map(sampleSideColumn);
   addLoft(sideStations, matBodyLivery, sideOut, true, true, sideUV, 'escort-mk1-side-skin');
   for (const sLabel of ['left', 'right'] as const) {
     const outerSkin = group.getObjectByName(`escort-mk1-side-skin-${sLabel}`) as THREE.Mesh | undefined;
@@ -1396,33 +1539,35 @@ export function buildEscortMk1SolidModel(
     const inboardWallY = bodyW - (isFront ? 245 : 295);
 
     const pushProfile = (cx: number, cz: number, sinA: number) => {
-      const localW = sampleSideHalfW(cx);
-      const wingY = localW + 3;
       const topCapZ = Math.min(sampleLinear(topZPts, cx) - 18, isFront ? 606 : 630);
+      const localLipW = sampleSideSkinY(cx, cz);
 
       if (isStandard) {
         const topEdgeZ = Math.min(topCapZ, cz + 20);
+        const rootW = sampleSideSkinY(cx, topEdgeZ) - 10;
         archRows.push([
-          { x: cx, y: localW, z: topEdgeZ },
+          { x: cx, y: rootW, z: topEdgeZ },
           { x: cx, y: flareOutW, z: cz + 8 },
           { x: cx, y: flareOutW, z: cz },
-          { x: cx, y: localW - 22, z: cz - 2 },
+          { x: cx, y: localLipW - 22, z: cz - 2 },
         ]);
       } else {
         const bubbleRise = (isFront ? 54 : 64) + Math.min(34, flarePerSideMm * 0.28);
         const rootZ = Math.min(topCapZ, cz + bubbleRise * (0.45 + 0.55 * sinA));
+        const rootSkinW = sampleSideSkinY(cx, rootZ);
+        const wingY = localLipW + 3;
         const domeW = wingY + (flareOutW - wingY) * 0.72;
         const domeZ = cz + (rootZ - cz) * 0.56;
         const shoulderW = wingY + (flareOutW - wingY) * 0.96;
         const shoulderZ = cz + (rootZ - cz) * 0.24;
 
         archRows.push([
-          { x: cx, y: localW + 2, z: rootZ },
+          { x: cx, y: rootSkinW - 12, z: rootZ },
           { x: cx, y: domeW, z: domeZ },
           { x: cx, y: shoulderW, z: shoulderZ },
           { x: cx, y: flareOutW, z: cz + 4 },
           { x: cx, y: flareOutW - 14, z: cz - 2 },
-          { x: cx, y: localW - 22, z: cz - 2 },
+          { x: cx, y: localLipW - 22, z: cz - 2 },
         ]);
       }
 
@@ -1463,7 +1608,8 @@ export function buildEscortMk1SolidModel(
       const topZ = row[0].z;
       const innerSpan = row.map((_, idx) => {
         const t = idx / Math.max(1, row.length - 1);
-        return { x: endX, y: baseY, z: topZ + (baseZ - topZ) * t };
+        const pz = topZ + (baseZ - topZ) * t;
+        return { x: endX, y: Math.min(baseY, sampleSideSkinY(endX, pz) - 16), z: pz };
       });
       addLoft(
         [row, innerSpan],
@@ -1500,12 +1646,13 @@ export function buildEscortMk1SolidModel(
       for (const endDir of [-1, 1] as const) {
         const endX = axleX + endDir * archLipR;
         const footZ = endDir > 0 ? frontFootZ : rearFootZ;
-        const localW = sampleSideHalfW(endX);
+        const botEmbedY = sampleSideSkinY(endX, footZ) - 18;
+        const topEmbedY = sampleSideSkinY(endX, wheelZ + 20) - 18;
         const q = trackGeo(
           buildQuadGeo(
             { x: endX, y: sign * inboardWallY, z: footZ },
-            { x: endX, y: sign * (localW - 22), z: footZ },
-            { x: endX, y: sign * (localW - 22), z: wheelZ + 20 },
+            { x: endX, y: sign * botEmbedY, z: footZ },
+            { x: endX, y: sign * topEmbedY, z: wheelZ + 20 },
             { x: endX, y: sign * inboardWallY, z: wheelZ + 20 }
           )
         );
@@ -1748,20 +1895,673 @@ export function buildEscortMk1SolidModel(
   addVerticalWindowRubber(bBotRX - 9, bTopRX - 9, 20, 'escort-mk1-side-rubber-br');
   addVerticalWindowRubber(cBotFX + 9, cTopFX + 9, 20, 'escort-mk1-side-rubber-c');
 
-  // Split LH/RH recessed cabin floorpans flanking the open central transmission/propshaft tunnel
+  // Stamped Escort Mk1 bare floor panel, standard gearbox/propshaft tunnel & rear seat crossmember
+  // Matched to user's black e-coat OEM/Magnum top-view photo:
+  //   - Exact LH/RH structural bounds preserved (x: [-640, 1000], |y|: [215, bodyW-125], z: [29, 43] mm)
+  //     so central bay stays open for live powertrain & cage plinths seat 100% flush on z = 43.0 mm
   const mk1FloorGroup = new THREE.Group();
   mk1FloorGroup.name = 'escort-mk1-cabin-floor-pan';
   const mk1TunnelHalfMm = 215;
   const mk1OuterY = bodyW - 125;
   const mk1SidePanW = Math.max(200, mk1OuterY - mk1TunnelHalfMm);
-  const mk1SidePanGeo = trackGeo(new THREE.BoxGeometry(1640, 14, mk1SidePanW));
-  for (const sign of [1, -1] as const) {
-    const pan = new THREE.Mesh(mk1SidePanGeo, matWheelWell);
-    pan.name = `escort-mk1-cabin-floor-pan-${sign === 1 ? 'left' : 'right'}`;
-    pan.position.copy(toScene(180, 36, sign * (mk1TunnelHalfMm + mk1SidePanW * 0.5)));
-    mk1FloorGroup.add(pan);
+  const mk1FloorMinX = 180 - 820; // -640 mm
+  const mk1FloorMaxX = 180 + 820; // +1,000 mm
+  const mk1FloorLen = mk1FloorMaxX - mk1FloorMinX; // 1,640 mm
+  const mk1FloorTopZ = 43;
+  const mk1FloorBotZ = 29;
+
+  {
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const t = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Normalized coords: u = 0 (rear -640) .. 1 (front +1000), s = 0 (inner ±215) .. 1 (sill ±outerY)
+    const evalMk1FloorRel = (u: number, s: number, isLeft: boolean): number => {
+      let h = -5.5;
+
+      // Turned-up outer sill flange lip flush at 0 (= 43 mm)
+      const sillLip = sm(0.89, 0.96, s);
+      h = h * (1 - sillLip);
+
+      // Front footwell recessed sump + bulkhead step (u = 0.72..0.96)
+      if (u > 0.68 && u < 0.98) {
+        const fwU = sm(0.71, 0.76, u) * (1 - sm(0.92, 0.96, u));
+        const fwS = sm(0.08, 0.16, s) * (1 - sm(0.78, 0.86, s));
+        h -= 5.0 * fwU * fwS;
+        // Front seat crossmember perimeter groove & transverse bar
+        for (const ru of [0.80, 0.89]) {
+          h += 4.3 * (1 - sm(0.012, 0.030, Math.abs(u - ru))) * fwS;
+        }
+        // Small rectangular front-corner datum slot embossments near bulkhead
+        const cornerSlotU = 1 - sm(0.014, 0.028, Math.abs(u - 0.935));
+        const cornerSlotS = 1 - sm(0.03, 0.06, Math.abs(s - 0.34));
+        h -= 3.0 * cornerSlotU * cornerSlotS;
+      }
+
+      // Front seat mounting box ridge & small rectangular runner pocket (u = 0.56..0.72)
+      const seatBand = (1 - sm(0.036, 0.075, Math.abs(u - 0.64))) * (1 - sillLip);
+      h += 5.1 * seatBand;
+      const runnerU = 1 - sm(0.018, 0.036, Math.abs(u - 0.60));
+      const runnerS = 1 - sm(0.04, 0.085, Math.abs(s - 0.45));
+      h -= 4.0 * runnerU * runnerS;
+
+      // Distinctive Mk1 triple horizontal transverse swage ribs across mid-floor waist (u = 0.455..0.525)
+      if (u > 0.43 && u < 0.55) {
+        const waistS = sm(0.06, 0.14, s) * (1 - sm(0.80, 0.88, s));
+        for (const ru of [0.46, 0.49, 0.52]) {
+          h += 4.6 * (1 - sm(0.008, 0.020, Math.abs(u - ru))) * waistS;
+        }
+      }
+
+      // Rear footwell recessed pan (u = 0.16..0.43) + 3 longitudinal ribs + cross-ridge
+      const rfU = sm(0.16, 0.21, u) * (1 - sm(0.40, 0.44, u));
+      const rfS = sm(0.07, 0.14, s) * (1 - sm(0.80, 0.87, s));
+      h -= 5.5 * rfU * rfS;
+      for (const rs of [0.25, 0.48, 0.71]) {
+        h += 5.0 * (1 - sm(0.024, 0.062, Math.abs(s - rs))) * rfU;
+      }
+      // Transverse rear cross-ridge at u = 0.26
+      h += 4.2 * (1 - sm(0.014, 0.034, Math.abs(u - 0.26))) * rfS;
+
+      // Two stacked oval drainage/bung embossments near outer rear corner (visible in Mk1 photo)
+      for (const ou of [0.105, 0.23]) {
+        const ovalR = Math.hypot((u - ou) / 0.026, (s - 0.76) / 0.055);
+        const ring = Math.exp(-Math.pow((ovalR - 0.82) / 0.24, 2));
+        h += 2.6 * ring - 2.4 * (1 - sm(0.35, 0.9, ovalR));
+      }
+
+      // Asymmetric rear heel-board corner transitions (u = 0.02..0.15)
+      if (isLeft) {
+        // Car LEFT (image-left): curved rounded stepped clearance pocket
+        const pkR = Math.hypot((u - 0.085) / 0.065, (s - 0.40) / 0.24);
+        h += 4.8 * (1 - sm(0.62, 1.0, pkR));
+      } else {
+        // Car RIGHT (image-right): crisp square H-ribbed tank/exhaust clearance pressing
+        const sqU = sm(0.03, 0.06, u) * (1 - sm(0.12, 0.15, u));
+        const sqS = sm(0.18, 0.24, s) * (1 - sm(0.58, 0.64, s));
+        h += 4.5 * sqU * sqS;
+        h -= 3.0 * (1 - sm(0.015, 0.03, Math.abs(u - 0.085))) * sqS;
+      }
+
+      // Front footwell sump touches exact floorBotZ = 29.0 mm underside datum
+      if (u > 0.78 && u < 0.86 && s > 0.36 && s < 0.50) return mk1FloorBotZ - mk1FloorTopZ;
+      return Math.max(mk1FloorBotZ - mk1FloorTopZ, Math.min(0, h));
+    };
+
+    const makeMk1FloorTextures = (isLeft: boolean) => {
+      const cA = createCanvas(256, 512);
+      const cB = createCanvas(256, 512);
+      if (!cA) return { map: null as THREE.CanvasTexture | null, bump: null as THREE.CanvasTexture | null };
+      const imgA = cA.ctx.getImageData(0, 0, 256, 512);
+      const imgB = cB?.ctx.getImageData(0, 0, 256, 512);
+      for (let py = 0; py < 512; py++) {
+        const u = 1 - py / 511;
+        for (let px = 0; px < 256; px++) {
+          const s = isLeft ? 1 - px / 255 : px / 255;
+          const hr = evalMk1FloorRel(u, s, isLeft);
+          const shade = Math.round((hr + 5.5) * 4.2);
+          const idx = (py * 256 + px) * 4;
+          imgA.data[idx] = Math.max(88, Math.min(188, 133 + shade));
+          imgA.data[idx + 1] = Math.max(96, Math.min(198, 143 + shade));
+          imgA.data[idx + 2] = Math.max(106, Math.min(208, 155 + shade));
+          imgA.data[idx + 3] = 255;
+          if (imgB) {
+            const bv = Math.max(0, Math.min(255, Math.round(160 + hr * 10)));
+            imgB.data[idx] = bv;
+            imgB.data[idx + 1] = bv;
+            imgB.data[idx + 2] = bv;
+            imgB.data[idx + 3] = 255;
+          }
+        }
+      }
+      cA.ctx.putImageData(imgA, 0, 0);
+      // Slotted sill-edge mounting holes & rear oval drain outlines
+      cA.ctx.fillStyle = 'rgba(28,34,42,0.58)';
+      const sillPx = isLeft ? 14 : 242;
+      for (let i = 0; i < 7; i++) {
+        const wy = 48 + i * 68;
+        cA.ctx.beginPath();
+        cA.ctx.ellipse(sillPx, wy, 2.5, 5.5, 0, 0, Math.PI * 2);
+        cA.ctx.fill();
+      }
+      for (const ou of [0.105, 0.23]) {
+        const ox = (isLeft ? 1 - 0.76 : 0.76) * 255;
+        const oy = (1 - ou) * 511;
+        cA.ctx.strokeStyle = 'rgba(28,34,42,0.55)';
+        cA.ctx.lineWidth = 2;
+        cA.ctx.beginPath();
+        cA.ctx.ellipse(ox, oy, 7, 11, 0, 0, Math.PI * 2);
+        cA.ctx.stroke();
+      }
+      const map = trackTex(finalizeTexture(cA.canvas, true, anisotropy));
+      let bump: THREE.CanvasTexture | null = null;
+      if (cB && imgB) {
+        cB.ctx.putImageData(imgB, 0, 0);
+        bump = trackTex(finalizeTexture(cB.canvas, false, anisotropy));
+      }
+      return { map, bump };
+    };
+
+    const buildMk1SideFloorGeo = (sign: 1 | -1): THREE.BufferGeometry => {
+      const isLeft = sign === 1;
+      const segU = 38;
+      const segS = 14;
+      const pos: number[] = [];
+      const uv: number[] = [];
+      const idx: number[] = [];
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        const x = mk1FloorMinX + mk1FloorLen * u;
+        for (let is = 0; is <= segS; is++) {
+          const s = is / segS;
+          const y = sign * (mk1TunnelHalfMm + mk1SidePanW * s);
+          const z = mk1FloorTopZ + evalMk1FloorRel(u, s, isLeft);
+          const p = toScene(x, z, y);
+          pos.push(p.x, p.y, p.z);
+          uv.push(isLeft ? 1 - s : s, u);
+        }
+      }
+      const st = segS + 1;
+      for (let iu = 0; iu < segU; iu++) {
+        for (let is = 0; is < segS; is++) {
+          const a = iu * st + is;
+          const b = a + 1;
+          const c = a + st;
+          const d = c + 1;
+          if (isLeft) idx.push(a, c, d, a, d, b);
+          else idx.push(a, b, d, a, d, c);
+        }
+      }
+      const geo = trackGeo(new THREE.BufferGeometry());
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    for (const sign of [1, -1] as const) {
+      const isLeft = sign === 1;
+      const tex = makeMk1FloorTextures(isLeft);
+      const matPan = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: tex.map ? 0xffffff : 0x858f9b,
+          map: tex.map ?? undefined,
+          bumpMap: tex.bump ?? undefined,
+          bumpScale: 8,
+          roughness: 0.48,
+          metalness: 0.52,
+          side: THREE.DoubleSide,
+        })
+      );
+      const pan = new THREE.Mesh(buildMk1SideFloorGeo(sign), matPan);
+      pan.name = `escort-mk1-cabin-floor-pan-${isLeft ? 'left' : 'right'}`;
+      pan.receiveShadow = true;
+      mk1FloorGroup.add(pan);
+    }
+
+    // Stamped Standard Mk1 Gearbox & Propshaft Tunnel (body-only/standalone previews or Tunnel toggle)
+    if (showStaticInteriorProps || showStdTunnel) {
+      const tSegU = 34;
+      const tSegA = 14;
+      const tPos: number[] = [];
+      const tUv: number[] = [];
+      const tIdx: number[] = [];
+      const isTunnelHole = (u: number, aNorm: number): boolean => {
+        if (Math.hypot((u - 0.63) / 0.042, (aNorm - 0.5) / 0.12) < 0.85) return true;
+        if (u > 0.39 && u < 0.465 && aNorm > 0.42 && aNorm < 0.54) return true;
+        return false;
+      };
+      for (let iu = 0; iu <= tSegU; iu++) {
+        const u = iu / tSegU;
+        const x = mk1FloorMinX + mk1FloorLen * u;
+        const bell = sm(0.60, 0.92, u);
+        const halfW = 128 + 84 * bell;
+        const crownH = 112 + 88 * bell;
+        for (let ia = 0; ia <= tSegA; ia++) {
+          const aNorm = ia / tSegA;
+          const theta = Math.PI * (1 - aNorm);
+          const y = Math.cos(theta) * halfW;
+          let z = mk1FloorTopZ + Math.sin(theta) * crownH;
+          // Zigzag diagonal reinforcement swages stamped down the bellhousing top crest
+          if (u > 0.69 && u < 0.93 && Math.abs(aNorm - 0.5) < 0.22) {
+            const zig = Math.sin((u - 0.69) * 52 + (aNorm - 0.5) * 14);
+            z += 5.5 * Math.max(0, zig) * (1 - sm(0.14, 0.22, Math.abs(aNorm - 0.5)));
+          }
+          const pt = toScene(x, z, y);
+          tPos.push(pt.x, pt.y, pt.z);
+          tUv.push(aNorm, u);
+        }
+      }
+      const tSt = tSegA + 1;
+      for (let iu = 0; iu < tSegU; iu++) {
+        for (let ia = 0; ia < tSegA; ia++) {
+          const uM = (iu + 0.5) / tSegU;
+          const aM = (ia + 0.5) / tSegA;
+          if (isTunnelHole(uM, aM)) continue;
+          const a = iu * tSt + ia;
+          const b = a + 1;
+          const c = a + tSt;
+          const d = c + 1;
+          tIdx.push(a, c, d, a, d, b);
+        }
+      }
+      const tGeo = trackGeo(new THREE.BufferGeometry());
+      tGeo.setAttribute('position', new THREE.Float32BufferAttribute(tPos, 3));
+      tGeo.setAttribute('uv', new THREE.Float32BufferAttribute(tUv, 2));
+      tGeo.setIndex(tIdx);
+      tGeo.computeVertexNormals();
+      const matTunnel = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x8e98a4,
+          roughness: 0.46,
+          metalness: 0.54,
+          side: THREE.DoubleSide,
+        })
+      );
+      const tunnelMesh = new THREE.Mesh(tGeo, matTunnel);
+      tunnelMesh.name = 'escort-mk1-std-tunnel';
+      tunnelMesh.receiveShadow = true;
+      group.add(tunnelMesh);
+    }
+
+    // Separate stamped Mk1 Rear Seat Crossmember (bottom of photo):
+    // Central inverted-U propshaft arch + row of 5 recessed rectangular stiffening pockets per wing
+    {
+      const xmHalfW = 635;
+      const xmCols = 24;
+      const xmX = mk1FloorMinX - 8; // sits right at rear edge (-648 mm)
+      const xmShape = new THREE.Shape();
+      for (let i = 0; i <= xmCols; i++) {
+        const y = -xmHalfW + (2 * xmHalfW * i) / xmCols;
+        const arch = Math.exp(-Math.pow(Math.abs(y) / 145, 2.6));
+        const topZ = mk1FloorTopZ + 44 + 78 * arch;
+        if (i === 0) xmShape.moveTo(y, topZ);
+        else xmShape.lineTo(y, topZ);
+      }
+      for (let i = xmCols; i >= 0; i--) {
+        const y = -xmHalfW + (2 * xmHalfW * i) / xmCols;
+        const arch = Math.exp(-Math.pow(Math.abs(y) / 128, 2.5));
+        const botZ = mk1FloorTopZ + 6 + 98 * arch;
+        xmShape.lineTo(y, botZ);
+      }
+      // 5 rectangular lightening/stiffening pockets stamped along each wing
+      for (const side of [-1, 1] as const) {
+        for (let k = 0; k < 5; k++) {
+          const cy = side * (225 + k * 78);
+          const hw = 22;
+          const hole = new THREE.Path();
+          hole.moveTo(cy - hw, mk1FloorTopZ + 18);
+          hole.lineTo(cy + hw, mk1FloorTopZ + 18);
+          hole.lineTo(cy + hw, mk1FloorTopZ + 34);
+          hole.lineTo(cy - hw, mk1FloorTopZ + 34);
+          hole.closePath();
+          xmShape.holes.push(hole);
+        }
+      }
+      xmShape.closePath();
+      const xmGeo = trackGeo(
+        new THREE.ExtrudeGeometry(xmShape, {
+          depth: 38,
+          bevelEnabled: true,
+          bevelThickness: 2.5,
+          bevelSize: 2.0,
+          bevelSegments: 1,
+        })
+      );
+      xmGeo.rotateY(Math.PI / 2);
+      const matXm = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x9aa3ae,
+          roughness: 0.44,
+          metalness: 0.56,
+        })
+      );
+      const xmMesh = new THREE.Mesh(xmGeo, matXm);
+      xmMesh.name = 'escort-mk1-rear-seat-crossmember';
+      xmMesh.position.copy(toScene(xmX - 19, 0, 0));
+      group.add(xmMesh);
+    }
   }
   group.add(mk1FloorGroup);
+
+  // Stamped Escort Mk1 Front Bulkhead / Firewall, mirrored to RHD layout and adapted to Mk1 datums:
+  //   - bodyW=780 (10 mm narrower/side vs Mk2 -> fwHalfW=695), cowlCrownZ=706 (10 mm lower -> top 572..644)
+  //   - Steering/master-cylinder cutouts & upper cluster placed on car right (-Y, RHD)
+  //   - Attached directly to `group` so mk1FloorGroup keeps max.y < 80 contract untouched
+  {
+    const fwBaseX = mk1FloorMaxX; // +1,000 mm mating flush with Mk1 floorpan front edge
+    const fwHalfW = 695; // 10 mm narrower per side than Mk2 (bodyW=780 vs 790)
+    const fwBotZ = mk1FloorTopZ; // 43 mm flush with Mk1 floorpan top datum
+    const fwSegY = 44;
+    const fwSegZ = 28;
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const evalTopZAtY = (y: number): number => {
+      const ay = Math.abs(y) / fwHalfW;
+      return 572 + 72 * Math.pow(ay, 1.45); // 10 mm lower than Mk2 to match Mk1 cowlCrownZ=706
+    };
+
+    // True open cutouts mirrored to RHD (my = -y places steering/master-cylinder cutouts on car right -Y)
+    const isFwCutout = (y: number, z: number): boolean => {
+      const my = -y;
+      const ay = Math.abs(my);
+      if (z < 268) {
+        const archHalfW = z < 165 ? 192 - (z - fwBotZ) * 0.14 : 175 * Math.sqrt(Math.max(0, 1 - Math.pow((z - 165) / 103, 2)));
+        if (ay < archHalfW) return true;
+      }
+      if (my > 106 && my < 144 && z > 452 && z < 538) return true;
+      if (Math.hypot((my - 232) / 36, (z - 252) / 36) < 0.92) return true;
+      if (Math.hypot((my - 344) / 22, (z - 418) / 22) < 0.9) return true;
+      if (Math.hypot((my - 340) / 16, (z - 546) / 16) < 0.9) return true;
+      if (my > 262 && my < 288 && z > 400 && z < 438) return true;
+      for (const side of [-1, 1] as const) {
+        for (const oz of [125, 220]) {
+          if (Math.hypot((my - side * 315) / 18, (z - oz) / 28) < 0.88) return true;
+        }
+      }
+      return false;
+    };
+
+    const evalFwXRel = (y: number, z: number): number => {
+      const my = -y;
+      const ay = Math.abs(my);
+      const tH = cl01((z - fwBotZ) / Math.max(1, 640 - fwBotZ));
+      let dx = 44 * sm(0.0, 0.42, tH);
+      const cheek = sm(0.70, 0.94, ay / fwHalfW);
+      dx += 74 * cheek * sm(0.08, 0.92, tH);
+      const sideRib = 1 - sm(0.025, 0.055, Math.abs(ay / fwHalfW - 0.88));
+      dx -= 14 * sideRib * sm(0.28, 0.78, tH);
+      const cornerR = Math.hypot((ay - 628) / 38, (z - 115) / 38);
+      dx -= 16 * (1 - sm(0.55, 1.0, cornerR));
+      const domeR = Math.hypot((ay - 485) / 116, (z - 220) / 160);
+      dx -= 48 * (1 - sm(0.25, 1.0, domeR));
+      const boxY = 1 - sm(0.78, 1.0, Math.abs(my + 8) / 106);
+      const boxZ = 1 - sm(0.72, 1.0, Math.abs(z - 484) / 48);
+      dx += 16 * boxY * boxZ;
+      const vRibY = 1 - sm(0.012, 0.028, Math.abs(ay / fwHalfW - 0.36));
+      const vRibZ = sm(0.11, 0.16, tH) * (1 - sm(0.32, 0.38, tH));
+      dx += 12 * vRibY * vRibZ;
+      const shelfCrease = 1 - sm(0.018, 0.042, Math.abs(tH - 0.48));
+      dx += 10 * shelfCrease * (1 - cheek) * sm(0.18, 0.30, ay / fwHalfW);
+      return dx;
+    };
+
+    const fwCanvas = createCanvas(512, 256);
+    const fwBumpC = createCanvas(512, 256);
+    let fwAlbedo: THREE.CanvasTexture | null = null;
+    let fwBump: THREE.CanvasTexture | null = null;
+    if (fwCanvas) {
+      const img = fwCanvas.ctx.getImageData(0, 0, 512, 256);
+      const bImg = fwBumpC?.ctx.getImageData(0, 0, 512, 256);
+      for (let py = 0; py < 256; py++) {
+        const t = 1 - py / 255;
+        for (let px = 0; px < 512; px++) {
+          const s = (px / 511) * 2 - 1;
+          const y = s * fwHalfW;
+          const z = fwBotZ + (evalTopZAtY(y) - fwBotZ) * t;
+          const dx = evalFwXRel(y, z);
+          const shade = Math.max(-38, Math.min(42, Math.round((dx - 16) * 0.95)));
+          const idx = (py * 512 + px) * 4;
+          img.data[idx] = Math.max(82, Math.min(198, 138 + shade));
+          img.data[idx + 1] = Math.max(90, Math.min(206, 147 + shade));
+          img.data[idx + 2] = Math.max(100, Math.min(216, 158 + shade));
+          img.data[idx + 3] = 255;
+          if (bImg) {
+            const bv = Math.max(0, Math.min(255, Math.round(128 + (dx - 16) * 2.2)));
+            bImg.data[idx] = bv;
+            bImg.data[idx + 1] = bv;
+            bImg.data[idx + 2] = bv;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+      }
+      fwCanvas.ctx.putImageData(img, 0, 0);
+      fwAlbedo = trackTex(finalizeTexture(fwCanvas.canvas, true, anisotropy));
+      if (fwBumpC && bImg) {
+        fwBumpC.ctx.putImageData(bImg, 0, 0);
+        fwBump = trackTex(finalizeTexture(fwBumpC.canvas, false, anisotropy));
+      }
+    }
+
+    const fwPos: number[] = [];
+    const fwUv: number[] = [];
+    const fwIdx: number[] = [];
+    for (let iz = 0; iz <= fwSegZ; iz++) {
+      const t = iz / fwSegZ;
+      for (let iy = 0; iy <= fwSegY; iy++) {
+        const s = -1 + (2 * iy) / fwSegY;
+        const y = s * fwHalfW;
+        const z = fwBotZ + (evalTopZAtY(y) - fwBotZ) * t;
+        const x = fwBaseX + evalFwXRel(y, z);
+        const pt = toScene(x, z, y);
+        fwPos.push(pt.x, pt.y, pt.z);
+        fwUv.push((s + 1) * 0.5, t);
+      }
+    }
+    const fwStride = fwSegY + 1;
+    for (let iz = 0; iz < fwSegZ; iz++) {
+      const tM = (iz + 0.5) / fwSegZ;
+      for (let iy = 0; iy < fwSegY; iy++) {
+        const sM = -1 + (2 * (iy + 0.5)) / fwSegY;
+        const yM = sM * fwHalfW;
+        const zM = fwBotZ + (evalTopZAtY(yM) - fwBotZ) * tM;
+        if (isFwCutout(yM, zM)) continue;
+        const a = iz * fwStride + iy;
+        const b = a + 1;
+        const c = a + fwStride;
+        const d = c + 1;
+        fwIdx.push(a, b, d, a, d, c);
+      }
+    }
+    const fwGeo = trackGeo(new THREE.BufferGeometry());
+    fwGeo.setAttribute('position', new THREE.Float32BufferAttribute(fwPos, 3));
+    fwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fwUv, 2));
+    fwGeo.setIndex(fwIdx);
+    fwGeo.computeVertexNormals();
+    const matFw = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: fwAlbedo ? 0xffffff : 0x8b949f,
+        map: fwAlbedo ?? undefined,
+        bumpMap: fwBump ?? undefined,
+        bumpScale: 9,
+        roughness: 0.46,
+        metalness: 0.54,
+        side: THREE.DoubleSide,
+      })
+    );
+    const fwMesh = new THREE.Mesh(fwGeo, matFw);
+    fwMesh.name = 'escort-mk1-bulkhead-firewall';
+    fwMesh.receiveShadow = true;
+    fwMesh.castShadow = true;
+    group.add(fwMesh);
+  }
+
+  // Stamped Escort Mk1 Front Upper Bulkhead / Scuttle Area Panel, mirrored to RHD layout:
+  //   - Adapted to Mk1 cowlCenterX=988, cowlCrownZ=706, cowlEdgeZ=678, bodyW=780 (ubHalfW=695)
+  //   - Exact factory upper-scuttle depth / aperture diameters pending user measurement
+  {
+    const ubHalfW = 695;
+    const ubSegY = 84;
+    const ubSegT = 40;
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const evalBaseRearX = (y: number): number => {
+      const ay = Math.abs(y) / ubHalfW;
+      return 988 - 44 * Math.pow(ay, 2.2); // 988 centre curving rearward to 944 at A-pillars
+    };
+    const evalBaseRearZ = (y: number): number => {
+      const ay = Math.abs(y) / ubHalfW;
+      return 678 - 22 * Math.pow(ay, 1.8); // 678 centre (14 mm clear under Mk1 cowl 706) -> 656 outer
+    };
+    const evalBaseFrontX = (y: number): number => {
+      const ay = Math.abs(y) / ubHalfW;
+      return 1193 - 75 * Math.pow(ay, 1.55); // meets Mk1 firewall outer cheeks (1118)
+    };
+    const evalBaseFrontZ = (y: number): number => {
+      const ay = Math.abs(y) / ubHalfW;
+      return 572 + 72 * Math.pow(ay, 1.45); // matches Mk1 lower bulkhead top edge (572..644)
+    };
+
+    const centerSlantMm = Math.hypot(
+      evalBaseFrontX(0) - evalBaseRearX(0),
+      evalBaseRearZ(0) - evalBaseFrontZ(0)
+    );
+
+    // True pierced cutouts mirrored to RHD (ms = -s)
+    const isUbCutout = (s: number, t: number): boolean => {
+      const ms = -s;
+      const my = ms * ubHalfW;
+      const bowlArcMm = (t - 0.36) * centerSlantMm;
+      if (Math.hypot(my / 58, bowlArcMm / 58) < 0.96) return true;
+      if (Math.hypot((my + 542) / 11, ((t - 0.80) * 195) / 11) < 0.92) return true;
+      if (Math.hypot((my - 55) / 11, ((t - 0.78) * 195) / 11) < 0.92) return true;
+      if (Math.hypot((my + 584) / 21, ((t - 0.14) * 195) / 21) < 0.92) return true;
+      if (ms > -0.52 && ms < -0.39 && t > 0.155 && t < 0.205) return true;
+      if (ms > 0.42 && ms < 0.58 && t > 0.12 && t < 0.225) return true;
+      return false;
+    };
+
+    const evalUbRelief = (s: number, t: number): number => {
+      const as = Math.abs(s);
+      let dz = 16 * sm(0.86, 0.95, t);
+      dz -= 6 * sm(0.66, 0.72, t) * (1 - sm(0.86, 0.91, t));
+      const wingSlope = sm(0.66, 0.96, as);
+      dz += 12 * wingSlope * (1 - sm(0.0, 0.14, t));
+      const troughS = 1 - sm(0.24, 0.36, as);
+      const troughT = sm(0.55, 0.63, t) * (1 - sm(0.75, 0.82, t));
+      dz -= 20 * troughS * troughT;
+      const bowlHalfS = 0.28 + 0.05 * sm(0.22, 0.56, t);
+      const bowlEdgeS = 1 - sm(bowlHalfS * 0.76, bowlHalfS, as);
+      const bowlBottomT = 0.07 + 0.08 * Math.pow(Math.min(1, as / bowlHalfS), 2.2);
+      const bowlEdgeT = sm(bowlBottomT, bowlBottomT + 0.08, t) * (1 - sm(0.56, 0.64, t));
+      dz -= 28 * bowlEdgeS * bowlEdgeT;
+      const ribS = 1 - sm(0.025, 0.065, Math.abs(as - 0.38 - (0.58 - t) * 0.18));
+      const ribT = sm(0.28, 0.36, t) * (1 - sm(0.64, 0.74, t));
+      dz += 10 * ribS * ribT;
+      const gusS = 1 - sm(0.035, 0.07, Math.abs(as - 0.52));
+      const gusT = 1 - sm(0.045, 0.085, Math.abs(t - 0.46));
+      dz -= 12 * gusS * gusT;
+      const padS = sm(0.32, 0.36, as) * (1 - sm(0.63, 0.68, as));
+      const padT = sm(0.07, 0.11, t) * (1 - sm(0.24, 0.29, t));
+      dz += 8 * padS * padT;
+      const cDish = 1 - sm(0.032, 0.06, Math.hypot((as - 0.84) * 1.15, (t - 0.14) * 0.52));
+      dz -= 10 * cDish;
+      dz -= 4 * (1 - sm(0.0, 0.06, t));
+      return dz;
+    };
+
+    const ubCanvas = createCanvas(512, 256);
+    const ubBumpC = createCanvas(512, 256);
+    let ubAlbedo: THREE.CanvasTexture | null = null;
+    let ubBump: THREE.CanvasTexture | null = null;
+    if (ubCanvas) {
+      const img = ubCanvas.ctx.getImageData(0, 0, 512, 256);
+      const bImg = ubBumpC?.ctx.getImageData(0, 0, 512, 256);
+      for (let py = 0; py < 256; py++) {
+        const t = 1 - py / 255;
+        for (let px = 0; px < 512; px++) {
+          const s = (px / 511) * 2 - 1;
+          const r = evalUbRelief(s, t);
+          const shade = Math.max(-42, Math.min(42, Math.round(r * 1.35)));
+          const idx = (py * 512 + px) * 4;
+          img.data[idx] = Math.max(76, Math.min(202, 140 + shade));
+          img.data[idx + 1] = Math.max(84, Math.min(210, 149 + shade));
+          img.data[idx + 2] = Math.max(94, Math.min(218, 160 + shade));
+          img.data[idx + 3] = 255;
+          if (bImg) {
+            const bv = Math.max(0, Math.min(255, Math.round(128 + r * 3.1)));
+            bImg.data[idx] = bv;
+            bImg.data[idx + 1] = bv;
+            bImg.data[idx + 2] = bv;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+      }
+      ubCanvas.ctx.putImageData(img, 0, 0);
+      ubAlbedo = trackTex(finalizeTexture(ubCanvas.canvas, true, anisotropy));
+      if (ubBumpC && bImg) {
+        ubBumpC.ctx.putImageData(bImg, 0, 0);
+        ubBump = trackTex(finalizeTexture(ubBumpC.canvas, false, anisotropy));
+      }
+    }
+
+    const ubPos: number[] = [];
+    const ubUv: number[] = [];
+    const ubIdx: number[] = [];
+    for (let it = 0; it <= ubSegT; it++) {
+      const t = it / ubSegT;
+      for (let iy = 0; iy <= ubSegY; iy++) {
+        const s = -1 + (2 * iy) / ubSegY;
+        const y = s * ubHalfW;
+        const xF = evalBaseFrontX(y);
+        const zF = evalBaseFrontZ(y);
+        const xR = evalBaseRearX(y);
+        const zR = evalBaseRearZ(y);
+        const tz = Math.pow(t, 0.85);
+        const x0 = xF + (xR - xF) * t;
+        const z0 = zF + (zR - zF) * tz;
+        const tx = xR - xF;
+        const tzz = zR - zF;
+        const tLen = Math.hypot(tx, tzz) || 1;
+        const nx = -tzz / tLen;
+        const nz = tx / tLen;
+        const nSign = nz >= 0 ? 1 : -1;
+        const r = evalUbRelief(s, t);
+        const x = x0 + nx * nSign * r;
+        const z = z0 + nz * nSign * r;
+        const pt = toScene(x, z, y);
+        ubPos.push(pt.x, pt.y, pt.z);
+        ubUv.push((s + 1) * 0.5, t);
+      }
+    }
+    const ubStride = ubSegY + 1;
+    for (let it = 0; it < ubSegT; it++) {
+      const tM = (it + 0.5) / ubSegT;
+      for (let iy = 0; iy < ubSegY; iy++) {
+        const sM = -1 + (2 * (iy + 0.5)) / ubSegY;
+        if (isUbCutout(sM, tM)) continue;
+        const a = it * ubStride + iy;
+        const b = a + 1;
+        const c = a + ubStride;
+        const d = c + 1;
+        ubIdx.push(a, b, d, a, d, c);
+      }
+    }
+    const ubGeo = trackGeo(new THREE.BufferGeometry());
+    ubGeo.setAttribute('position', new THREE.Float32BufferAttribute(ubPos, 3));
+    ubGeo.setAttribute('uv', new THREE.Float32BufferAttribute(ubUv, 2));
+    ubGeo.setIndex(ubIdx);
+    ubGeo.computeVertexNormals();
+    const matUb = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: ubAlbedo ? 0xffffff : 0x8d96a2,
+        map: ubAlbedo ?? undefined,
+        bumpMap: ubBump ?? undefined,
+        bumpScale: 9,
+        roughness: 0.45,
+        metalness: 0.55,
+        side: THREE.DoubleSide,
+      })
+    );
+    const ubMesh = new THREE.Mesh(ubGeo, matUb);
+    ubMesh.name = 'escort-mk1-upper-bulkhead-scuttle';
+    ubMesh.receiveShadow = true;
+    ubMesh.castShadow = true;
+    group.add(ubMesh);
+  }
 
   const dashGeo = trackGeo(new THREE.BoxGeometry(190, 56, (bodyW - 115) * 2));
   const dash = new THREE.Mesh(dashGeo, matWheelWell);
@@ -1789,6 +2589,46 @@ export function buildEscortMk1SolidModel(
       seat.position.copy(toScene(-10, 665, sign * 305));
       seat.rotation.z = 0.22;
       group.add(seat);
+    }
+
+    // Subtle natural 2-door shut lines conforming to the curved Coke-bottle side skin
+    {
+      const doorFrontX = cowlEdgeX - 4;
+      const doorRearX = bPillarX - 18;
+      const doorColF = sampleSideColumn(doorFrontX);
+      const doorColR = sampleSideColumn(doorRearX);
+      const doorSideNormal = new THREE.Vector3(0, 0, -sign);
+      const liftPt = (p: Pt3) => toScene(p.x, p.z, sign * (p.y + 1.4));
+      addSubtlePanelGap(
+        doorColF.map(liftPt),
+        `escort-mk1-door-gap-front-${sign === 1 ? 'left' : 'right'}`,
+        1.65,
+        doorSideNormal
+      );
+      addSubtlePanelGap(
+        doorColR.map(liftPt),
+        `escort-mk1-door-gap-rear-${sign === 1 ? 'left' : 'right'}`,
+        1.65,
+        doorSideNormal
+      );
+      const botF = doorColF[doorColF.length - 1];
+      const botR = doorColR[doorColR.length - 1];
+      const sillZ = Math.max(botF.z, botR.z) + 28;
+      const sillPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 4; i++) {
+        const sx = doorRearX + ((doorFrontX - doorRearX) * i) / 4;
+        const sc = sampleSideColumn(sx);
+        const midBot = sc[sc.length - 1];
+        const midVal = sc[sc.length - 2];
+        const tS = Math.max(0, Math.min(1, (sillZ - midBot.z) / Math.max(1, midVal.z - midBot.z)));
+        sillPts.push(toScene(sx, sillZ, sign * (midBot.y + (midVal.y - midBot.y) * tS + 1.4)));
+      }
+      addSubtlePanelGap(
+        sillPts,
+        `escort-mk1-door-gap-sill-${sign === 1 ? 'left' : 'right'}`,
+        1.55,
+        doorSideNormal
+      );
     }
 
     // Bright chrome Mk1 push-button door handle & classic bullet/flag wing mirror

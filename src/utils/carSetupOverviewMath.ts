@@ -1,4 +1,5 @@
 import { CarProfile } from './carProfileStorage';
+import { resolveCarCornerWeights } from './carCornerWeightMath';
 import {
   BrakeBiasInput,
   BrakeBiasResult,
@@ -90,12 +91,11 @@ export function buildSyncedCarSetupOverview(
   const brakes = calculateBrakeBias(brakeInput);
   const biasMarginPct = brakes.actualFrontBiasPct - brakes.idealFrontBiasAtTargetG;
 
-  const frontAxleKg = Math.round(car.vehicleMassKg * (car.staticFrontPct / 100));
-  const rearAxleKg = Math.max(100, Math.round(car.vehicleMassKg - frontAxleKg));
-  const flKg = Math.round(frontAxleKg / 2);
-  const frKg = frontAxleKg - flKg;
-  const rlKg = Math.round(rearAxleKg / 2);
-  const rrKg = rearAxleKg - rlKg;
+  const resolvedCorners = resolveCarCornerWeights(car);
+  const flKg = Math.round(resolvedCorners.flKg);
+  const frKg = Math.round(resolvedCorners.frKg);
+  const rlKg = Math.round(resolvedCorners.rlKg);
+  const rrKg = Math.round(resolvedCorners.rrKg);
 
   const rideArbInput: RideArbInput = {
     ...baseRideArb,

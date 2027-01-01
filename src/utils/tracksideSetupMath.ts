@@ -1,4 +1,5 @@
 import type { CarProfile } from './carProfileStorage';
+import { resolveCarCornerWeights } from './carCornerWeightMath';
 
 // ============================================================================
 // 1. TRACKSIDE CORNER-WEIGHT & ALIGNMENT SETUP SHEET
@@ -69,12 +70,13 @@ export interface SetupSessionRecord {
 export function createDefaultSetupForCar(car?: CarProfile): CornerWeightSetupInput {
   const mass = car?.vehicleMassKg ?? 940;
   const fPct = (car?.staticFrontPct ?? 53) / 100;
+  const resolved = car ? resolveCarCornerWeights(car) : null;
   const fAxle = Math.round(mass * fPct);
   const rAxle = Math.max(100, Math.round(mass - fAxle));
-  const fl = Math.round(fAxle * 0.51);
-  const fr = fAxle - fl;
-  const rl = Math.round(rAxle * 0.49);
-  const rr = rAxle - rl;
+  const fl = resolved?.isMeasured ? Number(resolved.flKg.toFixed(1)) : Math.round(fAxle * 0.51);
+  const fr = resolved?.isMeasured ? Number(resolved.frKg.toFixed(1)) : fAxle - fl;
+  const rl = resolved?.isMeasured ? Number(resolved.rlKg.toFixed(1)) : Math.round(rAxle * 0.49);
+  const rr = resolved?.isMeasured ? Number(resolved.rrKg.toFixed(1)) : rAxle - rl;
   return {
     sessionName: 'Baseline Dry Setup',
     circuitOrEvent: 'Workshop Scales',
@@ -99,7 +101,7 @@ export function createDefaultSetupForCar(car?: CarProfile): CornerWeightSetupInp
     casterDeg: 5.5,
     frontArbSetting: 'Hole 2 / 4 (Med)',
     rearArbSetting: 'Hole 1 / 3 (Soft)',
-    targetCrossWeightPct: 50.0,
+    targetCrossWeightPct: car?.targetCrossWeightPct ?? 50.0,
     notes: 'Disconnect ARB droplinks before scaling; bounce chassis and settle rolling plates.',
   };
 }

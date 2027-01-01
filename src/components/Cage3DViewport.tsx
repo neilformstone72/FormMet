@@ -328,7 +328,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
   };
   const [rs200Livery, setRs200Livery] = useState<Rs200LiveryId>('rally-livery');
   const [showCageInSolid, setShowCageInSolid] = useState(false);
-  const [showInternalPanels, setShowInternalPanels] = useState(false);
+  const [showInternalPanels, setShowInternalPanels] = useState(true);
+  const [showStdTunnel, setShowStdTunnel] = useState(false);
   const [internalZones, setInternalZones] = useState<{
     engineBay: boolean;
     cabin: boolean;
@@ -411,7 +412,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       tubularFrontLayoutArg?: TubularFrontLayout,
       tubularShowNoseArg?: boolean,
       matchRearAxleToWheelsArg?: boolean,
-      irsSpecArg?: Partial<EscortIrsSpec>
+      irsSpecArg?: Partial<EscortIrsSpec>,
+      showStdTunnelArg?: boolean
     ) => void;
     setExplode: (pct: number) => void;
     setSuspensionTravel: (travelMm: number) => void;
@@ -928,7 +930,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       tubularFrontLayoutArg: TubularFrontLayout = 'macpherson-strut',
       tubularShowNoseArg = true,
       matchRearAxleToWheelsArg = false,
-      irsSpecArg?: Partial<EscortIrsSpec>
+      irsSpecArg?: Partial<EscortIrsSpec>,
+      showStdTunnelArg = false
     ) => {
       clearCageRoot();
       floorGroup.visible = floorVis;
@@ -1454,6 +1457,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
           includeEngineBay: internalZonesArg.engineBay,
           includeCabin: internalZonesArg.cabin,
           includeBoot: internalZonesArg.boot,
+          includeTunnel: showStdTunnelArg ? true : undefined,
         });
         cageRoot.add(internalScene.group);
         disposableGeos.push(...internalScene.geometries);
@@ -1709,7 +1713,8 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
       tubularFrontLayout,
       tubularShowNose,
       matchRearAxleToWheels,
-      escortIrsSpec
+      escortIrsSpec,
+      showStdTunnel
     );
   }, [
     result,
@@ -1759,6 +1764,7 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
     tubularShowNose,
     matchRearAxleToWheels,
     escortIrsSpec,
+    showStdTunnel,
   ]);
 
   useEffect(() => {
@@ -3150,6 +3156,18 @@ export const Cage3DViewport: React.FC<Cage3DViewportProps> = ({
                               {label}
                             </button>
                           ))}
+                          <button
+                            type="button"
+                            onClick={() => setShowStdTunnel((v) => !v)}
+                            title="Un-hide the central gearbox & propshaft tunnel to inspect real-world fitment and clearance"
+                            className={`px-1.5 py-0.5 text-[10.5px] font-medium rounded cursor-pointer whitespace-nowrap ${
+                              showStdTunnel
+                                ? 'bg-amber-600 text-white'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            Tunnel
+                          </button>
                         </div>
                       )}
                     </div>

@@ -43,12 +43,13 @@ import { buildEscortMk2SolidModel } from './escortMk2SolidRenderer3d';
 import { buildEscortMk1SolidModel } from './escortMk1SolidRenderer3d';
 import { buildEscortMk2ChassisDatum3d } from './escortMk2Chassis3d';
 import { buildEscortHardware3D } from './escortHardware3d';
+import { buildVehicleInternalPanels3D } from './vehicleInternalPanels3d';
 import {
   CornerArticulationPose,
   WheelClearanceSummary,
 } from './wheelClearanceMath';
 
-export type ShowroomBodyMode = 'solid' | 'xray' | 'cage-only' | 'body-only';
+export type ShowroomBodyMode = 'solid' | 'xray' | 'cage-wire' | 'cage-only' | 'body-only';
 export type ShowroomCageFinish = 'chromoly' | 'amber' | 'cobalt';
 export type ShowroomStudioPreset = 'dark-cyclorama' | 'light-studio' | 'pit-bay';
 
@@ -88,6 +89,7 @@ export interface ShowroomBuildOptions {
   doorBarMount?: DoorBarMountType;
   doorBarsInstalled?: boolean;
   showHardware?: boolean;
+  showStdTunnel?: boolean;
   matchRearAxleToWheels?: boolean;
   escortRearSpring?: EscortRearSpringType;
   escortRearTurret?: EscortRearTurretType;
@@ -250,6 +252,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
   const showBody = bodyMode !== 'cage-only';
   const showCage = bodyMode !== 'body-only';
   const isXray = bodyMode === 'xray';
+  const isCageWire = bodyMode === 'cage-wire';
 
   const isEscortShowroom =
     templateId === 'escort-gr4' ||
@@ -265,10 +268,62 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
     Boolean(cageResult?.members.some((m) => m.spec.id === 'es22'));
 
   // ------------------------------------------------------------------
-  // 1. Solid Game-Quality Vehicle Bodywork
+  // 1. Solid Game-Quality Vehicle Bodywork (or Wireframe Shell + Internal Steel Panels)
   // ------------------------------------------------------------------
   if (showBody) {
-    if (
+    if (isCageWire) {
+      const wf = buildVehicleWireframe(vehicleModel, dims, unitScale, {
+        wireColor: 0x38bdf8,
+        ghostPanelOpacity: 0.08,
+        opaqueSteel: false,
+        showWheels: true,
+        wheelStyle: 'solid',
+        wheelDesign: options.wheelDesign ?? 'minilite',
+        frontQuarterBumpers: options.frontQuarterBumpers ?? 'satin-black',
+        rearSpoilerFinish: options.rearSpoilerFinish ?? 'matte-black-rubber',
+        escortArchFlare: options.escortArchFlare ?? 'tarmac-1700',
+        templateId,
+      });
+      wf.group.position.y = rideHeightMm;
+      root.add(wf.group);
+      geometries.push(...wf.geometries);
+      materials.push(...wf.materials);
+
+      const internalScene = buildVehicleInternalPanels3D(vehicleModel, dims, unitScale, {
+        rideHeightMm,
+        templateId,
+        isEscortPrep: willMountEscortHardware,
+        includeEngineBay: true,
+        includeCabin: true,
+        includeBoot: true,
+        includeTunnel: options.showStdTunnel ? true : undefined,
+      });
+      root.add(internalScene.group);
+      geometries.push(...internalScene.geometries);
+      materials.push(...internalScene.materials);
+
+      if (showFloorShadow) {
+        const shTex = createGenericContactShadow(isSoftwareGl ? 1 : maxAnisotropy);
+        if (shTex) {
+          textures.push(shTex);
+          const shGeo = trackGeo(new THREE.PlaneGeometry(4400, 2200));
+          shGeo.rotateX(-Math.PI / 2);
+          shGeo.userData.isGroundShadow = true;
+          const shMat = trackMat(
+            new THREE.MeshBasicMaterial({
+              map: shTex,
+              transparent: true,
+              opacity: 0.52,
+              depthWrite: false,
+            })
+          );
+          const shMesh = new THREE.Mesh(shGeo, shMat);
+          shMesh.position.set(220, 1.5, 0);
+          shMesh.userData.isGroundShadow = true;
+          root.add(shMesh);
+        }
+      }
+    } else if (
       vehicleModel === 'rs200-groupb' ||
       vehicleModel === 'escort-mk2' ||
       vehicleModel === 'escort-mk1'
@@ -300,6 +355,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
                 rearBumper: options.rearBumper ?? 'chrome',
                 showExhaustTip: !willMountEscortHardware,
                 showStaticInteriorProps: !willMountEscortHardware,
+                showStdTunnel: Boolean(options.showStdTunnel),
               })
             : buildEscortMk2SolidModel(dims, unitScale, {
                 livery,
@@ -318,6 +374,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
                 rearBumper: options.rearBumper ?? 'satin-black',
                 showExhaustTip: !willMountEscortHardware,
                 showStaticInteriorProps: !willMountEscortHardware,
+                showStdTunnel: Boolean(options.showStdTunnel),
               });
       solidResult.group.position.y = rideHeightMm;
 

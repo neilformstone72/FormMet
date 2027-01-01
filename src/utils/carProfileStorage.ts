@@ -10,6 +10,7 @@ import { Extended2State, FiringOrderType } from './raceRallyExtendedMath2';
 import { TRANSMISSION_PRESETS, TransmissionWorkspaceInput } from './transmissionMath';
 import { SavedProjectRecord } from './projectStorage';
 import { safeStorageSet, safeStorageSetJson } from './safeStorage';
+import { resolveCarCornerWeights } from './carCornerWeightMath';
 
 export const CAR_PROFILES_STORAGE_KEY = 'formmet.carProfiles.v1';
 export const ACTIVE_CAR_PROFILE_ID_KEY = 'formmet.activeCarProfileId.v1';
@@ -43,6 +44,14 @@ export interface CarProfile {
   rearTrackMm: number;
   cgHeightMm: number;
   driveType: CarDriveType;
+
+  // Optional Measured Scale Corner Weights (if omitted or mode='theoretical', derives 50/50 L/R)
+  cornerWeightMode?: 'theoretical' | 'measured';
+  cornerFlKg?: number;
+  cornerFrKg?: number;
+  cornerRlKg?: number;
+  cornerRrKg?: number;
+  targetCrossWeightPct?: number;
 
   // Wheels, Tires, Hub & Upright
   wheelRimDiaIn: number;
@@ -676,12 +685,13 @@ export function applyCarProfileToEngineeringRefs<T extends CombinedEngineeringRe
   car: CarProfile,
   prev: T
 ): T {
-  const frontAxleKg = Math.round(car.vehicleMassKg * (car.staticFrontPct / 100));
-  const rearAxleKg = Math.max(100, Math.round(car.vehicleMassKg - frontAxleKg));
-  const flKg = Math.round(frontAxleKg / 2);
-  const frKg = frontAxleKg - flKg;
-  const rlKg = Math.round(rearAxleKg / 2);
-  const rrKg = rearAxleKg - rlKg;
+  const resolvedCorners = resolveCarCornerWeights(car);
+  const flKg = Math.round(resolvedCorners.flKg);
+  const frKg = Math.round(resolvedCorners.frKg);
+  const rlKg = Math.round(resolvedCorners.rlKg);
+  const rrKg = Math.round(resolvedCorners.rrKg);
+  const frontAxleKg = flKg + frKg;
+  const rearAxleKg = Math.max(100, rlKg + rrKg);
 
   const shiftRpm = Math.max(3000, car.redlineRpm - 250);
   const surgeFuel: 'gasoline' | 'e85' = car.fuelType === 'e85' ? 'e85' : 'gasoline';

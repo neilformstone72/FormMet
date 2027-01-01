@@ -13,6 +13,8 @@ export interface VehicleInternalPanelsOptions {
   includeEngineBay?: boolean;
   includeCabin?: boolean;
   includeBoot?: boolean;
+  /** Override vehicle default to force-show or hide the central transmission/propshaft tunnel. */
+  includeTunnel?: boolean;
 }
 
 export interface VehicleInternalPanelsScene {
@@ -291,6 +293,7 @@ export function buildVehicleInternalPanels3D(
     includeEngineBay = true,
     includeCabin = true,
     includeBoot = true,
+    includeTunnel,
   } = options;
 
   const group = new THREE.Group();
@@ -735,8 +738,8 @@ export function buildVehicleInternalPanels3D(
       }
     }
 
-    // C. Central Transmission Tunnel (for non-Escort-prep vehicles; Escort already renders full Gr.4 tunnel)
-    if (m.hasCentralTunnel) {
+    // C. Central Transmission Tunnel (respects explicit includeTunnel override for clearance inspection)
+    if (includeTunnel ?? m.hasCentralTunnel) {
       const tunH = m.isLocost ? 215 : 225;
       const tunHalf = m.isLocost ? 95 : 108;
       const tunShape = new THREE.Shape();

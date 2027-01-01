@@ -35,6 +35,7 @@ import { exportCarProfileSpecPDF } from '../utils/carProfilePdf';
 import { FiringOrderType } from '../utils/raceRallyExtendedMath2';
 import { TRANSMISSION_PRESETS } from '../utils/transmissionMath';
 import { ESCORT_ENGINE_PRESET_OPTIONS } from '../utils/escortEngineMockups3d';
+import { analyzeCarCornerWeights } from '../utils/carCornerWeightMath';
 
 interface CarProfileModalProps {
   isOpen: boolean;
@@ -139,8 +140,78 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
   };
 
   const hpPerTonne = Math.round((draft.targetHp / Math.max(1, draft.vehicleMassKg)) * 1000);
-  const frontKg = Math.round(draft.vehicleMassKg * (draft.staticFrontPct / 100));
-  const rearKg = Math.round(draft.vehicleMassKg - frontKg);
+  const cw = analyzeCarCornerWeights(draft);
+  const frontKg = Math.round(cw.frontAxleKg);
+  const rearKg = Math.round(cw.rearAxleKg);
+  const isMeasuredCw = draft.cornerWeightMode === 'measured';
+
+  const enableMeasuredCornerWeights = () => {
+    const next: CarProfile = {
+      ...draft,
+      cornerWeightMode: 'measured',
+      cornerFlKg: draft.cornerFlKg ?? Number((cw.flKg).toFixed(1)),
+      cornerFrKg: draft.cornerFrKg ?? Number((cw.frKg).toFixed(1)),
+      cornerRlKg: draft.cornerRlKg ?? Number((cw.rlKg).toFixed(1)),
+      cornerRrKg: draft.cornerRrKg ?? Number((cw.rrKg).toFixed(1)),
+      targetCrossWeightPct: draft.targetCrossWeightPct ?? 50.0,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(next);
+    onUpdateProfile(next);
+  };
+
+  const setCornerWeightField = (
+    key: 'cornerFlKg' | 'cornerFrKg' | 'cornerRlKg' | 'cornerRrKg',
+    val: number
+  ) => {
+    const safeVal = Number.isFinite(val) && val > 0 ? val : 10;
+    const next: CarProfile = {
+      ...draft,
+      cornerWeightMode: 'measured',
+      cornerFlKg: draft.cornerFlKg ?? cw.flKg,
+      cornerFrKg: draft.cornerFrKg ?? cw.frKg,
+      cornerRlKg: draft.cornerRlKg ?? cw.rlKg,
+      cornerRrKg: draft.cornerRrKg ?? cw.rrKg,
+      [key]: safeVal,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(next);
+    onUpdateProfile(next);
+  };
+
+  const seedCornersFromMass = () => {
+    const total = Math.max(100, draft.vehicleMassKg || 940);
+    const fFrac = Math.max(0.1, Math.min(0.9, (draft.staticFrontPct || 52) / 100));
+    const fSide = Number(((total * fFrac) / 2).toFixed(1));
+    const rSide = Number(((total * (1 - fFrac)) / 2).toFixed(1));
+    const next: CarProfile = {
+      ...draft,
+      cornerFlKg: fSide,
+      cornerFrKg: fSide,
+      cornerRlKg: rSide,
+      cornerRrKg: rSide,
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(next);
+    onUpdateProfile(next);
+  };
+
+  const syncMassFromMeasuredScales = () => {
+    const next: CarProfile = {
+      ...draft,
+      vehicleMassKg: Math.round(cw.totalMassKg),
+      staticFrontPct: Number(cw.frontPct.toFixed(1)),
+      updatedAt: new Date().toISOString(),
+    };
+    setDraft(next);
+    onUpdateProfile(next);
+  };
+
+  // Top-down SVG CG marker normalized inside chassis rectangle (front at top, left at left)
+  const cgSvgY = 28 + (cw.cgFromFrontAxleMm / Math.max(1, draft.wheelbaseMm)) * 116;
+  const meanTrackMm = Math.max(1, (draft.frontTrackMm + draft.rearTrackMm) / 2);
+  // Positive lateral offset = Left side (smaller SVG X)
+  const cgSvgX = 110 - Math.max(-44, Math.min(44, (cw.cgLateralOffsetMm / (meanTrackMm * 0.5)) * 44));
 
   return (
     <div
@@ -211,10 +282,10 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5">
                   <div className="text-[10px] font-bold uppercase text-slate-500">Mass &amp; Split</div>
                   <div className="text-sm font-bold font-mono text-slate-900">
-                    {draft.vehicleMassKg} kg ({draft.staticFrontPct}% F)
+                    {cw.totalMassKg} kg ({cw.frontPct.toFixed(1)}% F)
                   </div>
                   <div className="text-[10.5px] text-slate-500">
-                    F {frontKg} kg · R {rearKg} kg
+                    F {frontKg} · R {rearKg} · L {cw.leftPct.toFixed(1)}% / R {cw.rightPct.toFixed(1)}%
                   </div>
                 </div>
                 <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5">
@@ -407,6 +478,318 @@ export const CarProfileModal: React.FC<CarProfileModalProps> = ({
                       <option value="awd">AWD</option>
                     </select>
                   </label>
+                </div>
+
+                {/* Corner Weight & Side-to-Side Weight Distribution Analysis */}
+                <div className="mt-3 border border-slate-200 rounded-md bg-slate-50/70 p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                        Corner Weight &amp; Side-to-Side Distribution
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-bold uppercase rounded ${
+                          cw.balanceQuality === 'excellent'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : cw.balanceQuality === 'good'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-800'
+                        }`}
+                      >
+                        Cross {cw.crossWeightFlRrPct.toFixed(2)}% ({cw.balanceQuality === 'excellent' ? 'Balanced' : cw.balanceQuality === 'good' ? 'Fair' : 'Adjust'})
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="inline-flex bg-slate-200/80 p-0.5 rounded text-[10.5px] font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setField('cornerWeightMode', 'theoretical')}
+                          className={`px-2 py-0.5 rounded cursor-pointer ${
+                            !isMeasuredCw ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                          }`}
+                        >
+                          Est. 50/50 L/R
+                        </button>
+                        <button
+                          type="button"
+                          onClick={enableMeasuredCornerWeights}
+                          className={`px-2 py-0.5 rounded cursor-pointer ${
+                            isMeasuredCw ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                          }`}
+                        >
+                          Measured Scales
+                        </button>
+                      </div>
+                      {isMeasuredCw && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={seedCornersFromMass}
+                            className="px-2 py-0.5 text-[10.5px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer"
+                          >
+                            Reset 50/50
+                          </button>
+                          <button
+                            type="button"
+                            onClick={syncMassFromMeasuredScales}
+                            className="px-2 py-0.5 text-[10.5px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                          >
+                            Sync Mass &amp; F%
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                    {/* Inputs + Corner Breakdown */}
+                    <div className="lg:col-span-5 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            ['cornerFlKg', 'Front Left (FL)', cw.flKg, cw.flPct],
+                            ['cornerFrKg', 'Front Right (FR)', cw.frKg, cw.frPct],
+                            ['cornerRlKg', 'Rear Left (RL)', cw.rlKg, cw.rlPct],
+                            ['cornerRrKg', 'Rear Right (RR)', cw.rrKg, cw.rrPct],
+                          ] as const
+                        ).map(([key, label, kgVal, pctVal]) => (
+                          <div
+                            key={key}
+                            className="bg-white border border-slate-200 rounded p-2"
+                          >
+                            <div className="flex items-center justify-between text-[10.5px]">
+                              <span className="font-semibold text-slate-600">{label}</span>
+                              <span className="font-mono text-slate-400">{pctVal.toFixed(1)}%</span>
+                            </div>
+                            {isMeasuredCw ? (
+                              <input
+                                type="number"
+                                min={10}
+                                max={1500}
+                                step={0.5}
+                                value={draft[key] ?? kgVal}
+                                onChange={(e) => setCornerWeightField(key, Number(e.target.value))}
+                                className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono font-semibold text-slate-900"
+                              />
+                            ) : (
+                              <div className="mt-1 text-sm font-bold font-mono text-slate-900">
+                                {kgVal.toFixed(1)} kg
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 items-end">
+                        <label className="block">
+                          <span className="text-[10.5px] font-semibold text-slate-600">
+                            Target Cross-Wt (%)
+                          </span>
+                          <input
+                            type="number"
+                            min={40}
+                            max={60}
+                            step={0.1}
+                            value={draft.targetCrossWeightPct ?? 50.0}
+                            onChange={(e) =>
+                              setField('targetCrossWeightPct', Number(e.target.value) || 50.0)
+                            }
+                            className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-mono"
+                          />
+                        </label>
+                        <div className="bg-white border border-slate-200 rounded px-2 py-1 text-[10.5px] font-mono text-slate-700">
+                          <div className="text-slate-400 font-sans font-semibold text-[9.5px] uppercase">
+                            Wedge vs Target
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            {cw.wedgeKg > 0 ? '+' : ''}
+                            {cw.wedgeKg.toFixed(1)} kg ({cw.crossErrorPct > 0 ? '+' : ''}
+                            {cw.crossErrorPct.toFixed(2)}%)
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Top-down 4-Corner SVG Diagram with live 2D CG marker */}
+                    <div className="lg:col-span-3 flex flex-col items-center justify-center bg-white border border-slate-200 rounded p-2">
+                      <svg
+                        viewBox="0 0 220 172"
+                        className="w-full max-w-[215px] h-auto"
+                        aria-label="Top-down corner weight and center of gravity diagram"
+                      >
+                        <text x="110" y="12" textAnchor="middle" fontSize="9" fill="#64748b" fontWeight="700">
+                          FRONT ({cw.frontAxleKg.toFixed(1)} kg · {cw.frontPct.toFixed(1)}%)
+                        </text>
+                        {/* Chassis outline */}
+                        <rect x="64" y="24" width="92" height="124" rx="14" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="1.5" />
+                        {/* Centerlines */}
+                        <line x1="110" y1="24" x2="110" y2="148" stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="3,3" />
+                        <line x1="64" y1="86" x2="156" y2="86" stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="3,3" />
+                        {/* Diagonal cross-weight lines */}
+                        <line x1="56" y1="34" x2="164" y2="138" stroke="#2563eb" strokeWidth="1.3" strokeOpacity="0.55" />
+                        <line x1="164" y1="34" x2="56" y2="138" stroke="#64748b" strokeWidth="1.1" strokeDasharray="4,3" strokeOpacity="0.55" />
+                        {/* Wheels */}
+                        <rect x="46" y="26" width="16" height="28" rx="3" fill="#1e293b" />
+                        <rect x="158" y="26" width="16" height="28" rx="3" fill="#1e293b" />
+                        <rect x="46" y="118" width="16" height="28" rx="3" fill="#1e293b" />
+                        <rect x="158" y="118" width="16" height="28" rx="3" fill="#1e293b" />
+                        {/* Corner weight labels */}
+                        <text x="41" y="38" textAnchor="end" fontSize="9.5" fill="#0f172a" fontWeight="700" fontFamily="monospace">
+                          {cw.flKg.toFixed(0)}
+                        </text>
+                        <text x="41" y="49" textAnchor="end" fontSize="8" fill="#64748b" fontFamily="monospace">
+                          {cw.flPct.toFixed(1)}%
+                        </text>
+                        <text x="179" y="38" textAnchor="start" fontSize="9.5" fill="#0f172a" fontWeight="700" fontFamily="monospace">
+                          {cw.frKg.toFixed(0)}
+                        </text>
+                        <text x="179" y="49" textAnchor="start" fontSize="8" fill="#64748b" fontFamily="monospace">
+                          {cw.frPct.toFixed(1)}%
+                        </text>
+                        <text x="41" y="130" textAnchor="end" fontSize="9.5" fill="#0f172a" fontWeight="700" fontFamily="monospace">
+                          {cw.rlKg.toFixed(0)}
+                        </text>
+                        <text x="41" y="141" textAnchor="end" fontSize="8" fill="#64748b" fontFamily="monospace">
+                          {cw.rlPct.toFixed(1)}%
+                        </text>
+                        <text x="179" y="130" textAnchor="start" fontSize="9.5" fill="#0f172a" fontWeight="700" fontFamily="monospace">
+                          {cw.rrKg.toFixed(0)}
+                        </text>
+                        <text x="179" y="141" textAnchor="start" fontSize="8" fill="#64748b" fontFamily="monospace">
+                          {cw.rrPct.toFixed(1)}%
+                        </text>
+                        {/* Live 2D CG Marker */}
+                        <circle cx={cgSvgX} cy={cgSvgY} r="7" fill="#dc2626" stroke="#ffffff" strokeWidth="1.5" />
+                        <text x={cgSvgX} y={cgSvgY + 2.8} textAnchor="middle" fontSize="6.5" fill="#ffffff" fontWeight="700">
+                          CG
+                        </text>
+                        <text x="110" y="164" textAnchor="middle" fontSize="9" fill="#64748b" fontWeight="700">
+                          REAR ({cw.rearAxleKg.toFixed(1)} kg · {cw.rearPct.toFixed(1)}%)
+                        </text>
+                      </svg>
+                    </div>
+
+                    {/* Side-to-Side Distribution, CG & Target Analysis */}
+                    <div className="lg:col-span-4 space-y-2 text-[11px]">
+                      {/* Left vs Right Bar */}
+                      <div className="bg-white border border-slate-200 rounded p-2 space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-slate-700">Side-to-Side (L / R)</span>
+                          <span className="font-mono font-bold text-slate-900">
+                            {cw.leftPct.toFixed(2)}% / {cw.rightPct.toFixed(2)}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded bg-slate-200 overflow-hidden flex">
+                          <div
+                            className="bg-blue-600 h-full"
+                            style={{ width: `${Math.max(15, Math.min(85, cw.leftPct))}%` }}
+                          />
+                          <div className="bg-slate-400 h-full flex-1" />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-slate-600">
+                          <span>L: {cw.leftSideKg.toFixed(1)} kg</span>
+                          <span>
+                            {cw.heavierSide === 'balanced'
+                              ? 'Balanced (0.0 kg)'
+                              : `${cw.heavierSide === 'left' ? 'L' : 'R'} +${Math.abs(cw.sideDeltaKg).toFixed(1)} kg (${Math.abs(cw.sideDeltaPct).toFixed(2)}%)`}
+                          </span>
+                          <span>R: {cw.rightSideKg.toFixed(1)} kg</span>
+                        </div>
+                      </div>
+
+                      {/* Axle L/R Splits */}
+                      <div className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                        <div className="bg-white border border-slate-200 rounded p-1.5">
+                          <div className="font-sans font-semibold text-slate-500 text-[9.5px] uppercase">
+                            Front Axle L/R
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            {cw.frontLeftPctOfAxle.toFixed(1)}% / {cw.frontRightPctOfAxle.toFixed(1)}%
+                          </div>
+                          <div className="text-slate-500">
+                            Δ {cw.frontSideDeltaKg > 0 ? '+' : ''}
+                            {cw.frontSideDeltaKg.toFixed(1)} kg
+                          </div>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded p-1.5">
+                          <div className="font-sans font-semibold text-slate-500 text-[9.5px] uppercase">
+                            Rear Axle L/R
+                          </div>
+                          <div className="font-bold text-slate-900">
+                            {cw.rearLeftPctOfAxle.toFixed(1)}% / {cw.rearRightPctOfAxle.toFixed(1)}%
+                          </div>
+                          <div className="text-slate-500">
+                            Δ {cw.rearSideDeltaKg > 0 ? '+' : ''}
+                            {cw.rearSideDeltaKg.toFixed(1)} kg
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Diagonal Cross & 2D CG */}
+                      <div className="bg-white border border-slate-200 rounded p-2 space-y-1 font-mono text-[10px]">
+                        <div className="flex justify-between">
+                          <span className="text-blue-700 font-semibold">FL+RR Diagonal:</span>
+                          <span className="font-bold text-slate-900">
+                            {cw.diagFlRrKg.toFixed(1)} kg ({cw.crossWeightFlRrPct.toFixed(2)}%)
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-600 font-semibold">FR+RL Diagonal:</span>
+                          <span className="font-bold text-slate-900">
+                            {cw.diagFrRlKg.toFixed(1)} kg ({cw.crossWeightFrRlPct.toFixed(2)}%)
+                          </span>
+                        </div>
+                        <div className="border-t border-slate-100 pt-1 flex justify-between">
+                          <span className="text-slate-500">CG (from F axle):</span>
+                          <span className="font-bold text-slate-900">{cw.cgFromFrontAxleMm.toFixed(1)} mm</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-500">CG lateral offset:</span>
+                          <span className="font-bold text-slate-900">
+                            {Math.abs(cw.cgLateralOffsetMm) < 0.1
+                              ? '0.0 mm (centered)'
+                              : `${Math.abs(cw.cgLateralOffsetMm).toFixed(1)} mm ${cw.cgLateralOffsetMm > 0 ? 'Left' : 'Right'}`}
+                          </span>
+                        </div>
+                        {cw.heavierSide !== 'balanced' && (
+                          <div className="flex justify-between text-amber-700">
+                            <span>Ballast to 50/50 L/R:</span>
+                            <span className="font-bold">
+                              Move {cw.lateralBallastToCenterKg.toFixed(1)} kg {cw.heavierSide === 'left' ? 'L→R' : 'R→L'}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Achievable Zero-Wedge Corner Targets */}
+                      {cw.targetZeroWedge.feasible && Math.abs(cw.wedgeKg) >= 0.5 && (
+                        <div className="bg-blue-50/70 border border-blue-200 rounded p-2 text-[10px] font-mono">
+                          <div className="font-sans font-bold text-blue-800 mb-0.5">
+                            Exact {cw.targetCrossWeightPct.toFixed(1)}% Cross Target (perch adj. only)
+                          </div>
+                          <div className="grid grid-cols-2 gap-x-3 text-slate-700">
+                            <span>
+                              FL: {cw.targetZeroWedge.flKg.toFixed(1)} ({cw.targetZeroWedge.deltaFlKg >= 0 ? '+' : ''}
+                              {cw.targetZeroWedge.deltaFlKg.toFixed(1)})
+                            </span>
+                            <span>
+                              FR: {cw.targetZeroWedge.frKg.toFixed(1)} ({cw.targetZeroWedge.deltaFrKg >= 0 ? '+' : ''}
+                              {cw.targetZeroWedge.deltaFrKg.toFixed(1)})
+                            </span>
+                            <span>
+                              RL: {cw.targetZeroWedge.rlKg.toFixed(1)} ({cw.targetZeroWedge.deltaRlKg >= 0 ? '+' : ''}
+                              {cw.targetZeroWedge.deltaRlKg.toFixed(1)})
+                            </span>
+                            <span>
+                              RR: {cw.targetZeroWedge.rrKg.toFixed(1)} ({cw.targetZeroWedge.deltaRrKg >= 0 ? '+' : ''}
+                              {cw.targetZeroWedge.deltaRrKg.toFixed(1)})
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 

@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  ExternalLink,
   FileText,
   Search,
   ZoomIn,
@@ -10,11 +11,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
+  ESCORT_MK1_MAGNUM_PANELS,
   ESCORT_MK2_DATUM_TABLE,
   ESCORT_MK2_GR4_ENVELOPE_TABLE,
   ESCORT_MK2_GR4_MSUK_279,
   ESCORT_MK2_MAGNUM_PANELS,
   ESCORT_MK2_SECTION_44_9,
+  MAGNUM_ESCORT_CATALOG_URLS,
   getEscortMk2Group4EnvelopeCompliance,
   getEscortMk2JigCheckDiagonals,
   getEscortMk2StrutTowerGeometry,
@@ -30,21 +33,23 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
   const [activeDoc, setActiveDoc] = useState<DocTab>('ford-44-9');
   const [imgZoom, setImgZoom] = useState(1);
   const [partQuery, setPartQuery] = useState('');
+  const [panelGen, setPanelGen] = useState<'mk2' | 'mk1'>('mk2');
 
   const strut = useMemo(() => getEscortMk2StrutTowerGeometry(), []);
   const diagonals = useMemo(() => getEscortMk2JigCheckDiagonals(), []);
   const gr4Compliance = useMemo(() => getEscortMk2Group4EnvelopeCompliance(), []);
 
   const filteredPanels = useMemo(() => {
+    const source = panelGen === 'mk1' ? ESCORT_MK1_MAGNUM_PANELS : ESCORT_MK2_MAGNUM_PANELS;
     const q = partQuery.trim().toLowerCase();
-    if (!q) return ESCORT_MK2_MAGNUM_PANELS;
-    return ESCORT_MK2_MAGNUM_PANELS.filter(
+    if (!q) return source;
+    return source.filter(
       (p) =>
         p.partNumber.toLowerCase().includes(q) ||
         p.name.toLowerCase().includes(q) ||
         p.zone.toLowerCase().includes(q)
     );
-  }, [partQuery]);
+  }, [partQuery, panelGen]);
 
   return (
     <div className="space-y-4">
@@ -401,14 +406,34 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
               <div className="text-xs font-semibold text-slate-800">
                 Magnum Classic Ford Replacement Panels Vol. 1 (Escort Mk1/Mk2/RS2000/Mk3, Cortina, Fiesta, Capri, Sierra)
               </div>
-              <a
-                href={MAGNUM_BROCHURE_PDF_SRC}
-                download="Magnum-Classic-Ford-Brochure.pdf"
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-              >
-                <Download className="w-3 h-3" />
-                <span>Download PDF</span>
-              </a>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={MAGNUM_ESCORT_CATALOG_URLS.mk1}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Mk1 Catalogue</span>
+                </a>
+                <a
+                  href={MAGNUM_ESCORT_CATALOG_URLS.mk2}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Mk2 Catalogue</span>
+                </a>
+                <a
+                  href={MAGNUM_BROCHURE_PDF_SRC}
+                  download="Magnum-Classic-Ford-Brochure.pdf"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Download PDF</span>
+                </a>
+              </div>
             </div>
             <iframe
               title="Magnum Classic Ford Replacement Panels Brochure PDF"
@@ -416,15 +441,41 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
               className="w-full h-[640px] bg-slate-100 border-0"
             />
             <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-600">
-              Visual &amp; part-number reference only — contains no scale drawings or millimetre CAD tolerances. Key Escort Mk2 pages: pp. 24–39 (chassis p. 20 &amp; p. 37, RS2000 p. 40).
+              Visual &amp; part-number reference only — contains no scale drawings or millimetre CAD tolerances. Key Escort Mk2 pages: pp. 24–39 (chassis p. 20 &amp; p. 37, RS2000 p. 40). Online panel images: magnumcarpanels.co.uk.
             </div>
           </div>
 
-          {/* Searchable Escort Mk2 Part Number Table */}
+          {/* Searchable Escort Mk2 / Mk1 Part Number Table */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-slate-800">
-                Escort Mk2 Core Panel Part-Number Cross-Reference
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="text-xs font-semibold text-slate-800">
+                  Escort {panelGen === 'mk1' ? 'Mk1 (1968–75)' : 'Mk2 (1975–80)'} Panel Part-Number Cross-Reference
+                </div>
+                <div className="inline-flex rounded border border-slate-300 overflow-hidden text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setPanelGen('mk2')}
+                    className={`px-2 py-0.5 font-medium cursor-pointer ${
+                      panelGen === 'mk2'
+                        ? 'bg-sky-700 text-white'
+                        : 'bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Mk2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPanelGen('mk1')}
+                    className={`px-2 py-0.5 font-medium cursor-pointer border-l border-slate-300 ${
+                      panelGen === 'mk1'
+                        ? 'bg-sky-700 text-white'
+                        : 'bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    Mk1
+                  </button>
+                </div>
               </div>
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -444,7 +495,7 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
                     <th className="text-left py-2 px-3 font-medium">Part No.</th>
                     <th className="text-left py-2 px-3 font-medium">Panel Description</th>
                     <th className="text-center py-2 px-3 font-medium">Zone</th>
-                    <th className="text-center py-2 px-3 font-medium">Brochure Page</th>
+                    <th className="text-center py-2 px-3 font-medium">Source / Page</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -456,14 +507,14 @@ export const EscortMk2ReferenceDocsPanel: React.FC = () => {
                       <td className="py-1.5 px-3 text-slate-800">{p.name}</td>
                       <td className="py-1.5 px-3 text-center text-slate-500">{p.zone}</td>
                       <td className="py-1.5 px-3 text-center font-mono text-slate-600">
-                        p.{p.brochurePage}
+                        {p.brochurePage ? `p.${p.brochurePage}` : 'Online'}
                       </td>
                     </tr>
                   ))}
                   {filteredPanels.length === 0 && (
                     <tr>
                       <td colSpan={4} className="py-4 text-center text-slate-500">
-                        No matching Escort Mk2 panels for &ldquo;{partQuery}&rdquo;.
+                        No matching Escort {panelGen === 'mk1' ? 'Mk1' : 'Mk2'} panels for &ldquo;{partQuery}&rdquo;.
                       </td>
                     </tr>
                   )}

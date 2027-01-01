@@ -23,8 +23,14 @@ export interface MagnumPanelRef {
   partNumber: string;
   name: string;
   zone: 'chassis' | 'engine-bay' | 'floor-tunnel' | 'rear-body' | 'exterior';
-  brochurePage: number;
+  brochurePage?: number;
+  source?: 'brochure' | 'online';
 }
+
+export const MAGNUM_ESCORT_CATALOG_URLS = {
+  mk1: 'https://magnumcarpanels.co.uk/escort-mk1-1968-75.html',
+  mk2: 'https://magnumcarpanels.co.uk/escort-mk2-1975-80.html',
+} as const;
 
 export const ESCORT_MK2_SECTION_44_9 = {
   sourceTitle: "Ford Workshop Manual — Escort '75 Onwards, Section 44-9 (Nov 1974)",
@@ -131,6 +137,52 @@ export const ESCORT_MK2_MAGNUM_PANELS: MagnumPanelRef[] = [
   { partNumber: '25-19-32-0/1', name: 'Slotted Scuttle Panel (5/7 Fixing)', zone: 'exterior', brochurePage: 30 },
   { partNumber: '25-19-99-0', name: 'Round-Headlight Plastic Grille', zone: 'exterior', brochurePage: 39 },
   { partNumber: '25-19-98-5/6', name: 'Rear Light Lenses (Amber/Red/Clear)', zone: 'exterior', brochurePage: 39 },
+  // Verified from magnumcarpanels.co.uk/escort-mk2-1975-80.html (page numbers not assumed)
+  { partNumber: '25-19-00-1/2', name: 'Full Sill w/ Door Step (2-Door) L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-19-00-9/10', name: 'Sill Closing Panel L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-06-1/2', name: 'Inner Sill w/ Seat Brace Cut Out (Mk1/Mk2) L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-74-3/4', name: 'Front Floor Well (Mk1/Mk2) L/R', zone: 'floor-tunnel', source: 'online' },
+  { partNumber: '25-19-20-0', name: 'Front Panel', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-19-27-0', name: 'Bonnet Slam Panel (Std)', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-19-27-0RS', name: 'Bonnet Slam Panel (RS2000)', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-19-23-2', name: 'Lower Front Crossmember (RS2000)', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-19-31-1/2', name: 'Front Wing (Std 2-Door, excl. RS2000) L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-19-31-3/4', name: 'Front Wing (RS2000) L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-19-41-1/2', name: 'Front Wing Mounting Rail L/R', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-19-55-5/6', name: 'Outer (Boot) Wheel Tub L/R', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-19-65-0', name: 'Back Panel Complete', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-19-68-0', name: 'Back Panel Skin (Outer)', zone: 'rear-body', source: 'online' },
+];
+
+/**
+ * Verified Ford Escort Mk1 (1968–1975) replacement panel SKUs sourced from
+ * https://magnumcarpanels.co.uk/escort-mk1-1968-75.html (no brochure pages guessed).
+ */
+export const ESCORT_MK1_MAGNUM_PANELS: MagnumPanelRef[] = [
+  { partNumber: '25-16-00-1/2', name: 'Sill w/ Doorstep (2-Door) L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-06-1/2', name: 'Inner Sill w/ Seat Brace Cut Out L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-07-1/2', name: 'Outer Sill to Floor L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-76-5/6', name: 'Sill Closing Panel L/R', zone: 'chassis', source: 'online' },
+  { partNumber: '25-16-74-3/4', name: 'Front Floor Well L/R', zone: 'floor-tunnel', source: 'online' },
+  { partNumber: '25-16-75-3/4', name: 'Half Floor (No Tunnel) L/R', zone: 'floor-tunnel', source: 'online' },
+  { partNumber: '25-16-76-1/2', name: 'Rear Floor Well (2/4 Door) L/R', zone: 'floor-tunnel', source: 'online' },
+  { partNumber: '25-16-76-0', name: 'Front Seat Crossmember / Mount', zone: 'floor-tunnel', source: 'online' },
+  { partNumber: '25-16-88-0', name: 'Boot Floor', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-16-55-3/4', name: 'Boot Inner Tub L/R', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-16-55-5/6', name: 'Boot Outer Tub L/R', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-16-88-15/16', name: 'Boot Hinge Support Panel L/R', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-16-20-0', name: 'Front Panel (Round Headlight)', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-20-2', name: 'Front Panel Round Headlamp w/ Air Holes (Rally)', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-20-01', name: 'Front Panel (Oblong Headlamps)', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-31-1/2', name: 'Front Wing (2-Door Saloon) L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-31-3/4', name: 'Front Wing (Mexico) L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-31-5/6', name: 'Front Wing w/ Pressed Bubble Arch L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-38-1/2', name: 'Inner Wing L/R', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-16-38-3/4', name: 'Inner Wing AVO Type (Fully Dressed) L/R', zone: 'engine-bay', source: 'online' },
+  { partNumber: '25-16-51-1/2', name: 'Full Rear Quarter L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-51-5/6', name: 'Full Rear Quarter w/ Pressed Bubble Arch L/R', zone: 'exterior', source: 'online' },
+  { partNumber: '25-16-51-7/8', name: 'Inner Rear Quarter Panel L/R', zone: 'rear-body', source: 'online' },
+  { partNumber: '25-16-55-1/2', name: 'Inner Rear Wheel Arch L/R', zone: 'rear-body', source: 'online' },
 ];
 
 export interface EscortMk2StrutTowerGeometry {

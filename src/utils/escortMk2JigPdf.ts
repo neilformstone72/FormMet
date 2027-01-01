@@ -214,7 +214,7 @@ export function buildEscortMk2JigCheckPDF(): jsPDF {
       p.partNumber,
       p.name,
       p.zone,
-      `p.${p.brochurePage}`,
+      p.brochurePage ? `p.${p.brochurePage}` : 'Online',
       '[  ]',
     ]),
     theme: 'grid',

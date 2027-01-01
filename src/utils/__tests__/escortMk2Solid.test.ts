@@ -360,7 +360,7 @@ describe('Ford Escort Mk2 RS1800 Group 4 Tarmac solid PBR model', () => {
     expect(s.sideFrontRefToFloorKickMm).toBe(946.2);
     expect(s.rearSpringHangerToRearEndMm).toBe(1154.95);
     expect(ESCORT_MK2_DATUM_TABLE.length).toBe(15);
-    expect(ESCORT_MK2_MAGNUM_PANELS.length).toBe(16);
+    expect(ESCORT_MK2_MAGNUM_PANELS.length).toBe(30);
 
     // Exact Section A-A trigonometry: 910 + 2 * 512.45 * tan(9.25°) = 1076.92 mm
     const strut = getEscortMk2StrutTowerGeometry();
