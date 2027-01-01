@@ -692,6 +692,7 @@ export type VehicleWheelDesign =
 export type EscortFrontBumperStyle = 'none' | 'satin-black' | 'chrome';
 export type EscortRearSpoilerFinish = 'matte-black-rubber' | 'body-grp';
 export type EscortHeadlampStyle = 'round' | 'square';
+export type EscortMk2InnerWingHoleSpec = 'large-pre77' | 'small-post77';
 export type EscortSpotlightConfig = 'quad' | 'pair-upper' | 'none';
 export type EscortFrontSpoilerStyle = 'gr4-airdam' | 'mexico-lip' | 'none';
 export type EscortRearLinkageType = '5-link-panhard' | '6-link-watts' | 'leaf-only';
@@ -915,6 +916,7 @@ export interface CageAssemblyInput {
   escortFrontBumpers?: EscortFrontBumperStyle;
   escortRearSpoilerFinish?: EscortRearSpoilerFinish;
   escortHeadlampStyle?: EscortHeadlampStyle;
+  escortMk2InnerWingHoleSpec?: EscortMk2InnerWingHoleSpec;
   escortSpotlightConfig?: EscortSpotlightConfig;
   escortFrontSpoiler?: EscortFrontSpoilerStyle;
   escortRearBumper?: EscortFrontBumperStyle;

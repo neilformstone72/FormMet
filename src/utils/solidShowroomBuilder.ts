@@ -19,6 +19,7 @@ import {
   EscortGearboxType,
   EscortHeadlampStyle,
   EscortIrsSpec,
+  EscortMk2InnerWingHoleSpec,
   EscortPedalBoxType,
   EscortPropshaftSpecType,
   EscortRearSpoilerFinish,
@@ -83,6 +84,7 @@ export interface ShowroomBuildOptions {
   frontQuarterBumpers?: EscortFrontBumperStyle;
   rearSpoilerFinish?: EscortRearSpoilerFinish;
   headlampStyle?: EscortHeadlampStyle;
+  mk2InnerWingHoleSpec?: EscortMk2InnerWingHoleSpec;
   spotlightConfig?: EscortSpotlightConfig;
   frontSpoiler?: EscortFrontSpoilerStyle;
   rearBumper?: EscortFrontBumperStyle;
@@ -375,6 +377,7 @@ export function buildShowroomScene(options: ShowroomBuildOptions): ShowroomScene
                 showExhaustTip: !willMountEscortHardware,
                 showStaticInteriorProps: !willMountEscortHardware,
                 showStdTunnel: Boolean(options.showStdTunnel),
+                innerWingHoleSpec: options.mk2InnerWingHoleSpec ?? 'large-pre77',
               });
       solidResult.group.position.y = rideHeightMm;
 

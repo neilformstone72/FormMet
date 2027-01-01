@@ -91,6 +91,7 @@ function classifyPanel(obj: THREE.Object3D): PanelCadCategory {
     full.includes('boot-floor') ||
     full.includes('std-tunnel') ||
     full.includes('rear-seat-support') ||
+    full.includes('rear-seat-crossmember') ||
     full.includes('kick-panel') ||
     full.includes('underbody')
   ) {
@@ -100,10 +101,13 @@ function classifyPanel(obj: THREE.Object3D): PanelCadCategory {
     full.includes('vehicle-internal-steel') ||
     full.includes('bulkhead') ||
     full.includes('firewall') ||
+    full.includes('inner-front-panel') ||
+    full.includes('inner-wing') ||
     full.includes('cutaway-') ||
     full.includes('chassis-datum') ||
     full.includes('strut-tower') ||
-    full.includes('chassis-rail')
+    full.includes('chassis-rail') ||
+    full.includes('chassis-leg')
   ) {
     return 'internal';
   }

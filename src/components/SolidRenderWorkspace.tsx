@@ -24,6 +24,7 @@ import {
   EscortFrontBumperStyle,
   EscortFrontSpoilerStyle,
   EscortHeadlampStyle,
+  EscortMk2InnerWingHoleSpec,
   EscortRearSpoilerFinish,
   EscortSpotlightConfig,
   SuspensionAnalysisInput,
@@ -256,6 +257,7 @@ export interface SolidRenderWorkspaceProps {
   onUpdateEscortFrontBumpers?: (style: EscortFrontBumperStyle) => void;
   onUpdateEscortRearSpoilerFinish?: (finish: EscortRearSpoilerFinish) => void;
   onUpdateEscortHeadlampStyle?: (style: EscortHeadlampStyle) => void;
+  onUpdateEscortMk2InnerWingHoleSpec?: (spec: EscortMk2InnerWingHoleSpec) => void;
   onUpdateEscortSpotlightConfig?: (config: EscortSpotlightConfig) => void;
   onUpdateEscortFrontSpoiler?: (spoiler: EscortFrontSpoilerStyle) => void;
   onUpdateEscortRearBumper?: (bumper: EscortFrontBumperStyle) => void;
@@ -273,6 +275,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   onUpdateEscortFrontBumpers,
   onUpdateEscortRearSpoilerFinish,
   onUpdateEscortHeadlampStyle,
+  onUpdateEscortMk2InnerWingHoleSpec,
   onUpdateEscortSpotlightConfig,
   onUpdateEscortFrontSpoiler,
   onUpdateEscortRearBumper,
@@ -321,6 +324,9 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const [headlampStyle, setHeadlampStyle] = useState<EscortHeadlampStyle>(
     () => cageInput.escortHeadlampStyle ?? 'round'
   );
+  const [mk2InnerWingHoleSpec, setMk2InnerWingHoleSpec] = useState<EscortMk2InnerWingHoleSpec>(
+    () => cageInput.escortMk2InnerWingHoleSpec ?? 'large-pre77'
+  );
   const [spotlightConfig, setSpotlightConfig] = useState<EscortSpotlightConfig>(
     () => cageInput.escortSpotlightConfig ?? 'quad'
   );
@@ -360,6 +366,11 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       setHeadlampStyle(cageInput.escortHeadlampStyle);
     }
   }, [cageInput.escortHeadlampStyle]);
+  useEffect(() => {
+    if (cageInput.escortMk2InnerWingHoleSpec) {
+      setMk2InnerWingHoleSpec(cageInput.escortMk2InnerWingHoleSpec);
+    }
+  }, [cageInput.escortMk2InnerWingHoleSpec]);
   useEffect(() => {
     if (cageInput.escortSpotlightConfig) {
       setSpotlightConfig(cageInput.escortSpotlightConfig);
@@ -419,6 +430,10 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
   const handleHeadlampStyleChange = (next: EscortHeadlampStyle) => {
     setHeadlampStyle(next);
     onUpdateEscortHeadlampStyle?.(next);
+  };
+  const handleMk2InnerWingHoleSpecChange = (next: EscortMk2InnerWingHoleSpec) => {
+    setMk2InnerWingHoleSpec(next);
+    onUpdateEscortMk2InnerWingHoleSpec?.(next);
   };
   const handleSpotlightConfigChange = (next: EscortSpotlightConfig) => {
     setSpotlightConfig(next);
@@ -670,6 +685,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontQuarterBumpers: EscortFrontBumperStyle;
       rearSpoilerFinish: EscortRearSpoilerFinish;
       headlampStyle: EscortHeadlampStyle;
+      mk2InnerWingHoleSpec: EscortMk2InnerWingHoleSpec;
       spotlightConfig: EscortSpotlightConfig;
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
@@ -911,6 +927,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontQuarterBumpers: EscortFrontBumperStyle;
       rearSpoilerFinish: EscortRearSpoilerFinish;
       headlampStyle: EscortHeadlampStyle;
+      mk2InnerWingHoleSpec: EscortMk2InnerWingHoleSpec;
       spotlightConfig: EscortSpotlightConfig;
       frontSpoiler: EscortFrontSpoilerStyle;
       rearBumper: EscortFrontBumperStyle;
@@ -947,6 +964,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
         frontQuarterBumpers: opts.frontQuarterBumpers,
         rearSpoilerFinish: opts.rearSpoilerFinish,
         headlampStyle: opts.headlampStyle,
+        mk2InnerWingHoleSpec: opts.mk2InnerWingHoleSpec,
         spotlightConfig: opts.spotlightConfig,
         frontSpoiler: opts.frontSpoiler,
         rearBumper: opts.rearBumper,
@@ -1058,6 +1076,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontQuarterBumpers,
       rearSpoilerFinish,
       headlampStyle,
+      mk2InnerWingHoleSpec,
       spotlightConfig,
       frontSpoiler,
       rearBumper,
@@ -1150,6 +1169,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
       frontQuarterBumpers,
       rearSpoilerFinish,
       headlampStyle,
+      mk2InnerWingHoleSpec,
       spotlightConfig,
       frontSpoiler,
       rearBumper,
@@ -1176,6 +1196,7 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
     frontQuarterBumpers,
     rearSpoilerFinish,
     headlampStyle,
+    mk2InnerWingHoleSpec,
     spotlightConfig,
     frontSpoiler,
     rearBumper,
@@ -2153,6 +2174,31 @@ export const SolidRenderWorkspace: React.FC<SolidRenderWorkspaceProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {vehicleModel === 'escort-mk2' && (
+                  <div className="space-y-1">
+                    <div className={`text-[11px] ${hudMutedCls}`}>Inner Wing Strut Top</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'large-pre77', label: 'Large (-77)' },
+                          { id: 'small-post77', label: 'Small (77+)' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleMk2InnerWingHoleSpecChange(opt.id)}
+                          className={`px-2 py-1 text-[11px] font-medium rounded cursor-pointer transition-colors ${
+                            mk2InnerWingHoleSpec === opt.id ? btnActiveCls : btnInactiveCls
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <div className={`text-[11px] ${hudMutedCls}`}>Cibie Spotlights</div>

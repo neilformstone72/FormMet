@@ -3820,6 +3820,9 @@ export default function App() {
             onUpdateEscortHeadlampStyle={(escortHeadlampStyle) =>
               setCageInput((prev) => ({ ...prev, escortHeadlampStyle }))
             }
+            onUpdateEscortMk2InnerWingHoleSpec={(escortMk2InnerWingHoleSpec) =>
+              setCageInput((prev) => ({ ...prev, escortMk2InnerWingHoleSpec }))
+            }
             onUpdateEscortSpotlightConfig={(escortSpotlightConfig) =>
               setCageInput((prev) => ({ ...prev, escortSpotlightConfig }))
             }
