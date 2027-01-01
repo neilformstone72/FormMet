@@ -21,6 +21,11 @@ import {
   createPeriodWheelMaterials,
   getPeriodWheelDishFactor,
 } from './periodWheels3d';
+import { buildEscortFrontToMidShellPanels } from './escortFrontToMidShell3d';
+import { buildEscortMidToRearShellPanels } from './escortMidToRearShell3d';
+import { buildEscortFrontRallyReinforcements } from './escortFrontRallyReinforcements3d';
+import { buildEscortMidCabinRallyReinforcements } from './escortMidCabinRallyReinforcements3d';
+import { buildEscortRearRallyReinforcements } from './escortRearRallyReinforcements3d';
 
 export interface EscortArchFlareSpec {
   id: EscortArchFlareType;
@@ -2960,12 +2965,12 @@ export function buildEscortMk2SolidModel(
   }
 
   // Stamped Escort Mk2 Heater Bowl / Plenum Chamber ("Heater Bubble" — Magnum 25-19-43-1)
-  // Matched directly to user's Heater Bowl photo:
-  //   - Fits centred (y = 0) on upper bulkhead directly beneath windscreen heater/air intake louvres
-  //   - Wide straight 510 mm top flange (z = 668 mm, >= 12 mm clear below exterior bonnet & scuttle top)
-  //     with 22 mm 90-deg rearward spot-weld return lip under scuttle
-  //   - 45-deg triangular flanks sweeping into semicircular U-bottom (z = 483 mm) with bottom-centre water drain notch
-  //   - Deep domed forward plenum cavity (+116 mm forward into engine bay, x <= 1,164 mm) with crisp horizontal upper roof crease
+  // Matched directly to user's Heater Bowl photo & seated directly at the centre of the upper bulkhead:
+  //   - Top straight 510 mm flange (x=1,010, z=688 mm) sits directly beneath windscreen heater/air inlet louvres (>= 16 mm clear under bonnet/scuttle)
+  //   - 45-deg triangular flanks & semicircular bottom rim mate flush onto the central dish of escort-mk2-upper-bulkhead-scuttle
+  //     (enclosing the Ø116 mm central heater-blower aperture at x=1,121, z=603 mm) down to the front upper bulkhead lip (x=1,184, z=568 mm)
+  //   - Deep domed forward plenum cavity projects smoothly forward/upward into the top-centre engine bay (<= 1,192 mm, >= 28 mm clear below bonnet)
+  //     with crisp horizontal upper roof crease, bottom-centre water drain notch, and top-left locating hole
   {
     const hbPos: number[] = [];
     const hbIdx: number[] = [];
@@ -2975,55 +2980,67 @@ export function buildEscortMk2SolidModel(
       return tt * tt * (3 - 2 * tt);
     };
 
-    const zTop = 668; // safely beneath Mk2 upper scuttle (688) & bonnet rear (680)
-    const hbHeight = 185; // 510 / 185 = 2.76:1 exact photo aspect ratio
-    const zBot = zTop - hbHeight; // 483 mm on upper bulkhead face
-    const topHalfW = 255; // 510 mm total top width
+    const topHalfW = 255; // 510 mm total top flange width spanning central upper bulkhead dish
+    const xTop = 1012; // rear windscreen heater/air inlet edge
+    const zTop = 686; // cleanly below exterior scuttle/bonnet (704..716 mm)
+    const xBot = 1178; // front upper bulkhead lip at centre
+    const zBot = 568; // lowest centre belly lip right at upper bulkhead front edge
+    const hbSlantH = Math.hypot(xBot - xTop, zTop - zBot); // ~204 mm
 
     // Outer perimeter half-width: straight 45-deg flanks blending smoothly into semicircular U-bottom
     const evalOuterHalfW = (v: number): number => {
       const flankW = topHalfW - (1 - v) * 182;
       const arcV = Math.min(1, v / 0.52);
       const arcW = 192 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - arcV, 2)));
-      // Smooth minimum blends straight upper flanks seamlessly into lower semicircular belly
       const k = 28;
       const h = cl01(0.5 + (0.5 * (arcW - flankW)) / k);
       return arcW * (1 - h) + flankW * h - k * h * (1 - h);
     };
 
-    // Main stamped heater bowl body + perimeter weld collar
+    // Outward normal of the upper-bulkhead plenum plane (pointing forward +X and upward +Z into engine-bay/plenum space)
+    const dirX = xTop - xBot; // -166
+    const dirZ = zTop - zBot; // +118
+    const dirLen = Math.hypot(dirX, dirZ) || 1;
+    const normX = dirZ / dirLen; // +0.579 (forward into engine bay)
+    const normZ = -dirX / dirLen; // +0.815 (upward toward scuttle vents)
+
     const segU = 44;
     const segV = 24;
     const stride = segV + 1;
     for (let iu = 0; iu <= segU; iu++) {
-      const s = -1 + (2 * iu) / segU; // -1 (RH) .. +1 (LH)
+      const s = -1 + (2 * iu) / segU;
       for (let iv = 0; iv <= segV; iv++) {
-        const v = iv / segV; // 0 (bottom apex) .. 1 (straight top edge)
+        const v = iv / segV; // 0 = front/bottom centre apex, 1 = rear/top straight windscreen inlet edge
         const outerHW = evalOuterHalfW(v);
         const y = s * outerHW;
         const ay = Math.abs(y);
-        const z = zBot + hbHeight * v;
-        // Slight bulkhead rake from lower vertical firewall (1,056) back toward windscreen scuttle (1,024)
-        const xBase = 1056 - 32 * v;
 
-        // Domed plenum bowl cavity interior: crisp horizontal top roof step at v=0.84,
-        // vertical upper cheeks at |y|=164, curving cleanly inside 20 mm lower perimeter flange
+        // Base flange follows upper bulkhead central slope seamlessly (curving gently upward toward outer corners)
+        const cornerRise = 14 * Math.pow(ay / topHalfW, 1.5) * (1 - v * 0.5);
+        const xBase = xBot + (xTop - xBot) * v - 14 * Math.pow(ay / topHalfW, 1.6);
+        const zBase = zBot + (zTop - zBot) * v + cornerRise;
+
+        // Domed plenum cavity interior: crisp horizontal top roof crease at v=0.84,
+        // vertical upper side cheeks at |y|=166, sweeping cleanly inside 20 mm perimeter weld flange
         const bowlMaxY = Math.min(166, Math.max(0, outerHW - 20));
         const inTop = 1 - sm(0.81, 0.87, v);
         const inBot = sm(0.06, 0.14, v);
         const inSide = bowlMaxY > 4 ? 1 - sm(bowlMaxY - 20, bowlMaxY, ay) : 0;
         const bowlMask = inTop * inBot * inSide;
 
-        // Smooth hemi-elliptical forward projection (+116 mm deep into engine bay)
         const normY = bowlMaxY > 4 ? Math.min(1, ay / Math.max(1, bowlMaxY)) : 1;
         const normV = cl01((v - 0.08) / 0.76);
         const domeProfile =
           Math.sqrt(Math.max(0, 1 - 0.82 * normY * normY)) *
           Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * normV)), 0.55);
-        // Subtle raised bottom-centre water drain lip/boss (visible at bottom centre of photo)
-        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 10;
 
-        const x = xBase + 116 * bowlMask * domeProfile + drainBoss;
+        // Project dome outward along plenum normal (capped safely below exterior scuttle/bonnet at z <= 692)
+        const maxProj = 74 * bowlMask * domeProfile;
+        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 9;
+        const proj = maxProj + drainBoss;
+
+        const x = xBase + normX * proj;
+        const z = Math.min(690, zBase + normZ * proj);
         const pt = toScene(x, z, y);
         hbPos.push(pt.x, pt.y, pt.z);
       }
@@ -3033,9 +3050,9 @@ export function buildEscortMk2SolidModel(
       for (let iv = 0; iv < segV; iv++) {
         const vM = (iv + 0.5) / segV;
         const yM = sM * evalOuterHalfW(vM);
-        // Bottom-centre semicircular water drain cutout notch + small top-left locating hole (visible in photo)
-        if (Math.hypot(yM, (vM - 0.045) * hbHeight) < 9.5) continue;
-        if (Math.hypot(yM - 236, (vM - 0.93) * hbHeight) < 5) continue;
+        // Bottom-centre semicircular water drain cutout notch + small top-left locating hole
+        if (Math.hypot(yM, (vM - 0.045) * hbSlantH) < 9.5) continue;
+        if (Math.hypot(yM - 236, (vM - 0.93) * hbSlantH) < 5) continue;
         const a = iu * stride + iv;
         const b = a + 1;
         const c = a + stride;
@@ -3044,14 +3061,17 @@ export function buildEscortMk2SolidModel(
       }
     }
 
-    // 90-degree rearward upper spot-weld flange lip along straight top edge (welds under scuttle inlet)
+    // 90-degree rearward upper spot-weld flange lip along straight windscreen-inlet edge
     const topBase = hbPos.length / 3;
     const lipSegU = 32;
     for (let iu = 0; iu <= lipSegU; iu++) {
       const s = -1 + (2 * iu) / lipSegU;
       const y = s * topHalfW;
-      const p0 = toScene(1024, zTop, y);
-      const p1 = toScene(1002, zTop + 4, y);
+      const ay = Math.abs(y);
+      const xEdge = xTop - 14 * Math.pow(ay / topHalfW, 1.6);
+      const zEdge = zTop + 7 * Math.pow(ay / topHalfW, 1.5);
+      const p0 = toScene(xEdge, zEdge, y);
+      const p1 = toScene(xEdge - 20, zEdge + 5, y);
       hbPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
     }
     for (let iu = 0; iu < lipSegU; iu++) {
@@ -3649,6 +3669,162 @@ export function buildEscortMk2SolidModel(
     group.add(iwMesh);
   }
 
+  // Stamped Escort Mk2 Front Inner Wing Mounting Rails — L/H (+Y) & Mirrored R/H (-Y) (Magnum 25-19-41-1/2)
+  // Matched directly to user's front inner wing mounting rail photo:
+  //   - Full-length stepped Z-channel bonnet drip gutter & outer front-wing weld rail (x = 1,012..1,924 mm, 912 mm long)
+  //   - Bridges flush from rear A-post / upper bulkhead corner (twisted upturned triangular cowl tab at x=1,012..1,046)
+  //     along top outboard flange of front inner wing forward to chamfered front nose tab landing on bonnet slam panel wing ear (x=1,924)
+  //   - Includes the characteristic vertical relief notch / step cutout ~30% forward of the rear A-post end (x ~ 1,286 mm),
+  //     deeper forward outer stiffening flange with twin contour joggles ahead of the strut tower, and 7 outer-wing mounting holes
+  for (const sign of [1, -1] as const) {
+    const wrPos: number[] = [];
+    const wrIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = wrPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          wrPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          wrIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const xRear = 1012; // A-post / upper bulkhead cowl corner tab
+    const xFront = 1924; // lands flush onto bonnet slam panel outer wing ear (x=1,874..1,942)
+    const xNotch = 1286; // characteristic relief notch ~30% forward of rear A-post end
+
+    // Base drip-trough Z follows top of Mk2 inner wing lip (+2 mm nesting clearance) & blends onto slam panel wing ear (z=598)
+    const evalRailZ = (x: number): number => {
+      const tIw = cl01((x - 1044) / (1882 - 1044));
+      const iwZ = 634 - 50 * Math.pow(tIw, 1.08) - 12 * sm(1505, 1595, x) + 16;
+      const frontBlend = sm(1820, xFront, x);
+      const rearLift = 6 * (1 - sm(xRear, 1060, x));
+      return iwZ * (1 - frontBlend) + 599 * frontBlend + rearLift;
+    };
+    // Lateral |Y| tracks top outboard edge of inner wing (694 -> 672 mm), safely inboard of 782..798 mm painted outer wing skin
+    const evalRailAbsY = (x: number): number => {
+      const tIw = cl01((x - 1044) / (1882 - 1044));
+      return 694 - 22 * Math.pow(tIw, 1.3);
+    };
+
+    // 1. Continuous Stamped 5-Segment Z-Channel Wing Mounting Rail Profile (segU=84 along X, segV=10 across profile)
+    //    v in [0.0..0.2]: inboard vertical weld-down lip (-15 mm down inner wing wall)
+    //    v in [0.2..0.4]: recessed horizontal bonnet drip-gutter trough (16 mm wide)
+    //    v in [0.4..0.6]: stepped riser wall (+10 mm up to outer wing mounting land)
+    //    v in [0.6..0.8]: flat outboard outer-wing mounting land (24 mm wide, with 7 fastener holes)
+    //    v in [0.8..1.0]: outer turned-down stiffening flange (deeper forward section w/ twin joggles & rear relief notch)
+    appendGrid(
+      84,
+      10,
+      (u, v) => {
+        const x = xRear + (xFront - xRear) * u;
+        const z0 = evalRailZ(x);
+        const y0 = evalRailAbsY(x);
+
+        // Front nose tip chamfer (last 28 mm tapers inward & slightly downward onto slam panel ear)
+        const noseTaper = sm(xFront - 28, xFront, x);
+        // Rear section aft of relief notch is slightly narrower & flatter on outer drop lip
+        const isFwdOfNotch = sm(xNotch - 6, xNotch + 10, x);
+        // Forward ~42% deeper outer flange bulge + twin subtle contour joggles (visible on left half of photo)
+        const fwdBulge = 7 * sm(1490, 1575, x) * (1 - 0.55 * noseTaper);
+        const joggle1 = 3.5 * Math.exp(-Math.pow((x - 1605) / 22, 2));
+        const joggle2 = 3.5 * Math.exp(-Math.pow((x - 1785) / 24, 2));
+        const outerDropH = 12 + 8 * isFwdOfNotch + fwdBulge + joggle1 + joggle2;
+
+        // Rear A-post cowl corner twisted/upturned triangular weld tab (last 34 mm at rear)
+        const cowlTab = 1 - sm(xRear, xRear + 34, x);
+
+        let dY = 0;
+        let dZ = 0;
+        if (v <= 0.2) {
+          const s = v / 0.2; // 0 = bottom of inboard weld lip, 1 = inner gutter floor
+          dY = -4;
+          dZ = -15 * (1 - s);
+        } else if (v <= 0.4) {
+          const s = (v - 0.2) / 0.2; // horizontal bonnet drip gutter trough
+          dY = -4 + 16 * s;
+          dZ = 0;
+        } else if (v <= 0.6) {
+          const s = (v - 0.4) / 0.2; // stepped riser wall up to wing land
+          dY = 12 + 3 * s;
+          dZ = (10 - 2 * noseTaper) * s;
+        } else if (v <= 0.8) {
+          const s = (v - 0.6) / 0.2; // flat outboard outer-wing mounting land
+          const landW = (24 - 4 * (1 - isFwdOfNotch)) * (1 - 0.35 * noseTaper);
+          dY = 15 + landW * s;
+          dZ = (10 - 2 * noseTaper) + 12 * cowlTab * s;
+        } else {
+          const s = (v - 0.8) / 0.2; // outer turned-down stiffening flange
+          const landW = (24 - 4 * (1 - isFwdOfNotch)) * (1 - 0.35 * noseTaper);
+          dY = 15 + landW + 2 * s;
+          dZ = (10 - 2 * noseTaper) + 12 * cowlTab - outerDropH * s * (1 - 0.85 * cowlTab);
+        }
+
+        // Front nose tip angled chamfer on outer edge (matching left tip of photo)
+        const xFinal = x - (v > 0.6 ? 14 * noseTaper * ((v - 0.6) / 0.4) : 0);
+        return [xFinal, z0 + dZ, sign * (y0 + dY)];
+      },
+      (uM, vM) => {
+        const xM = xRear + (xFront - xRear) * uM;
+        // Characteristic vertical relief notch cutting across outer lip & outer land edge (~x = 1,286 mm)
+        if (Math.abs(xM - xNotch) < 7 && vM > 0.66) return true;
+        // 7 outer-wing mounting bolt / spot-weld apertures along flat mounting land
+        if (vM > 0.64 && vM < 0.77) {
+          for (const hx of [1090, 1210, 1365, 1500, 1635, 1765, 1875]) {
+            if (Math.abs(xM - hx) < 5.5) return true;
+          }
+        }
+        return false;
+      }
+    );
+
+    const wrGeo = trackGeo(new THREE.BufferGeometry());
+    wrGeo.setAttribute('position', new THREE.Float32BufferAttribute(wrPos, 3));
+    wrGeo.setIndex(wrIdx);
+    wrGeo.computeVertexNormals();
+    const matWr = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c6673,
+        roughness: 0.44,
+        metalness: 0.58,
+        side: THREE.DoubleSide,
+      })
+    );
+    const wrMesh = new THREE.Mesh(wrGeo, matWr);
+    wrMesh.name = `escort-mk2-wing-mounting-rail-${sign === 1 ? 'left' : 'right'}`;
+    wrMesh.receiveShadow = true;
+    wrMesh.castShadow = true;
+    group.add(wrMesh);
+  }
+
   // Stamped Escort Mk2 Front Chassis Legs — L/H (+Y) & Mirrored R/H (-Y) (Magnum 25-19-81-3/4)
   // Matched directly to user's front chassis leg photo & Ford Section 44-9 datums:
   //   - Engine-facing INBOARD side (|y| = 307.7 mm exact Ford Sec 44-9) = CLOSED continuous vertical web (top photo: LH)
@@ -3898,6 +4074,738 @@ export function buildEscortMk2SolidModel(
     group.add(clMesh);
   }
 
+  // Stamped Escort Mk2 Rear Chassis Rails — L/H (+Y) & Mirrored R/H (-Y) (Magnum 25-16-81-5/6)
+  // Matched directly to user's rear chassis rail photo & Ford Section 44-9 factory datums:
+  //   - Open-top stamped hat-section U-channel (48 mm box + twin 14 mm top weld flanges = 76 mm flange-to-flange)
+  //   - Forward cabin-floor leg (x = -280..-540 mm, z = 0..44 mm, |y| = 514.8 mm = 1,029.6 mm / 2 Sec 44-9 hanger span)
+  //     with 2 pierced front mounting/drain holes and transverse front spring-hanger sleeve tube at x = -509.25 mm
+  //   - Smooth S-curve over-axle arch peaking at x = -1,000 mm (z = 232..284 mm) while sweeping inward to |y| = 431.0 mm (862.0 mm / 2)
+  //   - Rear sloping boot-floor leg descending through exact Sec 44-9 rear leaf-spring shackle hanging tube
+  //     at x = -1,664.20 mm, z = +154.85 mm, |y| = 431.0 mm (Ø34 mm OD / Ø22 mm bore) + internal welded shackle gusset plate
+  const mk2RearRailEndX = -1764; // safely inside Mk2 sloped lower rear valance (-1,780 mm @ z=175)
+  const evalMk2RearRailCenterY = (x: number): number => {
+    const tt = Math.max(0, Math.min(1, (-555 - x) / (-555 - -1060)));
+    const s = tt * tt * (3 - 2 * tt);
+    return 514.8 * (1 - s) + 431.0 * s; // 514.8 mm Sec 44-9 hanger -> 431.0 mm Sec 44-9 rear boot rail
+  };
+  const evalMk2RearRailZ = (x: number): { zBot: number; zTop: number } => {
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+    // Kick-up from floorpan (x = -460 -> -890 mm): zBot 0 -> 232 mm, rail depth 44 -> 52 mm
+    const rise = sm(460, 890, -x);
+    // Smooth descent from aft of axle crown (x = -1,095 -> -1,664.2 mm): zBot 232 -> 136 mm (shackle CL 154.85 mm)
+    const fall = sm(1095, 1664.2, -x);
+    // Gentle tail slope behind shackle (-1,664.2 -> -1,764 mm)
+    const tailDrop = 4 * sm(1664.2, -mk2RearRailEndX, -x);
+    const zBot = 232 * rise - 96 * fall - tailDrop;
+    const h = 44 + 8 * rise + 4 * fall; // 44 mm cabin -> 52 mm arch -> 56 mm shackle housing
+    return { zBot, zTop: zBot + h };
+  };
+
+  for (const sign of [1, -1] as const) {
+    const rrPos: number[] = [];
+    const rrIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = rrPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          rrPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          rrIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    // Helper: append hollow transverse cylindrical steel hanging tube (outer wall + inner bore + end rings)
+    const appendTransverseTube = (
+      cx: number,
+      cz: number,
+      yCenterAbs: number,
+      halfLenY: number,
+      rOuter: number,
+      rInner: number,
+      segAng = 22
+    ) => {
+      // Outer cylinder surface
+      appendGrid(segAng, 2, (u, v) => {
+        const a = u * Math.PI * 2;
+        const absY = yCenterAbs + (-1 + 2 * v) * halfLenY;
+        return [cx + Math.cos(a) * rOuter, cz + Math.sin(a) * rOuter, sign * absY];
+      });
+      // Inner bore surface
+      appendGrid(segAng, 2, (u, v) => {
+        const a = u * Math.PI * 2;
+        const absY = yCenterAbs + (-1 + 2 * v) * halfLenY;
+        return [cx + Math.cos(a) * rInner, cz + Math.sin(a) * rInner, sign * absY];
+      });
+      // Left & right end-face annular rings
+      for (const endSign of [-1, 1] as const) {
+        const absY = yCenterAbs + endSign * halfLenY;
+        appendGrid(segAng, 1, (u, v) => {
+          const a = u * Math.PI * 2;
+          const r = rInner + (rOuter - rInner) * v;
+          return [cx + Math.cos(a) * r, cz + Math.sin(a) * r, sign * absY];
+        });
+      }
+    };
+
+    const xFront = -280;
+    const xRear = mk2RearRailEndX;
+    const halfBoxW = 24; // 48 mm box width
+    const flangeW = 14; // twin 14 mm outward top weld flanges
+
+    // 1. Continuous Open-Top Hat-Section U-Channel (inboard top flange -> inner web -> bottom face -> outer web -> outboard top flange)
+    appendGrid(
+      96,
+      10,
+      (u, v) => {
+        const x = xFront + (xRear - xFront) * u;
+        const yC = evalMk2RearRailCenterY(x);
+        const { zBot, zTop } = evalMk2RearRailZ(x);
+        // Subtle flange flare near forward floorpad & rear shackle housing
+        const flg = flangeW + 3 * (1 - sm(-480, -340, x));
+
+        let dY = 0;
+        let z = zTop;
+        if (v <= 0.2) {
+          const s = v / 0.2; // inboard top weld flange -> inner web top
+          dY = -(halfBoxW + flg) + flg * s;
+          z = zTop;
+        } else if (v <= 0.4) {
+          const s = (v - 0.2) / 0.2; // inboard vertical web down to bottom radius
+          dY = -halfBoxW;
+          z = zTop - (zTop - zBot) * s;
+        } else if (v <= 0.6) {
+          const s = (v - 0.4) / 0.2; // flat bottom wall across rail
+          dY = -halfBoxW + 2 * halfBoxW * s;
+          z = zBot;
+        } else if (v <= 0.8) {
+          const s = (v - 0.6) / 0.2; // outboard vertical web up to outer flange
+          dY = halfBoxW;
+          z = zBot + (zTop - zBot) * s;
+        } else {
+          const s = (v - 0.8) / 0.2; // outboard top weld flange
+          dY = halfBoxW + flg * s;
+          z = zTop;
+        }
+        return [x, z, sign * (yC + dY)];
+      },
+      (uM, vM) => {
+        const xM = xFront + (xRear - xFront) * uM;
+        // 2 front mounting / drain holes on forward floorpan tab (far left of photo)
+        if (vM > 0.44 && vM < 0.56 && (Math.abs(xM - -308) < 8 || Math.abs(xM - -402) < 6)) return true;
+        // Circular web pass-through cutouts for front hanger sleeve (x=-509.25) & rear shackle tube (x=-1664.2)
+        if ((vM > 0.24 && vM < 0.38) || (vM > 0.62 && vM < 0.76)) {
+          if (Math.abs(xM - -509.25) < 11) return true;
+          if (Math.abs(xM - -1664.2) < 14) return true;
+        }
+        return false;
+      }
+    );
+
+    // 2. Front Leaf-Spring Hanger / Kick-Up Transverse Sleeve Tube (exact Ford Sec 44-9 x = -509.25 mm, |y| = 514.8 mm)
+    const zFrontTube = evalMk2RearRailZ(-509.25);
+    appendTransverseTube(-509.25, zFrontTube.zBot + 22, evalMk2RearRailCenterY(-509.25), 31, 14, 8.5, 20);
+
+    // 3. Rear Leaf-Spring Shackle Hanging Tube (exact Ford Sec 44-9 x = -1,664.20 mm, z = 154.85 mm, |y| = 431.0 mm)
+    appendTransverseTube(-1664.2, 154.85, 431.0, 34, 17, 11, 24);
+
+    // 4. Internal Welded Shackle Reinforcement Liner Plate inside rear U-channel (x = -1,585..-1,718 mm, right side of photo)
+    appendGrid(16, 4, (u, v) => {
+      const x = -1585 + (-1718 - -1585) * u;
+      const yC = 431.0;
+      const { zBot, zTop } = evalMk2RearRailZ(x);
+      const z = zBot + 3 + (zTop - zBot - 10) * Math.min(1, Math.abs(v - 0.5) * 2.2);
+      const dY = (-1 + 2 * v) * (halfBoxW - 3);
+      return [x, z, sign * (yC + dY)];
+    });
+
+    // 5. Rear End Closing Cap at x = mk2RearRailEndX
+    const zEnd = evalMk2RearRailZ(xRear);
+    appendGrid(4, 4, (u, v) => {
+      const dY = (-1 + 2 * u) * halfBoxW;
+      const z = zEnd.zBot + (zEnd.zTop - zEnd.zBot) * v;
+      return [xRear, z, sign * (431.0 + dY)];
+    });
+
+    const rrGeo = trackGeo(new THREE.BufferGeometry());
+    rrGeo.setAttribute('position', new THREE.Float32BufferAttribute(rrPos, 3));
+    rrGeo.setIndex(rrIdx);
+    rrGeo.computeVertexNormals();
+    const matRr = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7a838f,
+        roughness: 0.42,
+        metalness: 0.6,
+        side: THREE.DoubleSide,
+      })
+    );
+    const rrMesh = new THREE.Mesh(rrGeo, matRr);
+    rrMesh.name = `escort-mk2-rear-chassis-rail-${sign === 1 ? 'left' : 'right'}`;
+    rrMesh.receiveShadow = true;
+    rrMesh.castShadow = true;
+    group.add(rrMesh);
+  }
+
+  // Front-to-Mid Standard Mk2 Bodyshell Structure (Magnum Vol. 1 & Ford Sec 44-9):
+  //   Under-wing strut supports (25-19-45-0), splash shields (25-19-39-1/2), A-post door jambs & inner screen pillars
+  //   (25-19-40-1..8), full boxed 2-door sills & closing panels (25-19-00-1/2, 25-16-06-1/2, 25-19-76-5/6),
+  //   S-curved centre chassis rails + Sec 44-9 spring hangers (25-19-81-1R/2R, 25-19-81-20), & OEM front seat mounts (25-19-76-0)
+  buildEscortFrontToMidShellPanels({
+    variant: 'mk2',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    frontAxleX,
+    yStrutAbs: 455.0,
+    zPanFloor: 553.5,
+    strutHoleR: mk2StrutHoleR,
+    strutStudPcdR: mk2StrutStudPcdR,
+    floorOuterY,
+    beltZ: 680,
+    aPillarTop: { xFront: 580, xRear: 532, yOut: 542, z: 1212 },
+    bPostX: -115,
+    includeStdSeatCrossmembers: showStaticInteriorProps || showStdTunnel,
+  });
+
+  // Mid-to-Rear Standard Mk2 Upper Cabin & Boot Structure (Magnum Vol. 1):
+  //   Inner rear quarters + B/C-pillar inner frames & cant rail (25-19-51-7/8, 25-19-51-3/4),
+  //   front/mid/rear roof braces (25-19-80-3/4), boot hinge support panels (25-19-88-15/16),
+  //   and rear corner infill + inner tail-lamp & boot-floor gusset brackets (25-19-51-21/22, 25-19-51-9/10, 25-16-88-11)
+  buildEscortMidToRearShellPanels({
+    variant: 'mk2',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    beltZ: 680,
+    floorOuterY,
+    bPostX: -115,
+    bPillarTopX: { xFront: -66, xRear: -124 },
+    aPillarTop: { xFront: 580, xRear: 532, yOut: 542, z: 1212 },
+    cPillar: {
+      xTopFront: -359,
+      xTopRear: -504,
+      xBeltFront: -977,
+      xBeltRear: -1287,
+      yTopOut: 546,
+      zTop: 1218,
+    },
+    roof: {
+      xFront: 580,
+      xRear: -494,
+      yCantMax: 556,
+      zCrownFront: 1234,
+      zCrownMid: 1249,
+      zCrownRear: 1240,
+      zEdgeFront: 1218,
+      zEdgeMid: 1227,
+      zEdgeRear: 1220,
+    },
+    bootDeck: {
+      xFront: -1275,
+      xRear: -1910,
+      zFrontEdge: 694,
+      zRearEdge: 636,
+      yGap: 672,
+    },
+    rearRailEndX: -1764,
+    rearBackPanelInnerX: -1844,
+    rearBackPanelMaxY: 750,
+    rearAxleX: -1000,
+    rearAxleZ: 165,
+  });
+
+  // Phase 1 Front-End Rally Preparation Reinforcements (Ford Escort Rally Preparation Manual):
+  //   Type 49 H/D strut kit (1421044/45, 1421040/41, 1421038/39), exact 16 swg bulkhead-to-chassis gussets (p.6),
+  //   Works tubular strut brace (905 0562, pp.13-14), strengthened radiator saddle & top fillets (p.14),
+  //   double-width ARB rail reinforcement plates & crush sleeves (905 1304, p.32), & 16 swg chassis skids (p.96)
+  buildEscortFrontRallyReinforcements({
+    variant: 'mk2',
+    group,
+    toScene,
+    trackGeo,
+    trackMat,
+    frontAxleX,
+    yStrutAbs: 455.0,
+    zPanFloor: 553.5,
+    strutHoleR: mk2StrutHoleR,
+    strutStudPcdR: mk2StrutStudPcdR,
+    floorOuterY,
+    radFlangeX: 1858,
+    radTopZ: 562,
+    radBotZ: 198,
+  });
+
+  // Phase 2 Mid-Body, Roof, Sill & Cabin Rally Preparation Reinforcements (Boreham Manual Ch.1, Ch.2, Ch.12):
+  //   Inside roof cant-rail 'L'-strips & C-pillar vent blanks (§1.3 p.9), A-pillar screen-base/top kink doublers (§1.2 p.8),
+  //   navigator's structural footrest tube (§1.4 pp.9-10), rollcage floor spreader & 14-pt shell-tie plates (§2.3-2.4 pp.18-20),
+  //   through-sill Bilstein/VW jacking blades (§12.3 pp.134-135), & longitudinal floor rail stitch-weld/seat crossmember ties (§1.1 p.7)
+  buildEscortMidCabinRallyReinforcements({
+    variant: 'mk2',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    beltZ: 680,
+    floorOuterY,
+    bPostX: -115,
+    bPillarTopX: { xFront: -66, xRear: -124 },
+    aPillarTop: { xFront: 580, xRear: 532, yOut: 542, z: 1212 },
+    cPillar: {
+      xTopFront: -359,
+      xTopRear: -504,
+      xBeltFront: -977,
+      xBeltRear: -1287,
+      yTopOut: 546,
+      zTop: 1218,
+    },
+    roof: {
+      xFront: 580,
+      xRear: -494,
+      yCantMax: 556,
+      zCrownFront: 1234,
+      zCrownMid: 1249,
+      zCrownRear: 1240,
+      zEdgeFront: 1218,
+      zEdgeMid: 1227,
+      zEdgeRear: 1220,
+    },
+  });
+
+  // Phase 3 Rear-End Boreham Rally Preparation Reinforcements (Boreham Manual Ch.2, Ch.5, Ch.10):
+  //   4-link cockpit inside covers & double-skinned floor brackets (§5.11 pp.43–45), rear rollcage-to-turret 'L'-bracket
+  //   & triangulation plate (§2.4 p.20), Works slipper-spring rear roller boxes & front hanger gussets (§5.9 pp.39–40),
+  //   Panhard body drop-tower gussets & boot-floor 1/8" spreader (§5.13 pp.47–48), welded rear silencer hanger brackets
+  //   & rear-axle line stone shields (§10.3–10.5 pp.96–98), and Ford Export / Gr.1–4 rear valance skid plate (144 4450)
+  buildEscortRearRallyReinforcements({
+    variant: 'mk2',
+    group,
+    toScene,
+    sampleSideSkinY,
+    evalRearRailCenterY: evalMk2RearRailCenterY,
+    evalRearRailZ: evalMk2RearRailZ,
+    evalRearValanceInnerX: (absY, z) => {
+      const u = Math.min(1, absY / bodyW);
+      return tailCenterX + rearValanceTuckAtZ(z) - (tailCenterX - tailCornerX) * u * u + 12;
+    },
+    trackGeo,
+    trackMat,
+    rearRailEndX: mk2RearRailEndX,
+    valanceLipZ: 192,
+    floorTopZ: 43,
+    zShelf: 652,
+    bodyHalfW: bodyW,
+  });
+
+  // Stamped Escort Mk2 Boot Floor (Magnum 25-16-88-0)
+  // Matched directly to user's bare-steel Boot Floor photo & seated flush on top of Rear Chassis Rails (zTop + 2 mm):
+  //   - Front diff-clearance nose dome + swept axle shoulders meeting rear seat support crossmember (x = -650..-880 mm)
+  //   - Twin large rectangular rear-shock / arch pass-through cutouts (x = -955..-1,075 mm, |y| = 335..425 mm)
+  //   - Asymmetric front pan step (extends deeper on car-right -Y than car-left +Y, matching photo)
+  //   - Recessed central pan (|y| <= 384 mm, nested between LH/RH rear chassis rails) with 5 crisp fore-aft flutes,
+  //     mid-pan transverse cross-rib with twin end dimples, curved rear waist neck, and 2 large circular drainage bungs
+  //   - Raised LH/RH chassis-rail mounting flanges (5 square spot-weld indentations/side) + flared rear corner
+  //     quarter-drop wings (|y| = 520..635 mm, pierced Ø22 mm holes & 45° rear outer corner chamfers)
+  {
+    const bfPos: number[] = [];
+    const bfIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = bfPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          bfPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          bfIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const xFront = -650; // meets top of escort-mk2-rear-seat-support (x = -650..-610, z = 197 mm)
+    const xRear = mk2RearRailEndX; // -1,764 mm flush with rear chassis rail end & inside rear valance
+
+    // Outer lateral half-width silhouette of Boot Floor (narrower between rear wheel tubs, flared rear quarter wings!)
+    const evalBootHalfW = (x: number): number => {
+      // Front over-axle flange: ~528 mm (widening slightly to 545 mm at front corners)
+      const frontCorner = 18 * (1 - sm(650, 740, -x));
+      // Rear corner flared quarter-drop wings behind wheel tubs (x = -1,415..-1,764 mm -> |y| = 635 mm)
+      const rearWingFlare = 112 * sm(1405, 1465, -x);
+      // 45° rear outer corner chamfer at very back (-1,710..-1,764 mm)
+      const rearChamfer = -36 * sm(1712, -xRear, -x);
+      return 522 + frontCorner + rearWingFlare + rearChamfer;
+    };
+
+    // Base Z follows exact top of Rear Chassis Rails (+2 mm weld nesting) over axle & down to rear tail,
+    // dropping forward from axle crown (x = -875) down to rear-seat support crossmember (x = -650, z = 198 mm)
+    const evalBootRailZ = (x: number): number => {
+      const railTop = evalMk2RearRailZ(x).zTop + 2;
+      const frontApronBlend = 1 - sm(650, 865, -x);
+      const frontApronZ = 198 + 88 * sm(650, 865, -x);
+      return railTop * (1 - frontApronBlend) + frontApronZ * frontApronBlend;
+    };
+
+    appendGrid(
+      76,
+      72,
+      (u, v) => {
+        const x = xFront + (xRear - xFront) * u;
+        const maxY = evalBootHalfW(x);
+        const y = (-1 + 2 * v) * maxY;
+        const ay = Math.abs(y);
+
+        let z = evalBootRailZ(x);
+
+        // 1. Central front differential-nose clearance arch dome (x = -650..-885 mm, |y| <= 185 mm)
+        const diffDome = (1 - sm(665, 885, -x)) * Math.exp(-Math.pow(ay / 128, 2));
+        z += 42 * diffDome;
+        // Flanked by twin shallow swept axle-tube relief pockets (|y| ~ 225..420 mm, x = -685..-860 mm)
+        const axleRelief = sm(680, 745, -x) * (1 - sm(820, 885, -x)) * sm(165, 225, ay) * (1 - sm(380, 440, ay));
+        z -= 12 * axleRelief;
+
+        // 2. Asymmetric front transverse step into recessed central boot pan (photo: left/-Y steps back ~75 mm farther!)
+        const xPanFront = y < -45 ? -1225 : -1150;
+        const panFrontMask = sm(-xPanFront - 18, -xPanFront + 18, -x);
+        const panRearMask = 1 - sm(1705, 1732, -x);
+        // Curved inward rear pan waist near back corners (x = -1,540..-1,715 mm: narrows 382 -> 322 mm)
+        const panHalfW = 382 - 58 * sm(1535, 1615, -x);
+        const panLatMask = 1 - sm(panHalfW - 22, panHalfW + 14, ay);
+        const panMask = panFrontMask * panRearMask * panLatMask;
+        z -= 18 * panMask;
+
+        // 3. 5 crisp longitudinal stiffening flutes across recessed central pan (y = -256, -128, 0, +128, +256 mm)
+        const fluteSpanX = sm(-xPanFront + 24, -xPanFront + 54, -x) * (1 - sm(1615, 1655, -x));
+        let fluteBump = 0;
+        for (const fy of [-248, -124, 0, 124, 248]) {
+          // Outer two flutes stop slightly earlier on the narrower rear waist
+          const fEnd = Math.abs(fy) > 200 ? 1 - sm(1525, 1565, -x) : 1;
+          fluteBump = Math.max(fluteBump, (1 - sm(8, 22, Math.abs(y - fy))) * fEnd);
+        }
+        // Single transverse cross-rib connecting all 5 flutes at mid-pan (x = -1,445 mm)
+        const xCrossRib = (1 - sm(9, 24, Math.abs(x - -1445))) * (1 - sm(265, 298, ay));
+        z += 7.5 * Math.max(fluteBump * fluteSpanX, xCrossRib) * panMask;
+
+        // 4. Two large circular recessed drainage/bung embossments near rear of pan (y = ±185 mm, x = -1,665 mm)
+        for (const by of [-185, 185]) {
+          const rB = Math.hypot(x - -1665, y - by);
+          const bungRing = Math.exp(-Math.pow((rB - 38) / 8, 2));
+          const bungDish = 1 - sm(26, 36, rB);
+          z += (4 * bungRing - 5.5 * bungDish) * panMask;
+        }
+        // Twin small corner locator dimples outboard of the two circular bungs (y = ±292 mm, x = -1,605 mm)
+        for (const dy of [-292, 292]) {
+          const rD = Math.hypot(x - -1605, y - dy);
+          z += 3.5 * (1 - sm(6, 14, rD)) * panMask;
+        }
+
+        // 5. 5 stamped square spot-weld / rail locator indentations along LH & RH raised rail flanges (|y| ~ 468 mm)
+        for (const ix of [-780, -1105, -1355, -1535, -1665]) {
+          const sq = (1 - sm(12, 22, Math.abs(x - ix))) * (1 - sm(12, 22, Math.abs(ay - 468)));
+          z -= 4.5 * sq;
+        }
+
+        // 6. Flared rear corner quarter-drop wings step down gently outboard of main rail flange (|y| > 522 mm)
+        const wingDrop = sm(522, 558, ay) * sm(1415, 1475, -x);
+        z -= 14 * wingDrop;
+
+        // 7. Subtle downturned outer hem lip along perimeter edges
+        const edgeRim = sm(0.95, 1.0, ay / Math.max(1, maxY));
+        z -= 8 * edgeRim;
+
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const xM = xFront + (xRear - xFront) * uM;
+        const maxYM = evalBootHalfW(xM);
+        const yM = (-1 + 2 * vM) * maxYM;
+        const ayM = Math.abs(yM);
+        // Twin large rectangular rear-shock / arch pass-through cutouts (top-left & top-right of photo!)
+        if (xM < -945 && xM > -1075 && ayM > 325 && ayM < 425) return true;
+        // Small central fuel-sender / wiring grommet hole just aft of axle bridge (visible in photo!)
+        if (Math.hypot(xM - -1090, yM) < 9) return true;
+        // Pierced Ø22 mm circular mounting/drain holes in LH & RH flared rear corner wings
+        if (Math.hypot(xM - -1595, ayM - 592) < 12) return true;
+        return false;
+      }
+    );
+
+    const bfGeo = trackGeo(new THREE.BufferGeometry());
+    bfGeo.setAttribute('position', new THREE.Float32BufferAttribute(bfPos, 3));
+    bfGeo.setIndex(bfIdx);
+    bfGeo.computeVertexNormals();
+    const matBf = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x828b98,
+        roughness: 0.42,
+        metalness: 0.54,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bfMesh = new THREE.Mesh(bfGeo, matBf);
+    bfMesh.name = 'escort-mk2-boot-floor';
+    bfMesh.receiveShadow = true;
+    bfMesh.castShadow = true;
+    group.add(bfMesh);
+  }
+
+  // Fabricated Group 4 / Rally Custom Rear Wheel Tubs — L/H (+Y) & Mirrored R/H (-Y)
+  // Engineered to replace standard narrow road tubs for race/rally/performance builds & tie directly into
+  // the rear shock absorber / coilover turrets (Works Ø120 mm Round & Early 75-76 Square Box turrets):
+  //   - Rolled 18 SWG cylindrical steel drum (R = 368 mm concentric with rearAxleX = -1,000, wheelZ = 165 -> crown z = 533 mm)
+  //     spanning cleanly from inboard closing bulkhead (|y| = 472 mm, welded onto Rear Chassis Rail & Boot Floor)
+  //     out to inner steel quarter panel lip (|y| = bodyW - 24 = 773.5 mm -> 301.5 mm wide deep rally tub!)
+  //   - Pierced turret pass-through + welded turret-to-tub tie-in collar & fore/aft gusset webs at x = -1,024 mm, |y| = 516 mm
+  //   - Flat vertical inboard closing bulkhead wall with 3 bead-rolled stiffening flutes, bottom chassis/boot weld flange,
+  //     and front/rear floor & quarter-well return weld lips
+  for (const sign of [1, -1] as const) {
+    const wtPos: number[] = [];
+    const wtIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = wtPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          wtPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          wtIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const tubR = 368; // clears wide/tall 15" slicks & gravel tyres while staying cleanly below parcel shelf (650 mm)
+    const yInboard = 472; // welds directly onto outboard flange of Rear Chassis Rail & Boot Floor side rail
+    const yOuter = bodyW - 24; // 773.5 mm — seals cleanly inside steel rear quarter panel across all 4 arch presets
+    const xTurret = rearAxleX - 24; // -1,024 mm exact match to escortHardware3d.ts rear shock/coilover turrets
+    const yTurretCrown = 514; // exact match to turret CL at tub crown (539 -> 498 mm @ 6° lean)
+    const aStart = -0.08; // front lower toe behind rear seat heelboard
+    const aEnd = Math.PI + 0.04; // rear lower toe meeting Boot Floor quarter-drop wing
+
+    const evalTubFloorZ = (x: number): number => {
+      // Trims cleanly down onto rear chassis rail top / boot floor along inboard edge & sill/quarter floor at ends
+      const railZ = evalMk2RearRailZ(x).zTop + 2;
+      const endDrop = 1 - sm(680, 790, -x);
+      return Math.max(135, railZ - 55 * endDrop);
+    };
+
+    // 1. Rolled Cylindrical Outer Wheel-Tub Barrel (with 2 concentric stiffening swage ribs & turret pass-through hole)
+    appendGrid(
+      54,
+      18,
+      (u, v) => {
+        const a = aStart + (aEnd - aStart) * u;
+        const absY = yInboard + (yOuter - yInboard) * v;
+        // Two crisp bead-rolled concentric stiffening swage ribs along the barrel
+        const rib1 = 1 - sm(8, 20, Math.abs(absY - (yInboard + 88)));
+        const rib2 = 1 - sm(8, 20, Math.abs(absY - (yOuter - 72)));
+        const rSwage = 5 * Math.max(rib1, rib2) * sm(0.08, 0.16, u) * (1 - sm(0.84, 0.92, u));
+        // Subtle gentle crown taper outboard to hug the curved rear quarter shoulder safely
+        const outerShoulderDrop = 10 * sm(0.72, 1.0, v) * Math.sin(Math.max(0, Math.min(Math.PI, a)));
+        const r = tubR + rSwage - outerShoulderDrop;
+        const x = rearAxleX + Math.cos(a) * r;
+        const zMin = evalTubFloorZ(x) - 24 * v;
+        const z = Math.max(zMin, wheelZ + Math.sin(a) * r);
+        return [x, z, sign * absY];
+      },
+      (uM, vM) => {
+        const aM = aStart + (aEnd - aStart) * uM;
+        const xM = rearAxleX + Math.cos(aM) * tubR;
+        const absYM = yInboard + (yOuter - yInboard) * vM;
+        // Pierced circular turret pass-through aperture (Ø124 mm) so shock/coilover turret penetrates tub crown cleanly
+        if (Math.sin(aM) > 0.7 && Math.hypot(xM - xTurret, absYM - yTurretCrown) < 62) return true;
+        return false;
+      }
+    );
+
+    // 2. Flat Vertical Inboard Closing Bulkhead Wall (|y| = 472 mm) with 3 radial stiffening flutes
+    appendGrid(
+      44,
+      14,
+      (u, v) => {
+        const a = aStart + (aEnd - aStart) * u;
+        const x = rearAxleX + Math.cos(a) * tubR;
+        const zBot = evalTubFloorZ(x);
+        const zTop = Math.max(zBot + 4, wheelZ + Math.sin(a) * tubR);
+        const z = zBot + (zTop - zBot) * v;
+        // 3 pressed vertical stiffening flutes across the flat inboard tub wall
+        let flute = 0;
+        for (const fx of [rearAxleX - 185, rearAxleX + 165, rearAxleX + 265]) {
+          flute = Math.max(flute, 1 - sm(9, 24, Math.abs(x - fx)));
+        }
+        const yWall = yInboard - 5.5 * flute * sm(0.12, 0.25, v) * (1 - sm(0.84, 0.96, v));
+        return [x, z, sign * yWall];
+      },
+      (uM, vM) => {
+        const aM = aStart + (aEnd - aStart) * uM;
+        const xM = rearAxleX + Math.cos(aM) * tubR;
+        const zBot = evalTubFloorZ(xM);
+        const zTop = Math.max(zBot + 4, wheelZ + Math.sin(aM) * tubR);
+        const zM = zBot + (zTop - zBot) * vM;
+        // Clean relief notch at upper-inboard turret tie-in where round/square turret meets inner bulkhead
+        if (Math.abs(xM - xTurret) < 58 && zM > zTop - 44) return true;
+        return false;
+      }
+    );
+
+    // 3. Welded Rear Shock / Coilover Turret-to-Tub Tie-In Collar & Fore/Aft Structural Gussets
+    //    Seals the rolled tub drum cleanly around the turret tower (x = -1,024 mm, |y| = 514 mm) & ties into inboard wall
+    const zCrown = wheelZ + tubR; // 533 mm
+    const collarR = 64; // wraps snugly around Ø120 mm round turret & aligns with 114 mm square box turret
+    // 3a. Cylindrical welded tie-in collar rising +42 mm above tub crown (tilted 6° inward matching Works turret)
+    const tiltRad = (6 * Math.PI) / 180;
+    appendGrid(28, 4, (u, v) => {
+      const ang = u * Math.PI * 2;
+      const h = -12 + 54 * v; // extends 12 mm down into tub drum and +42 mm up around turret
+      const x = xTurret + Math.cos(ang) * collarR;
+      const absY = yTurretCrown - h * Math.sin(tiltRad) + Math.sin(ang) * collarR;
+      const z = zCrown + h * Math.cos(tiltRad);
+      return [x, z, sign * Math.max(yInboard - 4, absY)];
+    });
+    // 3b. Horizontal weld base ring flange seating collar onto tub crown
+    appendGrid(28, 2, (u, v) => {
+      const ang = u * Math.PI * 2;
+      const r = collarR + 18 * v;
+      const x = xTurret + Math.cos(ang) * r;
+      const absY = Math.max(yInboard, Math.min(yOuter - 6, yTurretCrown + Math.sin(ang) * r));
+      const dx = x - rearAxleX;
+      const z = wheelZ + Math.sqrt(Math.max(100, tubR * tubR - dx * dx)) + 2;
+      return [x, z, sign * absY];
+    });
+    // 3c. Fore & Aft Triangular Turret-to-Tub Gusset Webs (tying turret collar down onto barrel along |y| = 514 mm)
+    for (const dir of [-1, 1] as const) {
+      appendGrid(8, 4, (u, v) => {
+        const x = xTurret + dir * (collarR + 72 * u);
+        const dx = x - rearAxleX;
+        const zDrum = wheelZ + Math.sqrt(Math.max(100, tubR * tubR - dx * dx));
+        const zTop = zDrum + (40 * (1 - u));
+        const z = zDrum + (zTop - zDrum) * v;
+        return [x, z, sign * yTurretCrown];
+      });
+    }
+
+    // 4. Inboard Bottom Spot-Weld Flange (22 mm lip welding flat onto Rear Chassis Rail & Boot Floor side rail)
+    appendGrid(36, 2, (u, v) => {
+      const a = aStart + (aEnd - aStart) * u;
+      const x = rearAxleX + Math.cos(a) * tubR;
+      const zBot = evalTubFloorZ(x);
+      return [x, zBot, sign * (yInboard - 22 * v)];
+    });
+
+    // 5. Front & Rear Lower Floor/Quarter-Well Return Weld Flanges
+    for (const endA of [aStart, aEnd] as const) {
+      const dirX = endA === aStart ? 1 : -1;
+      appendGrid(2, 12, (u, v) => {
+        const absY = yInboard + (yOuter - yInboard) * v;
+        const x0 = rearAxleX + Math.cos(endA) * tubR;
+        const z0 = Math.max(evalTubFloorZ(x0) - 24 * v, wheelZ + Math.sin(endA) * tubR);
+        return [x0 + dirX * 20 * u, z0, sign * absY];
+      });
+    }
+
+    const wtGeo = trackGeo(new THREE.BufferGeometry());
+    wtGeo.setAttribute('position', new THREE.Float32BufferAttribute(wtPos, 3));
+    wtGeo.setIndex(wtIdx);
+    wtGeo.computeVertexNormals();
+    const matWt = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6f7987,
+        roughness: 0.44,
+        metalness: 0.56,
+        side: THREE.DoubleSide,
+      })
+    );
+    const wtMesh = new THREE.Mesh(wtGeo, matWt);
+    wtMesh.name = `escort-mk2-rear-wheel-tub-${sign === 1 ? 'left' : 'right'}`;
+    wtMesh.receiveShadow = true;
+    wtMesh.castShadow = true;
+    group.add(wtMesh);
+  }
+
 
   const dashPad = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(190, 56, (bodyW - 110) * 2)),
@@ -3907,13 +4815,593 @@ export function buildEscortMk2SolidModel(
   dashPad.position.copy(toScene(cowlCenterX - 108, 668, 0));
   group.add(dashPad);
 
-  const rearShelf = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(280, 18, (bodyW - 120) * 2)),
-    matInteriorDark
-  );
-  rearShelf.name = 'escort-rear-parcel-shelf';
-  rearShelf.position.copy(toScene(bootFrontX + 145, 658, 0));
-  group.add(rearShelf);
+  // Fabricated Group 4 / Rally Rear Fireproof Bulkhead & Parcel Shelf (Ford Rally Prep Manual Sec 2.7, p.22)
+  //   - Single-fold 18 SWG bare soft dural/aluminium diaphragm sheet (RS Finis 9052811) with one crisp brake-press fold
+  //     at x = -895 mm, cut to fit cleanly between the inward-leaning rear shock absorber turrets, with stepped trapezoidal
+  //     bottom edge clearing the rear-seat/4-link shoulder & rows of 1/8" aircraft Avdel rivets.
+  //   - Left & right fabricated steel side box sections encircling the rear shock turrets + outer wheel-arch-to-quarter
+  //     fireproof closing plates (RS Finis 9052812 RH / 9052813 LH) sealing the gap to the outer rear quarters.
+  {
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const xFold = rearAxleX + 105; // -895 mm — cleanly ahead of rear shock turrets (-956..-1,092 mm) & aft of cage stay crossing
+    const xShelfRear = bootFrontX + 29; // -1,246 mm — sits cleanly under rear backlight base (-1,275 mm)
+    const zShelf = 652; // +30 mm above Works round turret top nut (622 mm) & -42 mm below backlight seal (694 mm)
+    const bendR = 6; // realistic 18 SWG sheet-metal brake-press bend radius
+    const tubR = 368; // matches escort-mk2-rear-wheel-tub-left/right
+
+    const evalBootZ = (x: number): number => {
+      const railTop = evalMk2RearRailZ(x).zTop + 2;
+      const frontApronBlend = 1 - sm(650, 865, -x);
+      const frontApronZ = 198 + 88 * sm(650, 865, -x);
+      return railTop * (1 - frontApronBlend) + frontApronZ * frontApronBlend;
+    };
+
+    const zFloorAtFold = evalBootZ(xFold); // ~286 mm over axle ridge
+    // Inboard turret-box wall tapers inward from 466 mm at boot floor to 428 mm at parcel shelf to clear 6°-tilted Ø120 mm turrets
+    const evalYBoxIn = (z: number): number => {
+      const t = cl01((z - zFloorAtFold) / Math.max(1, zShelf - zFloorAtFold));
+      return 466 + (428 - 466) * t;
+    };
+    // Trapezoidal stepped lower edge of aluminium firewall sheet (matches p.22 cockpit photograph)
+    const evalFirewallBotZ = (absY: number): number => {
+      return zFloorAtFold + 40 * sm(245, 420, absY);
+    };
+    // Rolled wheel-tub drum height at x for trimming side boxes & outer arch closing plates
+    const evalTubDrumZ = (x: number): number => {
+      const dx = x - rearAxleX;
+      const sq = tubR * tubR - dx * dx;
+      return sq > 0 ? wheelZ + Math.sqrt(sq) : evalBootZ(x);
+    };
+
+    const appendSurface = (
+      pos: number[],
+      idx: number[],
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = pos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          pos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          idx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    // Helper: append a low-poly domed 1/8" aircraft Avdel rivet head into a target buffer
+    const appendRivet = (
+      pos: number[],
+      idx: number[],
+      cx: number,
+      cz: number,
+      cy: number,
+      axis: 'x+' | 'z+',
+      r = 3.2,
+      h = 2.2
+    ) => {
+      const segs = 6;
+      const baseV = pos.length / 3;
+      const pCenter = toScene(
+        cx + (axis === 'x+' ? h : 0),
+        cz + (axis === 'z+' ? h : 0),
+        cy
+      );
+      pos.push(pCenter.x, pCenter.y, pCenter.z);
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const pRim =
+          axis === 'x+'
+            ? toScene(cx, cz + Math.cos(a) * r, cy + Math.sin(a) * r)
+            : toScene(cx + Math.cos(a) * r, cz, cy + Math.sin(a) * r);
+        pos.push(pRim.x, pRim.y, pRim.z);
+      }
+      for (let i = 0; i < segs; i++) {
+        const next = (i + 1) % segs;
+        idx.push(baseV, baseV + 1 + i, baseV + 1 + next);
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // A. Single-Fold 18 SWG Bare Dural/Aluminium Rear Firewall & Parcel Shelf (RS 9052811)
+    // -----------------------------------------------------------------------
+    const fwPos: number[] = [];
+    const fwIdx: number[] = [];
+
+    // 1. Vertical bulkhead diaphragm leg (z = evalFirewallBotZ .. zShelf - bendR)
+    //    Overlaps steel turret-box mounting flanges by +18 mm per side for Avdel riveting.
+    appendSurface(fwPos, fwIdx, 32, 22, (u, v) => {
+      const sY = -1 + 2 * u; // -1 (RH) .. +1 (LH)
+      const zApprox = zFloorAtFold + (zShelf - bendR - zFloorAtFold) * v;
+      const halfW = evalYBoxIn(zApprox) + 18;
+      const y = sY * halfW;
+      const zBot = evalFirewallBotZ(Math.abs(y));
+      const zTop = zShelf - bendR;
+      const z = zBot + (zTop - zBot) * v;
+      // Subtle period hand-cut 18 SWG sheet-metal oil-canning (±1.2 mm across central span)
+      const oilCan =
+        1.2 *
+        Math.sin(sY * Math.PI * 2.5) *
+        Math.sin(v * Math.PI) *
+        (1 - sm(0.75, 0.98, Math.abs(sY)));
+      return [xFold + oilCan, z, y];
+    });
+
+    // 2. Single crisp 90° brake-press fold (R = 6 mm) along top of bulkhead into parcel shelf
+    appendSurface(fwPos, fwIdx, 32, 6, (u, v) => {
+      const sY = -1 + 2 * u;
+      const halfW = evalYBoxIn(zShelf) + 18; // 446 mm at fold
+      const y = sY * halfW;
+      const ang = v * (Math.PI * 0.5); // 0 = vertical (+X face) -> PI/2 = horizontal (+Z face)
+      const x = xFold - bendR + Math.cos(ang) * bendR;
+      const z = zShelf - bendR + Math.sin(ang) * bendR;
+      return [x, z, y];
+    });
+
+    // 3. Horizontal parcel shelf leg (x = xFold - bendR .. xShelfRear, z = zShelf)
+    //    Cut roughly around the shock absorber turret box tops & inner C-pillars
+    const evalShelfHalfW = (x: number): number => {
+      // Steps out from the central bulkhead fold (446 mm) onto the turret box tops (656 mm),
+      // with subtle hand-trimmed relief notch over the turret zone (-955..-1,095) and C-pillar taper
+      const frontStepOut = sm(898, 922, -x);
+      const rearTaper = sm(1080, 1246, -x);
+      const turretNotch =
+        18 * sm(955, 978, -x) * (1 - sm(1082, 1105, -x));
+      return 446 + 212 * frontStepOut - 22 * rearTaper - turretNotch;
+    };
+    appendSurface(fwPos, fwIdx, 28, 28, (u, v) => {
+      const x = xFold - bendR + (xShelfRear - (xFold - bendR)) * v;
+      const halfW = evalShelfHalfW(x);
+      const y = (-1 + 2 * u) * halfW;
+      const oilCan = 0.8 * Math.sin(u * Math.PI * 3) * Math.sin(v * Math.PI);
+      return [x, zShelf + oilCan, y];
+    });
+
+    // 4. Turned-up rear sealing lip against lower backlight deck (+14 mm)
+    appendSurface(fwPos, fwIdx, 24, 2, (u, v) => {
+      const halfW = evalShelfHalfW(xShelfRear);
+      const y = (-1 + 2 * u) * halfW;
+      return [xShelfRear, zShelf + 14 * v, y];
+    });
+
+    // 5. Lower forward-turned riveted bottom lip seating on Boot Floor / Axle Arch (18 mm flange)
+    appendSurface(fwPos, fwIdx, 28, 2, (u, v) => {
+      const halfW = evalYBoxIn(zFloorAtFold) + 18;
+      const y = (-1 + 2 * u) * halfW;
+      const zBot = evalFirewallBotZ(Math.abs(y));
+      return [xFold + 18 * v, zBot, y];
+    });
+
+    // 6. 1/8" Aircraft Avdel / Pop Rivet Rows (facing cockpit along perimeter lap joints)
+    for (const side of [-1, 1] as const) {
+      for (let i = 0; i < 8; i++) {
+        const t = (i + 0.5) / 8;
+        const zR = zFloorAtFold + 38 + (zShelf - 26 - (zFloorAtFold + 38)) * t;
+        const yR = side * (evalYBoxIn(zR) + 9);
+        appendRivet(fwPos, fwIdx, xFold + 0.8, zR, yR, 'x+');
+      }
+    }
+    for (let i = 0; i < 11; i++) {
+      const sY = -0.92 + (1.84 * i) / 10;
+      const yTop = sY * (evalYBoxIn(zShelf) + 4);
+      appendRivet(fwPos, fwIdx, xFold - 16, zShelf + 0.8, yTop, 'z+');
+      const yBot = sY * (evalYBoxIn(zFloorAtFold) + 4);
+      appendRivet(fwPos, fwIdx, xFold + 9, evalFirewallBotZ(Math.abs(yBot)) + 0.8, yBot, 'z+');
+    }
+
+    const fwGeo = trackGeo(new THREE.BufferGeometry());
+    fwGeo.setAttribute('position', new THREE.Float32BufferAttribute(fwPos, 3));
+    fwGeo.setIndex(fwIdx);
+    fwGeo.computeVertexNormals();
+    const matDural = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd2da, // Raw brushed 18 SWG soft duraluminium (before painting, per p.22)
+        roughness: 0.34,
+        metalness: 0.76,
+        side: THREE.DoubleSide,
+      })
+    );
+    const fwMesh = new THREE.Mesh(fwGeo, matDural);
+    fwMesh.name = 'escort-mk2-rear-firewall-bulkhead';
+    fwMesh.receiveShadow = true;
+    fwMesh.castShadow = true;
+    group.add(fwMesh);
+
+    // -----------------------------------------------------------------------
+    // B. Left & Right Fabricated Steel Turret-Encircling Box Sections + Outer Wing Closing Plates
+    //    (Ford Rally Prep Manual Sec 2.7: "box section encircling the turrets" + RS 9052812/9052813)
+    // -----------------------------------------------------------------------
+    const xBoxFront = xFold - 2; // -897 mm (seats directly behind riveted aluminium diaphragm)
+    const xBoxRear = -1140; // cleanly behind Ø120 mm turret (-1,084 mm)
+    const yOuterClose = bodyW - 28; // 762 mm — seals cleanly inside steel rear quarter panel
+
+    for (const sign of [1, -1] as const) {
+      const bxPos: number[] = [];
+      const bxIdx: number[] = [];
+
+      // 1. Inboard vertical box wall (tapers 466 -> 428 mm to clear 6° inward-leaning shock turret)
+      appendSurface(bxPos, bxIdx, 14, 14, (u, v) => {
+        const x = xBoxFront + (xBoxRear - xBoxFront) * u;
+        const zBot = evalBootZ(x);
+        const zTop = zShelf - 2;
+        const z = zBot + (zTop - zBot) * v;
+        const absY = evalYBoxIn(z);
+        return [x, z, sign * absY];
+      });
+
+      // 2. Front vertical box bulkhead cheek (x = xBoxFront, pierced for rear rollcage backstay at |y|=533, z=622)
+      appendSurface(
+        bxPos,
+        bxIdx,
+        18,
+        14,
+        (u, v) => {
+          const absY = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * u;
+          const zBot =
+            absY < 474
+              ? zFloorAtFold
+              : Math.max(zFloorAtFold, evalTubDrumZ(xBoxFront) - 6);
+          const zTop = zShelf - 2 - 12 * sm(655, yOuterClose, absY);
+          const z = zBot + (zTop - zBot) * v;
+          const yClamped = Math.max(evalYBoxIn(z), absY);
+          return [xBoxFront, z, sign * yClamped];
+        },
+        (uM, vM) => {
+          const absYM = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * uM;
+          const zBotM =
+            absYM < 474
+              ? zFloorAtFold
+              : Math.max(zFloorAtFold, evalTubDrumZ(xBoxFront) - 6);
+          const zTopM = zShelf - 2 - 12 * sm(655, yOuterClose, absYM);
+          const zM = zBotM + (zTopM - zBotM) * vM;
+          // Clean Ø54 mm pass-through notch for rear rollcage backstay landing on shock tower plate
+          if (Math.hypot(absYM - 533, zM - 622) < 27) return true;
+          return false;
+        }
+      );
+
+      // 3. Aft vertical box closing wall behind turret (x = xBoxRear, trimmed down to rolled wheel tub drum)
+      appendSurface(bxPos, bxIdx, 14, 10, (u, v) => {
+        const absY = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * u;
+        const zBot =
+          absY < 474
+            ? evalBootZ(xBoxRear)
+            : Math.max(evalBootZ(xBoxRear), evalTubDrumZ(xBoxRear) - 6);
+        const zTop = zShelf - 2 - 12 * sm(655, yOuterClose, absY);
+        const z = zBot + (zTop - zBot) * v;
+        const yClamped = Math.max(evalYBoxIn(z), absY);
+        return [xBoxRear, z, sign * yClamped];
+      });
+
+      // 4. Horizontal welded top cap plate bridging turret box under aluminium parcel shelf (z = zShelf - 2)
+      appendSurface(bxPos, bxIdx, 12, 12, (u, v) => {
+        const x = xBoxFront + (xBoxRear - xBoxFront) * u;
+        const yIn = evalYBoxIn(zShelf - 2);
+        const absY = yIn + (660 - yIn) * v;
+        return [x, zShelf - 2, sign * absY];
+      });
+
+      // 5. Outer Wheel-Arch-to-Quarter Fireproof Closing Plate (RS 9052812 RH / 9052813 LH)
+      //    Seals the gap between the top of the custom wheel tub and the outer rear quarter panel
+      appendSurface(bxPos, bxIdx, 16, 6, (u, v) => {
+        const x = xBoxFront + (-1195 - xBoxFront) * u;
+        const absY = 656 + (yOuterClose - 656) * v;
+        const zBase = Math.max(evalBootZ(x) + 40, evalTubDrumZ(x) - 10);
+        const zTop = zShelf - 4 - 14 * v;
+        const z = zBase + (zTop - zBase) * (1 - 0.18 * v);
+        return [x, Math.min(zTop, z), sign * absY];
+      });
+
+      const bxGeo = trackGeo(new THREE.BufferGeometry());
+      bxGeo.setAttribute('position', new THREE.Float32BufferAttribute(bxPos, 3));
+      bxGeo.setIndex(bxIdx);
+      bxGeo.computeVertexNormals();
+      const matBx = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x646e7c, // Bare fabricated mild steel side box sections
+          roughness: 0.46,
+          metalness: 0.56,
+          side: THREE.DoubleSide,
+        })
+      );
+      const bxMesh = new THREE.Mesh(bxGeo, matBx);
+      bxMesh.name = `escort-mk2-rear-turret-box-${sign === 1 ? 'left' : 'right'}`;
+      bxMesh.receiveShadow = true;
+      bxMesh.castShadow = true;
+      group.add(bxMesh);
+    }
+  }
+
+  // Stamped Escort Mk2 Complete Rear Back Panel (Magnum 25-19-65-0) — Full Inner & Outer Stamping
+  // Built directly from the user's inside (top) and outer face (bottom) reference illustrations:
+  //   - Outer face: bowed Mk2 transom profile nested strictly inside painted rear fascia (+12 mm inboard),
+  //     upper stepped bootlid brow with raised outer corner ears, deep recessed left & right rectangular tail-lamp
+  //     pockets with pierced bulb openings & central vertical mounting bridge, wide central trapezoidal number-plate
+  //     well with angled side cheeks & twin mounting holes, full-width horizontal bumper crease, twin rectangular
+  //     rear bumper-iron pockets (|y| = 425..535 mm), and swept lower rear valance with faceted corner returns.
+  //   - Inside face (boot-facing): folded full-width upper bootlid weatherstrip gutter channel, upper boxed inner
+  //     slam cross-rail with 6 pierced oval lightening slots (3 LH + 3 RH), heavy central boot-lock striker housing
+  //     tapering into the iconic inverted-V / teardrop embossed stiffener, contoured inner lamp-pocket surrounds,
+  //     and lower horizontal boot-floor weld flange mating flush with escort-mk2-boot-floor at x = -1,764 mm.
+  {
+    const bpPos: number[] = [];
+    const bpIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendSurface = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = bpPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          bpPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          bpIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const zBotMin = 192;
+    const zTopBase = 622; // +10 mm raised corner ears at |y| > 640 mm -> 632 mm (clears 637 mm transom top)
+
+    // Outer fascia reference X at (y, z) + 12 mm strict inboard nesting offset
+    const evalBackBaseX = (absY: number, z: number): number => {
+      const u = Math.min(1, absY / bodyW);
+      const xOuter = tailCenterX + rearValanceTuckAtZ(z) - (tailCenterX - tailCornerX) * u * u;
+      return xOuter + 12;
+    };
+
+    const evalHalfWAtZ = (z: number): number => {
+      // Strictly inside rear quarter skin from lower valance (732 mm) to upper corner (752 mm)
+      return 732 + 20 * sm(192, 340, z);
+    };
+
+    const evalTopZAtY = (absY: number): number => {
+      // Gentle centre crown + raised outer corner ears matching both top & bottom reference illustrations
+      const cornerEar = 10 * sm(635, 725, absY);
+      return zTopBase + cornerEar;
+    };
+
+    // 1. Main Stamped Outer Back Panel Skin (z = 192 .. 622/632 mm, full width)
+    //    Includes all recessed/embossed outer pressings (presses +X forward into boot, never protruding -X!)
+    appendSurface(
+      96,
+      54,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const absYApprox = Math.abs(sY) * 748;
+        const zTop = evalTopZAtY(absYApprox);
+        const z = zBotMin + (zTop - zBotMin) * v;
+        const halfW = evalHalfWAtZ(z);
+        const y = sY * halfW;
+        const ay = Math.abs(y);
+
+        let x = evalBackBaseX(ay, z);
+
+        // 1a. Upper horizontal stepped bootlid brow channel (z = 595..624 mm)
+        const upperBrow = sm(592, 608, z) * (1 - sm(622, 632, z));
+        x += 12 * upperBrow;
+
+        // 1b. Left & Right Recessed Rectangular Tail-Lamp Pockets (|y| = 540..730 mm, z = 420..566 mm)
+        const lampY = sm(528, 550, ay) * (1 - sm(718, 742, ay));
+        const lampZ = sm(412, 430, z) * (1 - sm(556, 574, z));
+        const lampPocket = lampY * lampZ;
+        // Central vertical stamped mounting bridge inside each lamp pocket (visible in both photos)
+        const lampBridge = (1 - sm(10, 22, Math.abs(ay - 636))) * lampZ;
+        x += 28 * lampPocket - 10 * lampBridge;
+
+        // 1c. Central Wide Trapezoidal Recessed Number-Plate Well (angled side cheeks, flat central recess)
+        const wellHalfWAtZ = 312 + 34 * cl01((z - 406) / (576 - 406)); // tapers wider at top -> narrower at bottom!
+        const plateWellY = 1 - sm(wellHalfWAtZ - 16, wellHalfWAtZ + 12, ay);
+        const plateWellZ = sm(400, 416, z) * (1 - sm(568, 584, z));
+        const plateWell = plateWellY * plateWellZ;
+        // Inner slightly raised rectangular licence-plate mounting boss (|y| <= 178 mm, z = 442..534 mm)
+        const plateBoss =
+          (1 - sm(170, 186, ay)) * sm(436, 448, z) * (1 - sm(528, 540, z));
+        x += 18 * plateWell - 4 * plateBoss;
+
+        // 1d. Full-width horizontal bumper crease / step below tail lamps & plate well (z = 344..382 mm)
+        const bumperCrease = sm(340, 354, z) * (1 - sm(376, 392, z));
+        x += 6 * bumperCrease;
+
+        // 1e. Twin Rectangular Rear Bumper-Iron Mounting Pockets (|y| = 428..532 mm, z = 264..304 mm)
+        const bIronY = sm(422, 434, ay) * (1 - sm(524, 538, ay));
+        const bIronZ = sm(258, 268, z) * (1 - sm(298, 310, z));
+        x += 24 * bIronY * bIronZ;
+
+        // 1f. Lower Swept Corner Quarter-Valance Angled Facet Recesses (|y| = 415..735 mm, z = 192..262 mm)
+        const cornerSlopeY = sm(405, 485, ay) * (1 - sm(715, 740, ay));
+        const cornerSlopeZ = 1 - sm(246, 268, z);
+        const cornerFacet = cornerSlopeY * cornerSlopeZ;
+        // Diagonal bevel facet sweeping smoothly up from outer bottom corner toward bumper-iron pocket
+        const diagCrease = sm(0, 1, ((ay - 430) / 290) * 0.75 + ((260 - z) / 68) * 0.45);
+        x += 22 * cornerFacet * (0.45 + 0.55 * diagCrease);
+
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const sYM = -1 + 2 * uM;
+        const absYApprox = Math.abs(sYM) * 748;
+        const zTopM = evalTopZAtY(absYApprox);
+        const zM = zBotMin + (zTopM - zBotMin) * vM;
+        const halfWM = evalHalfWAtZ(zM);
+        const yM = sYM * halfWM;
+        const ayM = Math.abs(yM);
+
+        // Pierced twin bulb-holder openings flanking central bridge inside each tail-lamp pocket
+        if (zM > 448 && zM < 534) {
+          if ((ayM > 566 && ayM < 614) || (ayM > 658 && ayM < 704)) return true;
+        }
+        // Pierced rectangular bumper-iron pass-through slots inside twin bumper pockets
+        if (ayM > 466 && ayM < 498 && zM > 274 && zM < 294) return true;
+        // Twin small licence-plate mounting holes inside central boss
+        if (Math.hypot(ayM - 142, zM - 492) < 6) return true;
+        // Small lower right-side wiring/drain aperture matching photo
+        if (Math.hypot(yM + 545, zM - 322) < 7) return true;
+        return false;
+      }
+    );
+
+    // 2. Inside Face: Upper Folded Bootlid Weatherstrip Gutter Channel (z = 618..634 mm, +36 mm into boot)
+    appendSurface(56, 4, (u, v) => {
+      const sY = -1 + 2 * u;
+      const halfW = 750;
+      const y = sY * halfW;
+      const ay = Math.abs(y);
+      const zTop = evalTopZAtY(ay);
+      const x0 = evalBackBaseX(ay, zTop) + 10;
+      // U-channel gutter profile: rear lip -> trough bottom -> forward boot-seal upright lip
+      const gutterProfile: Array<[number, number]> = [
+        [0, 0],
+        [8, -10],
+        [24, -10],
+        [32, -2],
+        [36, 4],
+      ];
+      const idxF = v * (gutterProfile.length - 1);
+      const i0 = Math.min(gutterProfile.length - 2, Math.floor(idxF));
+      const frac = idxF - i0;
+      const dx = gutterProfile[i0][0] + (gutterProfile[i0 + 1][0] - gutterProfile[i0][0]) * frac;
+      const dz = gutterProfile[i0][1] + (gutterProfile[i0 + 1][1] - gutterProfile[i0][1]) * frac;
+      return [x0 + dx, zTop + dz, y];
+    });
+
+    // 3. Inside Face: Upper Boxed Inner Slam Cross-Rail with 6 Elongated Oval Lightening Slots (top photo!)
+    //    Spans full width between tail-lamp pockets (|y| <= 738 mm, z = 564..616 mm), projecting +34 mm forward into boot
+    appendSurface(
+      72,
+      10,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const y = sY * 738;
+        const ay = Math.abs(y);
+        // Drops gently around outer tail-lamp pockets matching the swooping inner rail contour in top photo!
+        const lampDrop = 36 * sm(510, 560, ay);
+        const zBot = 568 - lampDrop;
+        const zTop = 616 - 10 * sm(525, 575, ay) + 10 * sm(655, 725, ay);
+        const z = zBot + (zTop - zBot) * v;
+        // Hat-section cross-rail depth: welds flush at top & bottom flanges, stands +34 mm proud in middle
+        const standOff = sm(0.0, 0.2, v) * (1 - sm(0.82, 1.0, v));
+        const lockBulge = 12 * (1 - sm(45, 82, ay));
+        const x = evalBackBaseX(ay, z) + 12 + (32 + lockBulge) * standOff;
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const yM = (-1 + 2 * uM) * 738;
+        const ayM = Math.abs(yM);
+        // 6 elongated oval lightening/access slots along upper inner slam rail (3 LH + 3 RH, exact match to top photo)
+        if (vM > 0.34 && vM < 0.68) {
+          for (const slotY of [182, 314, 446]) {
+            if (Math.abs(ayM - slotY) < 42) return true;
+          }
+          // Outer lamp-access cutout inside each outer rail drop
+          if (ayM > 596 && ayM < 658) return true;
+        }
+        return false;
+      }
+    );
+
+    // 4. Inside Face: Central Boot-Lock Striker Housing & Inverted-V / Teardrop Embossed Stiffener (top photo!)
+    //    Spans z = 392..616 mm dead centre (|y| <= 76 mm at top tapering down to 30 mm teardrop tip at bottom)
+    appendSurface(
+      18,
+      24,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const z = 392 + (616 - 392) * v;
+        // Wide trapezoidal lock housing at top (74 mm half-width) tapering into teardrop V-brace (34 mm)
+        const halfW = 24 + 52 * Math.pow(v, 1.15);
+        const y = sY * halfW;
+        const ay = Math.abs(y);
+        const wallStand = (1 - sm(0.68, 1.0, Math.abs(sY))) * sm(0.0, 0.14, v);
+        // Deeper upper lock striker pocket (+46 mm) stepping down to teardrop V-channel (+26 mm)
+        const depth = 26 + 20 * sm(0.64, 0.86, v);
+        const x = evalBackBaseX(ay, z) + 18 + depth * wallStand;
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const sYM = -1 + 2 * uM;
+        // Pierced teardrop aperture in lower V-stiffener (visible dead-centre in top photo!)
+        if (vM > 0.16 && vM < 0.62 && Math.abs(sYM) < 0.44) return true;
+        return false;
+      }
+    );
+
+    // 5. Lower Forward Boot-Floor Seam Weld Flange (ties back panel lower valance forward to boot floor at x = -1,764 mm)
+    appendSurface(48, 3, (u, v) => {
+      const sY = -1 + 2 * u;
+      const y = sY * 628;
+      const ay = Math.abs(y);
+      const zSeam = 216 - 10 * sm(440, 560, ay); // aligns cleanly with boot floor rear flange (~206..216 mm)
+      const xStart = evalBackBaseX(ay, zSeam) + 12;
+      const xEnd = mk2RearRailEndX; // -1,764 mm exact flush mate to escort-mk2-boot-floor!
+      const x = xStart + (xEnd - xStart) * v;
+      return [x, zSeam, y];
+    });
+
+    const bpGeo = trackGeo(new THREE.BufferGeometry());
+    bpGeo.setAttribute('position', new THREE.Float32BufferAttribute(bpPos, 3));
+    bpGeo.setIndex(bpIdx);
+    bpGeo.computeVertexNormals();
+    const matBp = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x87909c, // Raw stamped bare press-steel matching reference illustrations
+        roughness: 0.4,
+        metalness: 0.58,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bpMesh = new THREE.Mesh(bpGeo, matBp);
+    bpMesh.name = 'escort-mk2-rear-back-panel';
+    bpMesh.receiveShadow = true;
+    bpMesh.castShadow = true;
+    group.add(bpMesh);
+  }
 
   // Simplified floating steering hoop (only for body-only/standalone previews without live cockpit hardware)
   if (showStaticInteriorProps) {

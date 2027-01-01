@@ -20,6 +20,11 @@ import {
   getPeriodWheelDishFactor,
 } from './periodWheels3d';
 import type { EscortArchFlareSpec } from './escortMk2SolidRenderer3d';
+import { buildEscortFrontToMidShellPanels } from './escortFrontToMidShell3d';
+import { buildEscortMidToRearShellPanels } from './escortMidToRearShell3d';
+import { buildEscortFrontRallyReinforcements } from './escortFrontRallyReinforcements3d';
+import { buildEscortMidCabinRallyReinforcements } from './escortMidCabinRallyReinforcements3d';
+import { buildEscortRearRallyReinforcements } from './escortRearRallyReinforcements3d';
 
 /**
  * Verified Ford Escort Mk1 (1968–1974) arch flare profiles referenced to the
@@ -2593,11 +2598,11 @@ export function buildEscortMk1SolidModel(
   }
 
   // Stamped Escort Mk1 Heater Bowl / Plenum Chamber ("Heater Bubble" — Magnum 25-16-43-1)
-  // Matched directly to user's Heater Bowl photo (10 mm lower Mk1 cowl height):
-  //   - Fits centred (y = 0) on upper bulkhead directly beneath windscreen heater/air intake louvres
-  //   - Wide straight 510 mm top flange (z = 658 mm) with 22 mm 90-deg rearward spot-weld lip under scuttle
-  //   - 45-deg triangular flanks sweeping into semicircular U-bottom (z = 473 mm) with bottom-centre water drain notch
-  //   - Deep domed forward plenum cavity (+116 mm forward into engine bay, x <= 1,162 mm)
+  // Matched directly to user's Heater Bowl photo & seated directly at the centre of the upper bulkhead (10 mm lower Mk1 cowl):
+  //   - Top straight 510 mm flange (x=1,010, z=676 mm) sits directly beneath windscreen heater/air inlet louvres
+  //   - 45-deg triangular flanks & semicircular bottom rim mate flush onto the central dish of escort-mk1-upper-bulkhead-scuttle
+  //     (enclosing the Ø116 mm central heater-blower aperture) down to the front upper bulkhead lip (x=1,176, z=558 mm)
+  //   - Deep domed forward plenum cavity projects smoothly forward/upward into the top-centre engine bay
   {
     const hbPos: number[] = [];
     const hbIdx: number[] = [];
@@ -2607,10 +2612,12 @@ export function buildEscortMk1SolidModel(
       return tt * tt * (3 - 2 * tt);
     };
 
-    const zTop = 658; // safely beneath Mk1 upper scuttle (678) & Mk1 cowl
-    const hbHeight = 185;
-    const zBot = zTop - hbHeight; // 473 mm
-    const topHalfW = 255; // 510 mm total width
+    const topHalfW = 255;
+    const xTop = 1010;
+    const zTop = 676; // 10 mm lower Mk1 cowl datum, safely beneath exterior Mk1 scuttle (706 mm)
+    const xBot = 1176;
+    const zBot = 558;
+    const hbSlantH = Math.hypot(xBot - xTop, zTop - zBot);
 
     const evalOuterHalfW = (v: number): number => {
       const flankW = topHalfW - (1 - v) * 182;
@@ -2620,6 +2627,12 @@ export function buildEscortMk1SolidModel(
       const h = cl01(0.5 + (0.5 * (arcW - flankW)) / k);
       return arcW * (1 - h) + flankW * h - k * h * (1 - h);
     };
+
+    const dirX = xTop - xBot;
+    const dirZ = zTop - zBot;
+    const dirLen = Math.hypot(dirX, dirZ) || 1;
+    const normX = dirZ / dirLen;
+    const normZ = -dirX / dirLen;
 
     const segU = 44;
     const segV = 24;
@@ -2631,8 +2644,10 @@ export function buildEscortMk1SolidModel(
         const outerHW = evalOuterHalfW(v);
         const y = s * outerHW;
         const ay = Math.abs(y);
-        const z = zBot + hbHeight * v;
-        const xBase = 1054 - 32 * v;
+
+        const cornerRise = 14 * Math.pow(ay / topHalfW, 1.5) * (1 - v * 0.5);
+        const xBase = xBot + (xTop - xBot) * v - 14 * Math.pow(ay / topHalfW, 1.6);
+        const zBase = zBot + (zTop - zBot) * v + cornerRise;
 
         const bowlMaxY = Math.min(166, Math.max(0, outerHW - 20));
         const inTop = 1 - sm(0.81, 0.87, v);
@@ -2645,9 +2660,13 @@ export function buildEscortMk1SolidModel(
         const domeProfile =
           Math.sqrt(Math.max(0, 1 - 0.82 * normY * normY)) *
           Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * normV)), 0.55);
-        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 10;
 
-        const x = xBase + 116 * bowlMask * domeProfile + drainBoss;
+        const maxProj = 74 * bowlMask * domeProfile;
+        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 9;
+        const proj = maxProj + drainBoss;
+
+        const x = xBase + normX * proj;
+        const z = Math.min(680, zBase + normZ * proj);
         const pt = toScene(x, z, y);
         hbPos.push(pt.x, pt.y, pt.z);
       }
@@ -2657,8 +2676,8 @@ export function buildEscortMk1SolidModel(
       for (let iv = 0; iv < segV; iv++) {
         const vM = (iv + 0.5) / segV;
         const yM = sM * evalOuterHalfW(vM);
-        if (Math.hypot(yM, (vM - 0.045) * hbHeight) < 9.5) continue;
-        if (Math.hypot(yM - 236, (vM - 0.93) * hbHeight) < 5) continue;
+        if (Math.hypot(yM, (vM - 0.045) * hbSlantH) < 9.5) continue;
+        if (Math.hypot(yM - 236, (vM - 0.93) * hbSlantH) < 5) continue;
         const a = iu * stride + iv;
         const b = a + 1;
         const c = a + stride;
@@ -2672,8 +2691,11 @@ export function buildEscortMk1SolidModel(
     for (let iu = 0; iu <= lipSegU; iu++) {
       const s = -1 + (2 * iu) / lipSegU;
       const y = s * topHalfW;
-      const p0 = toScene(1022, zTop, y);
-      const p1 = toScene(1000, zTop + 4, y);
+      const ay = Math.abs(y);
+      const xEdge = xTop - 14 * Math.pow(ay / topHalfW, 1.6);
+      const zEdge = zTop + 7 * Math.pow(ay / topHalfW, 1.5);
+      const p0 = toScene(xEdge, zEdge, y);
+      const p1 = toScene(xEdge - 20, zEdge + 5, y);
       hbPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
     }
     for (let iu = 0; iu < lipSegU; iu++) {
@@ -3236,6 +3258,146 @@ export function buildEscortMk1SolidModel(
     group.add(iwMesh);
   }
 
+  // Stamped Escort Mk1 Front Inner Wing Mounting Rails — L/H (+Y) & Mirrored R/H (-Y)
+  // Matched directly to user's front inner wing mounting rail photo:
+  //   - Full-length stepped Z-channel bonnet drip gutter & outer front-wing weld rail (x = 1,016..2,048 mm, 1,032 mm long)
+  //   - Bridges flush from rear A-post / upper bulkhead corner (twisted upturned triangular cowl tab at x=1,016..1,050)
+  //     along top outboard flange of Mk1 inner wing forward to chamfered front nose tab landing on Mk1 slam panel ear (x=2,048)
+  //   - Includes the vertical relief notch ~30% forward of the rear A-post end (x ~ 1,320 mm),
+  //     deeper forward outer stiffening flange with twin contour joggles, and 7 outer-wing mounting holes
+  for (const sign of [1, -1] as const) {
+    const wrPos: number[] = [];
+    const wrIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = wrPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          wrPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          wrIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const xRear = 1016; // rear A-post / upper bulkhead corner tab
+    const xFront = 2048; // front nose tab landing onto Mk1 slam panel outer wing ear
+    const xNotch = 1320; // vertical relief notch ~30% forward of rear A-post end
+
+    const evalRailZ = (x: number): number => {
+      const tIw = cl01((x - 1048) / (2044 - 1048));
+      // Sits cleanly over Mk1 inner wing top rail (640 -> 566) while staying strictly below Mk1 outer wing top (674 -> 580)
+      const iwZ = 640 - 74 * Math.pow(tIw, 1.12) + 12 * (1 - 0.85 * tIw);
+      const rearLift = 4 * (1 - sm(xRear, 1064, x));
+      return iwZ + rearLift;
+    };
+    const evalRailAbsY = (x: number): number => {
+      const tIw = cl01((x - 1048) / (2044 - 1048));
+      return 692 - 26 * Math.pow(tIw, 1.4);
+    };
+
+    appendGrid(
+      88,
+      10,
+      (u, v) => {
+        const x = xRear + (xFront - xRear) * u;
+        const z0 = evalRailZ(x);
+        const y0 = evalRailAbsY(x);
+
+        const noseTaper = sm(xFront - 30, xFront, x);
+        const isFwdOfNotch = sm(xNotch - 6, xNotch + 10, x);
+        const fwdBulge = 7 * sm(1560, 1650, x) * (1 - 0.55 * noseTaper);
+        const joggle1 = 3.5 * Math.exp(-Math.pow((x - 1700) / 24, 2));
+        const joggle2 = 3.5 * Math.exp(-Math.pow((x - 1895) / 26, 2));
+        const outerDropH = 12 + 8 * isFwdOfNotch + fwdBulge + joggle1 + joggle2;
+        const cowlTab = 1 - sm(xRear, xRear + 34, x);
+
+        let dY = 0;
+        let dZ = 0;
+        if (v <= 0.2) {
+          const s = v / 0.2;
+          dY = -4;
+          dZ = -15 * (1 - s);
+        } else if (v <= 0.4) {
+          const s = (v - 0.2) / 0.2;
+          dY = -4 + 16 * s;
+          dZ = 0;
+        } else if (v <= 0.6) {
+          const s = (v - 0.4) / 0.2;
+          dY = 12 + 3 * s;
+          dZ = (9 - 3 * noseTaper) * s;
+        } else if (v <= 0.8) {
+          const s = (v - 0.6) / 0.2;
+          const landW = (23 - 4 * (1 - isFwdOfNotch)) * (1 - 0.35 * noseTaper);
+          dY = 15 + landW * s;
+          dZ = (9 - 3 * noseTaper) + 10 * cowlTab * s;
+        } else {
+          const s = (v - 0.8) / 0.2;
+          const landW = (23 - 4 * (1 - isFwdOfNotch)) * (1 - 0.35 * noseTaper);
+          dY = 15 + landW + 2 * s;
+          dZ = (9 - 3 * noseTaper) + 10 * cowlTab - outerDropH * s * (1 - 0.85 * cowlTab);
+        }
+
+        const xFinal = x - (v > 0.6 ? 14 * noseTaper * ((v - 0.6) / 0.4) : 0);
+        return [xFinal, z0 + dZ, sign * (y0 + dY)];
+      },
+      (uM, vM) => {
+        const xM = xRear + (xFront - xRear) * uM;
+        if (Math.abs(xM - xNotch) < 7 && vM > 0.66) return true;
+        if (vM > 0.64 && vM < 0.77) {
+          for (const hx of [1100, 1235, 1410, 1560, 1715, 1865, 1995]) {
+            if (Math.abs(xM - hx) < 5.5) return true;
+          }
+        }
+        return false;
+      }
+    );
+
+    const wrGeo = trackGeo(new THREE.BufferGeometry());
+    wrGeo.setAttribute('position', new THREE.Float32BufferAttribute(wrPos, 3));
+    wrGeo.setIndex(wrIdx);
+    wrGeo.computeVertexNormals();
+    const matWr = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c6673,
+        roughness: 0.44,
+        metalness: 0.58,
+        side: THREE.DoubleSide,
+      })
+    );
+    const wrMesh = new THREE.Mesh(wrGeo, matWr);
+    wrMesh.name = `escort-mk1-wing-mounting-rail-${sign === 1 ? 'left' : 'right'}`;
+    wrMesh.receiveShadow = true;
+    wrMesh.castShadow = true;
+    group.add(wrMesh);
+  }
+
   // Stamped Escort Mk1 Front Chassis Legs — L/H (+Y) & Mirrored R/H (-Y)
   // Matched directly to user's front chassis leg photo & Ford Section 44-9 datums:
   //   - Engine-facing INBOARD side (|y| = 307.7 mm exact Ford Sec 44-9) = CLOSED continuous vertical web (top photo: LH)
@@ -3500,17 +3662,1204 @@ export function buildEscortMk1SolidModel(
     group.add(clMesh);
   }
 
+  // Stamped Escort Mk1 Rear Chassis Rails — L/H (+Y) & Mirrored R/H (-Y) (Magnum 25-16-81-5/6)
+  // Matched directly to user's rear chassis rail photo & shared Mk1/Mk2 rear underbody datums:
+  //   - Open-top hat-section U-channel (48 mm box + twin 14 mm top weld flanges)
+  //   - Forward cabin-floor leg (x = -280..-540 mm, z = 0..44 mm, |y| = 514.8 mm) w/ 2 floor holes & front spring-hanger tube (x = -509.25 mm)
+  //   - Smooth over-axle arch peaking over x = -1,000 mm (z = 232..284 mm) sweeping inward to |y| = 431.0 mm
+  //   - Rear sloping leg descending through rear leaf-spring shackle hanging tube (x = -1,664.20 mm, z = 154.85 mm, |y| = 431.0 mm)
+  const mk1RearRailEndX = -1748; // cleanly inside Mk1 rear lower valance (-1,781 mm)
+  const evalMk1RearRailCenterY = (x: number): number => {
+    const tt = Math.max(0, Math.min(1, (-555 - x) / (-555 - -1060)));
+    const s = tt * tt * (3 - 2 * tt);
+    return 514.8 * (1 - s) + 431.0 * s;
+  };
+  const evalMk1RearRailZ = (x: number): { zBot: number; zTop: number } => {
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+    const rise = sm(460, 890, -x);
+    const fall = sm(1095, 1664.2, -x);
+    const tailDrop = 4 * sm(1664.2, -mk1RearRailEndX, -x);
+    const zBot = 232 * rise - 96 * fall - tailDrop;
+    const h = 44 + 8 * rise + 4 * fall;
+    return { zBot, zTop: zBot + h };
+  };
+
+  for (const sign of [1, -1] as const) {
+    const rrPos: number[] = [];
+    const rrIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = rrPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          rrPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          rrIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const appendTransverseTube = (
+      cx: number,
+      cz: number,
+      yCenterAbs: number,
+      halfLenY: number,
+      rOuter: number,
+      rInner: number,
+      segAng = 22
+    ) => {
+      appendGrid(segAng, 2, (u, v) => {
+        const a = u * Math.PI * 2;
+        const absY = yCenterAbs + (-1 + 2 * v) * halfLenY;
+        return [cx + Math.cos(a) * rOuter, cz + Math.sin(a) * rOuter, sign * absY];
+      });
+      appendGrid(segAng, 2, (u, v) => {
+        const a = u * Math.PI * 2;
+        const absY = yCenterAbs + (-1 + 2 * v) * halfLenY;
+        return [cx + Math.cos(a) * rInner, cz + Math.sin(a) * rInner, sign * absY];
+      });
+      for (const endSign of [-1, 1] as const) {
+        const absY = yCenterAbs + endSign * halfLenY;
+        appendGrid(segAng, 1, (u, v) => {
+          const a = u * Math.PI * 2;
+          const r = rInner + (rOuter - rInner) * v;
+          return [cx + Math.cos(a) * r, cz + Math.sin(a) * r, sign * absY];
+        });
+      }
+    };
+
+    const xFront = -280;
+    const xRear = mk1RearRailEndX;
+    const halfBoxW = 24;
+    const flangeW = 14;
+
+    appendGrid(
+      96,
+      10,
+      (u, v) => {
+        const x = xFront + (xRear - xFront) * u;
+        const yC = evalMk1RearRailCenterY(x);
+        const { zBot, zTop } = evalMk1RearRailZ(x);
+        const flg = flangeW + 3 * (1 - sm(-480, -340, x));
+
+        let dY = 0;
+        let z = zTop;
+        if (v <= 0.2) {
+          const s = v / 0.2;
+          dY = -(halfBoxW + flg) + flg * s;
+          z = zTop;
+        } else if (v <= 0.4) {
+          const s = (v - 0.2) / 0.2;
+          dY = -halfBoxW;
+          z = zTop - (zTop - zBot) * s;
+        } else if (v <= 0.6) {
+          const s = (v - 0.4) / 0.2;
+          dY = -halfBoxW + 2 * halfBoxW * s;
+          z = zBot;
+        } else if (v <= 0.8) {
+          const s = (v - 0.6) / 0.2;
+          dY = halfBoxW;
+          z = zBot + (zTop - zBot) * s;
+        } else {
+          const s = (v - 0.8) / 0.2;
+          dY = halfBoxW + flg * s;
+          z = zTop;
+        }
+        return [x, z, sign * (yC + dY)];
+      },
+      (uM, vM) => {
+        const xM = xFront + (xRear - xFront) * uM;
+        if (vM > 0.44 && vM < 0.56 && (Math.abs(xM - -308) < 8 || Math.abs(xM - -402) < 6)) return true;
+        if ((vM > 0.24 && vM < 0.38) || (vM > 0.62 && vM < 0.76)) {
+          if (Math.abs(xM - -509.25) < 11) return true;
+          if (Math.abs(xM - -1664.2) < 14) return true;
+        }
+        return false;
+      }
+    );
+
+    const zFrontTube = evalMk1RearRailZ(-509.25);
+    appendTransverseTube(-509.25, zFrontTube.zBot + 22, evalMk1RearRailCenterY(-509.25), 31, 14, 8.5, 20);
+    appendTransverseTube(-1664.2, 154.85, 431.0, 34, 17, 11, 24);
+
+    appendGrid(16, 4, (u, v) => {
+      const x = -1585 + (-1718 - -1585) * u;
+      const yC = 431.0;
+      const { zBot, zTop } = evalMk1RearRailZ(x);
+      const z = zBot + 3 + (zTop - zBot - 10) * Math.min(1, Math.abs(v - 0.5) * 2.2);
+      const dY = (-1 + 2 * v) * (halfBoxW - 3);
+      return [x, z, sign * (yC + dY)];
+    });
+
+    const zEnd = evalMk1RearRailZ(xRear);
+    appendGrid(4, 4, (u, v) => {
+      const dY = (-1 + 2 * u) * halfBoxW;
+      const z = zEnd.zBot + (zEnd.zTop - zEnd.zBot) * v;
+      return [xRear, z, sign * (431.0 + dY)];
+    });
+
+    const rrGeo = trackGeo(new THREE.BufferGeometry());
+    rrGeo.setAttribute('position', new THREE.Float32BufferAttribute(rrPos, 3));
+    rrGeo.setIndex(rrIdx);
+    rrGeo.computeVertexNormals();
+    const matRr = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x7a838f,
+        roughness: 0.42,
+        metalness: 0.6,
+        side: THREE.DoubleSide,
+      })
+    );
+    const rrMesh = new THREE.Mesh(rrGeo, matRr);
+    rrMesh.name = `escort-mk1-rear-chassis-rail-${sign === 1 ? 'left' : 'right'}`;
+    rrMesh.receiveShadow = true;
+    rrMesh.castShadow = true;
+    group.add(rrMesh);
+  }
+
+  // Front-to-Mid Standard Mk1 Bodyshell Structure (Magnum Vol. 1 & Ford Sec 44-9):
+  //   Under-wing strut supports (25-16-45-0), splash shields (25-16-39-1/2), A-post door jambs & inner screen pillars
+  //   (25-16-40-1..8), full boxed 2-door sills & closing panels (25-16-00-1/2, 25-16-06-1/2, 25-16-76-5/6),
+  //   S-curved centre chassis rails + Sec 44-9 spring hangers (25-16-81-1R/2R, 25-16-81-20), & OEM front seat mounts (25-16-76-0)
+  buildEscortFrontToMidShellPanels({
+    variant: 'mk1',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    frontAxleX,
+    yStrutAbs: 498.0,
+    zPanFloor: 583.5,
+    strutHoleR: 54.0,
+    strutStudPcdR: 73.0,
+    floorOuterY: mk1OuterY,
+    beltZ: 670,
+    aPillarTop: { xFront: 588, xRear: 540, yOut: 536, z: 1192 },
+    bPostX: -112,
+    includeStdSeatCrossmembers: showStaticInteriorProps || showStdTunnel,
+  });
+
+  // Mid-to-Rear Standard Mk1 Upper Cabin & Boot Structure (Magnum Vol. 1):
+  //   Inner rear quarters + B/C-pillar inner frames & cant rail (25-16-51-7/8),
+  //   front/mid/rear roof braces (25-16-80-3/4), boot hinge support panels (25-16-88-15/16),
+  //   and rear corner infill + inner tail-lamp & boot-floor gusset brackets (25-16-51-20, 25-16-88-11)
+  buildEscortMidToRearShellPanels({
+    variant: 'mk1',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    beltZ: 670,
+    floorOuterY: mk1OuterY,
+    bPostX: -112,
+    bPillarTopX: { xFront: -86, xRear: -140 },
+    aPillarTop: { xFront: 588, xRear: 540, yOut: 536, z: 1192 },
+    cPillar: {
+      xTopFront: -263,
+      xTopRear: -473,
+      xBeltFront: -989,
+      xBeltRear: -1254,
+      yTopOut: 536,
+      zTop: 1188,
+    },
+    roof: {
+      xFront: 580,
+      xRear: -475,
+      yCantMax: 552,
+      zCrownFront: 1208,
+      zCrownMid: 1226,
+      zCrownRear: 1207,
+      zEdgeFront: 1194,
+      zEdgeMid: 1200,
+      zEdgeRear: 1187,
+    },
+    bootDeck: {
+      xFront: -1254,
+      xRear: -1840,
+      zFrontEdge: 672,
+      zRearEdge: 602,
+      yGap: 658,
+    },
+    rearRailEndX: -1748,
+    rearBackPanelInnerX: -1775,
+    rearBackPanelMaxY: 720,
+    rearAxleX: -1000,
+    rearAxleZ: 165,
+  });
+
+  // Phase 1 Front-End Rally Preparation Reinforcements (Ford Escort Rally Preparation Manual):
+  //   Type 49 H/D strut kit (1421044/45, 1421040/41, 1421038/39), exact 16 swg bulkhead-to-chassis gussets (p.6),
+  //   Works tubular strut brace (905 0562, pp.13-14), strengthened radiator saddle & top fillets (p.14),
+  //   double-width ARB rail reinforcement plates & crush sleeves (905 1304, p.32), & 16 swg chassis skids (p.96)
+  buildEscortFrontRallyReinforcements({
+    variant: 'mk1',
+    group,
+    toScene,
+    trackGeo,
+    trackMat,
+    frontAxleX,
+    yStrutAbs: 498.0,
+    zPanFloor: 583.5,
+    strutHoleR: 54.0,
+    strutStudPcdR: 73.0,
+    floorOuterY: mk1OuterY,
+    radFlangeX: 2020,
+    radTopZ: 548,
+    radBotZ: 198,
+  });
+
+  // Phase 2 Mid-Body, Roof, Sill & Cabin Rally Preparation Reinforcements (Boreham Manual Ch.1, Ch.2, Ch.12):
+  //   Inside roof cant-rail 'L'-strips & C-pillar vent blanks (§1.3 p.9), A-pillar screen-base/top kink doublers (§1.2 p.8),
+  //   navigator's structural footrest tube (§1.4 pp.9-10), rollcage floor spreader & 14-pt shell-tie plates (§2.3-2.4 pp.18-20),
+  //   through-sill Bilstein/VW jacking blades (§12.3 pp.134-135), & longitudinal floor rail stitch-weld/seat crossmember ties (§1.1 p.7)
+  buildEscortMidCabinRallyReinforcements({
+    variant: 'mk1',
+    group,
+    toScene,
+    sampleSideSkinY,
+    trackGeo,
+    trackMat,
+    beltZ: 670,
+    floorOuterY: mk1OuterY,
+    bPostX: -112,
+    bPillarTopX: { xFront: -86, xRear: -140 },
+    aPillarTop: { xFront: 588, xRear: 540, yOut: 536, z: 1192 },
+    cPillar: {
+      xTopFront: -263,
+      xTopRear: -473,
+      xBeltFront: -989,
+      xBeltRear: -1254,
+      yTopOut: 536,
+      zTop: 1188,
+    },
+    roof: {
+      xFront: 580,
+      xRear: -475,
+      yCantMax: 552,
+      zCrownFront: 1208,
+      zCrownMid: 1226,
+      zCrownRear: 1207,
+      zEdgeFront: 1194,
+      zEdgeMid: 1200,
+      zEdgeRear: 1187,
+    },
+  });
+
+  // Phase 3 Rear-End Boreham Rally Preparation Reinforcements (Boreham Manual Ch.2, Ch.5, Ch.10):
+  //   4-link cockpit inside covers & double-skinned floor brackets (§5.11 pp.43–45), rear rollcage-to-turret 'L'-bracket
+  //   & triangulation plate (§2.4 p.20), Works slipper-spring rear roller boxes & front hanger gussets (§5.9 pp.39–40),
+  //   Panhard body drop-tower gussets & boot-floor 1/8" spreader (§5.13 pp.47–48), welded rear silencer hanger brackets
+  //   & rear-axle line stone shields (§10.3–10.5 pp.96–98), and Ford Export / Gr.1–4 rear valance skid plate (144 4450)
+  buildEscortRearRallyReinforcements({
+    variant: 'mk1',
+    group,
+    toScene,
+    sampleSideSkinY,
+    evalRearRailCenterY: evalMk1RearRailCenterY,
+    evalRearRailZ: evalMk1RearRailZ,
+    evalRearValanceInnerX: (absY, z) => {
+      const u = Math.min(1, absY / Math.max(1, tailHalfW));
+      const xCenter = rearTailX + 4;
+      const xOuter = xCenter + (tailCornerX - xCenter) * u * u;
+      const lowSweep = z < 265 ? 36 * Math.pow((265 - z) / 77, 1.35) : 0;
+      return xOuter + 14 + lowSweep;
+    },
+    trackGeo,
+    trackMat,
+    rearRailEndX: mk1RearRailEndX,
+    valanceLipZ: 188,
+    floorTopZ: 41,
+    zShelf: 646,
+    bodyHalfW: bodyW,
+  });
+
+  // Stamped Escort Mk1 Boot Floor (Magnum 25-16-88-0)
+  // Matched directly to user's bare-steel Boot Floor photo & seated flush on top of Mk1 Rear Chassis Rails (zTop + 2 mm)
+  {
+    const bfPos: number[] = [];
+    const bfIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = bfPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          bfPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          bfIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const xFront = -650;
+    const xRear = mk1RearRailEndX; // -1,748 mm flush with Mk1 rear chassis rails & inside Mk1 rear valance
+
+    const evalBootHalfW = (x: number): number => {
+      const frontCorner = 18 * (1 - sm(650, 740, -x));
+      const rearWingFlare = 108 * sm(1405, 1465, -x);
+      const rearChamfer = -36 * sm(1698, -xRear, -x);
+      return 518 + frontCorner + rearWingFlare + rearChamfer;
+    };
+
+    const evalBootRailZ = (x: number): number => {
+      const railTop = evalMk1RearRailZ(x).zTop + 2;
+      const frontApronBlend = 1 - sm(650, 865, -x);
+      const frontApronZ = 198 + 88 * sm(650, 865, -x);
+      return railTop * (1 - frontApronBlend) + frontApronZ * frontApronBlend;
+    };
+
+    appendGrid(
+      76,
+      72,
+      (u, v) => {
+        const x = xFront + (xRear - xFront) * u;
+        const maxY = evalBootHalfW(x);
+        const y = (-1 + 2 * v) * maxY;
+        const ay = Math.abs(y);
+
+        let z = evalBootRailZ(x);
+
+        const diffDome = (1 - sm(665, 885, -x)) * Math.exp(-Math.pow(ay / 128, 2));
+        z += 42 * diffDome;
+        const axleRelief = sm(680, 745, -x) * (1 - sm(820, 885, -x)) * sm(165, 225, ay) * (1 - sm(380, 440, ay));
+        z -= 12 * axleRelief;
+
+        const xPanFront = y < -45 ? -1220 : -1145;
+        const panFrontMask = sm(-xPanFront - 18, -xPanFront + 18, -x);
+        const panRearMask = 1 - sm(1690, 1718, -x);
+        const panHalfW = 380 - 58 * sm(1525, 1605, -x);
+        const panLatMask = 1 - sm(panHalfW - 22, panHalfW + 14, ay);
+        const panMask = panFrontMask * panRearMask * panLatMask;
+        z -= 18 * panMask;
+
+        const fluteSpanX = sm(-xPanFront + 24, -xPanFront + 54, -x) * (1 - sm(1600, 1640, -x));
+        let fluteBump = 0;
+        for (const fy of [-248, -124, 0, 124, 248]) {
+          const fEnd = Math.abs(fy) > 200 ? 1 - sm(1515, 1555, -x) : 1;
+          fluteBump = Math.max(fluteBump, (1 - sm(8, 22, Math.abs(y - fy))) * fEnd);
+        }
+        const xCrossRib = (1 - sm(9, 24, Math.abs(x - -1435))) * (1 - sm(265, 298, ay));
+        z += 7.5 * Math.max(fluteBump * fluteSpanX, xCrossRib) * panMask;
+
+        for (const by of [-185, 185]) {
+          const rB = Math.hypot(x - -1650, y - by);
+          const bungRing = Math.exp(-Math.pow((rB - 38) / 8, 2));
+          const bungDish = 1 - sm(26, 36, rB);
+          z += (4 * bungRing - 5.5 * bungDish) * panMask;
+        }
+        for (const dy of [-292, 292]) {
+          const rD = Math.hypot(x - -1590, y - dy);
+          z += 3.5 * (1 - sm(6, 14, rD)) * panMask;
+        }
+
+        for (const ix of [-780, -1105, -1350, -1525, -1650]) {
+          const sq = (1 - sm(12, 22, Math.abs(x - ix))) * (1 - sm(12, 22, Math.abs(ay - 465)));
+          z -= 4.5 * sq;
+        }
+
+        const wingDrop = sm(518, 554, ay) * sm(1415, 1475, -x);
+        z -= 14 * wingDrop;
+
+        const edgeRim = sm(0.95, 1.0, ay / Math.max(1, maxY));
+        z -= 8 * edgeRim;
+
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const xM = xFront + (xRear - xFront) * uM;
+        const maxYM = evalBootHalfW(xM);
+        const yM = (-1 + 2 * vM) * maxYM;
+        const ayM = Math.abs(yM);
+        if (xM < -945 && xM > -1075 && ayM > 325 && ayM < 425) return true;
+        if (Math.hypot(xM - -1090, yM) < 9) return true;
+        if (Math.hypot(xM - -1585, ayM - 586) < 12) return true;
+        return false;
+      }
+    );
+
+    const bfGeo = trackGeo(new THREE.BufferGeometry());
+    bfGeo.setAttribute('position', new THREE.Float32BufferAttribute(bfPos, 3));
+    bfGeo.setIndex(bfIdx);
+    bfGeo.computeVertexNormals();
+    const matBf = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x828b98,
+        roughness: 0.42,
+        metalness: 0.54,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bfMesh = new THREE.Mesh(bfGeo, matBf);
+    bfMesh.name = 'escort-mk1-boot-floor';
+    bfMesh.receiveShadow = true;
+    bfMesh.castShadow = true;
+    group.add(bfMesh);
+  }
+
+  // Fabricated Group 4 / Rally Custom Rear Wheel Tubs — L/H (+Y) & Mirrored R/H (-Y)
+  // Engineered to replace standard narrow Mk1 road tubs for race/rally builds & tie directly into
+  // the rear shock absorber / coilover turrets (Works Ø120 mm Round & Square Box turrets)
+  for (const sign of [1, -1] as const) {
+    const wtPos: number[] = [];
+    const wtIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendGrid = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = wtPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          wtPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          wtIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const tubR = 364; // concentric with rearAxleX = -1,000, wheelZ = 175 -> crown z = 539 mm
+    const yInboard = 472;
+    const yOuter = bodyW - 24; // 761 mm — seals cleanly inside Mk1 steel rear quarter across all arch options
+    const xTurret = rearAxleX - 24; // -1,024 mm exact match to rear shock/coilover turrets
+    const yTurretCrown = 514;
+    const aStart = -0.08;
+    const aEnd = Math.PI + 0.04;
+
+    const evalTubFloorZ = (x: number): number => {
+      const railZ = evalMk1RearRailZ(x).zTop + 2;
+      const endDrop = 1 - sm(680, 790, -x);
+      return Math.max(135, railZ - 55 * endDrop);
+    };
+
+    appendGrid(
+      54,
+      18,
+      (u, v) => {
+        const a = aStart + (aEnd - aStart) * u;
+        const absY = yInboard + (yOuter - yInboard) * v;
+        const rib1 = 1 - sm(8, 20, Math.abs(absY - (yInboard + 84)));
+        const rib2 = 1 - sm(8, 20, Math.abs(absY - (yOuter - 68)));
+        const rSwage = 5 * Math.max(rib1, rib2) * sm(0.08, 0.16, u) * (1 - sm(0.84, 0.92, u));
+        const outerShoulderDrop = 10 * sm(0.72, 1.0, v) * Math.sin(Math.max(0, Math.min(Math.PI, a)));
+        const r = tubR + rSwage - outerShoulderDrop;
+        const x = rearAxleX + Math.cos(a) * r;
+        const zMin = evalTubFloorZ(x) - 24 * v;
+        const z = Math.max(zMin, wheelZ + Math.sin(a) * r);
+        return [x, z, sign * absY];
+      },
+      (uM, vM) => {
+        const aM = aStart + (aEnd - aStart) * uM;
+        const xM = rearAxleX + Math.cos(aM) * tubR;
+        const absYM = yInboard + (yOuter - yInboard) * vM;
+        if (Math.sin(aM) > 0.7 && Math.hypot(xM - xTurret, absYM - yTurretCrown) < 62) return true;
+        return false;
+      }
+    );
+
+    appendGrid(
+      44,
+      14,
+      (u, v) => {
+        const a = aStart + (aEnd - aStart) * u;
+        const x = rearAxleX + Math.cos(a) * tubR;
+        const zBot = evalTubFloorZ(x);
+        const zTop = Math.max(zBot + 4, wheelZ + Math.sin(a) * tubR);
+        const z = zBot + (zTop - zBot) * v;
+        let flute = 0;
+        for (const fx of [rearAxleX - 185, rearAxleX + 165, rearAxleX + 265]) {
+          flute = Math.max(flute, 1 - sm(9, 24, Math.abs(x - fx)));
+        }
+        const yWall = yInboard - 5.5 * flute * sm(0.12, 0.25, v) * (1 - sm(0.84, 0.96, v));
+        return [x, z, sign * yWall];
+      },
+      (uM, vM) => {
+        const aM = aStart + (aEnd - aStart) * uM;
+        const xM = rearAxleX + Math.cos(aM) * tubR;
+        const zBot = evalTubFloorZ(xM);
+        const zTop = Math.max(zBot + 4, wheelZ + Math.sin(aM) * tubR);
+        const zM = zBot + (zTop - zBot) * vM;
+        if (Math.abs(xM - xTurret) < 58 && zM > zTop - 44) return true;
+        return false;
+      }
+    );
+
+    const zCrown = wheelZ + tubR;
+    const collarR = 64;
+    const tiltRad = (6 * Math.PI) / 180;
+    appendGrid(28, 4, (u, v) => {
+      const ang = u * Math.PI * 2;
+      const h = -12 + 54 * v;
+      const x = xTurret + Math.cos(ang) * collarR;
+      const absY = yTurretCrown - h * Math.sin(tiltRad) + Math.sin(ang) * collarR;
+      const z = zCrown + h * Math.cos(tiltRad);
+      return [x, z, sign * Math.max(yInboard - 4, absY)];
+    });
+    appendGrid(28, 2, (u, v) => {
+      const ang = u * Math.PI * 2;
+      const r = collarR + 18 * v;
+      const x = xTurret + Math.cos(ang) * r;
+      const absY = Math.max(yInboard, Math.min(yOuter - 6, yTurretCrown + Math.sin(ang) * r));
+      const dx = x - rearAxleX;
+      const z = wheelZ + Math.sqrt(Math.max(100, tubR * tubR - dx * dx)) + 2;
+      return [x, z, sign * absY];
+    });
+    for (const dir of [-1, 1] as const) {
+      appendGrid(8, 4, (u, v) => {
+        const x = xTurret + dir * (collarR + 72 * u);
+        const dx = x - rearAxleX;
+        const zDrum = wheelZ + Math.sqrt(Math.max(100, tubR * tubR - dx * dx));
+        const zTop = zDrum + 40 * (1 - u);
+        const z = zDrum + (zTop - zDrum) * v;
+        return [x, z, sign * yTurretCrown];
+      });
+    }
+
+    appendGrid(36, 2, (u, v) => {
+      const a = aStart + (aEnd - aStart) * u;
+      const x = rearAxleX + Math.cos(a) * tubR;
+      const zBot = evalTubFloorZ(x);
+      return [x, zBot, sign * (yInboard - 22 * v)];
+    });
+
+    for (const endA of [aStart, aEnd] as const) {
+      const dirX = endA === aStart ? 1 : -1;
+      appendGrid(2, 12, (u, v) => {
+        const absY = yInboard + (yOuter - yInboard) * v;
+        const x0 = rearAxleX + Math.cos(endA) * tubR;
+        const z0 = Math.max(evalTubFloorZ(x0) - 24 * v, wheelZ + Math.sin(endA) * tubR);
+        return [x0 + dirX * 20 * u, z0, sign * absY];
+      });
+    }
+
+    const wtGeo = trackGeo(new THREE.BufferGeometry());
+    wtGeo.setAttribute('position', new THREE.Float32BufferAttribute(wtPos, 3));
+    wtGeo.setIndex(wtIdx);
+    wtGeo.computeVertexNormals();
+    const matWt = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x6f7987,
+        roughness: 0.44,
+        metalness: 0.56,
+        side: THREE.DoubleSide,
+      })
+    );
+    const wtMesh = new THREE.Mesh(wtGeo, matWt);
+    wtMesh.name = `escort-mk1-rear-wheel-tub-${sign === 1 ? 'left' : 'right'}`;
+    wtMesh.receiveShadow = true;
+    wtMesh.castShadow = true;
+    group.add(wtMesh);
+  }
+
   const dashGeo = trackGeo(new THREE.BoxGeometry(190, 56, (bodyW - 115) * 2));
   const dash = new THREE.Mesh(dashGeo, matWheelWell);
   dash.name = 'escort-mk1-dash-top-pad';
   dash.position.copy(toScene(cowlEdgeX - 110, 660, 0));
   group.add(dash);
 
-  const rearShelfGeo = trackGeo(new THREE.BoxGeometry(270, 18, (bodyW - 125) * 2));
-  const rearShelf = new THREE.Mesh(rearShelfGeo, matWheelWell);
-  rearShelf.name = 'escort-mk1-rear-parcel-shelf';
-  rearShelf.position.copy(toScene(bootFrontCornerX + 140, 650, 0));
-  group.add(rearShelf);
+  // Fabricated Group 4 / Rally Rear Fireproof Bulkhead & Parcel Shelf (Ford Rally Prep Manual Sec 2.7, p.22)
+  //   - Single-fold 18 SWG bare soft dural/aluminium diaphragm sheet (RS Finis 9051811 / 9051812) with one brake-press fold
+  //     at x = -895 mm, cut between the inward-leaning rear shock absorber turrets, with stepped lower edge & Avdel rivets.
+  //   - Left & right fabricated steel turret-encircling side box sections + outer wheel-arch-to-quarter closing plates.
+  {
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const xFold = rearAxleX + 105; // -895 mm
+    const xShelfRear = bootFrontCornerX + 22; // -1,232 mm — cleanly below Mk1 backlight base (-1,254 mm)
+    const zShelf = 646; // +14 mm above turret top nut & -26 mm below Mk1 backlight seal (672 mm)
+    const bendR = 6;
+    const tubR = 364; // matches escort-mk1-rear-wheel-tub-left/right
+
+    const evalBootZ = (x: number): number => {
+      const railTop = evalMk1RearRailZ(x).zTop + 2;
+      const frontApronBlend = 1 - sm(650, 865, -x);
+      const frontApronZ = 198 + 88 * sm(650, 865, -x);
+      return railTop * (1 - frontApronBlend) + frontApronZ * frontApronBlend;
+    };
+
+    const zFloorAtFold = evalBootZ(xFold);
+    const evalYBoxIn = (z: number): number => {
+      const t = cl01((z - zFloorAtFold) / Math.max(1, zShelf - zFloorAtFold));
+      return 466 + (428 - 466) * t;
+    };
+    const evalFirewallBotZ = (absY: number): number => {
+      return zFloorAtFold + 40 * sm(245, 420, absY);
+    };
+    const evalTubDrumZ = (x: number): number => {
+      const dx = x - rearAxleX;
+      const sq = tubR * tubR - dx * dx;
+      return sq > 0 ? wheelZ + Math.sqrt(sq) : evalBootZ(x);
+    };
+
+    const appendSurface = (
+      pos: number[],
+      idx: number[],
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = pos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          pos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          idx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const appendRivet = (
+      pos: number[],
+      idx: number[],
+      cx: number,
+      cz: number,
+      cy: number,
+      axis: 'x+' | 'z+',
+      r = 3.2,
+      h = 2.2
+    ) => {
+      const segs = 6;
+      const baseV = pos.length / 3;
+      const pCenter = toScene(
+        cx + (axis === 'x+' ? h : 0),
+        cz + (axis === 'z+' ? h : 0),
+        cy
+      );
+      pos.push(pCenter.x, pCenter.y, pCenter.z);
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const pRim =
+          axis === 'x+'
+            ? toScene(cx, cz + Math.cos(a) * r, cy + Math.sin(a) * r)
+            : toScene(cx + Math.cos(a) * r, cz, cy + Math.sin(a) * r);
+        pos.push(pRim.x, pRim.y, pRim.z);
+      }
+      for (let i = 0; i < segs; i++) {
+        const next = (i + 1) % segs;
+        idx.push(baseV, baseV + 1 + i, baseV + 1 + next);
+      }
+    };
+
+    // A. Single-Fold 18 SWG Bare Dural/Aluminium Rear Firewall & Parcel Shelf (RS 9051811 / 9051812)
+    const fwPos: number[] = [];
+    const fwIdx: number[] = [];
+
+    appendSurface(fwPos, fwIdx, 32, 22, (u, v) => {
+      const sY = -1 + 2 * u;
+      const zApprox = zFloorAtFold + (zShelf - bendR - zFloorAtFold) * v;
+      const halfW = evalYBoxIn(zApprox) + 18;
+      const y = sY * halfW;
+      const zBot = evalFirewallBotZ(Math.abs(y));
+      const zTop = zShelf - bendR;
+      const z = zBot + (zTop - zBot) * v;
+      const oilCan =
+        1.2 *
+        Math.sin(sY * Math.PI * 2.5) *
+        Math.sin(v * Math.PI) *
+        (1 - sm(0.75, 0.98, Math.abs(sY)));
+      return [xFold + oilCan, z, y];
+    });
+
+    appendSurface(fwPos, fwIdx, 32, 6, (u, v) => {
+      const sY = -1 + 2 * u;
+      const halfW = evalYBoxIn(zShelf) + 18;
+      const y = sY * halfW;
+      const ang = v * (Math.PI * 0.5);
+      const x = xFold - bendR + Math.cos(ang) * bendR;
+      const z = zShelf - bendR + Math.sin(ang) * bendR;
+      return [x, z, y];
+    });
+
+    const evalShelfHalfW = (x: number): number => {
+      const frontStepOut = sm(898, 922, -x);
+      const rearTaper = sm(1070, 1232, -x);
+      const turretNotch =
+        18 * sm(955, 978, -x) * (1 - sm(1082, 1105, -x));
+      return 446 + 198 * frontStepOut - 20 * rearTaper - turretNotch;
+    };
+    appendSurface(fwPos, fwIdx, 28, 28, (u, v) => {
+      const x = xFold - bendR + (xShelfRear - (xFold - bendR)) * v;
+      const halfW = evalShelfHalfW(x);
+      const y = (-1 + 2 * u) * halfW;
+      const oilCan = 0.8 * Math.sin(u * Math.PI * 3) * Math.sin(v * Math.PI);
+      return [x, zShelf + oilCan, y];
+    });
+
+    appendSurface(fwPos, fwIdx, 24, 2, (u, v) => {
+      const halfW = evalShelfHalfW(xShelfRear);
+      const y = (-1 + 2 * u) * halfW;
+      return [xShelfRear, zShelf + 12 * v, y];
+    });
+
+    appendSurface(fwPos, fwIdx, 28, 2, (u, v) => {
+      const halfW = evalYBoxIn(zFloorAtFold) + 18;
+      const y = (-1 + 2 * u) * halfW;
+      const zBot = evalFirewallBotZ(Math.abs(y));
+      return [xFold + 18 * v, zBot, y];
+    });
+
+    for (const side of [-1, 1] as const) {
+      for (let i = 0; i < 8; i++) {
+        const t = (i + 0.5) / 8;
+        const zR = zFloorAtFold + 38 + (zShelf - 26 - (zFloorAtFold + 38)) * t;
+        const yR = side * (evalYBoxIn(zR) + 9);
+        appendRivet(fwPos, fwIdx, xFold + 0.8, zR, yR, 'x+');
+      }
+    }
+    for (let i = 0; i < 11; i++) {
+      const sY = -0.92 + (1.84 * i) / 10;
+      const yTop = sY * (evalYBoxIn(zShelf) + 4);
+      appendRivet(fwPos, fwIdx, xFold - 16, zShelf + 0.8, yTop, 'z+');
+      const yBot = sY * (evalYBoxIn(zFloorAtFold) + 4);
+      appendRivet(fwPos, fwIdx, xFold + 9, evalFirewallBotZ(Math.abs(yBot)) + 0.8, yBot, 'z+');
+    }
+
+    const fwGeo = trackGeo(new THREE.BufferGeometry());
+    fwGeo.setAttribute('position', new THREE.Float32BufferAttribute(fwPos, 3));
+    fwGeo.setIndex(fwIdx);
+    fwGeo.computeVertexNormals();
+    const matDural = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd2da,
+        roughness: 0.34,
+        metalness: 0.76,
+        side: THREE.DoubleSide,
+      })
+    );
+    const fwMesh = new THREE.Mesh(fwGeo, matDural);
+    fwMesh.name = 'escort-mk1-rear-firewall-bulkhead';
+    fwMesh.receiveShadow = true;
+    fwMesh.castShadow = true;
+    group.add(fwMesh);
+
+    // B. Left & Right Fabricated Steel Turret-Encircling Box Sections + Outer Wing Closing Plates
+    const xBoxFront = xFold - 2;
+    const xBoxRear = -1140;
+    const yOuterClose = bodyW - 28; // 752 mm — seals cleanly inside Mk1 steel rear quarter panel
+
+    for (const sign of [1, -1] as const) {
+      const bxPos: number[] = [];
+      const bxIdx: number[] = [];
+
+      appendSurface(bxPos, bxIdx, 14, 14, (u, v) => {
+        const x = xBoxFront + (xBoxRear - xBoxFront) * u;
+        const zBot = evalBootZ(x);
+        const zTop = zShelf - 2;
+        const z = zBot + (zTop - zBot) * v;
+        const absY = evalYBoxIn(z);
+        return [x, z, sign * absY];
+      });
+
+      appendSurface(
+        bxPos,
+        bxIdx,
+        18,
+        14,
+        (u, v) => {
+          const absY = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * u;
+          const zBot =
+            absY < 474
+              ? zFloorAtFold
+              : Math.max(zFloorAtFold, evalTubDrumZ(xBoxFront) - 6);
+          const zTop = zShelf - 2 - 12 * sm(642, yOuterClose, absY);
+          const z = zBot + (zTop - zBot) * v;
+          const yClamped = Math.max(evalYBoxIn(z), absY);
+          return [xBoxFront, z, sign * yClamped];
+        },
+        (uM, vM) => {
+          const absYM = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * uM;
+          const zBotM =
+            absYM < 474
+              ? zFloorAtFold
+              : Math.max(zFloorAtFold, evalTubDrumZ(xBoxFront) - 6);
+          const zTopM = zShelf - 2 - 12 * sm(642, yOuterClose, absYM);
+          const zM = zBotM + (zTopM - zBotM) * vM;
+          if (Math.hypot(absYM - 533, zM - 622) < 27) return true;
+          return false;
+        }
+      );
+
+      appendSurface(bxPos, bxIdx, 14, 10, (u, v) => {
+        const absY = evalYBoxIn(zShelf - 2) + (yOuterClose - evalYBoxIn(zShelf - 2)) * u;
+        const zBot =
+          absY < 474
+            ? evalBootZ(xBoxRear)
+            : Math.max(evalBootZ(xBoxRear), evalTubDrumZ(xBoxRear) - 6);
+        const zTop = zShelf - 2 - 12 * sm(642, yOuterClose, absY);
+        const z = zBot + (zTop - zBot) * v;
+        const yClamped = Math.max(evalYBoxIn(z), absY);
+        return [xBoxRear, z, sign * yClamped];
+      });
+
+      appendSurface(bxPos, bxIdx, 12, 12, (u, v) => {
+        const x = xBoxFront + (xBoxRear - xBoxFront) * u;
+        const yIn = evalYBoxIn(zShelf - 2);
+        const absY = yIn + (646 - yIn) * v;
+        return [x, zShelf - 2, sign * absY];
+      });
+
+      appendSurface(bxPos, bxIdx, 16, 6, (u, v) => {
+        const x = xBoxFront + (-1185 - xBoxFront) * u;
+        const absY = 642 + (yOuterClose - 642) * v;
+        const zBase = Math.max(evalBootZ(x) + 40, evalTubDrumZ(x) - 10);
+        const zTop = zShelf - 4 - 14 * v;
+        const z = zBase + (zTop - zBase) * (1 - 0.18 * v);
+        return [x, Math.min(zTop, z), sign * absY];
+      });
+
+      const bxGeo = trackGeo(new THREE.BufferGeometry());
+      bxGeo.setAttribute('position', new THREE.Float32BufferAttribute(bxPos, 3));
+      bxGeo.setIndex(bxIdx);
+      bxGeo.computeVertexNormals();
+      const matBx = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x646e7c,
+          roughness: 0.46,
+          metalness: 0.56,
+          side: THREE.DoubleSide,
+        })
+      );
+      const bxMesh = new THREE.Mesh(bxGeo, matBx);
+      bxMesh.name = `escort-mk1-rear-turret-box-${sign === 1 ? 'left' : 'right'}`;
+      bxMesh.receiveShadow = true;
+      bxMesh.castShadow = true;
+      group.add(bxMesh);
+    }
+  }
+
+  // Stamped Escort Mk1 Complete Rear Back Panel — Full Inner & Outer Stamping
+  // Adapted to Mk1 rear transom profile (rearTailX = -1,853 mm, tailCornerX = -1,835 mm, mk1RearRailEndX = -1,748 mm)
+  {
+    const bpPos: number[] = [];
+    const bpIdx: number[] = [];
+
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, xv: number) => {
+      const tt = cl01((xv - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const appendSurface = (
+      segU: number,
+      segV: number,
+      evalPt: (u: number, v: number) => [number, number, number],
+      skipCell?: (uM: number, vM: number) => boolean
+    ) => {
+      const baseV = bpPos.length / 3;
+      const stride = segV + 1;
+      for (let iu = 0; iu <= segU; iu++) {
+        const u = iu / segU;
+        for (let iv = 0; iv <= segV; iv++) {
+          const v = iv / segV;
+          const [ex, ez, ey] = evalPt(u, v);
+          const pt = toScene(ex, ez, ey);
+          bpPos.push(pt.x, pt.y, pt.z);
+        }
+      }
+      for (let iu = 0; iu < segU; iu++) {
+        const uM = (iu + 0.5) / segU;
+        for (let iv = 0; iv < segV; iv++) {
+          const vM = (iv + 0.5) / segV;
+          if (skipCell && skipCell(uM, vM)) continue;
+          const a = baseV + iu * stride + iv;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          bpIdx.push(a, b, d, a, d, c);
+        }
+      }
+    };
+
+    const zBotMin = 188;
+    const zTopBase = 590;
+    const mk1MaxHalfW = tailHalfW - 36;
+
+    // Mk1 bowed rear transom X + 14 mm strict inboard nesting + lower valance inward sweep
+    const evalBackBaseX = (absY: number, z: number): number => {
+      const u = Math.min(1, absY / Math.max(1, tailHalfW));
+      const xCenter = rearTailX + 4; // -1,849 mm
+      const xOuter = xCenter + (tailCornerX - xCenter) * u * u;
+      const lowSweep = z < 265 ? 36 * Math.pow((265 - z) / 77, 1.35) : 0;
+      return xOuter + 14 + lowSweep;
+    };
+
+    const evalHalfWAtZ = (z: number): number => {
+      return mk1MaxHalfW - 20 + 20 * sm(188, 330, z);
+    };
+
+    const evalTopZAtY = (absY: number): number => {
+      return zTopBase + 8 * sm(610, 700, absY);
+    };
+
+    // 1. Main Stamped Outer Back Panel Skin
+    appendSurface(
+      92,
+      50,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const absYApprox = Math.abs(sY) * mk1MaxHalfW;
+        const zTop = evalTopZAtY(absYApprox);
+        const z = zBotMin + (zTop - zBotMin) * v;
+        const halfW = evalHalfWAtZ(z);
+        const y = sY * halfW;
+        const ay = Math.abs(y);
+
+        let x = evalBackBaseX(ay, z);
+
+        const upperBrow = sm(564, 580, z) * (1 - sm(592, 600, z));
+        x += 10 * upperBrow;
+
+        // Left & Right Recessed Tail-Lamp Pockets (aligned with Mk1 tail lamps at |y| = 600, z = 468 mm)
+        const lampY = sm(534, 556, ay) * (1 - sm(678, 702, ay));
+        const lampZ = sm(396, 414, z) * (1 - sm(528, 546, z));
+        const lampBridge = (1 - sm(10, 22, Math.abs(ay - 614))) * lampZ;
+        x += 26 * lampY * lampZ - 9 * lampBridge;
+
+        // Central Wide Trapezoidal Recessed Number-Plate Well
+        const wellHalfWAtZ = 296 + 32 * cl01((z - 390) / (548 - 390));
+        const plateWellY = 1 - sm(wellHalfWAtZ - 16, wellHalfWAtZ + 12, ay);
+        const plateWellZ = sm(384, 400, z) * (1 - sm(540, 556, z));
+        const plateBoss =
+          (1 - sm(166, 182, ay)) * sm(420, 432, z) * (1 - sm(508, 520, z));
+        x += 16 * plateWellY * plateWellZ - 4 * plateBoss;
+
+        // Bumper crease & twin rectangular rear bumper-iron pockets
+        const bumperCrease = sm(332, 346, z) * (1 - sm(366, 380, z));
+        x += 5.5 * bumperCrease;
+
+        const bIronY = sm(420, 432, ay) * (1 - sm(522, 536, ay));
+        const bIronZ = sm(254, 264, z) * (1 - sm(294, 306, z));
+        x += 22 * bIronY * bIronZ;
+
+        // Lower swept corner valance facets
+        const cornerSlopeY = sm(405, 480, ay) * (1 - sm(695, 720, ay));
+        const cornerSlopeZ = 1 - sm(242, 264, z);
+        const diagCrease = sm(0, 1, ((ay - 425) / 280) * 0.75 + ((256 - z) / 68) * 0.45);
+        x += 20 * cornerSlopeY * cornerSlopeZ * (0.45 + 0.55 * diagCrease);
+
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const sYM = -1 + 2 * uM;
+        const absYApprox = Math.abs(sYM) * mk1MaxHalfW;
+        const zTopM = evalTopZAtY(absYApprox);
+        const zM = zBotMin + (zTopM - zBotMin) * vM;
+        const halfWM = evalHalfWAtZ(zM);
+        const yM = sYM * halfWM;
+        const ayM = Math.abs(yM);
+
+        if (zM > 432 && zM < 508) {
+          if ((ayM > 562 && ayM < 596) || (ayM > 634 && ayM < 670)) return true;
+        }
+        if (ayM > 464 && ayM < 496 && zM > 270 && zM < 290) return true;
+        if (Math.hypot(ayM - 138, zM - 472) < 6) return true;
+        return false;
+      }
+    );
+
+    // 2. Inside Face: Upper Folded Bootlid Weatherstrip Gutter Channel
+    appendSurface(52, 4, (u, v) => {
+      const sY = -1 + 2 * u;
+      const y = sY * (mk1MaxHalfW - 4);
+      const ay = Math.abs(y);
+      const zTop = evalTopZAtY(ay);
+      const x0 = evalBackBaseX(ay, zTop) + 10;
+      const gutterProfile: Array<[number, number]> = [
+        [0, 0],
+        [8, -10],
+        [24, -10],
+        [32, -2],
+        [36, 4],
+      ];
+      const idxF = v * (gutterProfile.length - 1);
+      const i0 = Math.min(gutterProfile.length - 2, Math.floor(idxF));
+      const frac = idxF - i0;
+      const dx = gutterProfile[i0][0] + (gutterProfile[i0 + 1][0] - gutterProfile[i0][0]) * frac;
+      const dz = gutterProfile[i0][1] + (gutterProfile[i0 + 1][1] - gutterProfile[i0][1]) * frac;
+      return [x0 + dx, zTop + dz, y];
+    });
+
+    // 3. Inside Face: Upper Boxed Inner Slam Cross-Rail with 6 Oval Lightening Slots
+    appendSurface(
+      70,
+      10,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const y = sY * (mk1MaxHalfW - 12);
+        const ay = Math.abs(y);
+        const lampDrop = 34 * sm(500, 548, ay);
+        const zBot = 538 - lampDrop;
+        const zTop = 586 - 10 * sm(515, 565, ay) + 8 * sm(635, 700, ay);
+        const z = zBot + (zTop - zBot) * v;
+        const standOff = sm(0.0, 0.2, v) * (1 - sm(0.82, 1.0, v));
+        const lockBulge = 12 * (1 - sm(45, 82, ay));
+        const x = evalBackBaseX(ay, z) + 12 + (30 + lockBulge) * standOff;
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const yM = (-1 + 2 * uM) * (mk1MaxHalfW - 12);
+        const ayM = Math.abs(yM);
+        if (vM > 0.34 && vM < 0.68) {
+          for (const slotY of [176, 304, 434]) {
+            if (Math.abs(ayM - slotY) < 40) return true;
+          }
+          if (ayM > 580 && ayM < 640) return true;
+        }
+        return false;
+      }
+    );
+
+    // 4. Inside Face: Central Boot-Lock Striker Housing & Inverted-V / Teardrop Stiffener
+    appendSurface(
+      18,
+      24,
+      (u, v) => {
+        const sY = -1 + 2 * u;
+        const z = 376 + (586 - 376) * v;
+        const halfW = 24 + 50 * Math.pow(v, 1.15);
+        const y = sY * halfW;
+        const ay = Math.abs(y);
+        const wallStand = (1 - sm(0.68, 1.0, Math.abs(sY))) * sm(0.0, 0.14, v);
+        const depth = 24 + 20 * sm(0.64, 0.86, v);
+        const x = evalBackBaseX(ay, z) + 16 + depth * wallStand;
+        return [x, z, y];
+      },
+      (uM, vM) => {
+        const sYM = -1 + 2 * uM;
+        if (vM > 0.16 && vM < 0.62 && Math.abs(sYM) < 0.44) return true;
+        return false;
+      }
+    );
+
+    // 5. Lower Forward Boot-Floor Seam Weld Flange mating flush with escort-mk1-boot-floor (x = -1,748 mm)
+    appendSurface(46, 3, (u, v) => {
+      const sY = -1 + 2 * u;
+      const y = sY * 618;
+      const ay = Math.abs(y);
+      const zSeam = 214 - 10 * sm(435, 550, ay);
+      const xStart = evalBackBaseX(ay, zSeam) + 12;
+      const xEnd = mk1RearRailEndX;
+      const x = xStart + (xEnd - xStart) * v;
+      return [x, zSeam, y];
+    });
+
+    const bpGeo = trackGeo(new THREE.BufferGeometry());
+    bpGeo.setAttribute('position', new THREE.Float32BufferAttribute(bpPos, 3));
+    bpGeo.setIndex(bpIdx);
+    bpGeo.computeVertexNormals();
+    const matBp = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x87909c,
+        roughness: 0.4,
+        metalness: 0.58,
+        side: THREE.DoubleSide,
+      })
+    );
+    const bpMesh = new THREE.Mesh(bpGeo, matBp);
+    bpMesh.name = 'escort-mk1-rear-back-panel';
+    bpMesh.receiveShadow = true;
+    bpMesh.castShadow = true;
+    group.add(bpMesh);
+  }
 
   // Curved chrome Mk1 roof drip rail, chrome door handles & classic bullet wing mirrors
   for (const sign of [1, -1] as const) {

@@ -92,6 +92,7 @@ function classifyPanel(obj: THREE.Object3D): PanelCadCategory {
     full.includes('std-tunnel') ||
     full.includes('rear-seat-support') ||
     full.includes('rear-seat-crossmember') ||
+    full.includes('front-seat-crossmember') ||
     full.includes('kick-panel') ||
     full.includes('underbody')
   ) {
@@ -103,12 +104,45 @@ function classifyPanel(obj: THREE.Object3D): PanelCadCategory {
     full.includes('firewall') ||
     full.includes('inner-front-panel') ||
     full.includes('inner-wing') ||
+    full.includes('underwing-strut-support') ||
+    full.includes('splash-shield') ||
+    full.includes('a-post-jamb') ||
+    full.includes('sill-assembly') ||
     full.includes('cutaway-') ||
     full.includes('chassis-datum') ||
     full.includes('strut-tower') ||
     full.includes('chassis-rail') ||
     full.includes('chassis-leg') ||
-    full.includes('heater-bowl')
+    full.includes('heater-bowl') ||
+    full.includes('wing-mounting-rail') ||
+    full.includes('wheel-tub') ||
+    full.includes('turret-box') ||
+    full.includes('rear-back-panel') ||
+    full.includes('inner-rear-quarter') ||
+    full.includes('roof-braces') ||
+    full.includes('boot-hinge-support') ||
+    full.includes('rear-corner-brackets') ||
+    full.includes('hd-strut-reinforcement') ||
+    full.includes('bulkhead-chassis-gusset') ||
+    full.includes('works-strut-brace') ||
+    full.includes('radiator-mount-reinforcement') ||
+    full.includes('radiator-saddle-rubber') ||
+    full.includes('arb-chassis-reinforcement') ||
+    full.includes('front-chassis-skid') ||
+    full.includes('roof-cant-l-strip') ||
+    full.includes('cpillar-vent-blanks') ||
+    full.includes('apillar-base-reinforcement') ||
+    full.includes('navigator-footrest') ||
+    full.includes('rollcage-floor-plates') ||
+    full.includes('rollcage-tie-plates') ||
+    full.includes('sill-jacking-plates') ||
+    full.includes('floor-rail-weld-gussets') ||
+    full.includes('fourlink-cockpit-boxes') ||
+    full.includes('rear-cage-turret-brackets') ||
+    full.includes('slipper-spring-hanger') ||
+    full.includes('panhard-body-tower') ||
+    full.includes('rear-hanger-line-shields') ||
+    full.includes('rear-valance-skid')
   ) {
     return 'internal';
   }

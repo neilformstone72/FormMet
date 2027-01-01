@@ -997,9 +997,9 @@ const WORKSHOP_PRO_CATALOG: CatalogCardItem[] = [
   },
   {
     id: 'escort-mk2-docs',
-    code: 'Ref 56 · Shell & Bodywork',
-    title: 'Escort Mk2 Workshop Manual & Magnum Panel Catalogues',
-    summary: 'Ford Section 44-9 frame dimension scan, binder-confirmed datums, twist diagonals & embedded 56-page Magnum brochure PDF.',
+    code: 'Ref 56 · Books, Manuals & Scans',
+    title: 'Escort Mk1/Mk2 Complete Reference Library — Books, Brochures & Scans',
+    summary: 'Complete 151-pp. Boreham Rally Prep Manual, 56-pp. Magnum Brochure, Haynes Sierra Manual, Ford Section 44-9, Series X / Zakspeed & 28 uploaded scans.',
     icon: <BookOpen className="w-4 h-4" />,
   },
   {

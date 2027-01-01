@@ -77,8 +77,10 @@ function resolvePanelMetrics(
     const rearAxleX = templateId === 'escort-gr4' ? -RL : -Math.max(RL, 1000);
     const frontAxleX = rearAxleX + sec44.wheelbaseNominalMm;
     const d44 = getEscortMk2DatumCoordinates(frontAxleX);
-    const frontNoseX = frontAxleX + (isMk1 ? 710 : 725);
-    const rearTailX = rearAxleX - (isMk1 ? 845 : 853);
+    // Match vehicleWireframes.ts verified bare-steel shell overhangs:
+    // Mk1: +710 mm front / -845 mm rear; Mk2: +575 mm front / -930 mm rear.
+    const frontNoseX = frontAxleX + (isMk1 ? 710 : 575);
+    const rearTailX = rearAxleX - (isMk1 ? 845 : 930);
     return {
       isEscort: true,
       isMk1,
@@ -86,7 +88,7 @@ function resolvePanelMetrics(
       rearAxleX,
       frontAxleX,
       frontNoseX,
-      frontCoreX: frontAxleX + 643,
+      frontCoreX: frontAxleX + (isMk1 ? 643 : 518),
       bulkheadX: L,
       firewallX: L + 45,
       toeRearX: L - 15,
@@ -94,14 +96,14 @@ function resolvePanelMetrics(
       rearSeatRiserX: -280,
       rearBulkheadX: -620,
       bootFrontX: rearAxleX - 275,
-      bootRearX: rearTailX + 54,
-      bodyW: 785,
+      bootRearX: rearTailX + (isMk1 ? 60 : 74),
+      bodyW: isMk1 ? 785 : 797.5,
       sillW: 685,
       railZ: isMk1 ? 380 : d44.yFrontBoltCenterHalfMm, // 327.2 mm (654.4 mm bolt CL)
       rearRailZ: isMk1 ? 450 : d44.yRearRailEndHalfMm, // 431.0 mm (862.0 mm rear boot rail)
       cowlZ: 688,
       waistZ: 660,
-      bayTopZ: 642,
+      bayTopZ: isMk1 ? 626 : 638,
       wheelZ: isMk1 ? 175 : 165,
       archRadius: 382,
       strutTowerX: frontAxleX,
@@ -461,8 +463,8 @@ export function buildVehicleInternalPanels3D(
         vPt(m.frontCoreX, m.bayTopZ, -245)
       );
     } else {
-      const wingHalfW = m.bodyW - 42;
-      const slamTopZ = m.bayTopZ - 48;
+      const wingHalfW = m.bodyW - 56;
+      const slamTopZ = m.isEscort ? (m.isMk1 ? 566 : 596) : m.bayTopZ - 48;
       const slamLowZ = 205;
       const radW = 315;
       const radBotZ = 248;
@@ -498,24 +500,24 @@ export function buildVehicleInternalPanels3D(
         vPt(m.frontCoreX - slamDepth, slamTopZ - 4, wingHalfW - 8),
         vPt(m.frontCoreX - slamDepth, slamTopZ - 4, -(wingHalfW - 8))
       );
-      // Lower front core apron between chassis rails
+      // Lower front core apron between chassis rails (tucked safely behind front valance)
       pushQuad(
         engineQuads,
         vPt(m.frontCoreX + 4, slamLowZ, -(m.railZ + 120)),
         vPt(m.frontCoreX + 4, slamLowZ, m.railZ + 120),
-        vPt(m.frontNoseX - 18, 152, m.railZ + 90),
-        vPt(m.frontNoseX - 18, 152, -(m.railZ + 90))
+        vPt(m.frontNoseX - 32, 152, m.railZ + 90),
+        vPt(m.frontNoseX - 32, 152, -(m.railZ + 90))
       );
 
       // B. LH & RH Inner Wing Flitch Aprons, Upper Wing Rails, Strut Towers & Front Wheelhouse Tubs
       const archX = m.frontAxleX;
       const archCenterZ = m.wheelZ;
       const archR = m.archRadius;
-      const flitchOuterY = m.bodyW - 36;
+      const flitchOuterY = m.bodyW - 48;
       const flitchInnerY = m.railZ + 32; // Just outboard of longitudinal chassis rail
 
       for (const sign of [1, -1]) {
-        // Forward flitch panel (frontCoreX -> frontAxleX + 340)
+        // Forward flitch panel (frontCoreX -> frontAxleX + 345)
         pushQuad(
           engineQuads,
           vPt(m.frontCoreX, slamLowZ, sign * flitchInnerY),
@@ -529,17 +531,17 @@ export function buildVehicleInternalPanels3D(
           engineQuads,
           vPt(archX + 345, 130, sign * flitchInnerY),
           vPt(m.firewallX, 118, sign * flitchInnerY),
-          vPt(m.firewallX, m.cowlZ - 18, sign * (m.bodyW - 28)),
+          vPt(m.firewallX, m.cowlZ - 22, sign * (m.bodyW - 36)),
           vPt(archX + 345, m.bayTopZ - 14, sign * flitchOuterY)
         );
 
-        // Upper wing-bolt ledge flange along top of inner wing (bonnet shut gutter)
+        // Upper wing-bolt ledge flange along top of inner wing (strictly inboard of outer wing skin)
         pushQuad(
           engineQuads,
-          vPt(m.frontCoreX - 10, slamTopZ, sign * (wingHalfW - 14)),
-          vPt(m.firewallX + 30, m.cowlZ - 14, sign * (m.bodyW - 28)),
-          vPt(m.firewallX + 30, m.cowlZ - 20, sign * (m.bodyW + 18)),
-          vPt(m.frontCoreX - 10, slamTopZ - 6, sign * (wingHalfW + 30))
+          vPt(m.frontCoreX - 10, slamTopZ, sign * (wingHalfW - 34)),
+          vPt(m.firewallX + 30, m.cowlZ - 22, sign * (m.bodyW - 58)),
+          vPt(m.firewallX + 30, m.cowlZ - 26, sign * (m.bodyW - 26)),
+          vPt(m.frontCoreX - 10, slamTopZ - 6, sign * (wingHalfW - 4))
         );
 
         // Rear-of-arch A-post closing flitch sealing front wheelhouse from footwell
@@ -594,7 +596,7 @@ export function buildVehicleInternalPanels3D(
         const startA = -0.06;
         const endA = Math.PI + 0.06;
         const tubInnerY = m.strutTowerZ - 16;
-        const tubOuterY = m.bodyW - 14;
+        const tubOuterY = m.bodyW - 24;
         for (let i = 0; i < tubSteps; i++) {
           const a1 = startA + ((endA - startA) * i) / tubSteps;
           const a2 = startA + ((endA - startA) * (i + 1)) / tubSteps;
@@ -621,17 +623,17 @@ export function buildVehicleInternalPanels3D(
             engineQuads,
             vPt(m.firewallX - 4, 215, sign * 635),
             vPt(m.firewallX - 4, 215, sign * (m.bodyW - 26)),
-            vPt(m.firewallX - 4, m.cowlZ - 16, sign * (m.bodyW - 26)),
-            vPt(m.firewallX - 4, m.cowlZ - 10, sign * 635)
+            vPt(m.firewallX - 4, m.cowlZ - 20, sign * (m.bodyW - 26)),
+            vPt(m.firewallX - 4, m.cowlZ - 14, sign * 635)
           );
         }
-        // Forward heater-bowl / wiper-motor plenum front closing wall
+        // Forward heater-bowl / wiper-motor plenum front closing wall (tucked cleanly under bonnet trailing edge)
         pushQuad(
           engineQuads,
-          vPt(m.firewallX + 58, 565, -480),
-          vPt(m.firewallX + 58, 565, 480),
-          vPt(m.firewallX + 58, 692, 540),
-          vPt(m.firewallX + 58, 692, -540)
+          vPt(m.firewallX + 58, 565, -440),
+          vPt(m.firewallX + 58, 565, 440),
+          vPt(m.firewallX + 58, 668, 460),
+          vPt(m.firewallX + 58, 668, -460)
         );
       } else {
         // Complete firewall + toe-boards + scuttle tray for non-Escort models
@@ -938,13 +940,14 @@ export function buildVehicleInternalPanels3D(
             vPt(wellRearX, bootTailZ + 4, sign * bootCenterHalfW)
           );
         }
+        const bootFloorRearX = m.isEscort && !m.isMk1 ? m.bootRearX + 62 : m.bootRearX;
         // Aft tail strip behind well
         pushQuad(
           bootQuads,
-          vPt(m.bootRearX, bootTailZ, -bootCenterHalfW),
+          vPt(bootFloorRearX, bootTailZ, -bootCenterHalfW),
           vPt(wellRearX, bootTailZ + 4, -bootCenterHalfW),
           vPt(wellRearX, bootTailZ + 4, bootCenterHalfW),
-          vPt(m.bootRearX, bootTailZ, bootCenterHalfW)
+          vPt(bootFloorRearX, bootTailZ, bootCenterHalfW)
         );
 
         // Recessed tank/spare well pan + 4 sloped walls
@@ -982,30 +985,32 @@ export function buildVehicleInternalPanels3D(
           );
         }
       } else {
+        const bootFloorRearX = m.isEscort && !m.isMk1 ? m.bootRearX + 62 : m.bootRearX;
         pushQuad(
           bootQuads,
-          vPt(m.bootRearX, bootTailZ, -bootCenterHalfW),
+          vPt(bootFloorRearX, bootTailZ, -bootCenterHalfW),
           vPt(bootFloorFrontX, bootFrontZ, -bootCenterHalfW),
           vPt(bootFloorFrontX, bootFrontZ, bootCenterHalfW),
-          vPt(m.bootRearX, bootTailZ, bootCenterHalfW)
+          vPt(bootFloorRearX, bootTailZ, bootCenterHalfW)
         );
       }
 
       // Rear Quarter Side Drop Wells (behind rear wheel tubs) & Stiffener Ribs
+      const tailBotX = m.isEscort && !m.isMk1 ? m.bootRearX + 62 : m.bootRearX;
       const sideWellFrontX = m.rearAxleX - m.archRadius - 12;
-      if (sideWellFrontX > m.bootRearX + 40) {
+      if (sideWellFrontX > tailBotX + 40) {
         for (const sign of [1, -1]) {
           pushQuad(
             bootQuads,
-            vPt(m.bootRearX, bootTailZ - 18, sign * bootCenterHalfW),
+            vPt(tailBotX, bootTailZ - 18, sign * bootCenterHalfW),
             vPt(sideWellFrontX, bootTailZ - 14, sign * bootCenterHalfW),
             vPt(sideWellFrontX, bootTailZ - 14, sign * bootSideHalfW),
-            vPt(m.bootRearX, bootTailZ - 18, sign * (bootSideHalfW - 20))
+            vPt(tailBotX, bootTailZ - 18, sign * (bootSideHalfW - 20))
           );
           // Rear quarter interior wall above side drop well
           pushQuad(
             bootQuads,
-            vPt(m.bootRearX, bootTailZ - 18, sign * (bootSideHalfW - 20)),
+            vPt(tailBotX, bootTailZ - 18, sign * (bootSideHalfW - 20)),
             vPt(sideWellFrontX, bootTailZ - 14, sign * bootSideHalfW),
             vPt(sideWellFrontX, m.waistZ - 32, sign * (m.bodyW - 36)),
             vPt(m.bootRearX, m.waistZ - 42, sign * (m.bodyW - 56))
@@ -1020,16 +1025,16 @@ export function buildVehicleInternalPanels3D(
       const tailTopZ = m.isEscort ? (m.isMk1 ? 592 : 622) : m.waistZ - 45;
       pushQuad(
         bootQuads,
-        vPt(m.bootRearX, bootTailZ - 26, -(bootSideHalfW - 18)),
-        vPt(m.bootRearX, bootTailZ - 26, bootSideHalfW - 18),
-        vPt(m.bootRearX - 12, tailTopZ, m.bodyW - 56),
-        vPt(m.bootRearX - 12, tailTopZ, -(m.bodyW - 56))
+        vPt(tailBotX, bootTailZ - 26, -(bootSideHalfW - 18)),
+        vPt(tailBotX, bootTailZ - 26, bootSideHalfW - 18),
+        vPt(m.bootRearX - 10, tailTopZ, m.bodyW - 56),
+        vPt(m.bootRearX - 10, tailTopZ, -(m.bodyW - 56))
       );
       // Folded bootlid weatherstrip gutter lip
       pushQuad(
         bootQuads,
-        vPt(m.bootRearX - 12, tailTopZ, -(m.bodyW - 56)),
-        vPt(m.bootRearX - 12, tailTopZ, m.bodyW - 56),
+        vPt(m.bootRearX - 10, tailTopZ, -(m.bodyW - 56)),
+        vPt(m.bootRearX - 10, tailTopZ, m.bodyW - 56),
         vPt(m.bootRearX + 44, tailTopZ - 6, m.bodyW - 60),
         vPt(m.bootRearX + 44, tailTopZ - 6, -(m.bodyW - 60))
       );
