@@ -2959,6 +2959,125 @@ export function buildEscortMk2SolidModel(
     group.add(ubMesh);
   }
 
+  // Stamped Escort Mk2 Heater Bowl / Plenum Chamber ("Heater Bubble" — Magnum 25-19-43-1)
+  // Matched directly to user's Heater Bowl photo:
+  //   - Fits centred (y = 0) on upper bulkhead directly beneath windscreen heater/air intake louvres
+  //   - Wide straight 510 mm top flange (z = 668 mm, >= 12 mm clear below exterior bonnet & scuttle top)
+  //     with 22 mm 90-deg rearward spot-weld return lip under scuttle
+  //   - 45-deg triangular flanks sweeping into semicircular U-bottom (z = 483 mm) with bottom-centre water drain notch
+  //   - Deep domed forward plenum cavity (+116 mm forward into engine bay, x <= 1,164 mm) with crisp horizontal upper roof crease
+  {
+    const hbPos: number[] = [];
+    const hbIdx: number[] = [];
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const zTop = 668; // safely beneath Mk2 upper scuttle (688) & bonnet rear (680)
+    const hbHeight = 185; // 510 / 185 = 2.76:1 exact photo aspect ratio
+    const zBot = zTop - hbHeight; // 483 mm on upper bulkhead face
+    const topHalfW = 255; // 510 mm total top width
+
+    // Outer perimeter half-width: straight 45-deg flanks blending smoothly into semicircular U-bottom
+    const evalOuterHalfW = (v: number): number => {
+      const flankW = topHalfW - (1 - v) * 182;
+      const arcV = Math.min(1, v / 0.52);
+      const arcW = 192 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - arcV, 2)));
+      // Smooth minimum blends straight upper flanks seamlessly into lower semicircular belly
+      const k = 28;
+      const h = cl01(0.5 + (0.5 * (arcW - flankW)) / k);
+      return arcW * (1 - h) + flankW * h - k * h * (1 - h);
+    };
+
+    // Main stamped heater bowl body + perimeter weld collar
+    const segU = 44;
+    const segV = 24;
+    const stride = segV + 1;
+    for (let iu = 0; iu <= segU; iu++) {
+      const s = -1 + (2 * iu) / segU; // -1 (RH) .. +1 (LH)
+      for (let iv = 0; iv <= segV; iv++) {
+        const v = iv / segV; // 0 (bottom apex) .. 1 (straight top edge)
+        const outerHW = evalOuterHalfW(v);
+        const y = s * outerHW;
+        const ay = Math.abs(y);
+        const z = zBot + hbHeight * v;
+        // Slight bulkhead rake from lower vertical firewall (1,056) back toward windscreen scuttle (1,024)
+        const xBase = 1056 - 32 * v;
+
+        // Domed plenum bowl cavity interior: crisp horizontal top roof step at v=0.84,
+        // vertical upper cheeks at |y|=164, curving cleanly inside 20 mm lower perimeter flange
+        const bowlMaxY = Math.min(166, Math.max(0, outerHW - 20));
+        const inTop = 1 - sm(0.81, 0.87, v);
+        const inBot = sm(0.06, 0.14, v);
+        const inSide = bowlMaxY > 4 ? 1 - sm(bowlMaxY - 20, bowlMaxY, ay) : 0;
+        const bowlMask = inTop * inBot * inSide;
+
+        // Smooth hemi-elliptical forward projection (+116 mm deep into engine bay)
+        const normY = bowlMaxY > 4 ? Math.min(1, ay / Math.max(1, bowlMaxY)) : 1;
+        const normV = cl01((v - 0.08) / 0.76);
+        const domeProfile =
+          Math.sqrt(Math.max(0, 1 - 0.82 * normY * normY)) *
+          Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * normV)), 0.55);
+        // Subtle raised bottom-centre water drain lip/boss (visible at bottom centre of photo)
+        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 10;
+
+        const x = xBase + 116 * bowlMask * domeProfile + drainBoss;
+        const pt = toScene(x, z, y);
+        hbPos.push(pt.x, pt.y, pt.z);
+      }
+    }
+    for (let iu = 0; iu < segU; iu++) {
+      const sM = -1 + (2 * (iu + 0.5)) / segU;
+      for (let iv = 0; iv < segV; iv++) {
+        const vM = (iv + 0.5) / segV;
+        const yM = sM * evalOuterHalfW(vM);
+        // Bottom-centre semicircular water drain cutout notch + small top-left locating hole (visible in photo)
+        if (Math.hypot(yM, (vM - 0.045) * hbHeight) < 9.5) continue;
+        if (Math.hypot(yM - 236, (vM - 0.93) * hbHeight) < 5) continue;
+        const a = iu * stride + iv;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        hbIdx.push(a, b, d, a, d, c);
+      }
+    }
+
+    // 90-degree rearward upper spot-weld flange lip along straight top edge (welds under scuttle inlet)
+    const topBase = hbPos.length / 3;
+    const lipSegU = 32;
+    for (let iu = 0; iu <= lipSegU; iu++) {
+      const s = -1 + (2 * iu) / lipSegU;
+      const y = s * topHalfW;
+      const p0 = toScene(1024, zTop, y);
+      const p1 = toScene(1002, zTop + 4, y);
+      hbPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+    }
+    for (let iu = 0; iu < lipSegU; iu++) {
+      const a = topBase + iu * 2;
+      hbIdx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    }
+
+    const hbGeo = trackGeo(new THREE.BufferGeometry());
+    hbGeo.setAttribute('position', new THREE.Float32BufferAttribute(hbPos, 3));
+    hbGeo.setIndex(hbIdx);
+    hbGeo.computeVertexNormals();
+    const matHb = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c6572,
+        roughness: 0.44,
+        metalness: 0.56,
+        side: THREE.DoubleSide,
+      })
+    );
+    const hbMesh = new THREE.Mesh(hbGeo, matHb);
+    hbMesh.name = 'escort-mk2-heater-bowl-plenum';
+    hbMesh.receiveShadow = true;
+    hbMesh.castShadow = true;
+    group.add(hbMesh);
+  }
+
   // Stamped Escort Mk2 Inner Front Panel - Complete (Magnum 25-19-20-0 / radiator support & lower crossmember)
   // Matched directly to user's front-elevation photo & Ford Section 44-9 front nose datums:
   //   - Top slam panel with raised outer wing tabs (|y| <= 705 mm, z = 586..598 mm, >= 11 mm below bonnet)

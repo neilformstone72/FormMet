@@ -107,7 +107,8 @@ function classifyPanel(obj: THREE.Object3D): PanelCadCategory {
     full.includes('chassis-datum') ||
     full.includes('strut-tower') ||
     full.includes('chassis-rail') ||
-    full.includes('chassis-leg')
+    full.includes('chassis-leg') ||
+    full.includes('heater-bowl')
   ) {
     return 'internal';
   }

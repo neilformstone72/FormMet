@@ -2592,6 +2592,114 @@ export function buildEscortMk1SolidModel(
     group.add(ubMesh);
   }
 
+  // Stamped Escort Mk1 Heater Bowl / Plenum Chamber ("Heater Bubble" — Magnum 25-16-43-1)
+  // Matched directly to user's Heater Bowl photo (10 mm lower Mk1 cowl height):
+  //   - Fits centred (y = 0) on upper bulkhead directly beneath windscreen heater/air intake louvres
+  //   - Wide straight 510 mm top flange (z = 658 mm) with 22 mm 90-deg rearward spot-weld lip under scuttle
+  //   - 45-deg triangular flanks sweeping into semicircular U-bottom (z = 473 mm) with bottom-centre water drain notch
+  //   - Deep domed forward plenum cavity (+116 mm forward into engine bay, x <= 1,162 mm)
+  {
+    const hbPos: number[] = [];
+    const hbIdx: number[] = [];
+    const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const sm = (e0: number, e1: number, x: number) => {
+      const tt = cl01((x - e0) / Math.max(1e-6, e1 - e0));
+      return tt * tt * (3 - 2 * tt);
+    };
+
+    const zTop = 658; // safely beneath Mk1 upper scuttle (678) & Mk1 cowl
+    const hbHeight = 185;
+    const zBot = zTop - hbHeight; // 473 mm
+    const topHalfW = 255; // 510 mm total width
+
+    const evalOuterHalfW = (v: number): number => {
+      const flankW = topHalfW - (1 - v) * 182;
+      const arcV = Math.min(1, v / 0.52);
+      const arcW = 192 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - arcV, 2)));
+      const k = 28;
+      const h = cl01(0.5 + (0.5 * (arcW - flankW)) / k);
+      return arcW * (1 - h) + flankW * h - k * h * (1 - h);
+    };
+
+    const segU = 44;
+    const segV = 24;
+    const stride = segV + 1;
+    for (let iu = 0; iu <= segU; iu++) {
+      const s = -1 + (2 * iu) / segU;
+      for (let iv = 0; iv <= segV; iv++) {
+        const v = iv / segV;
+        const outerHW = evalOuterHalfW(v);
+        const y = s * outerHW;
+        const ay = Math.abs(y);
+        const z = zBot + hbHeight * v;
+        const xBase = 1054 - 32 * v;
+
+        const bowlMaxY = Math.min(166, Math.max(0, outerHW - 20));
+        const inTop = 1 - sm(0.81, 0.87, v);
+        const inBot = sm(0.06, 0.14, v);
+        const inSide = bowlMaxY > 4 ? 1 - sm(bowlMaxY - 20, bowlMaxY, ay) : 0;
+        const bowlMask = inTop * inBot * inSide;
+
+        const normY = bowlMaxY > 4 ? Math.min(1, ay / Math.max(1, bowlMaxY)) : 1;
+        const normV = cl01((v - 0.08) / 0.76);
+        const domeProfile =
+          Math.sqrt(Math.max(0, 1 - 0.82 * normY * normY)) *
+          Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * normV)), 0.55);
+        const drainBoss = (1 - sm(8, 20, ay)) * (1 - sm(0.02, 0.08, Math.abs(v - 0.06))) * 10;
+
+        const x = xBase + 116 * bowlMask * domeProfile + drainBoss;
+        const pt = toScene(x, z, y);
+        hbPos.push(pt.x, pt.y, pt.z);
+      }
+    }
+    for (let iu = 0; iu < segU; iu++) {
+      const sM = -1 + (2 * (iu + 0.5)) / segU;
+      for (let iv = 0; iv < segV; iv++) {
+        const vM = (iv + 0.5) / segV;
+        const yM = sM * evalOuterHalfW(vM);
+        if (Math.hypot(yM, (vM - 0.045) * hbHeight) < 9.5) continue;
+        if (Math.hypot(yM - 236, (vM - 0.93) * hbHeight) < 5) continue;
+        const a = iu * stride + iv;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        hbIdx.push(a, b, d, a, d, c);
+      }
+    }
+
+    const topBase = hbPos.length / 3;
+    const lipSegU = 32;
+    for (let iu = 0; iu <= lipSegU; iu++) {
+      const s = -1 + (2 * iu) / lipSegU;
+      const y = s * topHalfW;
+      const p0 = toScene(1022, zTop, y);
+      const p1 = toScene(1000, zTop + 4, y);
+      hbPos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+    }
+    for (let iu = 0; iu < lipSegU; iu++) {
+      const a = topBase + iu * 2;
+      hbIdx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    }
+
+    const hbGeo = trackGeo(new THREE.BufferGeometry());
+    hbGeo.setAttribute('position', new THREE.Float32BufferAttribute(hbPos, 3));
+    hbGeo.setIndex(hbIdx);
+    hbGeo.computeVertexNormals();
+    const matHb = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c6572,
+        roughness: 0.44,
+        metalness: 0.56,
+        side: THREE.DoubleSide,
+      })
+    );
+    const hbMesh = new THREE.Mesh(hbGeo, matHb);
+    hbMesh.name = 'escort-mk1-heater-bowl-plenum';
+    hbMesh.receiveShadow = true;
+    hbMesh.castShadow = true;
+    group.add(hbMesh);
+  }
+
   // Stamped Escort Mk1 Inner Front Panel (matched directly to user's Mk1 front-elevation photo):
   //   - Gently crowned Mk1 top slam panel (z=568 centre dipping to 556, rising to 566 wing tabs, >= 9.6 mm below bonnet)
   //   - Completely open central radiator aperture (NO central Mk2 vertical stay bar!) flanked by
